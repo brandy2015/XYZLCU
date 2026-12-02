@@ -1,39 +1,72 @@
 # XYZLCU 0.12.2
 
-[简体中文](README.zh-CN.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
+[简体中文](README.zh-CN.md) · [User guide](docs/USER_GUIDE.md) · [Release notes](docs/RELEASE_NOTES_0.12.2.md) · [Security](SECURITY.md)
 
 XYZLCU lets a terminal or a Model Context Protocol (MCP) client read and operate one macOS window while you use the mouse in another app. Focus mode uses the selected window's Accessibility controls for background edits, clicks and scrolling. An optional animated border shows which window is selected. Requires macOS 13 or later.
 
+## Try it in an AI chat
+
+For first-time setup, choose your assistant in the [quickstart for Codex, Claude and Cursor](docs/AGENT_QUICKSTART.md).
+
+If XYZLCU is already connected, you can check its status directly in the chat.
+
+> Call XYZLCU’s `focus_status` tool and tell me whether a window is already selected.
+
 ## Install or upgrade
 
-Download the macOS universal ZIP from this repository’s **Releases** page and extract it. Open a terminal in the extracted folder containing `xyzlcu`, `xyzlcu-core` and `install_pair.py`. Installation requires Python 3.
+On the repository’s **Releases** page, open **v0.12.2 → Assets**. Download both `xyzlcu-v0.12.2-macos-universal.zip` and `SHA256SUMS` into the same folder. The ZIP runs on Apple silicon and Intel. You need Python 3 for installation.
+
+Open Terminal in the folder containing both downloads. Check the ZIP before extracting it.
 
 ```sh
+shasum -a 256 -c SHA256SUMS
+```
+
+Continue when you see `xyzlcu-v0.12.2-macos-universal.zip: OK`. If the check fails, download both files from the same release again.
+
+```sh
+unzip xyzlcu-v0.12.2-macos-universal.zip
+cd xyzlcu-v0.12.2-macos-universal
 python3 install_pair.py --from-build .
 export PATH="$HOME/.local/bin:$PATH"
 xyzlcu --version
 ```
 
-Version 0.12.2 prints `xyzlcu 0.12.2`. The installer checks both executables and switches them together. To restore the previous complete installation, run `python3 install_pair.py --rollback` from the extracted folder. After an upgrade or rollback, reconnect existing MCP sessions. A running daemon may also need a restart.
+The expected output is `xyzlcu 0.12.2`. The installer checks the client and core executables and installs them together. The `export` line applies to this terminal session. To use the short command in future zsh sessions, add that line once to `~/.zshrc`, or use `"$HOME/.local/bin/xyzlcu"` as the command.
 
-To build from source, install the macOS build tools and run `./build.sh --install` from the matching checkout. To try a build in the project directory first, use `./build.sh` and run `./build/xyzlcu`. The source checkout also provides `./build.sh --rollback`.
+Upgrading uses the same installer. To restore the previous complete installation, run `python3 install_pair.py --rollback` from the extracted folder. Reconnect existing MCP sessions after an upgrade or rollback. A running daemon may also need a restart.
 
-## Try two windows
+To build from source, install the macOS command-line build tools and run `./build.sh --install` from the matching checkout. For a project-local build, use `./build.sh` and run `./build/xyzlcu`. The source checkout also provides `./build.sh --rollback`.
 
-The two test documents below were open before the MCP client connected. The real-time capture shows the border moving to the second document and each edit reaching the selected field.
+## Try one window in Terminal
+
+1. In TextEdit, create a blank document with **File → New** and leave it as TextEdit’s frontmost document. Switch back to Terminal. These first two commands only read the Accessibility status and list TextEdit’s visible windows.
+
+   ```sh
+   xyzlcu check --permission accessibility
+   xyzlcu windows --app com.apple.TextEdit
+   ```
+
+2. Look for `"accessibility": true`. If it is false, enable Accessibility for the app named in `responsibleProcessInfo` under **System Settings → Privacy & Security → Accessibility**, then repeat the check in the same terminal. Accessibility is the only grant this text example needs.
+
+3. Select TextEdit’s frontmost document and read its controls. For a specific document when several are open, append `--window-id N` to the start command, replacing `N` with the document’s `id` from step 1.
+
+   ```sh
+   xyzlcu focus start --app com.apple.TextEdit
+   xyzlcu focus status
+   xyzlcu observe
+   ```
+
+4. Confirm that the selected window is your blank document. The status should report `"active": true` and `"available": true`. The border marks the selected document when available. The next command replaces the text area’s contents. To finish after the read-only trial, skip directly to `xyzlcu focus stop`.
+
+   ```sh
+   xyzlcu set-text --role AXTextArea "Meeting at 3 PM"
+   xyzlcu focus stop
+   ```
+
+The blank document should now contain the example text. Stopping releases the window and removes its border. In this demo, XYZLCU edits two open documents by switching the same focus session between them.
 
 ![XYZLCU writes a meeting time in the left document, switches the border to the right document, and updates its task](docs/focus-demo.gif)
-
-Open a blank TextEdit document for this example. The first command lists that app's visible windows. Replace `123` with the ID of your blank document before starting focus. The edit replaces the contents of the selected text area.
-
-```sh
-xyzlcu windows --app com.apple.TextEdit
-xyzlcu focus start --window-id 123
-xyzlcu observe
-xyzlcu set-text --role AXTextArea "Meeting at 3 PM"
-xyzlcu focus status
-xyzlcu focus stop
-```
 
 While focus is active, you can switch to another app and keep using your mouse. To move XYZLCU to a second document, run `xyzlcu focus switch --window-id N` before stopping focus. Use a real ID from the window list. A failed switch keeps the previous selection. After switching, run `xyzlcu ax --compact` again if you use numbered control references.
 
@@ -41,10 +74,17 @@ While focus is active, you can switch to another app and keep using your mouse. 
 
 ## Connect an MCP client
 
-Run `xyzlcu mcp-config` and merge the generated `mcpServers` entry into your client's MCP settings. It uses the installed executable's absolute path. Reconnect, then try these tool calls. Replace the example window ID with one returned by `windows`.
+From the terminal in which `xyzlcu --version` succeeded, run the following command.
+
+```sh
+xyzlcu mcp-config
+```
+
+This prints the configuration for a local stdio MCP server. For clients that accept `mcpServers` JSON, merge the `xyzlcu` entry into the existing server list. In a client with separate fields, choose **stdio**, name the server `xyzlcu`, copy the generated absolute `command` path and set the single argument to `mcp`. Reconnect the client. Run these tools in that client, using the real window ID from `windows` and a blank TextEdit document for the edit.
 
 | Tool | Arguments | Result |
 | --- | --- | --- |
+| `check` | `{"permission":"accessibility"}` | Identifies the host for this client and checks its access. |
 | `windows` | `{"app":"com.apple.TextEdit"}` | Lists the visible windows belonging to TextEdit. |
 | `focus` | `{"action":"start","window_id":123}` | Selects the document and starts its border. |
 | `focus_status` | `{}` | Reads the current selection and border state. |
@@ -86,5 +126,7 @@ python3 -B scripts/identity_integration_test.py build/xyzlcu-core --lock-capture
 ```
 
 Earlier paired measurements used a 144-button window and 16 timed MCP requests per build per case. From 0.12.0 to 0.12.1, median `wait_text` time fell from 5.54 to 1.54 ms for an early label and from 16.64 to 7.53 ms for a late label. To compare two builds on your own system, run `python3 -B scripts/identity_integration_test.py /path/to/older/xyzlcu-core --text-wait-perf build/xyzlcu-core build/text-wait-results.json`. See the [changelog](CHANGELOG.md) and [contribution guide](CONTRIBUTING.md).
+
+For window selection, everyday commands, and help interpreting errors, see the [user guide](docs/USER_GUIDE.md).
 
 XYZLCU is an independent implementation inspired by [LCU](https://github.com/amontlabs/lcu). See the [license](LICENSE).

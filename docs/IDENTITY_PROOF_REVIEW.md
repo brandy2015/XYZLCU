@@ -1,10 +1,10 @@
 # XYZLCU identity proof security review — Phase L2
 
-> This historical review covers the 0.7.1 code and the proposed 0.8.0 identity contract. It records design findings, including remaining gaps in target continuity and protected capture. For 0.12.2 controls and limitations, see the current documentation. [User guide](../README.md) · [Security policy](../SECURITY.md)
+> Historical engineering review of the 0.7.1 code and the proposed 0.8.0 identity contract. For 0.12.2 window controls and permissions, see the [user guide](USER_GUIDE.md) or the [中文操作指南](USER_GUIDE.zh-CN.md). To report a current security issue, use the [security policy](../SECURITY.md).
 
-Date: 2026-11-15. Result: **3 High, 6 Medium** contract gaps or ambiguities. All required fixes are incorporated into [IDENTITY_PROOF_DESIGN.md](IDENTITY_PROOF_DESIGN.md), including its **Review changes** section. This is a documentation review; the current executor has **not** been remediated or accepted for XYZStudio computer operations.
+On 2026-11-15 the reviewers identified **3 High and 6 Medium** contract gaps or ambiguities. The revised [design](IDENTITY_PROOF_DESIGN.md#14-review-changes) records the requirements adopted for each finding. The later [0.8.0 verification report](IDENTITY_PROOF_VERIFICATION.md) describes which checks shipped and which still required a provider.
 
-The review used the tagged 0.7.1 versions of `Sources/xyzlcu/main.swift`, `Sources/client/xyzlcu.c` and `build.sh`, along with the consumer’s permission model, security review and acceptance criteria.
+The review used the 0.7.1 versions of `Sources/xyzlcu/main.swift`, `Sources/client/xyzlcu.c` and `build.sh`, along with the consumer’s permission model, security review and acceptance criteria.
 
 Design line references below refer to the original 691-line L1 draft. Code line references refer to 0.7.1. Section numbers identify the fixes in the revised design. Severity describes the potential impact of implementing the incomplete contract. Each finding records whether the design or its implementation still required work.
 

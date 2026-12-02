@@ -1,10 +1,10 @@
 # XYZLCU 后台控制验证清单
 
-这份清单源于 0.7.1 的后台输入、Electron 控件及 MCP 授权问题。下表给出 0.12.2 可重跑的检查入口，后面列出仍值得验证的场景。历史实测中的个人文稿、宿主配置和本机路径已省略。[当前使用说明](../README.zh-CN.md) · [版本更新](../CHANGELOG.md)
+本页面向复现问题的用户和维护者。想完成安装、授权或第一次后台编辑，请先看[中文操作指南](USER_GUIDE.zh-CN.md)。下表给出 0.12.2 可重跑的检查，后面列出仍待验证的场景。[版本更新](../CHANGELOG.md)
 
 ## 已有回归检查
 
-先在仓库根目录执行 `./build.sh`。使用图形会话的检查会建立专用测试窗口。
+这些脚本随源码提供。请在安装了 macOS 开发工具和 Python 3 的 Mac 上，从源码根目录运行 `./build.sh`。第一项可以单独运行；后四项需要已登录的图形会话，脚本会创建专用测试窗口。
 
 | 要检查的行为 | 执行方式 |
 | --- | --- |
@@ -14,7 +14,9 @@
 | 按应用或进程筛选窗口，在已有授权下截图或操作控件 | `python3 -B scripts/identity_integration_test.py build/xyzlcu-core --lock-capture` |
 | 截图导出失败后重试，比较上一次成功的画面 | `python3 -B scripts/identity_integration_test.py build/xyzlcu-core --diff-retry` |
 
-只检查当前宿主的一项授权时，从遇到问题的入口运行 `check --permission accessibility` 或 `check --permission screen-recording`。若需报告差异，注明 CLI 或 MCP、权限类别和检查结果即可。某一宿主已获授权，其他调用路径仍需独立验证。
+只检查授权时，请使用遇到问题的入口。在终端运行 `xyzlcu check --permission accessibility`（读写控件）或 `xyzlcu check --permission screen-recording`（截图）。MCP 客户端可调用 `check`，传入 `{"permission":"accessibility"}` 或 `{"permission":"screen-recording"}`。这些命令只读取当前授权状态。
+
+图形测试结束会打印通过、跳过、失败的数量及本机报告位置。若看到 `SKIP`，请记录跳过原因。若看到 `FAIL`，请提供失败的检查名、预期和实际结果，以及 macOS 版本和调用入口。报告可能包含本机路径和进程信息，提交问题时只摘录已去除个人信息的相关行。[问题模板](../.github/ISSUE_TEMPLATE/bug_report.md)
 
 ## 待覆盖的兼容性场景
 

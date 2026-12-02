@@ -1,23 +1,32 @@
 ---
 name: Bug report
-about: Report a reproducible problem with XYZLCU
+about: Report a reproducible problem with XYZLCU / 报告使用问题
 title: "[Bug] "
 labels: bug
 ---
 
-## What happened?
+<!-- Public issue. For unexpected access to another window or private data, use the repository's Security tab → Report a vulnerability. -->
+<!-- 这是公开报告。涉及操作串窗或隐私泄露时，请从仓库 Security 页的 Report a vulnerability 私下报告。 -->
 
-Describe the expected and observed results. For background control, mention which test window received the operation.
+## What happened? / 遇到了什么问题？
 
-## Steps to reproduce
+- Expected / 预期结果
+- Observed / 实际结果
+- Error code or short message / 错误码或简短提示
 
-Use a disposable document and example values. Quote the relevant error code or message. Remove private text, window titles and account paths from examples.
+## Steps to reproduce / 复现步骤
 
-## Environment
+<!-- Use a blank document and example text. For background controls, identify the selected and frontmost test windows as A and B. -->
+<!-- 请使用空白文稿和示例文字。测试后台操作时，用 A、B 表示选中的窗口与前台窗口。 -->
 
-- XYZLCU version
-- macOS major version and architecture, if relevant
-- Calling method (CLI, MCP or daemon)
-- For permission issues, the result of the relevant `check --permission` through the same client
+1.
+2.
 
-For a security vulnerability, use the repository’s private reporting guidance in `SECURITY.md`.
+## Environment / 使用环境
+
+- `xyzlcu --version`
+- macOS version / 系统版本
+- Terminal or MCP client, target app and version / 终端或 MCP 客户端、目标应用及版本
+
+<!-- Permissions: check through the client that failed. Use 'xyzlcu check --permission accessibility' in a terminal or the MCP tool 'check' with {"permission":"accessibility"}. For screenshots use screen-recording. Include only the permission name, true/false and when the prompt appeared. -->
+<!-- 重复授权时，请在出错的客户端检查对应权限，注明权限名、true/false 和出现弹窗的步骤。请遮盖账号、本机路径及文稿内容。 -->
