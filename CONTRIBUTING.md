@@ -1,26 +1,43 @@
 # Contributing to XYZLCU
 
-XYZLCU welcomes bug reports, compatibility reports and pull requests. Security issues have a private reporting channel. [Security policy](SECURITY.md)
+Use the repository’s **Issues → New issue** for bugs, compatibility reports and feature requests. To report an unintended disclosure or an operation reaching the wrong window, use the private channel. [Security policy](SECURITY.md)
+
+安装和首次操作请见[中文使用指南](docs/USER_GUIDE.zh-CN.md)。用中文或英文都可以提交反馈，本文末尾有[中文提报步骤](#中文提报步骤)。
 
 ## Reporting a bug
 
-Open the repository’s Issues tab and choose **Bug report**. Reproduce the problem on a disposable document. Include the XYZLCU version, the macOS major version, whether the command ran through the CLI or MCP, and the shortest steps that show the problem. Quote the relevant error code or message. Replace document titles, text fields and file paths with example values.
+Choose **Bug report** and reproduce the problem with a blank document. Include the output of `xyzlcu --version`, the macOS major version, the calling client (terminal or MCP), and whether you started a daemon separately. List the shortest steps that show the problem, your expected result, and the relevant error code or message.
 
-For permission problems, run the scoped check through the same client that failed. A report can say “the accessibility check returned false through MCP.” Raw `whoami` and `check` output can include the launching application, account paths and process identifiers. Share only the fields needed to explain the result.
+For permission problems, run the scoped check from the client that failed. For example, run `xyzlcu check --permission accessibility` in the terminal, or call the MCP tool `check` with `{"permission":"accessibility"}`. For screenshots use `screen-recording`. The permission name and its true/false result are usually enough. Raw `whoami` and `check` output can include account paths and process identifiers.
 
 ## Reporting host compatibility
 
-Specify how you connected the client, which operation you tried and what the target window did. For example, a background-edit report can record whether the chosen field changed, whether a second document stayed unchanged and whether the target came to the foreground. Use the version of the host application when it affects reproducibility.
+For a background-edit report, use two blank documents called A and B. State which one you selected, which one was frontmost, which app and version supplied the controls, and whether the chosen field changed. Replace window titles, real document text, screenshots and local paths with example values. For a feature request, choose **Feature request** and describe the task, today's result and an observable result that would meet your need. [Feature request template](.github/ISSUE_TEMPLATE/feature_request.md)
 
 ## Preparing a pull request
 
-1. Create a branch from `main`. Keep the runtime dependency-free and local to macOS.
-2. Build with `./build.sh` using the Swift toolchain from Xcode or Command Line Tools. Run `swift test` and `./scripts/selftest.sh`.
-3. For changes to background window selection or input, run `python3 -B scripts/identity_integration_test.py build/xyzlcu-core --focus` in a graphical session. The test creates disposable windows. Report skipped checks and their reasons.
-4. Describe the user-visible change and the test results. Update both language editions of the README when commands or behavior change. [English README](README.md) · [中文说明](README.zh-CN.md)
+Create a branch from the current `main`. For runtime changes, use macOS with Xcode or Command Line Tools and Python 3. From the source checkout, run the following commands. The build produces a client and core under `build/`. These checks can run without granting Accessibility or Screen Recording.
 
-Features for bypassing bot detection, solving captchas or disguising automation as human input fall outside the project’s scope. Contributions use the project’s [MIT License](LICENSE).
+```sh
+./build.sh
+swift test
+./scripts/selftest.sh
+```
 
-## 中文
+If you change window selection or background input, also run the focus test in a logged-in graphical session. It creates two disposable test windows. For changes to locked screenshots, run the capture test in the same way.
 
-请用临时文稿复现问题，说明 XYZLCU 版本、macOS 主版本、命令行或 MCP 调用方式、预期结果和实际结果。权限问题请在出错的客户端里使用 `check --permission` 检查对应权限。公开报告可提供错误码和授权状态，请先移除用户名、绝对路径、窗口标题及实际文稿内容。涉及漏洞时请使用私密渠道。[安全说明](SECURITY.md)
+| Change | Command after building |
+| --- | --- |
+| Window selection or input | `python3 -B scripts/identity_integration_test.py build/xyzlcu-core --focus` |
+| Locked window capture | `python3 -B scripts/identity_integration_test.py build/xyzlcu-core --lock-capture` |
+
+Describe the change that users will see and list the checks you ran, including the reason for each skip. Use the [pull request template](.github/pull_request_template.md) to record the results. The integration report under `build/` contains local paths. Share the pass/skip/fail summary and a redacted explanation. When commands or behavior change, update the corresponding instructions in both languages. [English README](README.md) · [中文说明](README.zh-CN.md)
+
+Keep the runtime local to macOS and free of third-party dependencies. Features for bypassing bot detection, solving captchas or disguising automation as human input fall outside the project’s scope. Contributions use the project’s MIT license. The community guidelines explain how to report conduct concerns. [MIT License](LICENSE) · [Code of conduct](CODE_OF_CONDUCT.md)
+
+## 中文提报步骤
+
+1. 在仓库的 **Issues → New issue** 中选 **Bug report** 或 **Feature request**。漏洞、意外泄露或操作串窗请先看[私密报告说明](SECURITY.md)。
+2. 用空白测试文稿复现，写明 `xyzlcu --version` 的结果、macOS 主版本、调用方式、复现步骤、预期和实际结果。用 A、B 代替真实窗口标题。
+3. 遇到重复授权时，从出错的客户端检查。例如在 MCP 的 `check` 工具传入 `{"permission":"accessibility"}`；在终端运行 `xyzlcu check --permission accessibility`。报告权限名、结果和弹窗出现在哪一步即可。
+4. 提交代码时，列出实际运行的检查、失败或跳过的原因。文档改动可列出检查过的链接、命令或操作步骤。

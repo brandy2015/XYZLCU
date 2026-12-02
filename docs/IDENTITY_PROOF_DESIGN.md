@@ -1,6 +1,8 @@
 # XYZLCU v0.8.0 identity proof design
 
-> This is the historical identity-proof proposal for 0.8.0. The ordinary commands available in 0.12.2 use the focus and lock controls described in the current guide. Interpret the all-entry-point refusals below as requirements of the proposed consumer protocol. [Current guide](../README.md) · [Security policy](../SECURITY.md)
+> Historical proposal for developers integrating the strict identity protocol. For everyday tasks such as selecting a window, editing text or taking a screenshot, use the [current user guide](USER_GUIDE.md) or the [中文操作指南](USER_GUIDE.zh-CN.md).
+
+For the implementation delivered in 0.8.0, see the [verification report](IDENTITY_PROOF_VERIFICATION.md). For the later caller-selected screenshot route, see the [practical capture contract](IDENTITY_PROOF_PRACTICAL.md). To inspect the installed executor from a terminal, run `xyzlcu capabilities --json` and read `consumer_available`, `legacy_computer_control` and `practical_window_capture` separately. [Security policy](../SECURITY.md)
 
 Status: **Phase L2 — security critique incorporated; design only**, 2026-11-15. This document proposes a protocol and release gates; it does not implement them, enable XYZStudio tools, or assert runtime acceptance. Baseline: XYZLCU version 0.7.1; Swift executor `Sources/xyzlcu/main.swift`, C relay `Sources/client/xyzlcu.c`, `Package.swift`, and `build.sh`. No version bump is part of L1/L2. Findings and evidence are in [IDENTITY_PROOF_REVIEW.md](IDENTITY_PROOF_REVIEW.md); see §14 for review changes.
 
@@ -24,7 +26,9 @@ Normative terms MUST, MUST NOT and SHOULD describe the proposed v0.8.0 contract.
 8. The default protected-app policy applies before capture, AX access, actions and launch, including owner-picker thumbnails. A picker exception permits discovery metadata, not protected content.
 9. Identity proof is evidence, not a permission grant. XYZStudio still owns tier, desktop-chat origin, single-use approval, lock/revisions, deadlines, kill, parent supervision, audit and output-publication gates.
 
-### 1.1 What already exists in 0.7.1
+### 1.1 Baseline observed in 0.7.1
+
+The source descriptions and approximate line references in this section describe the 0.7.1 snapshot reviewed in November 2026.
 
 Current targeted-window screenshots already use ScreenCaptureKit: `shareableContent` / `grab` / `captureWindowStream` / `captureSCK` in `main.swift` (approximately lines 1573–1860). There is no `CGWindowListCreateImage` call in the current Swift source. macOS 14+ uses `SCScreenshotManager` and live streams; macOS 13 has a one-frame `SCStream` route. Targeted capture rejects `--cli` and does not crop a full-display screenshot. v0.8.0 preserves and hardens these paths; adding modern picker thumbnails is still new work. Any deprecated window-image API in downstream picker code is replaced with this SCK service, not a desktop crop.
 

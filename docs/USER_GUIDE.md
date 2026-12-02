@@ -1,0 +1,87 @@
+# XYZLCU user guide
+
+[简体中文](USER_GUIDE.zh-CN.md) · [Install, verify and try XYZLCU](../README.md) · [0.12.2 release notes](RELEASE_NOTES_0.12.2.md)
+
+Use **focus mode** to let an assistant edit one document while you use the mouse in another app. To save just a picture of a window, you can use an ordinary window lock with Screen Recording permission. Both workflows start by identifying the window and end by releasing it.
+
+## Connect Codex or another MCP client
+
+For a first session with Codex, Claude or Cursor, follow the setup steps for your app and copy the chat prompts to try them on a blank document. [Agent quickstart](AGENT_QUICKSTART.md)
+
+Install XYZLCU using the README and run `xyzlcu --version` in Terminal. The expected output is `xyzlcu 0.12.2`.
+
+**With the Codex CLI installed**, register the local server and inspect its configuration. These commands use the installer's default location. If you installed elsewhere, use the absolute path to your installed `xyzlcu-core`.
+
+```sh
+codex mcp add xyzlcu -- "$HOME/.local/bin/xyzlcu-core" mcp
+codex mcp get xyzlcu
+```
+
+**For clients that accept JSON**, run `xyzlcu mcp-config` and merge the `xyzlcu` entry under `mcpServers` into the client's existing settings. Keep any other servers. Reconnect the client or open a new session and call `focus_status`. The `active` field tells you whether a focus window is already selected. If another task is using it, let that task finish before selecting a new window.
+
+| Task | MCP tool | Example arguments |
+| --- | --- | --- |
+| List TextEdit windows | `windows` | `{"app":"com.apple.TextEdit"}` |
+| Select one window | `focus` | `{"action":"start","window_id":123}` using an actual `id` from the list |
+| Read controls | `observe` | `{"snapshot":true}` |
+| Replace the body of the test document | `set_text` | `{"role":"AXTextArea","text":"Meeting Thursday at 15:00"}` |
+| Wait for text to appear | `wait_text` | `{"text":"Meeting Thursday at 15:00","timeout":5}` |
+| Release the window | `focus` | `{"action":"stop"}` |
+
+## Select a window and its controls from Terminal
+
+1. Open a blank test document in TextEdit and run `xyzlcu windows --app com.apple.TextEdit`. The `id` field identifies a window. The `pid` identifies its process, which may own several windows. If titles are blank or similar, minimize unrelated windows and check the position and dimensions of the remaining target.
+2. Run `xyzlcu focus start --app com.apple.TextEdit --window-id 123`, replacing 123 with the **window ID** you checked. Run `xyzlcu focus status` and verify `app`, `windowId`, and that `active` and `available` are both `true`. The border is a visual cue. Add `--no-border` to the start command if you prefer to hide it.
+3. Run `xyzlcu observe` to read the window and `xyzlcu ax --compact --text` to see control roles and names. The compact listing shows short role names. For example, `TextArea` is `AXTextArea` in a command, and `Button` is `AXButton`. If the blank document has one `TextArea`, try the two commands below. The first **replaces the entire field**. The second reports its `value` so you can check the result.
+
+```sh
+xyzlcu set-text --role AXTextArea "Meeting Thursday at 15:00"
+xyzlcu value --role AXTextArea
+```
+
+If several controls share a role, target one by the actual `--title` and `--role` you observed. To use numbered controls from Terminal, start the service with `xyzlcu serve --background`, then run `xyzlcu ax --compact --text`. For example, `xyzlcu value --ref 3` reads control 3 from that listing. References belong to the process that produced them. List controls again after switching windows or after the interface changes. For repeated reads, `xyzlcu observe --snapshot` can return a `snapshot` token. Supply it to `xyzlcu observe --since TOKEN`. The field `unchanged: true` means the newly read summary matches.
+
+To work in another document, use `xyzlcu focus switch --window-id 456` with its actual window ID. A failed switch keeps the previous selection, so check `focus status` before writing again. Finish with `xyzlcu focus stop` and check that the status reports `active: false`. With the default configuration, Terminal and MCP sessions running under the same account share the window binding. Switching or stopping in one session affects the other.
+
+### Find a button or scroll to a control
+
+Within an active focus session, use the control role and title reported by `ax --compact --text`. For example, in an app that exposes a button called “Show Details”, `xyzlcu find --role AXButton --title "Show Details"` locates it. Use `xyzlcu scroll-to --role AXButton --title "Show Details"` to bring it into view, then `xyzlcu press --role AXButton --title "Show Details"` if you intend to open it. Run `observe` again to check whether the details appeared. The corresponding MCP tools are `find`, `scroll_to` and `press`, each taking `{"role":"AXButton","title":"Show Details"}`. Substitute the label from your app.
+
+## Capture one window
+
+For an image of one window, grant Screen Recording to the host performing the capture, then use an ordinary window lock. Inspect `xyzlcu focus status` and `xyzlcu lock --status` first. If another task owns the current window, let that task finish before starting the capture.
+
+Take the `pid` and `id` from the **same row** of `xyzlcu windows --app com.apple.TextEdit` and replace both example numbers below. The `&&` ensures the screenshot runs only after the lock succeeds. Work in a writable directory and choose a fresh filename.
+
+```sh
+xyzlcu lock --pid 1234 --window-id 123 && \
+  xyzlcu screenshot --out test-window.png
+```
+
+Open the PNG to verify the result. A lock reporting `axWindow: false` can still be used for capture through Screen Recording. Run `xyzlcu unlock` to release the ordinary lock when finished or after an error. The corresponding release command for a focus session is `xyzlcu focus stop`. Developers who need before-and-after checks against a caller-supplied window binding can use the [practical capture interface](IDENTITY_PROOF_PRACTICAL.md).
+
+## Resolve permission prompts and other common problems
+
+Run diagnostics in **the client where the operation failed**. macOS may attribute access to Terminal, the desktop MCP client, or the app that launched a background service.
+
+| Symptom | What to do | What to check |
+| --- | --- | --- |
+| Terminal reports `command not found: xyzlcu` | With the default installation, run `"$HOME/.local/bin/xyzlcu" --version`. If it works, add `export PATH="$HOME/.local/bin:$PATH"` to your shell startup file (such as `~/.zshrc` for zsh). | Open a new terminal and run `xyzlcu --version`. |
+| Reading or editing controls fails | Run `xyzlcu check --permission accessibility`, or call MCP `check` with `{"permission":"accessibility"}`. Find the host listed in `responsibleProcessInfo` under System Settings → Privacy & Security → Accessibility. | Check again in the original client. The `accessibility` field should be `true`. |
+| Controls work, but screenshots fail | Check `screen-recording` the same way and enable Screen Recording for the reported host. If recording input events reports a missing permission, check `input-monitoring`. | Look for `screenRecording` or `inputMonitoring` in the original client's result. |
+| Prompts continue after granting access | Compare the host identities from both checks. With a window already bound, follow `settingsGuidance` in System Settings. A prompt from the MCP client to approve an individual tool call is managed by that client. | Try a read-only `observe` in the same client. If macOS asks you to quit and reopen the host, reconnect and check again. |
+| Window absent or `FOCUS_TARGET_UNAVAILABLE` | Restore a minimized window and list it again using `windows --app`. A reopened document may have a new window ID. | Switch to the new ID and verify `windowId` and `available` in `focus status`. |
+| `FOCUS_SCOPE_REFUSED` or a button does not respond | Use `observe` to look for a control inside the window. Focus supports accessibility actions offered by the app. Custom controls, dragging, and app-wide menus can require manual interaction. | Check the resulting value or visible state. Some apps bring themselves forward in response to an action. |
+| `LOCK_FAILED` after choosing a window | Inspect `focus status` and `lock --status`. After a failed focus start, start again with the correct window or run `focus stop`. After a failed ordinary lock, lock the intended window again or run `unlock`. | Verify the expected state before performing the next action. |
+| A numbered reference fails | Run `ax --compact` again in the same Terminal service or MCP connection and use the new number, or select by role and title. | Read the control or check its name before writing. |
+| An upgrade still reports an old version | Run `command -v xyzlcu` and `xyzlcu --client-version` to check the installed path and client version. Reconnect MCP. If you use the Terminal service, run `xyzlcu serve --stop` when it is idle, then `xyzlcu serve --background`. | `xyzlcu --version` should return `xyzlcu 0.12.2`. To roll back, run `python3 install_pair.py --rollback` from the extracted folder. This requires a previous complete installation. |
+
+## Disconnect or uninstall
+
+1. Finish your current task and run `xyzlcu focus stop` to release a focus session, or `xyzlcu unlock` for an ordinary lock. Check `xyzlcu serve --status`. If the service is running, stop it with `xyzlcu serve --stop`.
+2. If you registered the server with the Codex command above, run `codex mcp remove xyzlcu`. In a JSON-configured client, remove the `xyzlcu` entry under `mcpServers` and disconnect or restart the connection. You can stop here to pause use.
+3. To uninstall the default installation, press **⌘⇧G** in Finder and open `~/.local/bin`. Press **⌘⇧.** to show hidden items. Move `xyzlcu`, `xyzlcu-core` and `.xyzlcu-install` to the Trash. The last folder includes the copy used for rollback. If you chose a custom installation directory, use that directory instead. macOS permissions belong to the host. Revoking Terminal or the MCP client's access in System Settings affects other tools running in the same host.
+
+## Report a problem
+
+To report a problem, include the version, the command or tool name, the relevant permission booleans, the error code and the smallest steps that reproduce it. Review window titles, document text, screenshots and account paths before sharing diagnostics. [Reporting issues and contributing](../CONTRIBUTING.md) · [Private security reports](../SECURITY.md)

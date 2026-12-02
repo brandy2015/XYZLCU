@@ -1,6 +1,6 @@
 # XYZLCU 0.8.0 identity verification
 
-> Historical results for the fail-closed 0.8.0 build. Ordinary CLI, MCP and daemon control resumed in later versions. The counts and all-entry-point refusal tests below belong to 0.8.0. The published report omits personal installation paths, host identifiers and local build fingerprints. [User guide](../README.md) · [Security policy](../SECURITY.md)
+> Historical test results for maintainers reviewing the 0.8.0 identity interface. The counts below apply to that release. For window control and permissions in 0.12.2, see the [user guide](USER_GUIDE.md) or the [中文操作指南](USER_GUIDE.zh-CN.md).
 
 Phase L3, 2026-11-15. Implements a conservative, bounded portion of the revised [design](IDENTITY_PROOF_DESIGN.md) and [review](IDENTITY_PROOF_REVIEW.md). This report does **not** accept XYZStudio computer tools. All consumer operation admission remains unavailable.
 
@@ -24,7 +24,7 @@ No flag enables unavailable capabilities. An unsigned/ad-hoc fixture or matching
 
 The 0.8.0 release used the Xcode SDK to build universal arm64 and x86_64 binaries. Their ad-hoc signing identifiers were `com.xyztech.xyzlcu` (core) and `com.xyztech.xyzlcu.client` (client). Runtime testing covered Apple Silicon. Intel slices received build and signature checks. No runtime acceptance was recorded for macOS 13 or 14 capture.
 
-Commands run:
+The release team ran the following commands from the source checkout during the 0.8.0 verification. In a current checkout, these scripts use the current source and binaries. To choose an individual 0.12.2 background-window check, use the [current regression checklist](TODO.md).
 
 ```sh
 ./build.sh

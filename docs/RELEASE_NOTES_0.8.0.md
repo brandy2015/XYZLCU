@@ -1,6 +1,6 @@
 # XYZLCU 0.8.0 release notes
 
-This historical release introduced process identity diagnostics, strict request and proof schemas, protected-app policy checks and a disposable verification app. For the current CLI and MCP features, use the [user guide](../README.md).
+This historical release introduced process identity diagnostics, strict request and proof schemas, protected-app policy checks and a disposable verification app. The public Releases page now carries 0.12.2. For installation and ordinary window control, see the [0.12.2 release notes](RELEASE_NOTES_0.12.2.md) and the [user guide](USER_GUIDE.md).
 
 ## Behavior in 0.8.0
 
@@ -17,4 +17,4 @@ The release ZIP contained universal arm64 and x86_64 client and core binaries wi
 
 ## 中文
 
-0.8.0 引入了进程身份诊断，同时暂停了普通控制路径。这是该历史版本的行为。当前版本的窗口专注、后台输入、截图和授权方法见[中文使用说明](../README.zh-CN.md)。
+0.8.0 引入了进程身份诊断，同时暂停了普通控制路径。这是该历史版本的行为。公开下载现提供 0.12.2。当前版本的窗口专注、后台输入、截图和按需授权方法见[中文操作指南](USER_GUIDE.zh-CN.md)。

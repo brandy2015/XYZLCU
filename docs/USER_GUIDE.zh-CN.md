@@ -1,0 +1,87 @@
+# XYZLCU 用户手册
+
+[English](USER_GUIDE.md) · [安装、校验和首次试用](../README.zh-CN.md) · [0.12.2 更新说明](RELEASE_NOTES_0.12.2.md)
+
+如果你想让助手操作一份文稿，自己在另一款应用里继续用鼠标，请使用 **专注模式**。只需取一张窗口截图时，可以单独使用窗口锁。两种方式都应先选定窗口，并在任务结束时释放它。
+
+## 在 Codex 或其他 MCP 客户端中使用
+
+第一次使用 Codex、Claude 或 Cursor 时，可按客户端选择接入步骤，再复制聊天示例，在一份空白文稿里试用。[智能体入门指南](AGENT_QUICKSTART.zh-CN.md)
+
+先按首页安装，在终端运行 `xyzlcu --version`，确认显示 `xyzlcu 0.12.2`。
+
+**已安装 Codex CLI** 的用户可以用下面两行注册并查看本地工具。这里使用安装器的默认路径。如果你选过其他安装目录，请换成那个目录中的 `xyzlcu-core` 绝对路径。
+
+```sh
+codex mcp add xyzlcu -- "$HOME/.local/bin/xyzlcu-core" mcp
+codex mcp get xyzlcu
+```
+
+**接受 JSON 配置的客户端**可以运行 `xyzlcu mcp-config`，把输出中 `mcpServers` 下面的 `xyzlcu` 条目合并到现有设置，保留其他工具。重新连接客户端或打开新会话，用 `focus_status` 查看状态。返回结果中的 `active` 表示是否已选定专注窗口。如果另一项任务正在使用它，等那项任务结束后再选新窗口。
+
+| 你想做什么 | MCP 工具 | 参数示例 |
+| --- | --- | --- |
+| 列出文本编辑的窗口 | `windows` | `{"app":"com.apple.TextEdit"}` |
+| 选中其中一扇窗口 | `focus` | `{"action":"start","window_id":123}`，把 123 换成返回的 `id` |
+| 只读查看控件 | `observe` | `{"snapshot":true}` |
+| 替换测试文稿的正文 | `set_text` | `{"role":"AXTextArea","text":"周四 15:00 开会"}` |
+| 等待界面出现指定文字 | `wait_text` | `{"text":"周四 15:00 开会","timeout":5}` |
+| 结束专注 | `focus` | `{"action":"stop"}` |
+
+## 在终端选对窗口和控件
+
+1. 在“文本编辑”打开空白测试文稿，运行 `xyzlcu windows --app com.apple.TextEdit`。输出里 `id` 是窗口编号，`pid` 是应用进程号。同一进程可有多扇窗口。标题为空或相似时，先收起无关窗口，再根据位置和大小确认目标。
+2. 运行 `xyzlcu focus start --app com.apple.TextEdit --window-id 123`，把 123 换成已确认的 **窗口编号**。运行 `xyzlcu focus status`，核对 `app`、`windowId`，以及 `active` 和 `available` 均为 `true`。跑边只是视觉提示。启动时加 `--no-border` 可以关闭它。
+3. 运行 `xyzlcu observe` 查看内容，再用 `xyzlcu ax --compact --text` 查看控件角色和名称。紧凑列表里显示的是简称。例如，列表中的 `TextArea` 在命令里写作 `AXTextArea`，`Button` 写作 `AXButton`。如果空白文稿只有一个 `TextArea`，可以运行下面两行。第一行会**替换整个文本框**，第二行读取 `value` 供核对。
+
+```sh
+xyzlcu set-text --role AXTextArea "周四 15:00 开会"
+xyzlcu value --role AXTextArea
+```
+
+若有多个相同角色的控件，用实际出现的 `--title` 和 `--role` 一起定位。若要按编号选择，在终端先运行 `xyzlcu serve --background`，再运行 `xyzlcu ax --compact --text`。例如，可用 `xyzlcu value --ref 3` 核对刚列出的第 3 号控件。编号只在保存它们的同一进程中有效。切换窗口或界面变化后，重新列出控件。反复读取同一界面时，可用 `xyzlcu observe --snapshot` 取出 `snapshot` 字段，再把它传给 `xyzlcu observe --since TOKEN`。`unchanged: true` 表示这次读到的摘要相同。
+
+要改另一份文稿，运行 `xyzlcu focus switch --window-id 456`，用新窗口的实际编号替换 456。切换失败会保留原选择，应先查 `focus status` 再继续写入。完成后运行 `xyzlcu focus stop`；再查状态应为 `active: false`。默认配置下，这个账户的终端和 MCP 会话共享窗口绑定。在一个会话里切换或停止专注，也会影响另一个会话。
+
+### 查找按钮、滚动并展开内容
+
+在已启动的专注会话中，以 `ax --compact --text` 返回的角色和名称为准。假设列表中有名为“展开详情”的按钮，先运行 `xyzlcu find --role AXButton --title "展开详情"` 查找它，再用 `xyzlcu scroll-to --role AXButton --title "展开详情"` 将它移入可见区域。确定要打开时，运行 `xyzlcu press --role AXButton --title "展开详情"`，再用 `observe` 确认详情是否出现。MCP 中对应的工具是 `find`、`scroll_to` 和 `press`，都可以传入 `{"role":"AXButton","title":"展开详情"}`。请将示例名称换成你在应用中看到的名称。
+
+## 只截取指定窗口
+
+若只想为某扇窗口保存图片，可让实际执行截图的宿主获得屏幕录制权限，再用普通窗口锁。先用 `xyzlcu focus status` 和 `xyzlcu lock --status` 确认当前会话状态。若仍在执行别的任务，先完成那个任务，再开始截图。
+
+从 `xyzlcu windows --app com.apple.TextEdit` 的**同一行**取 `pid` 和 `id`，将下面两个示例数字分别替换。两行之间的 `&&` 确保只有成功锁定目标才会截图。在可写目录执行，选择一个新文件名。
+
+```sh
+xyzlcu lock --pid 1234 --window-id 123 && \
+  xyzlcu screenshot --out test-window.png
+```
+
+打开生成的 PNG 核对内容。看到 `axWindow: false` 仍可以尝试截图，这条路径使用屏幕录制权限。完成或遇到错误后，运行 `xyzlcu unlock` 释放普通锁。专注会话对应的结束命令是 `xyzlcu focus stop`。开发者如需核对截取前后的窗口绑定，可查阅 [practical 截图接口](IDENTITY_PROOF_PRACTICAL.md)。
+
+## 权限反复提示或操作失败
+
+从**实际失败的那个客户端**检查。终端和桌面客户端可能对应不同的 macOS 授权宿主；使用后台服务时，启动服务的应用也可能是宿主。
+
+| 现象 | 怎么处理 | 如何确认 |
+| --- | --- | --- |
+| 终端提示 `command not found: xyzlcu` | 默认安装后，可先运行 `"$HOME/.local/bin/xyzlcu" --version`。若成功，把 `export PATH="$HOME/.local/bin:$PATH"` 加入当前 shell 的启动文件，zsh 用户可用 `~/.zshrc`。 | 新开终端，运行 `xyzlcu --version`。 |
+| 读取或编辑控件失败 | 终端运行 `xyzlcu check --permission accessibility`，MCP 调用 `check` 并传入 `{"permission":"accessibility"}`。按 `responsibleProcessInfo` 在“系统设置 → 隐私与安全性 → 辅助功能”中找到宿主。 | 在原客户端复查，`accessibility` 应为 `true`。 |
+| 能读取控件，截图却失败 | 用同样方法检查 `screen-recording`，在屏幕录制设置中为返回的宿主开启。录制操作时如提示监听输入，再检查 `input-monitoring`。 | 原客户端的 `screenRecording` 或 `inputMonitoring` 显示对应状态。 |
+| 已经授权，仍反复询问 | 比较两次检查返回的宿主。已有焦点绑定时按 `settingsGuidance` 手动开启。工具每次运行前由客户端弹出的批准框由客户端管理。 | 回到同一客户端执行只读 `observe`。若系统明确要求退出并重新打开宿主，在重新连接后再查。 |
+| 找不到窗口或收到 `FOCUS_TARGET_UNAVAILABLE` | 恢复已最小化的窗口，用 `windows --app` 重新列出。窗口重新打开后编号可能改变。 | 切换到新编号，再核对 `focus status` 的 `windowId` 和 `available`。 |
+| 收到 `FOCUS_SCOPE_REFUSED`，或某个按钮操作失败 | 用 `observe` 查窗口内是否有可操作的控件。专注模式支持目标应用提供的辅助功能动作；自绘按钮、拖动和应用级菜单可能需要手动操作。 | 查看控件值或可见状态；有些应用响应动作时可能自行来到前台。 |
+| 选窗后收到 `LOCK_FAILED` | 用 `focus status` 和 `lock --status` 查看状态。若启动专注失败，用正确的窗口编号重新启动或运行 `focus stop`。若普通锁失败，重新锁定目标或运行 `unlock`。 | 执行下一条操作前，先确认状态符合预期。 |
+| `--ref` 失效，或第二次调用找不到编号 | 在同一终端后台服务或同一 MCP 连接重新运行 `ax --compact`，然后用新编号，或改用角色和标题。 | 先读回控件或核对名称，再执行写入。 |
+| 升级后仍显示旧版本 | 运行 `command -v xyzlcu` 和 `xyzlcu --client-version` 核对安装位置与客户端版本，重新连接 MCP。使用终端服务时，在空闲时执行 `xyzlcu serve --stop`，再执行 `xyzlcu serve --background`。 | `xyzlcu --version` 显示 `xyzlcu 0.12.2`。若要回退，在解压目录运行 `python3 install_pair.py --rollback`，这需要曾经安装过一整套旧版。 |
+
+## 停用或卸载
+
+1. 完成手头任务，执行 `xyzlcu focus stop` 结束专注。如果用的是普通窗口锁，执行 `xyzlcu unlock`。运行 `xyzlcu serve --status`，如果显示服务正在运行，用 `xyzlcu serve --stop` 停止它。
+2. 如果按上面的 Codex 步骤注册过服务，运行 `codex mcp remove xyzlcu`。对于使用 JSON 的客户端，移除 `mcpServers` 中的 `xyzlcu` 条目，然后断开或重启该连接。只想暂停使用的话，到这里即可。
+3. 如需卸载默认安装的程序，在访达按 **⌘⇧G** 打开 `~/.local/bin`，按 **⌘⇧.** 显示隐藏项目。将 `xyzlcu`、`xyzlcu-core` 和 `.xyzlcu-install` 这三项移到废纸篓。最后一项含供回退的上一套程序。若使用自定义安装目录，请在那个目录处理这三项。macOS 权限属于运行它的宿主，在系统设置中撤销终端或 MCP 客户端的权限会影响同一宿主中的其他工具。
+
+## 反馈问题
+
+向项目反馈时，提供版本、失败的命令或工具名、权限布尔值、错误代码和最小复现步骤即可。窗口标题、文稿、截图、诊断输出里的账户路径都可能含隐私，请先检查再分享。[问题反馈与贡献](../CONTRIBUTING.md) · [私密安全报告](../SECURITY.md)

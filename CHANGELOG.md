@@ -1,5 +1,9 @@
 # Changelog
 
+The public download is **0.12.2** for macOS 13 and later. Earlier entries document behavior and migration history. For installation, checksums and first use, start with the [0.12.2 release notes](docs/RELEASE_NOTES_0.12.2.md) or the [中文入门说明](README.zh-CN.md).
+
+If you are returning from 0.8.x to operate one window, start with the ordinary `windows` and `focus` commands in the [user guide](docs/USER_GUIDE.md). The strict identity protocol and the explicitly selected practical screenshot interface have their own requirements.
+
 ## 0.12.2 — 2026-12-02
 
 - Filter the ordinary window list by PID, exact app name or bundle ID in both the CLI and MCP. The previous CLI accepted a PID and returned other apps' windows.
@@ -49,6 +53,8 @@
 - Add deterministic mismatch/policy/hash/strict-separation tests and extend the owned background fixture for practical capture with explicit TCC SKIP behavior. The release checks exercised the practical capture path alongside historical CLI behavior.
 
 ## 0.8.0 — 2026-11-15
+
+For the original compatibility limits and verification results, see the [archived 0.8.0 release notes](docs/RELEASE_NOTES_0.8.0.md).
 
 - Add strict identity protocol/schema, duplicate-key rejecting bounded JSON parser, canonical hashing, injectable guarded coordinator, single-use request nonce ledger, and atomic host pending-response consumption. Real Swift tests cover process/signature/window/AX replacement, policy, publication, nonce and schema failures with zero-dispatch assertions.
 - Add native execution-time process observation and complete expected-process revalidation, including kernel seconds/microseconds, boot, executable file/digest, runtime/static signing and nonce echo. Diagnostic process observations remain separate from content Success proofs.

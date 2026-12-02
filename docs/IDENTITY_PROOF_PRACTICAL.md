@@ -1,6 +1,6 @@
-# Practical window capture — v0.8.1
+# Practical window capture for integrators
 
-> This interface was introduced in 0.8.1 and remains available when explicitly selected. Ordinary CLI, MCP and daemon commands in 0.12.2 use separate controls. The historical test counts below apply to 0.8.1. [Current guide](../README.md) · [Security policy](../SECURITY.md)
+This direct CLI interface was introduced in 0.8.1 and remains available in 0.12.2. It is for an integration that already holds the user's approved process and window binding. For a regular screenshot of a window selected with `focus` or `lock`, follow the [user guide](USER_GUIDE.md) or the [中文操作指南](USER_GUIDE.zh-CN.md).
 
 `strict` remains the default and retains the v0.8.0 refusals. An owner may explicitly choose `practical` for one window screenshot when the residual risks below are acceptable. This choice does not enable AX reads, input, actions, activation, `open-app`, broad/display capture, legacy locks, daemon/batch/MCP capture, or XYZStudio consumer admission. A model must not choose this mode automatically, infer consent from a version number, or refresh a stale binding to follow another window.
 
@@ -15,6 +15,8 @@ The protected-app denylist remains enforced before content acquisition. It canno
 The proof is unsigned diagnostic evidence. There is no authenticated controller/executor session, HMAC, replay ledger, request deadline, or OS attestation for this route. The trusted caller owns the user's lock, mode consent, nonce lifecycle, response consumption and cancellation policy. Same-UID hostile processes are outside the filesystem isolation provided by 0700/0600. Ad-hoc identity pins code contents; it does not establish publisher trust or notarization. Strict consumer capability remains unavailable.
 
 ## CLI and transport
+
+Run `xyzlcu capabilities --json` from your intended terminal host and inspect `practical_window_capture.available`. If it is false, check the OS version and run `xyzlcu check --permission screen-recording` through the same host. If your integration does not already have a frozen binding, the [fixture test](#run-the-disposable-fixture) provides a disposable example.
 
 The only admitted form is a direct, top-level invocation:
 
@@ -156,7 +158,7 @@ Codes identify the first failed gate; multiple changes need not all be reported.
 
 ## Minimal inherited-FD example
 
-Run the example from a checkout after `./build.sh`. Save the frozen `expected` object (both `process` and `window`) in a private file and set `EXPECTED_WINDOW_JSON` to its path. Use a target the owner explicitly selected for practical capture.
+Run the Python 3 example from the root of a source checkout after `./build.sh`. Save your integration's frozen `expected` object (both `process` and `window`) in a private file, then set `EXPECTED_WINDOW_JSON` to that file's path in the environment. Use a target the owner explicitly selected for practical capture. The example verifies the encoded bytes in memory and removes its temporary image when it finishes.
 
 ```python
 import base64, hashlib, json, os, secrets, subprocess, tempfile
@@ -167,33 +169,44 @@ with open(os.environ["EXPECTED_WINDOW_JSON"], encoding="utf-8") as f:
 nonce = base64.urlsafe_b64encode(secrets.token_bytes(32)).decode().rstrip("=")
 request = {"schema_version": 1, "nonce": nonce, "expected": expected,
            "format": "png", "max_pixel_edge": 1024}
-# mkdtemp creates the private directory; realpath avoids /tmp symlink aliases.
-output_dir = os.path.realpath(tempfile.mkdtemp(prefix="xyzlcu-capture-",
-    dir=os.path.realpath(tempfile.gettempdir())))
-os.chmod(output_dir, 0o700)
-with tempfile.TemporaryFile(mode="w+b") as request_file:
-    request_file.write(json.dumps(request, separators=(",", ":")).encode())
-    request_file.flush()
-    request_file.seek(0)
-    completed = subprocess.run([
-        core, "screenshot", "--assurance", "practical",
-        "--request-fd", str(request_file.fileno()), "--output-dir", output_dir, "--json"
-    ], pass_fds=(request_file.fileno(),), capture_output=True, text=True)
-response = json.loads(completed.stdout)
-if completed.returncode or not response.get("ok"):
-    raise RuntimeError(response)  # no fallback or automatic rebind
-assert response["proof"]["assurance"] == "practical"
-assert response["proof"]["nonce"] == nonce
-assert response["proof"]["observed_pre"] == expected
-assert response["proof"]["observed_post"] == expected
-with open(response["result"]["path"], "rb") as f:
-    image = f.read()
-assert len(image) == response["proof"]["image"]["byte_length"]
-assert hashlib.sha256(image).hexdigest() == response["proof"]["image"]["sha256"]
-# The caller owns the successful image and directory and removes them when done.
+# Use the real path of the temporary folder so the path contains no /tmp alias.
+with tempfile.TemporaryDirectory(dir=os.path.realpath(tempfile.gettempdir())) as output_dir:
+    os.chmod(output_dir, 0o700)
+    with tempfile.TemporaryFile(mode="w+b") as request_file:
+        request_file.write(json.dumps(request, separators=(",", ":")).encode())
+        request_file.flush()
+        request_file.seek(0)
+        completed = subprocess.run([
+            core, "screenshot", "--assurance", "practical",
+            "--request-fd", str(request_file.fileno()), "--output-dir", output_dir, "--json"
+        ], pass_fds=(request_file.fileno(),), capture_output=True, text=True)
+    response = json.loads(completed.stdout)
+    if completed.returncode or not response.get("ok"):
+        raise RuntimeError(response.get("code", "capture failed"))
+    proof = response["proof"]
+    if (proof["assurance"] != "practical" or proof["nonce"] != nonce
+            or proof["observed_pre"] != expected or proof["observed_post"] != expected):
+        raise ValueError("Capture did not match the supplied request")
+    with open(response["result"]["path"], "rb") as f:
+        image = f.read()
+    if (len(image) != proof["image"]["byte_length"]
+            or hashlib.sha256(image).hexdigest() != proof["image"]["sha256"]):
+        raise ValueError("Image size or digest did not match the proof")
+    print("Verified", len(image), "encoded bytes")
 ```
 
 If the parent directory applies an inherited ACL, the output is refused; the owner must prepare an ACL-free private destination. The CLI does not edit TCC or owner policy to make the example succeed.
+
+## Run the disposable fixture
+
+On a Mac with a graphical session, run these commands from the root of the source checkout.
+
+```sh
+./build.sh
+./scripts/practical_integration_test.sh
+```
+
+The script creates temporary windows and prints the result for each check. A pixel-capture `SKIP` means that capture remains unverified on that host. The full report defaults to `build/practical-integration-results.json` and may contain paths and process information. Share only the relevant result after removing identifying details. [Security policy](../SECURITY.md)
 
 ## Historical verification for 0.8.1
 
@@ -202,5 +215,3 @@ The deterministic test suite covers all process/window pin mismatches at both pr
 The unchanged strict fixture suite passed 22 PASS / 4 provider SKIP / 0 FAIL; its final `bg_selftest.sh` wrapper repeat had 21 PASS / 5 SKIP / 0 FAIL, with the extra SKIP recording externally moved pointer metadata between passive snapshots. No pointer event was posted. Strict AX/window-instance/surface-provider positives remain unavailable. These wrapper repeats are duplicate coverage, not additional distinct tests. The published practical Request/Success schema was validated against both real fixture proofs. Intel slices were compiled and signature-verified; runtime tests used native Apple Silicon.
 
 An independent agent reviewed the production diff before commit and reviewed the fixes again. Its native ad-hoc schema compatibility and macOS ACL privacy findings were fixed and regression-tested. Integration also exposed Foundation alias rewriting of `/private/var`; practical lexical validation now preserves real paths while no-follow opens still reject symlinks. No unresolved security findings remained; the documented practical window-incarnation and sensitive-content limitations remain intentional.
-
-For current build, installation and rollback instructions, use the [user guide](../README.md). To test this interface with disposable windows on a graphical Mac, run `./build.sh` followed by `./scripts/practical_integration_test.sh`. Inspect the script’s pass and skip counts before drawing conclusions about capture on that host.

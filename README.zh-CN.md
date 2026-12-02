@@ -1,39 +1,72 @@
 # XYZLCU 0.12.2
 
-[English](README.md) · [更新记录](CHANGELOG.md) · [安全说明](SECURITY.md)
+[English](README.md) · [使用手册](docs/USER_GUIDE.zh-CN.md) · [本版说明](docs/RELEASE_NOTES_0.12.2.md) · [安全说明](SECURITY.md)
 
 XYZLCU 让终端或支持 MCP 的客户端操作一个 macOS 窗口，同时你可以在别的应用里继续用鼠标。专注模式通过所选窗口的辅助功能控件读取文字、编辑、点击和滚动。可选的紫青色跑边标出当前目标。需要 macOS 13 或更高版本。
 
+## 在智能体的聊天框里试用
+
+第一次连接时，按你使用的客户端选择接入步骤。[Codex、Claude 和 Cursor 入门指南](docs/AGENT_QUICKSTART.zh-CN.md)
+
+如果已经连好，把下面这句话发给助手。它只查询状态。
+
+> 请调用 XYZLCU 的 `focus_status` 工具，告诉我现在是否已经选中了一个窗口。
+
 ## 安装与升级
 
-在本仓库的 **Releases** 页面下载 macOS 通用 ZIP 包并解压。从包含 `xyzlcu`、`xyzlcu-core` 和 `install_pair.py` 的解压目录打开终端，使用 Python 3 执行以下命令。
+在仓库首页打开 **Releases → v0.12.2 → Assets**，将 `xyzlcu-v0.12.2-macos-universal.zip` 和 `SHA256SUMS` 下载到同一文件夹。安装包同时支持 Apple 芯片和 Intel 芯片，安装时需要 Python 3。
+
+在存放这两个文件的文件夹打开终端，先校验安装包。
 
 ```sh
+shasum -a 256 -c SHA256SUMS
+```
+
+看到 `xyzlcu-v0.12.2-macos-universal.zip: OK` 后，再解压并安装。如果校验失败，从同一个版本页重新下载这两个文件。
+
+```sh
+unzip xyzlcu-v0.12.2-macos-universal.zip
+cd xyzlcu-v0.12.2-macos-universal
 python3 install_pair.py --from-build .
 export PATH="$HOME/.local/bin:$PATH"
 xyzlcu --version
 ```
 
-当前版本应显示 `xyzlcu 0.12.2`。安装器会校验两个可执行文件并一起切换。要恢复上一次完整安装，在解压目录运行 `python3 install_pair.py --rollback`。升级或回退后，重新连接已打开的 MCP 会话。正在运行的守护进程也可能需要重启。
+看到 `xyzlcu 0.12.2` 即可开始使用。安装器会校验客户端和核心程序，并一起安装。`export` 在当前终端生效。若希望以后在 zsh 中也能直接输入 `xyzlcu`，把这行加入 `~/.zshrc` 一次即可，也可以用 `"$HOME/.local/bin/xyzlcu"` 运行。
 
-如需从源码构建，准备好 macOS 编译工具，在对应版本的源码目录执行 `./build.sh --install`。想先在项目内试用，可运行 `./build.sh`，然后使用 `./build/xyzlcu`。在源码目录也可运行 `./build.sh --rollback` 回退。
+升级时使用同一个安装器。需要恢复上一次完整安装时，在解压目录运行 `python3 install_pair.py --rollback`。升级或回退后，重新连接已打开的 MCP 会话。已在运行的守护进程也可能需要重启。
 
-## 用两份文稿试一遍
+如需从源码构建，准备好 macOS 命令行编译工具，在对应版本的源码目录执行 `./build.sh --install`。要先在项目内试用，运行 `./build.sh`，然后使用 `./build/xyzlcu`。源码目录也提供 `./build.sh --rollback` 回退。
 
-下面是两个测试窗口都就绪后连接 MCP 的实录。跑边先标出左侧文稿，写完会议时间后移到右侧。两次写入分别更新各自选中的字段。
+## 在终端试用一个窗口
+
+1. 打开“文本编辑”，选择**文件 → 新建**，让空白文稿成为“文本编辑”中最靠前的一份，再切回终端。下面两条命令只查询辅助功能授权、列出“文本编辑”的可见窗口。
+
+   ```sh
+   xyzlcu check --permission accessibility
+   xyzlcu windows --app com.apple.TextEdit
+   ```
+
+2. 查看输出中的 `"accessibility": true`。如果是 `false`，按 `responsibleProcessInfo` 中的应用名，在**系统设置 → 隐私与安全性 → 辅助功能**中为它开启权限，再回到同一终端复查。这个文字示例只需要辅助功能权限。
+
+3. 选中“文本编辑”最靠前的文稿，查看窗口状态和控件。若已打开多份文稿，要精确指定其中一份，可在启动命令末尾加上 `--window-id N`，将 `N` 替换为第一步窗口列表里对应的 `id`。
+
+   ```sh
+   xyzlcu focus start --app com.apple.TextEdit
+   xyzlcu focus status
+   xyzlcu observe
+   ```
+
+4. 确认选中的是刚建的空白文稿。状态中应显示 `"active": true` 和 `"available": true`，跑边可用时会标出目标。下一条写入命令会替换文本区域的全部内容。如果只想体验读取，直接运行 `xyzlcu focus stop` 即可结束。
+
+   ```sh
+   xyzlcu set-text --role AXTextArea "周四 15:00 开会"
+   xyzlcu focus stop
+   ```
+
+现在空白文稿里应能看到写入的会议时间。结束专注后，窗口会释放，跑边也会消失。下图演示如何在两份已打开的文稿之间切换，让每次写入都落到选中的窗口。
 
 ![XYZLCU 在左窗写入会议时间，再把跑边切到右窗更新待办事项](docs/focus-demo.gif)
-
-先在“文本编辑”中新建一份空白文稿。第一条命令会列出这个应用的可见窗口。启动专注前，把示例中的 `123` 换为空白文稿的窗口编号。写入命令会替换所选文本区域的内容。
-
-```sh
-xyzlcu windows --app com.apple.TextEdit
-xyzlcu focus start --window-id 123
-xyzlcu observe
-xyzlcu set-text --role AXTextArea "周四 15:00 开会"
-xyzlcu focus status
-xyzlcu focus stop
-```
 
 专注期间，你可以切到别的应用继续用鼠标。要让 XYZLCU 改另一份文稿，在结束专注前运行 `xyzlcu focus switch --window-id N`，其中 `N` 是第二份文稿的实际窗口编号。切换失败会保留原选择。如果使用编号定位控件，切换后重新运行 `xyzlcu ax --compact` 获取新编号。
 
@@ -41,10 +74,17 @@ xyzlcu focus stop
 
 ## 连接 MCP 客户端
 
-运行 `xyzlcu mcp-config`，将生成的 `mcpServers` 条目合并到客户端的 MCP 设置，再重新连接。生成的配置使用本机可执行文件的绝对路径。下面的工具可以依次试用，示例窗口编号须换成 `windows` 返回的真实编号。
+在刚才能正确显示版本的终端中运行以下命令。
+
+```sh
+xyzlcu mcp-config
+```
+
+命令会打印本机 stdio MCP 服务的配置。若客户端支持 `mcpServers` 格式的 JSON，将生成的 `xyzlcu` 条目合并到现有服务列表。若客户端分别填写各字段，选择 **stdio**，服务名填 `xyzlcu`，启动命令填输出中 `command` 的完整路径，参数只填一个 `mcp`。重新连接客户端后，可在客户端内依次调用下列工具。示例中的窗口编号要用 `windows` 返回的实际编号，写入示例请选用空白文稿。
 
 | 工具 | 参数 | 效果 |
 | --- | --- | --- |
+| `check` | `{"permission":"accessibility"}` | 查看当前客户端应授权的应用和授权状态。 |
 | `windows` | `{"app":"com.apple.TextEdit"}` | 只列出“文本编辑”的可见窗口。 |
 | `focus` | `{"action":"start","window_id":123}` | 选中文稿并启动跑边。 |
 | `focus_status` | `{}` | 查看所选窗口和跑边状态。 |
@@ -86,5 +126,7 @@ python3 -B scripts/identity_integration_test.py build/xyzlcu-core --lock-capture
 ```
 
 历史配对测试使用含 144 个按钮的窗口，每个版本、每种场景计时 16 次 MCP 调用。从 0.12.0 到 0.12.1，`wait_text` 查找靠前标签的中位耗时从 5.54 降至 1.54 毫秒，查找靠后标签从 16.64 降至 7.53 毫秒。可用 `python3 -B scripts/identity_integration_test.py /path/to/older/xyzlcu-core --text-wait-perf build/xyzlcu-core build/text-wait-results.json` 在自己的机器上比较。参见[更新记录](CHANGELOG.md)和[贡献指南](CONTRIBUTING.md)。
+
+选择窗口、常用操作和错误处理请见[中文使用手册](docs/USER_GUIDE.zh-CN.md)。
 
 XYZLCU 受 [LCU](https://github.com/amontlabs/lcu) 启发并独立实现。参见[许可证](LICENSE)。
