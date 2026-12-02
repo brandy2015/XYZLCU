@@ -1,0 +1,175 @@
+// Owned integration fixture. Never activates itself and never posts input events.
+import AppKit
+
+// Some applications expose the caption of a clickable card as a separate AXStaticText.
+final class FixtureCard: NSView {
+    var presses = 0
+    var onNextRead: (() -> Void)?
+    override func accessibilityLabel() -> String? {
+        let callback = onNextRead
+        onNextRead = nil
+        callback?()
+        return super.accessibilityLabel()
+    }
+    override func accessibilityPerformPress() -> Bool {
+        presses += 1
+        return true
+    }
+}
+
+final class Fixture: NSObject, NSApplicationDelegate {
+    var windows: [NSWindow] = []
+    var fields: [NSTextField] = []
+    var cards: [FixtureCard] = []
+    var timer: Timer?
+    var ownerExit: DispatchSourceProcess?
+    var windowGeneration = 1
+    var controlGeneration = 1
+    var counter = 0
+    var cardReadCount = 0
+    var everFrontmost = false
+    var foregroundPIDs: Set<pid_t> = []
+    let runID = Bundle.main.object(forInfoDictionaryKey: "XYZLCUTestRunID") as! String
+    let directory = URL(fileURLWithPath: Bundle.main.object(forInfoDictionaryKey: "XYZLCUTestDirectory") as! String)
+    var lastCommand = ""
+
+    func makeWindow(_ index: Int) -> NSWindow {
+        let window = NSWindow(contentRect: NSRect(x: 120 + index * 60, y: 140 + index * 50, width: 420, height: 220),
+                              styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.title = "XYZLCU Identity Fixture \(index + 1) \(runID)"
+        let content = NSView(frame: NSRect(x: 0, y: 0, width: 420, height: 220))
+        content.wantsLayer = true
+        content.layer?.backgroundColor = (index == 0 ? NSColor.systemBlue : NSColor.systemOrange).cgColor
+        let label = NSTextField(labelWithString: "Fixture nonce: \(runID)")
+        label.frame = NSRect(x: 18, y: 155, width: 385, height: 36)
+        content.addSubview(label)
+        let field = NSTextField(string: "Owned fixture text")
+        field.frame = NSRect(x: 18, y: 95, width: 385, height: 30)
+        field.setAccessibilityIdentifier("xyzlcu-fixture-text-\(index)")
+        content.addSubview(field)
+        if fields.count > index { fields[index] = field } else { fields.append(field) }
+        let button = NSButton(title: "Fixture counter", target: self, action: #selector(increment))
+        button.frame = NSRect(x: 18, y: 28, width: 180, height: 36)
+        button.setAccessibilityIdentifier("xyzlcu-fixture-counter-\(index)")
+        content.addSubview(button)
+        let card = FixtureCard(frame: NSRect(x: 215, y: 28, width: 170, height: 40))
+        card.setAccessibilityElement(true)
+        card.setAccessibilityRole(.group)
+        card.setAccessibilityLabel("Fixture card")
+        let caption = NSTextField(labelWithString: "Open fixture card")
+        caption.frame = card.bounds.insetBy(dx: 5, dy: 5)
+        card.addSubview(caption)
+        card.setAccessibilityChildren([caption])
+        content.addSubview(card)
+        if cards.count > index { cards[index] = card } else { cards.append(card) }
+        window.contentView = content
+        window.orderFront(nil) // Does not activate or make the application frontmost.
+        return window
+    }
+    @objc func increment() { counter += 1; publish() }
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        if let owner = Bundle.main.object(forInfoDictionaryKey: "XYZLCUTestOwnerPID") as? Int32, owner > 1 {
+            // LaunchServices starts the fixture. Its parent PID does not identify the test runner.
+            let source = DispatchSource.makeProcessSource(identifier: owner, eventMask: .exit, queue: .main)
+            source.setEventHandler { NSApp.terminate(nil) }
+            source.setRegistrationHandler {
+                if kill(owner, 0) == -1 && errno == ESRCH { NSApp.terminate(nil) }
+            }
+            ownerExit = source
+            source.resume()
+        }
+        NSApp.setActivationPolicy(.accessory)
+        windows = [makeWindow(0), makeWindow(1)]
+        publish()
+        timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in self?.poll() }
+    }
+    func publish() {
+        let state: [String: Any] = ["fixtureSchemaVersion": 1, "runID": runID, "pid": Int(getpid()),
+            "bundleID": Bundle.main.bundleIdentifier!, "bundlePath": Bundle.main.bundleURL.path,
+            "windowGeneration": windowGeneration, "controlGeneration": controlGeneration, "counter": counter,
+            "windowIDs": windows.map { $0.windowNumber }, "titles": windows.map { $0.title },
+            "text": fields.map { $0.stringValue }, "lastCommand": lastCommand,
+            "cardPresses": cards.map { $0.presses },
+            "cardReadCount": cardReadCount,
+            "everFrontmost": everFrontmost, "foregroundPIDs": Array(foregroundPIDs),
+            "frontmostPID": NSWorkspace.shared.frontmostApplication.map { Int($0.processIdentifier) } ?? -1]
+        if let data = try? JSONSerialization.data(withJSONObject: state, options: [.sortedKeys]) {
+            try? data.write(to: directory.appendingPathComponent("state.json"), options: .atomic)
+        }
+    }
+    func poll() {
+        if let foreground = NSWorkspace.shared.frontmostApplication?.processIdentifier {
+            foregroundPIDs.insert(foreground)
+        }
+        if NSWorkspace.shared.frontmostApplication?.processIdentifier == getpid(), !everFrontmost {
+            everFrontmost = true; publish()
+        }
+        let path = directory.appendingPathComponent("command.json")
+        guard let data = try? Data(contentsOf: path),
+              let command = try? JSONSerialization.jsonObject(with: data) as? [String: String],
+              command["runID"] == runID, let id = command["id"], id != lastCommand else { return }
+        lastCommand = id
+        switch command["operation"] {
+        case "watch-first-read", "pause-first-read":
+            let pause = command["operation"] == "pause-first-read"
+            cards[0].onNextRead = { [weak self] in
+                guard let self else { return }
+                self.cardReadCount += 1
+                self.publish()
+                if pause {
+                    let release = self.directory.appendingPathComponent("release-read-\(self.cardReadCount)")
+                    let deadline = Date(timeIntervalSinceNow: 2)
+                    while !FileManager.default.fileExists(atPath: release.path), Date() < deadline {
+                        Thread.sleep(forTimeInterval: 0.005)
+                    }
+                }
+            }
+        case "replace-window":
+            windows[0].close(); windows[0] = makeWindow(0); windowGeneration += 1; controlGeneration += 1
+        case "replace-control":
+            let previous = fields[0], replacement = NSTextField(string: previous.stringValue)
+            replacement.frame = previous.frame
+            replacement.setAccessibilityIdentifier("xyzlcu-fixture-text-0")
+            previous.removeFromSuperview(); windows[0].contentView?.addSubview(replacement)
+            fields[0] = replacement; controlGeneration += 1
+        case "move-first":
+            let origin = windows[0].frame.origin
+            windows[0].setFrameOrigin(NSPoint(x: origin.x + 32, y: origin.y + 18))
+        case "resize-first":
+            windows[0].setContentSize(NSSize(width: 455, height: 235))
+        case "marker-red", "marker-green":
+            let red = command["operation"] == "marker-red"
+            let color = NSColor(srgbRed: red ? 1 : 0, green: red ? 0 : 1, blue: 0, alpha: 1)
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            windows[0].contentView?.layer?.backgroundColor = color.cgColor
+            CATransaction.commit()
+            windows[0].displayIfNeeded()
+            CATransaction.flush()
+        case "populate-list":
+            // A second, longer AX workload, independent of the ordinary fixture.
+            let scroll = NSScrollView(frame: NSRect(x: 425, y: 0, width: 300, height: 300))
+            let document = NSView(frame: NSRect(x: 0, y: 0, width: 280, height: 144 * 28))
+            for i in 0..<144 {
+                let button = NSButton(title: "Item \(i + 1)", target: self, action: #selector(increment))
+                button.frame = NSRect(x: 0, y: i * 28, width: 260, height: 26)
+                document.addSubview(button)
+            }
+            scroll.documentView = document
+            scroll.hasVerticalScroller = true
+            windows[0].setContentSize(NSSize(width: 740, height: 320))
+            windows[0].contentView?.addSubview(scroll)
+        case "front-first": windows[0].orderFront(nil)
+        case "hide-first": windows[0].orderOut(nil)
+        case "refresh": break // publish text after an external AX write
+        case "quit": publish(); NSApp.terminate(nil); return
+        default: break
+        }
+        publish()
+    }
+}
+let app = NSApplication.shared
+let delegate = Fixture()
+app.delegate = delegate
+app.run()
