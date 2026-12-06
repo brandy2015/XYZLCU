@@ -64,3 +64,7 @@ movement during fixture launch), zero failed, with 60 claims, 40 verified
 writes and 69 typed busy denials (5.67 seconds for the stress phase).
 Conflicting explicit PID refusal passed. Native file-panel regression
 12/12 and original focus integration 20/20 passed.
+
+The subsequent [50-client bounded stress suite](AGENT_SCALE_SOAK.md)
+adds configurable scale, duration, latency and recipient RSS sampling
+plus explicit owned-namespace and reservation cleanup checks.
