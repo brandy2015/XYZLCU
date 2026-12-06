@@ -49,3 +49,5 @@
 | 跑边没出现 | 让助手读 `focus_status`。若 `available` 为 `true` 且窗口编号正确，仍可继续。若为 `false`，恢复或重新选择窗口。 |
 
 需要把调用顺序交给另一个智能体时，可以让它阅读仓库里的[智能体操作说明](../AGENTS.md)。
+
+多个智能体并行时使用不同的 XYZLCU_SESSION，并分别用 XYZLCU_SESSION=agent-name xyzlcu mcp-config 导出配置。各自绑定真实窗口编号，不要共用会话名。详见 [独立会话说明](validation/INDEPENDENT_AGENT_SESSIONS.md)。

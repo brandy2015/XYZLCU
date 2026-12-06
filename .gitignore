@@ -6,3 +6,5 @@ build/
 .swiftpm/
 xcuserdata/
 !docs/*.png
+__pycache__/
+*.pyc

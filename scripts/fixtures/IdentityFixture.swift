@@ -21,6 +21,9 @@ final class FixtureCard: NSView {
 final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate {
     var windows: [NSWindow] = []
     var filePanel: NSOpenPanel?
+    var slowPressStarted = false
+    var slowPressFinished = false
+
     var filePanelSelectionCallbacks = 0
     var filePanelAcceptedPaths: [String] = []
     var filePanelOutcome = "none"
@@ -73,11 +76,25 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate {
         card.setAccessibilityChildren([caption])
         content.addSubview(card)
         if cards.count > index { cards[index] = card } else { cards.append(card) }
+        if index == 0 {
+            let slow = NSButton(title: "Fixture slow press", target: self, action: #selector(slowPress))
+            slow.frame = NSRect(x: 18, y: 65, width: 180, height: 28)
+            slow.setAccessibilityIdentifier("xyzlcu-fixture-slow")
+            content.addSubview(slow)
+        }
         window.contentView = content
         window.orderFront(nil) // Does not activate or make the application frontmost.
         return window
     }
     @objc func increment() { counter += 1; publish() }
+    @objc func slowPress() {
+        slowPressStarted = true
+        publish()
+        Thread.sleep(forTimeInterval: 2.0)
+        slowPressFinished = true
+        publish()
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         if let owner = Bundle.main.object(forInfoDictionaryKey: "XYZLCUTestOwnerPID") as? Int32, owner > 1 {
             // LaunchServices starts the fixture. Its parent PID does not identify the test runner.
@@ -102,6 +119,7 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate {
             "text": fields.map { $0.stringValue }, "lastCommand": lastCommand,
             "cardPresses": cards.map { $0.presses },
             "cardReadCount": cardReadCount,
+            "slowPressStarted": slowPressStarted, "slowPressFinished": slowPressFinished,
             "filePanelVisible": filePanel?.isVisible ?? false,
             "filePanelURLs": filePanel?.urls.map { $0.standardizedFileURL.path } ?? [],
             "filePanelSelectionCallbacks": filePanelSelectionCallbacks,

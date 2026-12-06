@@ -101,3 +101,7 @@ To report a problem, include the version, the command or tool name, the relevant
 Bind the original document window, open its file picker with the intended upload control, then use the scoped file-panel commands. See [commands and safety limits](validation/SCOPED_FILE_PANEL.md). Confirm only an exact absolute path that was independently read back. A closed native panel does not prove the website saved the file. Explicit strict input checking remains available; the default scoped AX route tolerates only proven unrelated passive activity and still refuses uncertain discrete input.
 
 For an attached file panel, --row-select-path PATH explicitly uses the row's writable AXSelected attribute rather than the outline setter. It refuses replacement of a different selected file. --cancel dismisses the proven attached panel. A verified path with selectionState singlePathButConfirmationDisabled is not ready for confirmation; never treat it as a completed upload.
+
+### Independent named agents (0.13.0-dev.1)
+
+Use a unique XYZLCU_SESSION per agent, select the exact numeric window ID, and export its MCP configuration with mcp-config. Named agents are background AX-only; they never silently use key events or a shared clipboard. See [named session usage and concurrency limits](validation/INDEPENDENT_AGENT_SESSIONS.md).

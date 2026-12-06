@@ -2273,6 +2273,7 @@ func refuseFocusScope(_ message: String) throws -> Never {
 }
 
 func verifyFocusTarget(_ expected: LockInfo) throws {
+    try verifyNamedMutationForeground()
     guard let session = expected.focusSession, let current = readLock(),
           current.focusSession == session, current.windowId == expected.windowId,
           current.pid == expected.pid, focusWindowInfo(expected) != nil else {
@@ -3134,7 +3135,10 @@ func deepAXPress(_ context: DeepAXContext, _ query: DeepAXQuery, el: AXUIElement
         environment["XYZLCU_AX_WORKER_FOCUS"] = commandFocusLock?.focusSession
         process.environment = environment // Never queue a blocking menu action behind the caller in the daemon.
         process.standardInput = FileHandle.nullDevice; process.standardOutput = FileHandle.nullDevice; process.standardError = FileHandle.nullDevice
-        try process.run()
+        if commandFocusLock != nil {
+            guard let executable = process.executableURL?.path else { try fail("Missing AX worker executable.", code: 6) }
+            try launchScopedPressWorker(executable: executable, argv: argv, environment: environment)
+        } else { try process.run() }
         return "ax-press-async"
     }
     let error = AXUIElementPerformAction(el, kAXPressAction as CFString)
@@ -3233,6 +3237,8 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
   click-el "App" --role AXButton --title 保存 [--click] [--right] [--double]
   click-el --ref N ["App"]   按上一次 ax --compact 的编号点（需要守护进程）
   wait "App" --title X [--role R] [--timeout 5] [--gone]   |   wait 毫秒 | sleep 毫秒
+  XYZLCU_SESSION=agent-name xyzlcu focus start --window-id ID --no-border
+                        Independent named AX-only agent; use unique names per client
   file-panel [App] [--location NAME | --filename NAME | --select-path PATH | --row-select-path PATH | --expand-path PATH | --cancel | --confirm-path PATH]
                         Inspect or operate a proven attached open-file panel in focus mode
   --assert-no-contention  Fail if frontmost application or pointer changes during a command
@@ -3262,7 +3268,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
             XYZLCU_PNG=imageio 用系统 PNG 编码器；XYZLCU_PNG_LEVEL 压缩级别 1–9（默认 1）
             XYZLCU_CONNECT_WAIT_MS 守护进程正在启动时最多等多久（默认 3000）；XYZLCU_CORE 客户端调用的主程序路径
 """
-let version = "0.12.3-dev.3"
+let version = "0.13.0-dev.1"
 var inBatch = false
 let startedAt = Date()
 
@@ -3306,6 +3312,7 @@ func execute(_ argv: [String]) throws {
     let initialLock = readLock()
     commandFocusLock = initialLock?.focusSession == nil ? nil : initialLock
     defer { commandFocusLock = nil }
+    try enforceNamedSession(argv, focus: commandFocusLock)
     let focusedWrites: Set<String> = ["click", "click-el", "scroll", "type", "key",
         "set-text", "settext", "insert", "press", "select", "scroll-to", "file-panel"]
     let options = argv.prefix { $0 != "--" }
@@ -3315,6 +3322,20 @@ func execute(_ argv: [String]) throws {
         !readOnlyPanel && !changesLock
     let transactionFD = try needsTransaction ? acquireLockMutation() : nil
     defer { if let transactionFD { close(transactionFD) } }
+    // Preserve existing stale-target error precedence. The command will still
+    // verify its captured binding before any action.
+    let appFD: Int32?
+    if needsTransaction, let focus = commandFocusLock, focusWindowInfo(focus) != nil {
+        appFD = try acquireAppTransaction(focus.pid)
+    } else { appFD = nil }
+    activeFocusMutationFD = transactionFD
+    activeAppMutationFD = appFD
+    namedMutationPID = namedAgentSession != nil && needsTransaction ? commandFocusLock?.pid : nil
+    defer {
+        activeFocusMutationFD = nil; activeAppMutationFD = nil; namedMutationPID = nil
+        if let appFD { close(appFD) }
+    }
+    try verifyNamedMutationForeground()
     // executeCommand verifies the captured binding after route-specific refusals.
     if axRefsFocusSession != commandFocusLock?.focusSession {
         axRefs.removeAll()
@@ -3382,7 +3403,10 @@ if argv.first == "mcp-config" {
     // exported configuration must not accidentally refer to a stale service.
     let executable = pathOf(getpid())
     guard executable.hasPrefix("/") else { try fail("无法确定当前可执行文件的绝对路径") }
-    let config: [String: Any] = ["mcpServers": ["xyzlcu": ["command": executable, "args": ["mcp"]]]]
+    var server: [String: Any] = ["command": executable, "args": ["mcp"]]
+    if let name = namedAgentSession { server["env"] = ["XYZLCU_SESSION": name, "XYZLCU_DAEMON": "0"] }
+    let serverName = namedAgentSession.map { "xyzlcu-" + $0 } ?? "xyzlcu"
+    let config: [String: Any] = ["mcpServers": [serverName: server]]
     let data = try JSONSerialization.data(withJSONObject: config, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
     guard let text = String(data: data, encoding: .utf8) else { try fail("无法编码 MCP 配置") }
     emit(text)
@@ -3767,7 +3791,7 @@ case "drag":
 case "scroll":
     try guardUnlocked()
     let explicitAX = flag("--ax")
-    let axOnly = explicitAX || (!bgMode && (commandTargetPid != nil || args.contains("--app")))
+    let axOnly = namedAgentSession != nil || explicitAX || (!bgMode && (commandTargetPid != nil || args.contains("--app")))
     if axOnly {
         let appOption = option("--app"), window = option("--window") ?? option("--window-title")
         let role = option("--role"), title = option("--title"), ref = option("--ref"), at = option("--at")
@@ -3805,6 +3829,12 @@ case "scroll":
         let area: AXUIElement?
         if let el = element { area = deepAXNearestScrollArea(el, context: context) }
         else { area = deepAXScrollAreas(context).max { (frame($0)?["w"] ?? 0) * (frame($0)?["h"] ?? 0) < (frame($1)?["w"] ?? 0) * (frame($1)?["h"] ?? 0) } }
+        if namedAgentSession != nil, let session = commandFocusLock, let area {
+            try verifyFocusTarget(session)
+            guard let target = context.background, sameWindow(area, target) else {
+                try refuseFocusScope("Scroll area is outside the named window.")
+            }
+        }
         guard let target = area, var result = deepAXSetScroll(target, dx: dx, dy: dy) else {
             try fail("No settable AX scrollbar for this target; no mouse or scroll event was sent", code: 5)
         }
@@ -3905,7 +3935,10 @@ case "insert", "settext", "set-text":
     let t0 = Date()
     let appName = args[0], text = args.dropFirst().joined(separator: " ")
     let (el, app) = try inputTarget(appName, role: role, subrole: subrole, title: title, window: win, index: idx, contains: contains, ref: ref)
-    var r = try writeText("pid:\(app.processIdentifier)", el, text, replaceAll: replaceAll, via: via)
+    var r: [String: Any]
+    if namedAgentSession != nil, let session = commandFocusLock {
+        r = try namedAXWrite(el, text: text, replaceAll: replaceAll, target: bgTarget(appHint: appName), session: session)
+    } else { r = try writeText("pid:\(app.processIdentifier)", el, text, replaceAll: replaceAll, via: via) }
     r["pid"] = Int(app.processIdentifier); r["app"] = app.xName ?? ""; r["role"] = str(el, kAXRoleAttribute) ?? ""; r["window"] = windowTitle(of: el) ?? ""
     r["ms"] = Int(Date().timeIntervalSince(t0) * 1000)
     out(r)
@@ -4192,6 +4225,8 @@ case "__ax-press":
     guard workerSession == commandFocusLock?.focusSession else { try refuseFocusScope("异步操作的专注会话已经改变。") }
     if let expected = commandFocusLock {
         guard commandTargetPid == expected.pid, workerWindowId == expected.windowId else { try refuseFocusScope("异步操作与专注窗口不匹配。") }
+        if namedAgentSession != nil { namedMutationPID = expected.pid }
+        try verifyInheritedPressLocks(expected)
     }
     let path = option("--path") ?? "", role = option("--role") ?? "", expectedLabel = option("--label") ?? ""
     let (root, _) = try axRoot(nil)
@@ -4235,6 +4270,10 @@ case "press":
     }
     guard result.els.indices.contains(query.nth - 1) else { try fail("No AX press candidate at index \(query.nth) (\(result.els.count) matches)", code: 4) }
     let el = result.els[query.nth - 1], role = str(el, kAXRoleAttribute) ?? ""
+    if namedAgentSession != nil {
+        guard (attr(el, kAXEnabledAttribute) as? NSNumber)?.boolValue != false,
+              axActions(el).contains(kAXPressAction) else { try refuseFocusScope("No enabled AXPress action is exposed.") }
+    }
     let pressBefore = context.background.flatMap(bgAXFingerprint)
     let route = try deepAXPress(context, query, el: el, asynchronous: asynchronous || ["AXPopUpButton", "AXMenuButton"].contains(role))
     var row = result.rows[query.nth - 1]
@@ -4319,9 +4358,13 @@ case "scroll-to":
             let el = result.els[query.nth - 1]
             nearestArea = deepAXNearestScrollArea(el, context: context)
             if let area = nearestArea, let af = frame(area), let ef = frame(el), ef["y", default: 0] < af["y", default: 0] { scrollDirection = 1 }
+            if let session = commandFocusLock {
+                try verifyFocusTarget(session)
+                guard let target = context.background, sameWindow(el, target) else { try refuseFocusScope("Scroll target is outside the selected window.") }
+            }
             let action = AXUIElementPerformAction(el, "AXScrollToVisible" as CFString)
             lastRoute = action == .success ? "ax-scroll-to-visible" : "ax-focus-scroll"
-            if action != .success { _ = AXUIElementSetAttributeValue(el, kAXFocusedAttribute as CFString, kCFBooleanTrue) }
+            if action != .success && namedAgentSession == nil { _ = AXUIElementSetAttributeValue(el, kAXFocusedAttribute as CFString, kCFBooleanTrue) }
             sleepMs(50)
             if deepAXVisible(el, context: context) {
                 var row = result.rows[query.nth - 1]; row["pid"] = Int(context.app.processIdentifier); row["route"] = lastRoute
@@ -4337,6 +4380,7 @@ case "scroll-to":
         let areas = deepAXScrollAreas(context).sorted { (frame($0)?["w"] ?? 0) * (frame($0)?["h"] ?? 0) > (frame($1)?["w"] ?? 0) * (frame($1)?["h"] ?? 0) }
         if let area = nearestArea ?? areas.first, deepAXSetScroll(area, dx: 0, dy: scrollDirection, fraction: scrollDirection * 0.1) != nil { lastRoute = "ax-scrollbar" }
         else {
+            if namedAgentSession != nil { try refuseFocusScope("No direct AX scroll route; named agents do not change keyboard focus.") }
             var focusQuery = DeepAXQuery(); focusQuery.maxNodes = 5000
             let focusContext = nearestArea.map { DeepAXContext(root: context.root, app: context.app, roots: [$0], window: context.window, background: context.background) } ?? context
             let focus = deepAXSearch(focusContext, focusQuery).els.filter { focusableRoles.contains(str($0, kAXRoleAttribute) ?? "") && deepAXVisible($0, context: context) }
@@ -4468,6 +4512,7 @@ func runMain(_ top: [String], stdinText: () -> String, err: (String) -> Void) ->
     if top.isEmpty { emit(usage); return 0 }
     do {
         if top[0] == "batch" || top[0] == "run" {
+            if namedAgentSession != nil { try refuseFocusScope("Named sessions require individual verified operations.") }
             inBatch = true; defer { inBatch = false }
             let (rest, d, coe) = try batchOptions(Array(top.dropFirst()))
             if let d = d { stepDelay = d }
@@ -4501,7 +4546,8 @@ func runMain(_ top: [String], stdinText: () -> String, err: (String) -> Void) ->
 // 启动锁：~/.xyzlcu/sock.lock 上的 fcntl 写锁，守护进程从启动到退出一直持有。客户端连不上时看一眼这把锁：
 // 有人持有 = 守护进程正在启动，等它（最多 XYZLCU_CONNECT_WAIT_MS，默认 3000）；没人持有 = 没有守护进程，立刻自己执行。
 func socketPath() -> String {
-    ProcessInfo.processInfo.environment["XYZLCU_SOCKET"] ?? (NSHomeDirectory() + "/.xyzlcu/sock")
+    if let name = namedAgentSession { return agentSessionSocketPath(name) }
+    return ProcessInfo.processInfo.environment["XYZLCU_SOCKET"] ?? (NSHomeDirectory() + "/.xyzlcu/sock")
 }
 func makeAddr(_ path: String) -> sockaddr_un? {
     var a = sockaddr_un(); a.sun_family = sa_family_t(AF_UNIX)
@@ -4807,7 +4853,7 @@ var mcpUseDaemon = true
 func mcpRunSelf(_ argv: [String]) -> RunResult {
     let identityOptions: Set<String> = ["--assurance", "--consumer", "--request-fd", "--proof-protocol", "--hmac-key-fd", "--thumbnails", "--show-all"]
     let identityCommands: Set<String> = ["capabilities", "identity-observe", "identity-check", "open-app", "bind-window", "mcp-config"]
-    if mcpUseDaemon, ProcessInfo.processInfo.environment["XYZLCU_DAEMON"] != "0",
+    if namedAgentSession == nil, mcpUseDaemon, ProcessInfo.processInfo.environment["XYZLCU_DAEMON"] != "0",
        !argv.contains(where: { identityOptions.contains($0) }),
        !(argv.first.map { identityCommands.contains($0) } ?? false),
        let r = requestRestartingStale(argv, stdin: nil) { return r }
@@ -5100,7 +5146,7 @@ func mcpServe() -> Never {
         d.append(0x0A); FileHandle.standardOutput.write(d)
     }
     // MCP 服务器本身就是常驻进程：没有守护进程时它自己当守护进程用（缓存、常驻截图流都生效）
-    if ProcessInfo.processInfo.environment["XYZLCU_DAEMON"] == "0" || connectDaemon(socketPath()).map({ close($0); return true }) != true {
+    if namedAgentSession != nil || ProcessInfo.processInfo.environment["XYZLCU_DAEMON"] == "0" || connectDaemon(socketPath()).map({ close($0); return true }) != true {
         daemonMode = true; envOverlay = ProcessInfo.processInfo.environment; watchApps()
     }
     func handleLine(_ line: String) {
@@ -5120,7 +5166,11 @@ func mcpServe() -> Never {
                 "serverInfo": ["name": "xyzlcu", "version": version],
                 "instructions": "macOS GUI control. Focus and AX actions need Accessibility. To diagnose them, use check with permission=accessibility. For screenshot permission, use check with permission=screen-recording. Errors identify the responsible host. For control of the current app without moving the user’s pointer, use focus with action=start, then observe, set_text, press or scroll_to. Focus stays with that window when the user switches apps and rejects global input and pointer-event fallback. Use the read-only focus_status tool to inspect and focus with action=stop to release. For ordinary locks prefer PID targeting and AX. Locks are strict by default: one process/window, no activation, global HID or pasteboard fallback. Without a lock global input requires allowGlobal=true or an explicit app/pid verified frontmost before each event. Failed locks latch LOCK_FAILED until unlock or a successful lock. allowGlobal defaults false; allow_global is a legacy alias, and allow_foreground only relaxes an active lock; unsafe relaxes a lock. Use assert_no_contention to fail on observed frontmost/pointer changes; a global route also requires the intended target to be frontmost. Inspect verified and frontmostBefore/frontmostAfter; posted pid events may be ignored. Use screenshot only when needed (half-scale JPEG; max_side caps size). Ask before irreversible actions; stop at captchas."]])
         case "ping": send(["jsonrpc": "2.0", "id": id, "result": [:]])
-        case "tools/list": send(["jsonrpc": "2.0", "id": id, "result": ["tools": mcpTools()]])
+        case "tools/list":
+            let tools = mcpTools()
+            let allowed: Set<String> = ["focus", "focus_status", "check", "screenshot", "observe", "apps", "windows", "cursor",
+                "ax", "find", "click_element", "set_text", "press", "select_popup_item", "file_panel", "scroll_to", "wait_text", "xyzlcu"]
+            send(["jsonrpc": "2.0", "id": id, "result": ["tools": namedAgentSession == nil ? tools : tools.filter { allowed.contains($0["name"] as? String ?? "") }]])
         case "tools/call":
             let name = params["name"] as? String ?? ""
             send(["jsonrpc": "2.0", "id": id, "result": mcpCall(name, params["arguments"] as? [String: Any] ?? [:])])
@@ -5141,6 +5191,13 @@ func mcpServe() -> Never {
 let top = Array(CommandLine.arguments.dropFirst())
 let errOut: (String) -> Void = { FileHandle.standardError.write(($0 + "\n").data(using: .utf8)!) }
 // Structured flags cannot enter a lifecycle/MCP path before profile enforcement.
+do {
+    try validateAgentEnvironment()
+    if namedAgentSession != nil, top.first == "serve" {
+        try refuseFocusScope("Named sessions use direct CLI or an independent MCP process, not a shared daemon.")
+    }
+} catch let e as XErr { errOut("error: " + e.msg); exit(e.code) }
+  catch { errOut("error: \(error)"); exit(6) }
 if top.contains(where: { ["--assurance", "--consumer", "--request-fd", "--proof-protocol", "--hmac-key-fd"].contains($0) }) {
     exit(runMain(top, stdinText: { "" }, err: errOut))
 }
@@ -5163,7 +5220,7 @@ if top.first == "mcp" { mcpServe() }
 let daemonEnv = ProcessInfo.processInfo.environment["XYZLCU_DAEMON"]
 // record / replay 运行时间长，总在当前进程里执行，不占用守护进程
 let localIdentityCommands: Set<String> = ["capabilities", "identity-observe", "identity-check", "open-app", "bind-window"]
-if daemonEnv != "0", let verb = top.first,
+if namedAgentSession == nil, daemonEnv != "0", let verb = top.first,
    !["help", "-h", "--help", "record", "replay", "mcp-config", "selftest"].contains(verb),
    !localIdentityCommands.contains(verb),
    !top.contains(where: { ["--assurance", "--consumer", "--request-fd", "--proof-protocol", "--hmac-key-fd", "--thumbnails", "--show-all"].contains($0) }) {
