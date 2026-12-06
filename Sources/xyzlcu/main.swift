@@ -3260,7 +3260,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
             XYZLCU_PNG=imageio 用系统 PNG 编码器；XYZLCU_PNG_LEVEL 压缩级别 1–9（默认 1）
             XYZLCU_CONNECT_WAIT_MS 守护进程正在启动时最多等多久（默认 3000）；XYZLCU_CORE 客户端调用的主程序路径
 """
-let version = "0.12.2"
+let version = "0.12.3-dev"
 var inBatch = false
 let startedAt = Date()
 
@@ -4245,6 +4245,12 @@ case "select":
     let popupCandidates = zip(candidates.els, candidates.rows).filter { ["AXPopUpButton", "AXMenuButton", "AXComboBox"].contains(str($0.0, kAXRoleAttribute) ?? "") }
     guard popupCandidates.indices.contains(query.nth - 1) else { try fail("Cannot find popup: \(popup)", code: 4) }
     let selected = popupCandidates[query.nth - 1]
+    if let session = commandFocusLock, let target = context.background {
+        let result = try selectScopedNativePopup(context: context, popup: selected.0,
+            popupName: popup, item: item, timeout: timeout, target: target, session: session)
+        bgOut(target, "ax-scoped-popup-menu", result)
+        break
+    }
     let popupBefore = axStringValue(selected.0)
     _ = try deepAXPress(context, query, el: selected.0, asynchronous: true)
     var itemQuery = DeepAXQuery(); itemQuery.role = "AXMenuItem"; itemQuery.title = item
