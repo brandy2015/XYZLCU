@@ -4,7 +4,14 @@ The public download is **0.12.2** for macOS 13 and later. Earlier entries docume
 
 If you are returning from 0.8.x to operate one window, start with the ordinary `windows` and `focus` commands in the [user guide](docs/USER_GUIDE.md). The strict identity protocol and the explicitly selected practical screenshot interface have their own requirements.
 
-## Unreleased — 0.13.0-dev.3
+## Unreleased — 0.13.0-dev.4
+
+- Scoped asynchronous AXPress returns a task UUID and persists one private, bounded latest receipt per session namespace. Read through worker-status or MCP worker_status. Record provider return, not business verification.
+- Record prepared/invoking/AX-returned/provider-error/pre-invocation-refusal/launch-failure phases. Do not infer completion or worker liveness from elapsed time.
+- Block new asynchronous dispatch after a nonterminal receipt or provider error until explicit uncertainty acknowledgment; worker-ack requires the exact latest UUID and both transaction gates. Acknowledgment is not cancellation, completion, verification, or permission to replay the action.
+- Real AppKit slow-action test observed a finished action despite AX error -25204. Fast action independently verified AX success and one counter increment. Simulated interrupted record and active-worker acknowledgment refusal tested.
+
+## Previous development candidate — 0.13.0-dev.3
 
 - Publish complete, owner-only 0600 focus and reservation records through an exclusive same-directory temporary inode and atomic rename. No post-publication chmod window. This is process-crash atomicity, not power-loss durability.
 - Validate the session flock inode, distinguish SESSION_TRANSACTION_BUSY and APP_TRANSACTION_BUSY from other lock failures, and tolerate a session directory disappearing during a bounded ownership scan.

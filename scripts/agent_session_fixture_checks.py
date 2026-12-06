@@ -144,8 +144,16 @@ def check_agent_sessions(core, env, work, first_app, host, fixture, command, sta
         # A real asynchronous worker must keep its parent's app and session
         # gates alive, even after the initiating CLI exits.
         dispatched = cli(a, "press", "--role", "AXButton", "--title", "Fixture slow press", "--async")
-        assert dispatched["async"], dispatched
+        assert dispatched["async"] and dispatched["taskId"] and not dispatched["verified"], dispatched
+        task = dispatched["taskId"]
         wait_for(lambda: state().get("slowPressStarted"), "async owned fixture press began", seconds=4)
+        invoking = cli(a, "worker-status", task)
+        assert invoking["available"] and invoking["phase"] == "invoking" and not invoking["terminal"], invoking
+        assert invoking["invocationMayHaveOccurred"] and not invoking["businessVerified"] and not invoking["retrySafe"], invoking
+        assert not cli(c, "worker-status", task)["available"]
+        blocked = cli(a, "worker-ack", task, "--accept-uncertainty", success=False)
+        assert blocked["code"] == "SESSION_TRANSACTION_BUSY", blocked
+        row("async receipt is queryable and isolated; acknowledgment cannot bypass active worker gate")
         with gate.open("r+") as attempt:
             try:
                 fcntl.flock(attempt, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -174,6 +182,53 @@ def check_agent_sessions(core, env, work, first_app, host, fixture, command, sta
                     return False
             wait_for(released, "worker gate released", seconds=5)
         row("asynchronous worker releases gate after the provider returns")
+        receipt = cli(a, "worker-status", task)
+        assert receipt["terminal"] and receipt["taskId"] == task, receipt
+        assert (receipt["phase"], receipt["axStatus"]) in (("axReturned", 0), ("providerError", -25204)), receipt
+        assert not receipt["businessVerified"] and not receipt["retrySafe"], receipt
+        assert state()["slowPressFinished"], receipt
+        row("slow action receipt records actual provider outcome separately from observed effect",
+            reason=f"provider={receipt['phase']}, axStatus={receipt['axStatus']}, fixtureFinished=true")
+        before = command("refresh")["counter"]
+        if receipt["requiresAcknowledgment"]:
+            denied = cli(a, "press", "--role", "AXButton", "--title", "Fixture counter", "--async", success=False)
+            assert denied["code"] == "AX_WORKER_OUTCOME_UNRESOLVED", denied
+            assert command("refresh")["counter"] == before
+            acknowledgment = cli(a, "worker-ack", task, "--accept-uncertainty")
+            assert acknowledgment["acknowledged"] and not acknowledgment["requiresAcknowledgment"], acknowledgment
+            assert acknowledgment["phase"] == receipt["phase"] and not acknowledgment["retrySafe"], acknowledgment
+            row("uncertain provider result blocks further async dispatch until explicit acknowledgment")
+        fast = cli(a, "press", "--role", "AXButton", "--title", "Fixture counter", "--async")
+        assert fast["taskId"] != task and not fast["verified"], fast
+        completed = wait_for(lambda: (r if (r := cli(a, "worker-status", fast["taskId"])).get("terminal") else None),
+                             "fast action receipt terminal", seconds=5)
+        assert completed["phase"] == "axReturned" and completed["axStatus"] == 0, completed
+        assert command("refresh")["counter"] == before + 1
+        assert not completed["businessVerified"] and not completed["retrySafe"]
+        assert not cli(a, "worker-status", task)["available"]
+        assert mcp(a, "worker_status", {"task_id": fast["taskId"]})["taskId"] == fast["taskId"]
+        row("fast action returns AX success; exact effect checked separately; latest receipt query via MCP")
+        # Simulate an interrupted worker using only this disposable namespace's
+        # completed receipt, with no worker active. Never edit real receipts.
+        record_path = root / names[0] / "ax-worker-latest.json"
+        with (root / names[0] / "lock.json.mutation").open("r+") as session_gate, gate.open("r+") as app_gate:
+            fcntl.flock(session_gate, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(app_gate, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            record = json.loads(record_path.read_text())
+            record["phase"] = "invoking"
+            record.pop("axStatus", None)
+            record.pop("acknowledgedAt", None)
+            record_path.write_text(json.dumps(record))
+        unknown = cli(a, "worker-status", fast["taskId"])
+        assert unknown["requiresAcknowledgment"] and not unknown["terminal"], unknown
+        cli(a, "worker-ack", str(uuid.uuid4()), "--accept-uncertainty", success=False)
+        denied = cli(a, "press", "--role", "AXButton", "--title", "Fixture counter", "--async", success=False)
+        assert denied["code"] == "AX_WORKER_OUTCOME_UNRESOLVED", denied
+        assert command("refresh")["counter"] == before + 1
+        acknowledged = cli(a, "worker-ack", fast["taskId"], "--accept-uncertainty")
+        assert acknowledged["acknowledged"] and not acknowledged["requiresAcknowledgment"], acknowledged
+        assert acknowledged["phase"] == "invoking" and not acknowledged["terminal"] and not acknowledged["retrySafe"], acknowledged
+        row("simulated interrupted receipt preserves uncertainty; explicit acknowledgment never dispatches an action")
         # Simulate an interrupted previous claim using only the owned fixture's
         # actual record, after its authoritative binding was released.
         claim = gate.parent / f"window-{fixture['pid']}-{fixture['windowIDs'][0]}.json"
