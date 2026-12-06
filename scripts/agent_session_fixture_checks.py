@@ -7,11 +7,12 @@ from pathlib import Path
 import plistlib
 import shutil
 import subprocess
+import time
 import uuid
 from fixture_process import FixtureProcess
 
 
-def check_agent_sessions(core, env, work, first_app, host, fixture, command, state, row, wait_for, run):
+def check_agent_sessions(core, env, work, first_app, host, fixture, command, state, row, wait_for, run, stress=False):
     work = Path(work)
     other_dir = work / "second"
     other_dir.mkdir()
@@ -215,6 +216,10 @@ def check_agent_sessions(core, env, work, first_app, host, fixture, command, sta
         row("stopping one agent preserves other independent bindings")
         assert not command("refresh")["everFrontmost"] and not refresh_second()["everFrontmost"]
         row("neither test application became frontmost")
+        if stress:
+            cli(b, "focus", "stop")
+            cli(c, "focus", "stop")
+            stress_agent_sessions(core, env, fixture, second, command, refresh_second, row, run)
     finally:
         for e in sessions:
             try:
@@ -231,3 +236,123 @@ def check_agent_sessions(core, env, work, first_app, host, fixture, command, sta
             path = root / name
             if path.is_dir() and not path.is_symlink() and not (path / "lock.json").exists():
                 shutil.rmtree(path)
+
+
+def stress_agent_sessions(core, env, first, second, refresh_first, refresh_second, row, run):
+    """20 real CLI namespaces, two owned PIDs, no foreground/input events."""
+    root = Path.home() / ".xyzlcu" / "sessions"
+    names = ["qa-stress-" + uuid.uuid4().hex[:12] for _ in range(20)]
+    environments = [
+        {k: v for k, v in env.items() if k not in ("XYZLCU_SESSION", "XYZLCU_SOCKET")}
+        | {"XYZLCU_SESSION": name} for name in names
+    ]
+    pids = [first["pid"], second["pid"]]
+    windows = [first["windowIDs"], second["windowIDs"]]
+
+    def cli(i, *args):
+        result = run([core, *args], timeout=20, env=environments[i])
+        data = json.loads(result.stdout)
+        return result.returncode, data
+
+    def require_ok(i, *args):
+        code, data = cli(i, *args)
+        assert code == 0, (i, args, code, data)
+        return data
+
+    def assert_no_events(data):
+        assert data.get("globalEventsCreated", 0) == 0 and data.get("globalEventsPosted", 0) == 0, data
+
+    start = time.monotonic()
+    claims = 0
+    writes = 0
+    busy = 0
+    try:
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            for round_number in range(3):
+                def claim(i):
+                    group = i % 2
+                    return cli(i, "focus", "start", "--pid", str(pids[group]),
+                               "--window-id", str(windows[group][0]), "--no-border")
+
+                results = list(pool.map(claim, range(20)))
+                claims += len(results)
+                winners = [i for i, (code, _) in enumerate(results) if code == 0]
+                assert len(winners) == 2 and {i % 2 for i in winners} == {0, 1}, results
+                for i, (code, data) in enumerate(results):
+                    assert_no_events(data)
+                    if code:
+                        assert data.get("code") in ("APP_TRANSACTION_BUSY", "WINDOW_ALREADY_RESERVED"), (round_number, i, data)
+                        busy += data.get("code") == "APP_TRANSACTION_BUSY"
+                    status = require_ok(i, "focus", "status")
+                    assert bool(status["active"]) == (i in winners), (i, status)
+                    if i in winners:
+                        assert status["windowId"] == windows[i % 2][0]
+                        lock = root / names[i] / "lock.json"
+                        assert lock.stat().st_mode & 0o777 == 0o600
+                for i in winners:
+                    released = require_ok(i, "focus", "stop")
+                    assert released["reservationCleanup"] == "removed", released
+            row("20 concurrent clients, three rounds, 60 claims: exactly one owner per target PID/window each round")
+
+            owners = [(0, 0, 0), (2, 0, 1), (1, 1, 0), (3, 1, 1)]
+            for i, app, window in owners:
+                binding = require_ok(i, "focus", "start", "--pid", str(pids[app]),
+                                     "--window-id", str(windows[app][window]), "--no-border")
+                assert binding["windowId"] == windows[app][window]
+
+            # Numeric PID selectors remain exact constraints; a different
+            # live fixture PID must never be substituted for the bound one.
+            code, denial = cli(0, "set-text", "--pid", str(pids[1]), "--role", "AXTextField",
+                               "--id", "xyzlcu-fixture-text-0", "wrong process")
+            assert code != 0 and denial["code"] == "FOCUS_SCOPE_REFUSED", denial
+            assert_no_events(denial)
+            row("conflicting explicit PID is rejected before any mutation")
+
+            # A deterministic busy denial must distinguish the session gate
+            # from the shared app gate, and must not dispatch any input.
+            with (root / names[0] / "lock.json.mutation").open("r+") as held:
+                fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                code, denial = cli(0, "set-text", "--role", "AXTextField", "--id",
+                                   "xyzlcu-fixture-text-0", "must not write")
+                assert code != 0 and denial["code"] == "SESSION_TRANSACTION_BUSY", denial
+                assert_no_events(denial)
+            row("held session gate reports typed pre-dispatch busy without mutation")
+
+            for round_number in range(10):
+                def write(owner):
+                    i, app, window = owner
+                    value = f"stress-{round_number}-{i}"
+                    for attempt in range(20):
+                        code, data = cli(i, "set-text", "--role", "AXTextField", "--id",
+                                         f"xyzlcu-fixture-text-{window}", value)
+                        assert_no_events(data)
+                        if code == 0:
+                            assert data["verified"] and data["route"] == "ax-direct-value", data
+                            return i, value, attempt
+                        # Only a typed, proven pre-dispatch gate denial may
+                        # retry. No timeout/ambiguous write is retried.
+                        assert data.get("code") in ("APP_TRANSACTION_BUSY", "SESSION_TRANSACTION_BUSY"), data
+                        time.sleep(min(0.01 * (attempt + 1), 0.15))
+                    raise AssertionError("bounded write contention retries exhausted")
+
+                results = list(pool.map(write, owners))
+                values = {i: value for i, value, _ in results}
+                writes += len(results)
+                busy += sum(attempt for _, _, attempt in results)
+                assert refresh_first("refresh")["text"] == [values[0], values[2]]
+                assert refresh_second()["text"] == [values[1], values[3]]
+            row("four window owners complete 40 verified AX writes in ten concurrent rounds with independent exact readback")
+            for i, _, _ in owners:
+                require_ok(i, "focus", "stop")
+        assert not refresh_first("refresh")["everFrontmost"] and not refresh_second()["everFrontmost"]
+        row("stress run preserves background-only execution",
+            reason=f"claims={claims}, verifiedWrites={writes}, typedBusyDenials={busy}, elapsedSeconds={time.monotonic()-start:.2f}")
+    finally:
+        for i, name in enumerate(names):
+            try:
+                require_ok(i, "focus", "stop")
+                path = root / name
+                if path.is_dir() and not path.is_symlink() and not (path / "lock.json").exists():
+                    shutil.rmtree(path)
+            except Exception as error:
+                row("stress-owned session cleanup", "FAIL", str(error))

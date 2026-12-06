@@ -134,3 +134,5 @@ XYZLCU 受 [LCU](https://github.com/amontlabs/lcu) 启发并独立实现。参�
 ### 多智能体独立控制与窗口独占（开发候选 0.13.0-dev.2）
 
 每个智能体使用独立的 XYZLCU_SESSION，绑定真实窗口编号，不同应用可并行进行 AX 操作；同一应用写操作保守串行。窗口由一个会话独占认领，其他会话无法抢占。遇到 WINDOW_ALREADY_RESERVED 应由原会话主动释放或选择其他窗口，不能修改锁文件绕过限制。详细说明见 [窗口独占认领与验收](docs/validation/EXCLUSIVE_WINDOW_OWNERSHIP.md)。
+
+0.13.0-dev.3 增加私有锁记录原子发布及 [20 客户端并发压力验收](docs/validation/AGENT_TRANSACTION_STRESS.md)。仅明确未发送操作的 SESSION_TRANSACTION_BUSY / APP_TRANSACTION_BUSY 可在重新确认目标后有限重试；不得自动重试超时或结果不明确的动作。

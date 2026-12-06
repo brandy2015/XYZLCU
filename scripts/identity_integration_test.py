@@ -142,9 +142,10 @@ try:
     pointer_still = before["pointerX"] == after["pointerX"] and before["pointerY"] == after["pointerY"]
     row("pointer position unchanged across launch", "PASS" if pointer_still else "SKIP", "" if pointer_still else "external pointer contention; fixture sends no pointer events")
 
-    if sys.argv[2:] == ["--agent-sessions"]:
+    if sys.argv[2:] in (["--agent-sessions"], ["--agent-stress"]):
         from agent_session_fixture_checks import check_agent_sessions
-        check_agent_sessions(CORE, ENV, WORK, APP, HOST, initial, fixture_command, state, row, wait_for, run)
+        check_agent_sessions(CORE, ENV, WORK, APP, HOST, initial, fixture_command, state, row, wait_for, run,
+                             stress=sys.argv[2:] == ["--agent-stress"])
         raise SystemExit(0)
     if sys.argv[2:] == ["--file-panel"]:
         from file_panel_fixture_checks import check_file_panel
@@ -337,7 +338,7 @@ finally:
               "executor": globals().get("capabilities", {}).get("executor", {}),
               "notes": ["Injected stale expected timestamp is not observed OS PID reuse.", "Fixture generation protocol is isolated test evidence, not shipping content authority."]}
     suite = {"--perf": "perf", "--capture-perf": "capture-perf", "--text-wait-perf": "text-wait-perf", "--focus": "focus",
-             "--focus-reads": "focus-reads", "--diff-retry": "diff-retry", "--lock-capture": "lock-capture", "--agent-sessions": "agent-sessions", "--file-panel": "file-panel"}.get(
+             "--focus-reads": "focus-reads", "--diff-retry": "diff-retry", "--lock-capture": "lock-capture", "--agent-sessions": "agent-sessions", "--agent-stress": "agent-stress", "--file-panel": "file-panel"}.get(
         next(iter(sys.argv[2:]), None), "identity")
     report_path = Path(os.environ.get("XYZLCU_INTEGRATION_REPORT", str(ROOT / f"build/{suite}-integration-results.json")))
     report_path.parent.mkdir(parents=True, exist_ok=True)

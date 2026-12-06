@@ -12,9 +12,20 @@ func acquireLockMutation() throws -> Int32 {
                                            attributes: [.posixPermissions: 0o700])
     let fd = open(path + ".mutation", O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC, 0o600)
     guard fd >= 0 else { try fail("Cannot open window lock for update", code: 6) }
-    guard flock(fd, LOCK_EX | LOCK_NB) == 0 else {
+    var info = stat()
+    guard fstat(fd, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG,
+          info.st_uid == getuid(), info.st_nlink == 1, info.st_mode & 0o077 == 0 else {
         close(fd)
-        try fail("Another command is updating the window lock. Retry after it completes.", code: 6)
+        try fail("Invalid private session transaction lock.", code: 6)
+    }
+    guard flock(fd, LOCK_EX | LOCK_NB) == 0 else {
+        let reason = errno
+        close(fd)
+        if reason == EWOULDBLOCK || reason == EAGAIN {
+            throw XErr(msg: "Another command is updating the window lock. Retry after it completes.",
+                       code: 6, policyCode: "SESSION_TRANSACTION_BUSY")
+        }
+        try fail("Cannot acquire the session transaction lock.", code: 6)
     }
     return fd
 }

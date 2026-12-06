@@ -2185,8 +2185,7 @@ func writeLockFailure(fromFocus: Bool = false) throws {
     var record: [String: Any] = ["state": "lock-failed", "at": Date().timeIntervalSince1970]
     if fromFocus { record["source"] = "focus" }
     let data = try JSONSerialization.data(withJSONObject: record)
-    try data.write(to: URL(fileURLWithPath: p), options: .atomic)
-    try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: p)
+    try publishPrivateRecord(data, to: p)
     volatileLockFailure = false // The file is shared with CLI, daemon and MCP.
 }
 func readLock() -> LockInfo? {
@@ -2221,8 +2220,7 @@ func writeLock(_ l: LockInfo?) throws {
     }
     guard let d = try? JSONSerialization.data(withJSONObject: o, options: [.sortedKeys]) else { try fail("写不了锁定文件") }
     do {
-        try d.write(to: URL(fileURLWithPath: p), options: .atomic)
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: p)
+        try publishPrivateRecord(d, to: p)
         volatileLockFailure = false
     } catch { try fail("Cannot persist window lock: \(error)") }
 }
@@ -2327,11 +2325,22 @@ func pickWindow(_ app: NSRunningApplication, title: String?, id: Int?) throws ->
     try fail("\(app.xName ?? "应用") 没有可见窗口" + (title.map { "（标题含「\($0)」）" } ?? "") + "；最小化的窗口截不到也点不到", code: 4)
 }
 /// 解析后台目标：锁定 > --app [--window-title]（只在后台模式下用）
+/// A focus binding has already proven the exact PID, process birth and CG
+/// window. An explicit pid: selector is an equality assertion on that binding,
+/// not a new LaunchServices lookup which can transiently fail under load.
+private func scopedAppHintMatches(_ hint: String, pid: pid_t) -> Bool {
+    if commandFocusLock != nil, hint.hasPrefix("pid:") {
+        guard let supplied = Int32(hint.dropFirst(4)), supplied > 0 else { return false }
+        return supplied == pid
+    }
+    return findApp(hint)?.processIdentifier == pid
+}
+
 func bgTarget(appHint: String? = nil, titleHint: String? = nil, windowIdHint: Int? = nil) throws -> BGTarget {
     if let expected = commandFocusLock { try verifyFocusTarget(expected) }
     if let c = bgCache {
         if let p = commandTargetPid, p != c.pid { try fail("PID conflicts with the target window", code: 4) }
-        if let hint = appHint { guard findApp(hint)?.processIdentifier == c.pid else { try fail("App conflicts with the target window", code: 4) } }
+        if let hint = appHint { guard scopedAppHintMatches(hint, pid: c.pid) else { try fail("App conflicts with the target window", code: 4) } }
         if let title = titleHint, !c.title.localizedCaseInsensitiveContains(title) { try fail("Title conflicts with the target window", code: 4) }
         if let id = windowIdHint, id != Int(c.windowId) { try fail("Window ID conflicts with the target window", code: 4) }
         return c
@@ -2340,7 +2349,7 @@ func bgTarget(appHint: String? = nil, titleHint: String? = nil, windowIdHint: In
         if let id = windowIdHint, id != Int(l.windowId) { try fail("Window ID conflicts with locked window", code: 4) }
         if let p = commandTargetPid, p != l.pid { try fail("--pid conflicts with locked window pid \(l.pid); unlock or use --no-lock", code: 4) }
         if let hint = appHint {
-            guard let a = findApp(hint), a.processIdentifier == l.pid else { try fail("App target conflicts with locked window; unlock before retargeting", code: 4) }
+            guard scopedAppHintMatches(hint, pid: l.pid) else { try fail("App target conflicts with locked window; unlock before retargeting", code: 4) }
         }
         guard kill(l.pid, 0) == 0 || errno == EPERM else { try fail("Locked app \(l.app) (pid \(l.pid)) exited; lock remains active. Explicitly unlock before selecting another target.", code: 4) }
         guard let info = cgWindowInfo(l.windowId), (info[kCGWindowOwnerPID as String] as? Int) == Int(l.pid) else {
@@ -3268,7 +3277,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
             XYZLCU_PNG=imageio 用系统 PNG 编码器；XYZLCU_PNG_LEVEL 压缩级别 1–9（默认 1）
             XYZLCU_CONNECT_WAIT_MS 守护进程正在启动时最多等多久（默认 3000）；XYZLCU_CORE 客户端调用的主程序路径
 """
-let version = "0.13.0-dev.2"
+let version = "0.13.0-dev.3"
 var inBatch = false
 let startedAt = Date()
 

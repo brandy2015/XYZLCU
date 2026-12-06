@@ -136,3 +136,5 @@ XYZLCU is an independent implementation inspired by [LCU](https://github.com/amo
 Use XYZLCU_SESSION=agent-name with the CLI or export an independent MCP configuration with XYZLCU_SESSION=agent-name xyzlcu mcp-config. The default binding remains compatible. Named agents use explicit window-scoped AX operations; different application processes may run concurrently and same-application writes share a transaction gate. See [implementation and validation limits](docs/validation/INDEPENDENT_AGENT_SESSIONS.md).
 
 The 0.13.0-dev.2 candidate adds [exclusive cooperative window ownership](docs/validation/EXCLUSIVE_WINDOW_OWNERSHIP.md): a duplicate window claim is rejected, and normal release or verified stale-record recovery permits a new owner.
+
+The 0.13.0-dev.3 candidate adds private atomic record publication and a [20-client contention integration suite](docs/validation/AGENT_TRANSACTION_STRESS.md).

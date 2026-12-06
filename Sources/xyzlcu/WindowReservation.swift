@@ -118,8 +118,11 @@ private func knownBindings() throws -> [String] {
         guard AgentSessionPolicy.validName(name) else { continue }
         let directory = sessions + "/" + name
         var item = stat()
-        guard lstat(directory, &item) == 0,
-              (item.st_mode & S_IFMT) == S_IFDIR, item.st_uid == getuid(),
+        if lstat(directory, &item) != 0 {
+            if errno == ENOENT { continue } // Concurrent session cleanup.
+            try reservationError("Cannot inspect a named session directory.")
+        }
+        guard (item.st_mode & S_IFMT) == S_IFDIR, item.st_uid == getuid(),
               item.st_mode & 0o077 == 0 else {
             try reservationError("Cannot prove a named session directory.")
         }
@@ -164,8 +167,7 @@ func reserveFocusedWindow(_ target: LockInfo) throws {
     // Atomic record publication precedes the binding update. If a process
     // exits before writeLock(), the unmatched record is stale and recoverable.
     let data = try JSONEncoder().encode(desired)
-    try data.write(to: URL(fileURLWithPath: recordPath), options: .atomic)
-    try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: recordPath)
+    try publishPrivateRecord(data, to: recordPath)
 }
 
 
