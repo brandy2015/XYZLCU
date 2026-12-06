@@ -47,6 +47,16 @@ To work in another document, use `xyzlcu focus switch --window-id 456` with its 
 
 Within an active focus session, use the control role and title reported by `ax --compact --text`. For example, in an app that exposes a button called “Show Details”, `xyzlcu find --role AXButton --title "Show Details"` locates it. Use `xyzlcu scroll-to --role AXButton --title "Show Details"` to bring it into view, then `xyzlcu press --role AXButton --title "Show Details"` if you intend to open it. Run `observe` again to check whether the details appeared. The corresponding MCP tools are `find`, `scroll_to` and `press`, each taking `{"role":"AXButton","title":"Show Details"}`. Substitute the label from your app.
 
+### Select a native popup (0.12.3 development candidate)
+
+In the candidate build, use the exact popup title and item label observed in the bound window:
+
+\`\`\`sh
+xyzlcu select --popup "Duration" --item "1 year" --timeout 8
+\`\`\`
+
+Native menus that appear as a temporary child of the selected window are supported only when their ownership can be proved. The result must report \`verified: true\`; reread the control with \`observe\`. A menu already open without a proven popup relationship, an ambiguous label, a disabled item, a different window or input contention is refused. Close unrelated menus, then observe again. A failed readback after AXPress does not establish that the action had no effect; inspect the current value before retrying. Custom web popovers that are not native AX menus are not covered by this change. The published 0.12.2 package does not include this fix.
+
 ## Capture one window
 
 For an image of one window, grant Screen Recording to the host performing the capture, then use an ordinary window lock. Inspect `xyzlcu focus status` and `xyzlcu lock --status` first. If another task owns the current window, let that task finish before starting the capture.

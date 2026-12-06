@@ -47,6 +47,16 @@ xyzlcu value --role AXTextArea
 
 在已启动的专注会话中，以 `ax --compact --text` 返回的角色和名称为准。假设列表中有名为“展开详情”的按钮，先运行 `xyzlcu find --role AXButton --title "展开详情"` 查找它，再用 `xyzlcu scroll-to --role AXButton --title "展开详情"` 将它移入可见区域。确定要打开时，运行 `xyzlcu press --role AXButton --title "展开详情"`，再用 `observe` 确认详情是否出现。MCP 中对应的工具是 `find`、`scroll_to` 和 `press`，都可以传入 `{"role":"AXButton","title":"展开详情"}`。请将示例名称换成你在应用中看到的名称。
 
+### 选择原生下拉菜单（0.12.3 开发候选）
+
+在候选版中，先核对专注窗口，再按实际观察到的完整下拉框标题和菜单项名称选择：
+
+\`\`\`sh
+xyzlcu select --popup "周期" --item "1 年" --timeout 8
+\`\`\`
+
+仅当原生临时菜单能够证明属于选定窗口内的下拉框时才执行。结果须为 \`verified: true\`，并用 \`observe\` 再次核对当前值。归属不明的已打开菜单、重名项、禁用项、其他窗口及输入竞争仍会拒绝；先关闭无关菜单，再重新观察。若 AXPress 已发出但读回失败，不代表没有发生操作，不应盲目重试。此次不覆盖非原生 AX 菜单的自定义网页弹层。正式发行的 0.12.2 尚不包含本修复。
+
 ## 只截取指定窗口
 
 若只想为某扇窗口保存图片，可让实际执行截图的宿主获得屏幕录制权限，再用普通窗口锁。先用 `xyzlcu focus status` 和 `xyzlcu lock --status` 确认当前会话状态。若仍在执行别的任务，先完成那个任务，再开始截图。

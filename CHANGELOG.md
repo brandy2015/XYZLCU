@@ -4,6 +4,12 @@ The public download is **0.12.2** for macOS 13 and later. Earlier entries docume
 
 If you are returning from 0.8.x to operate one window, start with the ordinary `windows` and `focus` commands in the [user guide](docs/USER_GUIDE.md). The strict identity protocol and the explicitly selected practical screenshot interface have their own requirements.
 
+## Unreleased — 0.12.3-dev
+
+- Fix scoped native popup selection in Safari and similar accessibility providers when an open menu appears as a transient child of the selected window rather than a child of the popup.
+- Require the exact popup and item titles, unique enabled item, current focus session, explicit popup association or a single newly appeared anchored menu inside the exact selected window. Recheck the association immediately before AXPress, and verify the popup value after dispatch. Ambiguous, stale or foreign menus remain refused. No mouse, keyboard, application-menu or foreground fallback.
+- Add deterministic menu ownership and exact-selection regressions. Ordinary window guards, strict identity APIs and release installation rules remain unchanged.
+
 ## 0.12.2 — 2026-12-02
 
 - Filter the ordinary window list by PID, exact app name or bundle ID in both the CLI and MCP. The previous CLI accepted a PID and returned other apps' windows.
