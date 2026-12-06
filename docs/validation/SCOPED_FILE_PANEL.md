@@ -33,3 +33,9 @@ On the Apple silicon MBP, using the existing Safari window binding and Accessibi
 - Prior popup candidate was verified on real Safari. Updated passive-activity logic in this candidate is covered by deterministic tests; further live menu and multi-window tests remain.
 
 97 IdentityProof tests passed in debug before final packaging; check the final build logs and focus-policy suite for packaging-time results. No Intel hardware execution or general custom web popover support claimed.
+
+## Follow-up: selected row versus confirmation state
+
+On 2026-12-06 the annual and monthly subscription screenshot controls opened attached Safari panels. Both selected the exact approved PNG with matching provider AXURL, but OKButton AXEnabled was false. For annual, the row AXSelected and name-cell AXSelected were true, the name cell and filename text field were enabled, and the outline AXFocused was false. An explicit AXFocused experiment was accepted by the provider but did not change the readback; that experiment was removed. No disabled button or alternate file-acceptance action was invoked. PNG/JPEG, sidebar reselection and same-byte image substitution did not resolve the disabled control. Root cause is not established.
+
+Inspection now distinguishes selected path from an enabled confirmation control and provides diagnostic AX state (no extra file content). The file-panel --cancel option is a separate verified dismissal route, mutually exclusive with other actions and covered by the same transaction lock; real Safari cancellation closed the annual sheet without upload. The monthly sheet is left open with the approved file selected. Existing lifetime image was previously saved; no additional upload or review submission in this follow-up.

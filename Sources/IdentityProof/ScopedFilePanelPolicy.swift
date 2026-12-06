@@ -9,6 +9,16 @@ public enum ScopedFilePanelPolicy {
         distinctWindow && visibleOwnedWindow
     }
 
+    /// Inspection status only; confirmation still independently proves the exact
+    /// expected regular-file path, ownership, action and enabled state.
+    public static func selectionState(selectedCount: Int, pathCount: Int,
+                                      confirmEnabled: Bool) -> String {
+        if selectedCount == 0 { return "empty" }
+        if selectedCount != 1 { return "multiple" }
+        if pathCount != 1 { return "unprovenPath" }
+        return confirmEnabled ? "singlePathAndEnabled" : "singlePathButConfirmationDisabled"
+    }
+
     public static func permitsConfirmation(expectedPath: String, name: String?,
                                            selectedPaths: [String?],
                                            regularFile: Bool, symbolicLink: Bool) -> Bool {

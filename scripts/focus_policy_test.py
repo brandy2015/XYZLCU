@@ -83,6 +83,7 @@ def run_test(directory):
         fcntl.flock(gate, fcntl.LOCK_EX | fcntl.LOCK_NB)
         for args in [
             ("file-panel", "--location", "Desktop"),
+            ("file-panel", "--cancel"),
             ("file-panel", "--confirm-path", "/tmp/review.png"),
             ("select", "--popup", "Duration", "--item", "1 year"),
             ("set-text", "--role", "AXTextField", "new value"),
