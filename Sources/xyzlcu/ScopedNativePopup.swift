@@ -108,6 +108,7 @@ func selectScopedNativePopup(context: DeepAXContext, popup: AXUIElement,
           (attr(popup, kAXEnabledAttribute) as? NSNumber)?.boolValue == true else {
         try refuseFocusScope("Specify the exact title of an enabled popup in the selected window.")
     }
+    let transaction = try ScopedAXTransaction(target: target, session: session)
     let start = ProcessInfo.processInfo.systemUptime
     let deadline = start + min(timeout, 15)
     let valueBefore = axStringValue(popup)
@@ -122,6 +123,10 @@ func selectScopedNativePopup(context: DeepAXContext, popup: AXUIElement,
     }
     if explicit.isEmpty {
         var query = DeepAXQuery(); query.title = popupName
+        _ = try transaction.check()
+        guard sameWindow(popup, target), axStringValue(popup) == valueBefore else {
+            try refuseFocusScope("Popup value changed before opening.")
+        }
         _ = try deepAXPress(context, query, el: popup, asynchronous: true)
     }
     repeat {
@@ -138,10 +143,15 @@ func selectScopedNativePopup(context: DeepAXContext, popup: AXUIElement,
             }
             try verifyFocusTarget(session)
             try guardLockFailure()
-            if let initial = inputFrontmostBefore, let pointer = inputPointerBefore,
-               contentionDetected(beforePid: initial["pid"] as? Int ?? -1, afterPid: Int(frontPid()),
-                                  before: pointer, after: cursorPos()) {
-                try refuseFocusScope("Input contention detected; no menu selection sent.")
+            guard let f = frame(liveMenu), let x = f["x"], let y = f["y"],
+                  let w = f["w"], let h = f["h"], w > 0, h > 0 else {
+                try refuseFocusScope("Cannot verify the transient menu exclusion region.")
+            }
+            let activity = try transaction.check(additionalBounds: [
+                CGRect(x: x, y: y, width: w, height: h).insetBy(dx: -12, dy: -12)
+            ])
+            guard axStringValue(popup) == valueBefore else {
+                try refuseFocusScope("Popup value changed during the transaction.")
             }
             let status = AXUIElementPerformAction(liveItem, kAXPressAction as CFString)
             guard status == .success else {
@@ -151,7 +161,7 @@ func selectScopedNativePopup(context: DeepAXContext, popup: AXUIElement,
                 try verifyFocusTarget(session)
                 if axStringValue(popup)?.caseInsensitiveCompare(item) == .orderedSame {
                     return ["popup": popupName, "item": item, "verified": true, "changed": true,
-                            "action": "AXPress", "ms": Int((ProcessInfo.processInfo.systemUptime - start) * 1000)]
+                            "action": "AXPress", "scopedActivity": activity, "ms": Int((ProcessInfo.processInfo.systemUptime - start) * 1000)]
                 }
                 sleepMs(25)
             }
