@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check focus commands through CLI and MCP, using an isolated lock and no GUI target."""
 import json
+import fcntl
 import os
 from pathlib import Path
 import subprocess
@@ -76,6 +77,24 @@ def run_test(directory):
     refused("FOCUS_SCOPE_REFUSED", "key", "--via", "menu", "cmd+a")
     refused("FOCUS_SCOPE_REFUSED", "lock", "--pid", str(missing_pid))
     refused("FOCUS_TARGET_UNAVAILABLE", "observe", "--pid", str(missing_pid))
+    # A writer and a focus replacement use the same cross-process lock.
+    # A passive focus query remains available while the writer holds it.
+    with open(directory / "lock.json.mutation", "a+") as gate:
+        fcntl.flock(gate, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        for args in [
+            ("file-panel", "--location", "Desktop"),
+            ("file-panel", "--confirm-path", "/tmp/review.png"),
+            ("select", "--popup", "Duration", "--item", "1 year"),
+            ("set-text", "--role", "AXTextField", "new value"),
+            ("focus", "stop"),
+        ]:
+            result = cli(*args, success=False)
+            assert "updating the window lock" in result["error"], result
+            assert result.get("globalEventsCreated", 0) == result.get("globalEventsPosted", 0) == 0
+        assert cli("focus", "status")["session"] == session
+        fcntl.flock(gate, fcntl.LOCK_UN)
+    refused("FOCUS_SCOPE_REFUSED", "file-panel", "--no-lock")
+
     cli("focus", "stop", "unexpected", success=False)
     cli("focus", "start", "--window-id", "", success=False)
     for options in [[], ["--window-id", "0"], ["--pid", str(missing_pid)],

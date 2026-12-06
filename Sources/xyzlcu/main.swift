@@ -49,7 +49,7 @@ func option(_ name: String) -> String? {
 }
 /// Validate before consuming any options: an absent/empty value must never eat the next flag.
 func validateOptionValues(_ argv: [String]) throws {
-    let valued: Set<String> = ["--app", "--at", "--delay", "--depth", "--display", "--duration", "--expect-front", "--focus", "--format", "--h", "--hold", "--id", "--index", "--item", "--label", "--limit", "--max", "--max-nodes", "--max-side", "--nth", "--path", "--permission", "--pid", "--popup", "--quality", "--ref", "--region", "--role", "--scale", "--since", "--speed", "--subrole", "--timeout", "--title", "--via", "--w", "--window", "--window-id", "--window-title", "--worker-window-id", "--out", "-o"]
+    let valued: Set<String> = ["--app", "--at", "--delay", "--depth", "--display", "--duration", "--expect-front", "--focus", "--format", "--h", "--hold", "--id", "--index", "--item", "--label", "--limit", "--max", "--max-nodes", "--max-side", "--nth", "--path", "--permission", "--pid", "--popup", "--quality", "--ref", "--region", "--role", "--scale", "--since", "--speed", "--subrole", "--timeout", "--title", "--via", "--w", "--window", "--window-id", "--window-title", "--worker-window-id", "--location", "--filename", "--select-path", "--expand-path", "--confirm-path", "--out", "-o"]
     let end = argv.firstIndex(of: "--") ?? argv.endIndex
     var i = 1
     while i < end {
@@ -3233,6 +3233,8 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
   click-el "App" --role AXButton --title 保存 [--click] [--right] [--double]
   click-el --ref N ["App"]   按上一次 ax --compact 的编号点（需要守护进程）
   wait "App" --title X [--role R] [--timeout 5] [--gone]   |   wait 毫秒 | sleep 毫秒
+  file-panel [App] [--location NAME | --filename NAME | --select-path PATH | --expand-path PATH | --confirm-path PATH]
+                        Inspect or operate a proven attached open-file panel in focus mode
   --assert-no-contention  Fail if frontmost application or pointer changes during a command
   --allow-global  Explicit global-input opt-in (no environment bypass)
   --allow-foreground  Per-command escape from strict locked foreground policy
@@ -3260,7 +3262,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
             XYZLCU_PNG=imageio 用系统 PNG 编码器；XYZLCU_PNG_LEVEL 压缩级别 1–9（默认 1）
             XYZLCU_CONNECT_WAIT_MS 守护进程正在启动时最多等多久（默认 3000）；XYZLCU_CORE 客户端调用的主程序路径
 """
-let version = "0.12.3-dev"
+let version = "0.12.3-dev.2"
 var inBatch = false
 let startedAt = Date()
 
@@ -3304,6 +3306,16 @@ func execute(_ argv: [String]) throws {
     let initialLock = readLock()
     commandFocusLock = initialLock?.focusSession == nil ? nil : initialLock
     defer { commandFocusLock = nil }
+    let focusedWrites: Set<String> = ["click", "click-el", "scroll", "type", "key",
+        "set-text", "settext", "insert", "press", "select", "scroll-to", "file-panel"]
+    let options = argv.prefix { $0 != "--" }
+    let readOnlyPanel = verb == "file-panel" &&
+        Set(options).isDisjoint(with: ["--location", "--filename", "--select-path", "--expand-path", "--confirm-path"])
+    let needsTransaction = commandFocusLock != nil && verb.map(focusedWrites.contains) == true &&
+        !readOnlyPanel && !changesLock
+    let transactionFD = try needsTransaction ? acquireLockMutation() : nil
+    defer { if let transactionFD { close(transactionFD) } }
+    // executeCommand verifies the captured binding after route-specific refusals.
     if axRefsFocusSession != commandFocusLock?.focusSession {
         axRefs.removeAll()
         axRefsPid = 0
@@ -3397,7 +3409,7 @@ if cmd != "windows", let pid = commandTargetPid, let index = argumentOptionIndex
     let explicit = args[index + 1]
     guard findApp(explicit)?.processIdentifier == pid else { try fail("--app conflicts with --pid; selectors must identify the same process", code: 4) }
 }
-let positionalTargets: Set<String> = ["ax", "find", "press", "click-el", "set-text", "settext", "insert", "value", "menu", "wait", "wait-text", "select", "scroll-to", "observe"]
+let positionalTargets: Set<String> = ["ax", "find", "press", "click-el", "set-text", "settext", "insert", "value", "menu", "wait", "wait-text", "select", "scroll-to", "observe", "file-panel"]
 if positionalTargets.contains(cmd), let p = commandTargetPid { args.insert("pid:\(p)", at: 0) }
 else if positionalTargets.contains(cmd), let a = option("--app") { args.insert(a, at: 0) }
 if ["type", "key", "click", "lock"].contains(cmd), let p = commandTargetPid { _ = option("--app"); args.insert(contentsOf: ["--app", "pid:\(p)"], at: args.firstIndex(of: "--") ?? args.endIndex) }
@@ -3412,7 +3424,7 @@ inputPolicy = InputPolicy(background: bgMode, unsafeLock: !noLock && (heldLock?.
                           allowGlobal: allowGlobalInput, allowForeground: allowForeground)
 bgCaptureOnly = false
 assertNoContention = flag("--assert-no-contention")
-let actionCommands: Set<String> = ["click", "click-el", "move", "drag", "scroll", "type", "key", "set-text", "settext", "insert", "menu", "press", "select", "scroll-to", "activate", "open", "hide", "movewin", "replay", "request", "__ax-press"]
+let actionCommands: Set<String> = ["click", "click-el", "move", "drag", "scroll", "type", "key", "set-text", "settext", "insert", "menu", "press", "select", "file-panel", "scroll-to", "activate", "open", "hide", "movewin", "replay", "request", "__ax-press"]
 if let expected = commandFocusLock, actionCommands.contains(cmd), !statusRequest {
     if cmd == "key" {
         let route = argumentOptionIndex("--via").map { args[$0 + 1] } ?? envv("XYZLCU_KEY_VIA")
@@ -4232,6 +4244,17 @@ case "press":
         if route != "ax-press-async" { row.merge(bgAXVerification(t, before: pressBefore)) { _, new in new } }
         bgOut(t, route, row)
     } else { out(row) }
+case "file-panel":
+    let location = option("--location"), filename = option("--filename"),
+        selectPath = option("--select-path"), expandPath = option("--expand-path"), confirmPath = option("--confirm-path")
+    try rejectUnknownOptions("file-panel")
+    guard let session = commandFocusLock, args.count <= 1,
+          [location, filename, selectPath, expandPath, confirmPath].compactMap({ $0 }).count <= 1 else {
+        try refuseFocusScope("file-panel requires the bound document and at most one action.")
+    }
+    let target = try bgTarget(appHint: args.first)
+    bgOut(target, "ax-attached-file-panel", try scopedFilePanel(target: target, session: session,
+        location: location, filename: filename, selectPath: selectPath, expandPath: expandPath, confirmPath: confirmPath))
 case "select":
     try guardUnlocked()
     guard let popup = option("--popup"), let item = option("--item") else { try fail("select requires --popup and --item") }
@@ -4835,6 +4858,7 @@ func mcpTools() -> [[String: Any]] {
         t("press", "Deep AXPress by role and text substring, including child labels. nth is 1-based; list inspects; popups auto-async.",
           ["role": s, "title": s, "nth": integer, "list": b, "async": b, "window": s]),
         t("select_popup_item", "Open a native popup asynchronously, then AXPress its menu item.", ["popup": s, "item": s, "timeout": n, "nth": integer], ["popup", "item"]),
+        t("file_panel", "Inspect the exact attached open-file panel in the active focus session. At most one location, filename, absolute select_path, expand_path or confirm_path action. Confirmation requires explicit provider file-path evidence.", ["location": s, "filename": s, "select_path": s, "expand_path": s, "confirm_path": s], []),
         t("scroll_to", "Reveal a matching control using AX scrolling and bounded traversal.", ["role": s, "title": s, "contains": b, "window": s, "index": integer]),
         t("wait_text", "Poll AX text/value until substring appears, or disappears with gone.", ["text": s, "timeout": n, "gone": b], ["text"], readOnly: true),
         t("click", "Click x,y. Locked coordinates are window-relative; AX/pid routes preserve pointer.", ["x": n, "y": n, "right": b, "double": b, "hold": n, "via": s], ["x", "y"]),
@@ -5009,6 +5033,17 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
         argv = ["press"] + target()
         for k in ["role", "title", "nth", "window"] { if let v = str(k) { argv += ["--\(k)", v] } }
         for k in ["list", "async"] where on(k) { argv.append("--\(k)") }
+    case "file_panel":
+        guard Set(a.keys).isSubset(of: ["location", "filename", "select_path", "expand_path", "confirm_path", "assert_no_contention"]) else {
+            return text("file_panel accepts only one action in the active focus session.", true)
+        }
+        argv = ["file-panel"]
+        for key in ["location", "filename", "select_path", "expand_path", "confirm_path"] {
+            if let raw = a[key] {
+                guard let value = raw as? String, !value.isEmpty else { return text("Invalid file panel argument.", true) }
+                argv += ["--" + key.replacingOccurrences(of: "_", with: "-"), value]
+            }
+        }
     case "select_popup_item":
         argv = ["select"] + target() + ["--popup", str("popup") ?? "", "--item", str("item") ?? ""]
         for k in ["timeout", "nth"] { if let v = str(k) { argv += ["--\(k)", v] } }

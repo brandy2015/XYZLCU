@@ -4,7 +4,15 @@ The public download is **0.12.2** for macOS 13 and later. Earlier entries docume
 
 If you are returning from 0.8.x to operate one window, start with the ordinary `windows` and `focus` commands in the [user guide](docs/USER_GUIDE.md). The strict identity protocol and the explicitly selected practical screenshot interface have their own requirements.
 
-## Unreleased — 0.12.3-dev
+## Unreleased — 0.12.3-dev.2
+
+- Add a scoped attached-file-panel route for AppKit open-panel sheets with separate CG window IDs. Verify the exact parent document, same process and reciprocal AX relationships; support inspection, sidebar navigation, row selection, explicit absolute path selection, directory disclosure and separately confirmed file acceptance.
+- Serialize synchronous focused writes and focus changes using the existing shared cross-process lock. Preserve the private asynchronous popup worker's existing session and element checks. This is not independent multi-window sessions.
+- In proven native popup/file-panel AX transactions, tolerate only passive activity outside the verified background target while discrete input counters and target state remain stable. Keep global activity diagnostics, explicit strict mode and conservative refusal when attribution is uncertain.
+- Distinguish native panel acceptance from the website's upload success. No blind retry, no general window-scope relaxation, no new permissions.
+- Real Safari: directory selection, exact file-path readback, disclosure and approved review-image acceptance verified; App Store Connect displayed the saved image. Nested file rows remain provider-dependent.
+
+## Previous development candidate — 0.12.3-dev
 
 - Fix scoped native popup selection in Safari and similar accessibility providers when an open menu appears as a transient child of the selected window rather than a child of the popup.
 - Require the exact popup and item titles, unique enabled item, current focus session, explicit popup association or a single newly appeared anchored menu inside the exact selected window. Recheck the association immediately before AXPress, and verify the popup value after dispatch. Ambiguous, stale or foreign menus remain refused. No mouse, keyboard, application-menu or foreground fallback.
