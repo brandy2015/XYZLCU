@@ -51,11 +51,11 @@ Within an active focus session, use the control role and title reported by `ax -
 
 In the candidate build, use the exact popup title and item label observed in the bound window:
 
-\`\`\`sh
+```sh
 xyzlcu select --popup "Duration" --item "1 year" --timeout 8
-\`\`\`
+```
 
-Native menus that appear as a temporary child of the selected window are supported only when their ownership can be proved. The result must report \`verified: true\`; reread the control with \`observe\`. A menu already open without a proven popup relationship, an ambiguous label, a disabled item, a different window or input contention is refused. Close unrelated menus, then observe again. A failed readback after AXPress does not establish that the action had no effect; inspect the current value before retrying. Custom web popovers that are not native AX menus are not covered by this change. The published 0.12.2 package does not include this fix.
+Native menus that appear as a temporary child of the selected window are supported only when their ownership can be proved. The result must report `verified: true`; reread the control with `observe`. A menu already open without a proven popup relationship, an ambiguous label, a disabled item, a different window or input contention is refused. Close unrelated menus, then observe again. A failed readback after AXPress does not establish that the action had no effect; inspect the current value before retrying. Custom web popovers that are not native AX menus are not covered by this change. The published 0.12.2 package does not include this fix.
 
 ## Capture one window
 
