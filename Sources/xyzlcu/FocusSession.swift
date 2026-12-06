@@ -209,7 +209,9 @@ func executeFocus(_ args: [String]) throws {
     case "stop" where args.count == 1:
         let active = lock?.focusSession != nil
         if active || focusFailure { try writeLock(nil) }
-        out(["active": false, "stopped": active || focusFailure])
+        var result: [String: Any] = ["active": false, "stopped": active || focusFailure]
+        if active, let lock { result["reservationCleanup"] = cleanupReleasedReservation(lock) }
+        out(result)
     case "start", "switch":
         let switching = args.first == "switch"
         var selection = try FocusTarget(Array(args.dropFirst()))
@@ -219,6 +221,9 @@ func executeFocus(_ args: [String]) throws {
             }
             guard let lock, lock.focusSession != nil else { try fail("Start a focus session before switching windows.", code: 6) }
             if selection.windowID == lock.windowId, focusWindowInfo(lock) != nil {
+                let appFD = try acquireAppTransaction(lock.pid)
+                defer { close(appFD) }
+                try reserveFocusedWindow(lock)
                 out(focusReport(lock))
                 return
             }
@@ -237,7 +242,11 @@ func executeFocus(_ args: [String]) throws {
         }
         let appFD = try acquireAppTransaction(target.pid)
         defer { close(appFD) }
+        try reserveFocusedWindow(target)
         try writeLock(target)
+        let cleanup = switching ? lock.map {
+            cleanupReleasedReservation($0, appGateAlreadyHeld: $0.pid == target.pid)
+        } : nil
         axRefs.removeAll()
         axRefsPid = 0
         if #available(macOS 14.0, *) { for stream in liveStreams.values { (stream as? LiveStream)?.stop() } }
@@ -245,6 +254,7 @@ func executeFocus(_ args: [String]) throws {
         prewarmKeys.removeAll()
         let started = try attachFocusBorder(to: target)
         var report = focusReport(started)
+        if let cleanup { report["previousReservationCleanup"] = cleanup }
         report["webAccessibility"] = enableWebAccessibility(started)
         out(report)
     default: try fail("Usage: focus start [--app App | --pid PID] [--window-id ID] [--no-border] | focus switch --window-id ID | focus status | focus stop")

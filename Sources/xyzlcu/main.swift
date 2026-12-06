@@ -3268,7 +3268,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
             XYZLCU_PNG=imageio 用系统 PNG 编码器；XYZLCU_PNG_LEVEL 压缩级别 1–9（默认 1）
             XYZLCU_CONNECT_WAIT_MS 守护进程正在启动时最多等多久（默认 3000）；XYZLCU_CORE 客户端调用的主程序路径
 """
-let version = "0.13.0-dev.1"
+let version = "0.13.0-dev.2"
 var inBatch = false
 let startedAt = Date()
 
@@ -3336,6 +3336,12 @@ func execute(_ argv: [String]) throws {
         if let appFD { close(appFD) }
     }
     try verifyNamedMutationForeground()
+    if appFD != nil, let focus = commandFocusLock {
+        // Revalidate after acquiring both gates, before claiming ownership.
+        // This also migrates an existing pre-reservation focus on first write.
+        try verifyFocusTarget(focus)
+        try reserveFocusedWindow(focus)
+    }
     // executeCommand verifies the captured binding after route-specific refusals.
     if axRefsFocusSession != commandFocusLock?.focusSession {
         axRefs.removeAll()
