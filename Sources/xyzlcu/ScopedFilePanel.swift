@@ -318,14 +318,39 @@ private struct ScopedFilePanel {
         try fail("Directory expansion was dispatched but not verified.", code: 5)
     }
 
-    func selectFile(_ name: String, absolutePath: String? = nil) throws -> [String: Any] {
+    /// Explicit alternative native selection setter, not file acceptance.
+    /// Only use a provider-proven regular file, with no other selected row.
+    func selectFile(_ name: String, absolutePath: String? = nil, useRowSelection: Bool = false) throws -> [String: Any] {
         let transaction = try ScopedAXTransaction(target: target, session: session, additionalWindows: [sheetID])
         let outline = try outlines(sidebar: false)
         let before = try location()
         let selection = selected(outline)
         let row = try absolutePath.map { try exactPathRow(outline, $0) } ?? exactRow(outline, name)
-        let activity = try selectRow(outline, row, transaction: transaction,
+        let activity: String
+        if useRowSelection {
+            guard let absolutePath, urlEvidence(row) == absolutePath,
+                  axSettable(row, kAXSelectedAttribute),
+                  selection.isEmpty || (selection.count == 1 && CFEqual(selection[0], row)) else {
+                try refuseFocusScope("Row selection requires an exact path and no other selected file.")
+            }
+            let values = try URL(fileURLWithPath: absolutePath).resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+            guard values.isRegularFile == true, values.isSymbolicLink != true else {
+                try refuseFocusScope("Row selection requires a regular non-symlink file.")
+            }
+            _ = try checkWrite(row, transaction: transaction)
+            let current = selected(outline)
+            guard try location() == before, current.count == selection.count,
+                  zip(current, selection).allSatisfy({ CFEqual($0.0, $0.1) }),
+                  urlEvidence(row) == absolutePath else {
+                try refuseFocusScope("File selection changed before row selection.")
+            }
+            activity = try transaction.check()
+            let status = AXUIElementSetAttributeValue(row, kAXSelectedAttribute as CFString, kCFBooleanTrue)
+            guard status == .success else { try fail("AXSelected failed: \(status.rawValue)", code: 5) }
+        } else {
+            activity = try selectRow(outline, row, transaction: transaction,
                                      expectedLocation: before, expectedSelection: selection)
+        }
         for _ in 0..<30 {
             let current = try live()
             guard try current.location() == before else {
@@ -336,7 +361,7 @@ private struct ScopedFilePanel {
             if chosen.count == 1, current.rowName(chosen[0]) == name, current.owns(chosen[0]),
                absolutePath == nil || current.urlEvidence(chosen[0]) == absolutePath {
                 var result = try current.inspect()
-                result["action"] = "AXSelectedRows"
+                result["action"] = useRowSelection ? "AXSelected" : "AXSelectedRows"
                 result["scopedActivity"] = activity
                 // Selection is not an upload. Do not press OK automatically.
                 return result
@@ -413,9 +438,9 @@ private struct ScopedFilePanel {
 }
 
 func scopedFilePanel(target: BGTarget, session: LockInfo, location: String?,
-                     filename: String?, selectPath: String?, expandPath: String?, cancel: Bool,
+                     filename: String?, selectPath: String?, rowSelectPath: String?, expandPath: String?, cancel: Bool,
                      confirmPath: String?) throws -> [String: Any] {
-    for label in [location, filename, selectPath, expandPath, confirmPath].compactMap({ $0 }) {
+    for label in [location, filename, selectPath, rowSelectPath, expandPath, confirmPath].compactMap({ $0 }) {
         guard !label.isEmpty, label.utf8.count <= 4096,
               !label.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else {
             try fail("Invalid file-panel argument.", code: 4)
@@ -428,6 +453,11 @@ func scopedFilePanel(target: BGTarget, session: LockInfo, location: String?,
         guard selectPath.hasPrefix("/") else { try fail("Expected an absolute path.", code: 4) }
         let expected = URL(fileURLWithPath: selectPath).standardizedFileURL
         return try panel.selectFile(expected.lastPathComponent, absolutePath: expected.path)
+    }
+    if let rowSelectPath {
+        guard rowSelectPath.hasPrefix("/") else { try fail("Expected an absolute path.", code: 4) }
+        let expected = URL(fileURLWithPath: rowSelectPath).standardizedFileURL
+        return try panel.selectFile(expected.lastPathComponent, absolutePath: expected.path, useRowSelection: true)
     }
     if let expandPath { return try panel.expandDirectory(expandPath) }
     if cancel { return try panel.cancel() }

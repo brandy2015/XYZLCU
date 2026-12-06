@@ -4,7 +4,15 @@ The public download is **0.12.2** for macOS 13 and later. Earlier entries docume
 
 If you are returning from 0.8.x to operate one window, start with the ordinary `windows` and `focus` commands in the [user guide](docs/USER_GUIDE.md). The strict identity protocol and the explicitly selected practical screenshot interface have their own requirements.
 
-## Unreleased — 0.12.3-dev.2
+## Unreleased — 0.12.3-dev.3
+
+- Separate provider-confirmed selection from confirmation readiness; report row, outline and button diagnostics.
+- Add scoped cancellation and an explicit alternate AXSelected row setter for one proven regular file. No automatic retries or alternate file acceptance, no override of disabled confirmation.
+- Add owned NSOpenPanel integration tests with independent URL and selection/completion callbacks, an isolated focus session, and wrong-file refusal checks.
+- Live Safari reproduced disabled confirmation in both monthly and annual subscription screenshot panels, even with both native selection routes. Do not claim this provider-specific issue is resolved.
+- Verified actual passive pointer activity outside the bound background window while the screen-sharing application remained frontmost.
+
+## Previous development candidate — 0.12.3-dev.2
 
 - Add a scoped attached-file-panel route for AppKit open-panel sheets with separate CG window IDs. Verify the exact parent document, same process and reciprocal AX relationships; support inspection, sidebar navigation, row selection, explicit absolute path selection, directory disclosure and separately confirmed file acceptance.
 - Serialize synchronous focused writes and focus changes using the existing shared cross-process lock. Preserve the private asynchronous popup worker's existing session and element checks. This is not independent multi-window sessions.
