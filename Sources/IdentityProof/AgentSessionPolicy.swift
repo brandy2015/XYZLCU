@@ -9,7 +9,7 @@ public enum AgentSessionPolicy {
     }
 
     public static let discovery: Set<String> = ["help", "-h", "--help", "version", "--version", "-v",
-        "check", "apps", "windows", "displays", "cursor", "mcp-config"]
+        "check", "apps", "windows", "displays", "cursor", "mcp-config", "worker-status", "worker-ack"]
     public static let reads: Set<String> = ["ax", "observe", "find", "value", "wait", "wait-text", "screenshot"]
     public static let writes: Set<String> = ["click-el", "set-text", "settext", "insert", "scroll", "scroll-to",
         "press", "select", "file-panel"]

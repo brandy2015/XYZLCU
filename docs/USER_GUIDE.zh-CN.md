@@ -109,3 +109,5 @@ xyzlcu lock --pid 1234 --window-id 123 && \
 0.13.0-dev.2 新增窗口独占认领。WINDOW_ALREADY_RESERVED 表示当前窗口由其他会话持有，不能抢占、修改归属文件或停止他人的会话；应选择另一个窗口或由原所有者主动释放。WINDOW_RESERVATION_UNAVAILABLE 表示归属记录无法验证，应停止操作并报告。详见 [窗口归属验收](validation/EXCLUSIVE_WINDOW_OWNERSHIP.md)。
 
 SESSION_TRANSACTION_BUSY 与 APP_TRANSACTION_BUSY 表示此次请求未取得事务锁、未发送修改。重新确认目标后才可以有限重试。超时、操作结果不明或窗口归属冲突不得盲目重试。详见 [并发压力验收](validation/AGENT_TRANSACTION_STRESS.md)。
+
+使用 worker-status TASK_UUID 或 MCP worker_status 查询同会话最新异步记录。对不确定结果，独立观察目标后才可使用 worker-ack TASK_UUID --accept-uncertainty；不取消任务、不强制释放锁、不自动重试。详见 [任务状态与限制](validation/AX_WORKER_RECEIPTS.md)。

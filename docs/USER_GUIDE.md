@@ -109,3 +109,5 @@ Use a unique XYZLCU_SESSION per agent, select the exact numeric window ID, and e
 In 0.13.0-dev.2, a document window may be owned by only one current-version focus session. A WINDOW_ALREADY_RESERVED error is not an instruction to retry or take over; wait for its owner to explicitly release or select another window. See [window reservation lifecycle](validation/EXCLUSIVE_WINDOW_OWNERSHIP.md).
 
 Typed busy errors SESSION_TRANSACTION_BUSY and APP_TRANSACTION_BUSY mean the transaction gate was not acquired; no mutation was dispatched by that request. Do not blindly retry any other error, uncertain action, or ownership conflict. See [stress acceptance](validation/AGENT_TRANSACTION_STRESS.md).
+
+Use worker-status TASK_UUID or MCP worker_status to inspect the latest scoped asynchronous receipt. A provider return is not business verification. See [receipt lifecycle and limitations](validation/AX_WORKER_RECEIPTS.md).

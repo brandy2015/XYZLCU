@@ -138,3 +138,5 @@ Use XYZLCU_SESSION=agent-name with the CLI or export an independent MCP configur
 The 0.13.0-dev.2 candidate adds [exclusive cooperative window ownership](docs/validation/EXCLUSIVE_WINDOW_OWNERSHIP.md): a duplicate window claim is rejected, and normal release or verified stale-record recovery permits a new owner.
 
 The 0.13.0-dev.3 candidate adds private atomic record publication and a [20-client contention integration suite](docs/validation/AGENT_TRANSACTION_STRESS.md).
+
+The 0.13.0-dev.4 candidate adds [queryable scoped async AX receipts](docs/validation/AX_WORKER_RECEIPTS.md), distinguishing dispatch, provider return and independently verified effect.

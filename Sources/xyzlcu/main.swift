@@ -3246,6 +3246,9 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
   click-el "App" --role AXButton --title 保存 [--click] [--right] [--double]
   click-el --ref N ["App"]   按上一次 ax --compact 的编号点（需要守护进程）
   wait "App" --title X [--role R] [--timeout 5] [--gone]   |   wait 毫秒 | sleep 毫秒
+  worker-status [TASK_UUID]   Inspect latest scoped async AX receipt (not business success)
+  worker-ack TASK_UUID --accept-uncertainty
+                              Acknowledge unresolved receipt only; no retry or cancellation
   XYZLCU_SESSION=agent-name xyzlcu focus start --window-id ID --no-border
                         Independent named AX-only agent; use unique names per client
   file-panel [App] [--location NAME | --filename NAME | --select-path PATH | --row-select-path PATH | --expand-path PATH | --cancel | --confirm-path PATH]
@@ -3277,7 +3280,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
             XYZLCU_PNG=imageio 用系统 PNG 编码器；XYZLCU_PNG_LEVEL 压缩级别 1–9（默认 1）
             XYZLCU_CONNECT_WAIT_MS 守护进程正在启动时最多等多久（默认 3000）；XYZLCU_CORE 客户端调用的主程序路径
 """
-let version = "0.13.0-dev.3"
+let version = "0.13.0-dev.4"
 var inBatch = false
 let startedAt = Date()
 
@@ -3310,6 +3313,7 @@ func publishFocusedRead(_ focus: LockInfo, _ read: () throws -> Void) throws {
 func execute(_ argv: [String]) throws {
     defer { keyTargetPid = nil; verifiedGlobalTarget = nil }
     globalEventsCreated = 0; globalEventsPosted = 0
+    latestDispatchedAXTask = nil
     inputFrontmostBefore = nil; inputPointerBefore = nil; inputResultEmitted = false
     observedContention = false; assertNoContention = false; actionProducesVerification = false
     let verb = commandVerb(argv)
@@ -3412,6 +3416,8 @@ if commandFocusLock != nil, let verb = commandVerb(argv) {
 }
 if try handleIdentityCLI(argv) { return }
 if argv.first == "focus" { try executeFocus(Array(argv.dropFirst())); return }
+if argv.first == "worker-status" { try reportAXWorker(argv); return }
+if argv.first == "worker-ack" { try acknowledgeAXWorker(argv); return }
 if argv.first == "mcp-config" {
     guard argv.count == 1 else { try fail("mcp-config 不接受参数") }
     // Resolve this executable in the current process, never through a daemon:
@@ -4243,6 +4249,8 @@ case "__ax-press":
         if namedAgentSession != nil { namedMutationPID = expected.pid }
         try verifyInheritedPressLocks(expected)
     }
+    var receipt = try commandFocusLock.map { try AXWorkerReceipt.forWorker(session: $0) }
+    do {
     let path = option("--path") ?? "", role = option("--role") ?? "", expectedLabel = option("--label") ?? ""
     let (root, _) = try axRoot(nil)
     var el = root
@@ -4269,8 +4277,19 @@ case "__ax-press":
         }
     }
     try guardLockFailure()
+    if let expected = commandFocusLock { try verifyFocusTarget(expected) }
+    guard (attr(el, kAXEnabledAttribute) as? NSNumber)?.boolValue != false,
+          axActions(el).contains(kAXPressAction) else {
+        try refuseFocusScope("Asynchronous AX target has no enabled press action.")
+    }
+    try receipt?.transition(to: .invoking, pid: getpid())
     let result = AXUIElementPerformAction(el, kAXPressAction as CFString)
+    try receipt?.transition(to: result == .success ? .axReturned : .providerError, status: result.rawValue)
     guard result == .success else { try fail("AXPress failed: \(result.rawValue)", code: 5) }
+    } catch {
+        if receipt?.phase == .prepared { try receipt?.transition(to: .refusedBeforeInvocation, pid: getpid()) }
+        throw error
+    }
 case "press":
     try guardUnlocked()
     let list = flag("--list"), asynchronous = flag("--async")
@@ -4294,6 +4313,10 @@ case "press":
     var row = result.rows[query.nth - 1]
     row["app"] = context.app.xName ?? ""; row["pid"] = Int(context.app.processIdentifier)
     row["route"] = route; row["action"] = "AXPress"; row["async"] = route == "ax-press-async"; row["verified"] = false; row["reason"] = route == "ax-press-async" ? "Asynchronous AX worker dispatched; completion and later contention are not observed by this result" : "AXPress dispatched; no target state change was verified"
+    if route == "ax-press-async", let task = latestDispatchedAXTask {
+        row["taskId"] = task.uuidString
+        row["completionQuery"] = "worker-status " + task.uuidString
+    }
     if let t = context.background {
         if route != "ax-press-async" { row.merge(bgAXVerification(t, before: pressBefore)) { _, new in new } }
         bgOut(t, route, row)
@@ -4917,6 +4940,10 @@ func mcpTools() -> [[String: Any]] {
         t("find", "Find by role/title. Returns frame, enabled and focused.", selectors.filter { $0.key != "ref" }, readOnly: true),
         t("click_element", "AXPress a control by ref or selector; fallback click stays in target process when locked.", selectors),
         t("set_text", "Focus a text field via AX, replace its value and verify readback. No activation.", selectors.merging(["text": s]) { _, b in b }, ["text"]),
+        ["name": "worker_status",
+         "description": "Read the latest retained scoped AX worker receipt in this namespace. AX success is not business verification. No target action.",
+         "inputSchema": ["type": "object", "additionalProperties": false, "properties": ["task_id": s]],
+         "annotations": ["readOnlyHint": true, "destructiveHint": false]],
         t("press", "Deep AXPress by role and text substring, including child labels. nth is 1-based; list inspects; popups auto-async.",
           ["role": s, "title": s, "nth": integer, "list": b, "async": b, "window": s]),
         t("select_popup_item", "Open a native popup asynchronously, then AXPress its menu item.", ["popup": s, "item": s, "timeout": n, "nth": integer], ["popup", "item"]),
@@ -5096,6 +5123,13 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
         for k in ["role", "title", "window", "index", "ref"] where k != "ref" || ["click_element", "set_text"].contains(name) { if let v = str(k) { argv += ["--\(k)", v] } }
         if on("contains") { argv.append("--contains") }
         if name == "set_text" { argv += ["--", str("text") ?? ""] }
+    case "worker_status":
+        guard Set(a.keys).isSubset(of: ["task_id"]) else { return text("worker_status only accepts task_id.", true) }
+        argv = ["worker-status"]
+        if let raw = a["task_id"] {
+            guard let value = raw as? String, UUID(uuidString: value) != nil else { return text("Invalid task UUID.", true) }
+            argv.append(value)
+        }
     case "press":
         argv = ["press"] + target()
         for k in ["role", "title", "nth", "window"] { if let v = str(k) { argv += ["--\(k)", v] } }
@@ -5184,7 +5218,7 @@ func mcpServe() -> Never {
         case "tools/list":
             let tools = mcpTools()
             let allowed: Set<String> = ["focus", "focus_status", "check", "screenshot", "observe", "apps", "windows", "cursor",
-                "ax", "find", "click_element", "set_text", "press", "select_popup_item", "file_panel", "scroll_to", "wait_text", "xyzlcu"]
+                "ax", "find", "click_element", "set_text", "press", "worker_status", "select_popup_item", "file_panel", "scroll_to", "wait_text", "xyzlcu"]
             send(["jsonrpc": "2.0", "id": id, "result": ["tools": namedAgentSession == nil ? tools : tools.filter { allowed.contains($0["name"] as? String ?? "") }]])
         case "tools/call":
             let name = params["name"] as? String ?? ""

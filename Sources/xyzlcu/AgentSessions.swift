@@ -193,12 +193,20 @@ func launchScopedPressWorker(executable: String, argv: [String], environment: [S
           posix_spawn_file_actions_adddup2(&actions, 1, 2) == 0 else {
         try fail("Cannot configure inherited AX worker descriptors.", code: 6)
     }
+    guard let session = commandFocusLock else { try refuseFocusScope("Missing focused worker session.") }
+    var receipt = try AXWorkerReceipt.prepare(session: session)
+    var workerEnvironment = environment
+    workerEnvironment["XYZLCU_AX_WORKER_ID"] = receipt.id.uuidString
     let arguments = ([executable] + argv).map { strdup($0) } + [nil]
-    let env = environment.map { strdup("\($0.key)=\($0.value)") } + [nil]
+    let env = workerEnvironment.map { strdup("\($0.key)=\($0.value)") } + [nil]
     defer { for p in arguments { free(p) }; for p in env { free(p) } }
     var pid: pid_t = 0
     let rc = posix_spawn(&pid, executable, &actions, &attributes, arguments, env)
-    guard rc == 0, pid > 0 else { try fail("Cannot launch scoped AX worker: \(rc).", code: 6) }
+    guard rc == 0, pid > 0 else {
+        try receipt.transition(to: .launchFailed, status: rc)
+        try fail("Cannot launch scoped AX worker: \(rc).", code: 6)
+    }
+    latestDispatchedAXTask = receipt.id
     // Reap only the process we spawned, without waiting in the menu caller.
     let childPID = pid
     DispatchQueue.global(qos: .utility).async {
