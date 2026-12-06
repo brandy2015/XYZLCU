@@ -93,6 +93,14 @@ def check_agent_sessions(core, env, work, first_app, host, fixture, command, sta
             actual = cli(e, "focus", "status")
             assert actual["session"] == targets[name]["session"] and actual["agentSession"] == name, actual
         row("three independent focus sessions keep their exact window bindings")
+        for e in (empty, default_env):
+            denied = cli(e, "focus", "start", "--window-id", str(fixture["windowIDs"][0]), "--no-border", success=False)
+            assert denied["code"] == "WINDOW_ALREADY_RESERVED", denied
+            assert not cli(e, "focus", "status")["active"]
+        denied = cli(b, "focus", "switch", "--window-id", str(fixture["windowIDs"][0]), success=False)
+        assert denied["code"] == "WINDOW_ALREADY_RESERVED", denied
+        assert cli(b, "focus", "status")["session"] == targets[names[1]]["session"]
+        row("duplicate window claims refused across named and custom-root default sessions; failed switch preserves binding")
         result = cli(a, "set-text", "--role", "AXTextField", "--id", "xyzlcu-fixture-text-0", "agent A")
         assert result["route"] == "ax-direct-value" and result["verified"], result
         result = cli(b, "set-text", "--role", "AXTextField", "--id", "xyzlcu-fixture-text-1", "agent B")
@@ -106,11 +114,15 @@ def check_agent_sessions(core, env, work, first_app, host, fixture, command, sta
         row("named MCP has independent binding and AX-only text write")
         # Hold the actual process gate deterministically. Same-process windows and
         # an isolated default-focus session must refuse while another PID proceeds.
-        legacy = bind(default_env, fixture["pid"], fixture["windowIDs"][0])
+        cli(b, "focus", "stop")
+        legacy = bind(default_env, fixture["pid"], fixture["windowIDs"][1])
+        denied = cli(b, "focus", "start", "--window-id", str(fixture["windowIDs"][1]), "--no-border", success=False)
+        assert denied["code"] == "WINDOW_ALREADY_RESERVED", denied
+        row("explicit release permits new owner; custom-root default reservation blocks named claim")
         gate = Path.home() / ".xyzlcu" / "transactions" / f"pid-{fixture['pid']}.lock"
         with gate.open("r+") as held:
             fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            for e in (a, b, default_env):
+            for e in (a, default_env):
                 denied = cli(e, "click-el", "--role", "AXButton", "--title", "Fixture counter", success=False)
                 assert denied["code"] == "APP_TRANSACTION_BUSY", denied
                 assert denied["globalEventsCreated"] == denied["globalEventsPosted"] == 0, denied
@@ -119,6 +131,7 @@ def check_agent_sessions(core, env, work, first_app, host, fixture, command, sta
             assert result["verified"] and refresh_second()["text"][0] == "independent PID", result
             row("different application remains writable while first application's gate is held")
         cli(default_env, "focus", "stop")
+        targets[names[1]] = bind(b, fixture["pid"], fixture["windowIDs"][1])
         # Truly overlap two independent subprocess requests.
         with ThreadPoolExecutor(max_workers=2) as pool:
             left = pool.submit(cli, a, "set-text", "--role", "AXTextField", "--id", "xyzlcu-fixture-text-0", "parallel A")
@@ -160,7 +173,43 @@ def check_agent_sessions(core, env, work, first_app, host, fixture, command, sta
                     return False
             wait_for(released, "worker gate released", seconds=5)
         row("asynchronous worker releases gate after the provider returns")
-        cli(a, "focus", "stop")
+        # Simulate an interrupted previous claim using only the owned fixture's
+        # actual record, after its authoritative binding was released.
+        claim = gate.parent / f"window-{fixture['pid']}-{fixture['windowIDs'][0]}.json"
+        previous_record = claim.read_bytes()
+        released = cli(a, "focus", "stop")
+        assert released["reservationCleanup"] == "removed" and not claim.exists(), released
+        row("normal stop removes only its own released reservation")
+        with claim.open("xb") as record:
+            os.fchmod(record.fileno(), 0o600)
+            record.write(b"{malformed")
+        try:
+            denied = cli(empty, "focus", "start", "--window-id", str(fixture["windowIDs"][0]), "--no-border", success=False)
+            assert denied["code"] == "WINDOW_RESERVATION_UNAVAILABLE", denied
+            assert not cli(empty, "focus", "status")["active"]
+            row("corrupt reservation fails closed without binding or mutation")
+        finally:
+            # Only the malformed record just created for this owned fixture.
+            claim.unlink()
+        with claim.open("xb") as record:
+            os.fchmod(record.fileno(), 0o600)
+            record.write(previous_record)
+        # Two clients contend for the same released window at the same time.
+        # At most one can acquire; a busy loser must not acquire on retry.
+        contenders = [a, empty]
+        def race(e):
+            r = run([core, "focus", "start", "--window-id", str(fixture["windowIDs"][0]), "--no-border"], env=e)
+            return r.returncode, json.loads(r.stdout)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(race, contenders))
+        assert sum(code == 0 for code, _ in results) == 1, results
+        winner = next(i for i, (code, _) in enumerate(results) if code == 0)
+        loser = 1 - winner
+        denied = cli(contenders[loser], "focus", "start", "--window-id", str(fixture["windowIDs"][0]), "--no-border", success=False)
+        assert denied["code"] == "WINDOW_ALREADY_RESERVED", denied
+        cli(contenders[winner], "focus", "stop")
+        assert not claim.exists()
+        row("concurrent claim race recovers stale record, elects one owner, rejects later duplicate retry")
         assert cli(b, "focus", "status")["session"] == targets[names[1]]["session"]
         assert cli(c, "focus", "status")["session"] == targets[names[2]]["session"]
         row("stopping one agent preserves other independent bindings")

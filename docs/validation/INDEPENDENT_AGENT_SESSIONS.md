@@ -34,9 +34,11 @@ All current-version focused writers, including the default session, also
 acquire a common private per-PID application transaction flock. Different
 PIDs can write concurrently; same-process windows serialize to protect
 shared app focus and native menu state. Busy returns APP_TRANSACTION_BUSY
-without dispatching a mutation. Binding names do not give permanent
-exclusive ownership of a window: agents must coordinate assignment;
-separate sequential commands can still conflict semantically.
+without dispatching a mutation. Starting with 0.13.0-dev.2, a focused document window also has
+one cooperative reservation owner. Other current-version sessions cannot
+bind or mutate that same window until its authoritative binding is
+released or replaced. See EXCLUSIVE_WINDOW_OWNERSHIP.md for migration,
+cleanup and identity limitations.
 
 Async native AXPress workers inherit both locked open-file descriptions
 via explicit spawn file actions, re-check their identity and release both

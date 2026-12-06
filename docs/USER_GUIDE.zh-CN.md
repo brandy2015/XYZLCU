@@ -105,3 +105,5 @@ xyzlcu lock --pid 1234 --window-id 123 && \
 ### 多智能体独立会话（0.13.0-dev.1）
 
 为每个智能体设置不同的 XYZLCU_SESSION，例如 asc-agent、xcode-agent。通过 windows 查询实际窗口编号，再运行 focus start --window-id 实际编号 --no-border。使用相同环境变量运行 observe、set-text、click-el、file-panel 等，或通过 mcp-config 导出独立 MCP。不同应用进程可并行，同一应用写入保守互斥；前台目标、未知归属和不支持 AX 的控件拒绝，不回退到全局键鼠。详见 [实现与验收边界](validation/INDEPENDENT_AGENT_SESSIONS.md)。
+
+0.13.0-dev.2 新增窗口独占认领。WINDOW_ALREADY_RESERVED 表示当前窗口由其他会话持有，不能抢占、修改归属文件或停止他人的会话；应选择另一个窗口或由原所有者主动释放。WINDOW_RESERVATION_UNAVAILABLE 表示归属记录无法验证，应停止操作并报告。详见 [窗口归属验收](validation/EXCLUSIVE_WINDOW_OWNERSHIP.md)。

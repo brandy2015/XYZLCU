@@ -105,3 +105,5 @@ For an attached file panel, --row-select-path PATH explicitly uses the row's wri
 ### Independent named agents (0.13.0-dev.1)
 
 Use a unique XYZLCU_SESSION per agent, select the exact numeric window ID, and export its MCP configuration with mcp-config. Named agents are background AX-only; they never silently use key events or a shared clipboard. See [named session usage and concurrency limits](validation/INDEPENDENT_AGENT_SESSIONS.md).
+
+In 0.13.0-dev.2, a document window may be owned by only one current-version focus session. A WINDOW_ALREADY_RESERVED error is not an instruction to retry or take over; wait for its owner to explicitly release or select another window. See [window reservation lifecycle](validation/EXCLUSIVE_WINDOW_OWNERSHIP.md).

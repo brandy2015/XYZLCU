@@ -4,7 +4,15 @@ The public download is **0.12.2** for macOS 13 and later. Earlier entries docume
 
 If you are returning from 0.8.x to operate one window, start with the ordinary `windows` and `focus` commands in the [user guide](docs/USER_GUIDE.md). The strict identity protocol and the explicitly selected practical screenshot interface have their own requirements.
 
-## Unreleased — 0.13.0-dev.1
+## Unreleased — 0.13.0-dev.2
+
+- Reserve exact focused document windows across current-version sessions, including independent named agents and custom-root default focus clients. A second owner receives WINDOW_ALREADY_RESERVED before any AX mutation.
+- Check pre-existing canonical/default and named focus records during migration. Failed claims and switches do not replace the original session. Revalidate the captured binding after acquiring both mutation gates.
+- Persist private atomic reservation records keyed by PID/window ID/process birth/session. Stale unmatched records can be reclaimed; malformed or unprovable ownership fails closed. Open private records without following the final symlink.
+- Release only the old session's reservation after its authoritative binding is released or replaced. Cleanup is nonblocking with a recoverable deferred result when the app gate is busy.
+- Real AppKit acceptance covers concurrent claims, failed switches, custom-root/default conflict, normal release, simulated stale record recovery and malformed record refusal. Live Safari migration verified with the existing default binding unchanged. This is cooperative ownership, not OS-level isolation.
+
+## Previous development candidate — 0.13.0-dev.1
 
 - Add named, independent background AX-only agent sessions with explicit document IDs, private per-agent bindings, separate MCP processes and named MCP configuration exports.
 - Keep the legacy default session compatible; serialize focused writes across current-version clients per application PID. Distinct application processes may execute concurrently; same-app windows remain conservatively serialized.
