@@ -216,10 +216,36 @@ private struct ScopedFilePanel {
         let outline = try outlines(sidebar: false)
         let chosen = selected(outline)
         let button = try unique(id: "OKButton", role: "AXButton")
+        func state(_ node: AXUIElement) -> [String: Any] {
+            var attributes: CFArray?
+            _ = AXUIElementCopyAttributeNames(node, &attributes)
+            return ["role": str(node, kAXRoleAttribute) ?? "",
+                    "enabled": (attr(node, kAXEnabledAttribute) as? NSNumber) as Any? ?? NSNull(),
+                    "focused": (attr(node, kAXFocusedAttribute) as? NSNumber) as Any? ?? NSNull(),
+                    "selected": (attr(node, kAXSelectedAttribute) as? NSNumber) as Any? ?? NSNull(),
+                    "selectedWritable": axSettable(node, kAXSelectedAttribute),
+                    "focusedWritable": axSettable(node, kAXFocusedAttribute),
+                    "actions": axActions(node),
+                    "attributes": (attributes as? [String]) ?? []]
+        }
+        let selectedStates = chosen.map { row -> [String: Any] in
+            var details = state(row)
+            if let cell = children(row).first {
+                details["nameCell"] = state(cell)
+                details["nameChildren"] = children(cell).filter { owns($0) }.map(state)
+            }
+            return details
+        }
+        let enabled = (attr(button, kAXEnabledAttribute) as? NSNumber)?.boolValue == true
+        let names = chosen.compactMap(rowName)
+        let paths = chosen.compactMap(urlEvidence)
         return ["verified": true, "panelWindowId": Int(sheetID),
-                "location": try location(), "selectedNames": chosen.compactMap(rowName),
-                "selectedPaths": chosen.compactMap(urlEvidence),
-                "confirmEnabled": (attr(button, kAXEnabledAttribute) as? NSNumber)?.boolValue == true]
+                "location": try location(), "selectedNames": names,
+                "selectedPaths": paths, "confirmEnabled": enabled,
+                "selectionState": ScopedFilePanelPolicy.selectionState(
+                    selectedCount: chosen.count, pathCount: paths.count, confirmEnabled: enabled),
+                "outlineState": state(outline), "selectedRowStates": selectedStates,
+                "confirmState": state(button)]
     }
 
     func navigate(_ name: String) throws -> [String: Any] {
@@ -320,6 +346,29 @@ private struct ScopedFilePanel {
         try fail("File selection dispatched but exact row readback failed.", code: 5)
     }
 
+    /// Dismiss only the currently proven attached file panel, without accepting a file.
+    func cancel() throws -> [String: Any] {
+        let transaction = try ScopedAXTransaction(target: target, session: session, additionalWindows: [sheetID])
+        let button = try unique(id: "CancelButton", role: "AXButton")
+        _ = try checkWrite(button, transaction: transaction)
+        guard (attr(button, kAXEnabledAttribute) as? NSNumber)?.boolValue == true,
+              axActions(button).contains("AXPress") else {
+            try refuseFocusScope("Panel cancellation is unavailable.")
+        }
+        let activity = try transaction.check()
+        let status = AXUIElementPerformAction(button, kAXPressAction as CFString)
+        guard status == .success else { try fail("Panel cancellation returned \(status.rawValue).", code: 5) }
+        for _ in 0..<30 {
+            try verifyFocusTarget(session)
+            if let root = target.axWin, !children(root).contains(where: { CFEqual($0, sheet) }) {
+                return ["verified": true, "panelClosed": true, "cancelled": true,
+                        "scopedActivity": activity, "uploadVerified": false]
+            }
+            sleepMs(100)
+        }
+        try fail("Cancellation dispatched but panel closure not verified.", code: 5)
+    }
+
     func confirm(path: String) throws -> [String: Any] {
         let transaction = try ScopedAXTransaction(target: target, session: session, additionalWindows: [sheetID])
         let expected = URL(fileURLWithPath: path).standardizedFileURL
@@ -364,7 +413,7 @@ private struct ScopedFilePanel {
 }
 
 func scopedFilePanel(target: BGTarget, session: LockInfo, location: String?,
-                     filename: String?, selectPath: String?, expandPath: String?,
+                     filename: String?, selectPath: String?, expandPath: String?, cancel: Bool,
                      confirmPath: String?) throws -> [String: Any] {
     for label in [location, filename, selectPath, expandPath, confirmPath].compactMap({ $0 }) {
         guard !label.isEmpty, label.utf8.count <= 4096,
@@ -381,6 +430,7 @@ func scopedFilePanel(target: BGTarget, session: LockInfo, location: String?,
         return try panel.selectFile(expected.lastPathComponent, absolutePath: expected.path)
     }
     if let expandPath { return try panel.expandDirectory(expandPath) }
+    if cancel { return try panel.cancel() }
     if let confirmPath { return try panel.confirm(path: confirmPath) }
     return try panel.inspect()
 }

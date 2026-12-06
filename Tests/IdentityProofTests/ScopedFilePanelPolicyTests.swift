@@ -19,6 +19,14 @@ final class ScopedFilePanelPolicyTests: XCTestCase {
         XCTAssertFalse(allowed(1, true, true, true, true, false))
     }
 
+    func testSelectionReadbackDoesNotImplyConfirmation() {
+        XCTAssertEqual(ScopedFilePanelPolicy.selectionState(selectedCount: 0, pathCount: 0, confirmEnabled: false), "empty")
+        XCTAssertEqual(ScopedFilePanelPolicy.selectionState(selectedCount: 1, pathCount: 1, confirmEnabled: false), "singlePathButConfirmationDisabled")
+        XCTAssertEqual(ScopedFilePanelPolicy.selectionState(selectedCount: 1, pathCount: 1, confirmEnabled: true), "singlePathAndEnabled")
+        XCTAssertEqual(ScopedFilePanelPolicy.selectionState(selectedCount: 1, pathCount: 0, confirmEnabled: true), "unprovenPath")
+        XCTAssertEqual(ScopedFilePanelPolicy.selectionState(selectedCount: 2, pathCount: 2, confirmEnabled: true), "multiple")
+    }
+
     func testExactAbsoluteFilePathRequired() {
         let expected = "/tmp/approved/review.png"
         func allowed(_ paths: [String?], name: String? = "review.png",

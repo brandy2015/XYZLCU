@@ -3233,7 +3233,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
   click-el "App" --role AXButton --title 保存 [--click] [--right] [--double]
   click-el --ref N ["App"]   按上一次 ax --compact 的编号点（需要守护进程）
   wait "App" --title X [--role R] [--timeout 5] [--gone]   |   wait 毫秒 | sleep 毫秒
-  file-panel [App] [--location NAME | --filename NAME | --select-path PATH | --expand-path PATH | --confirm-path PATH]
+  file-panel [App] [--location NAME | --filename NAME | --select-path PATH | --expand-path PATH | --cancel | --confirm-path PATH]
                         Inspect or operate a proven attached open-file panel in focus mode
   --assert-no-contention  Fail if frontmost application or pointer changes during a command
   --allow-global  Explicit global-input opt-in (no environment bypass)
@@ -3310,7 +3310,7 @@ func execute(_ argv: [String]) throws {
         "set-text", "settext", "insert", "press", "select", "scroll-to", "file-panel"]
     let options = argv.prefix { $0 != "--" }
     let readOnlyPanel = verb == "file-panel" &&
-        Set(options).isDisjoint(with: ["--location", "--filename", "--select-path", "--expand-path", "--confirm-path"])
+        Set(options).isDisjoint(with: ["--location", "--filename", "--select-path", "--expand-path", "--confirm-path", "--cancel"])
     let needsTransaction = commandFocusLock != nil && verb.map(focusedWrites.contains) == true &&
         !readOnlyPanel && !changesLock
     let transactionFD = try needsTransaction ? acquireLockMutation() : nil
@@ -4247,14 +4247,15 @@ case "press":
 case "file-panel":
     let location = option("--location"), filename = option("--filename"),
         selectPath = option("--select-path"), expandPath = option("--expand-path"), confirmPath = option("--confirm-path")
+    let cancelPanel = flag("--cancel")
     try rejectUnknownOptions("file-panel")
     guard let session = commandFocusLock, args.count <= 1,
-          [location, filename, selectPath, expandPath, confirmPath].compactMap({ $0 }).count <= 1 else {
+          [location, filename, selectPath, expandPath, confirmPath].compactMap({ $0 }).count + (cancelPanel ? 1 : 0) <= 1 else {
         try refuseFocusScope("file-panel requires the bound document and at most one action.")
     }
     let target = try bgTarget(appHint: args.first)
     bgOut(target, "ax-attached-file-panel", try scopedFilePanel(target: target, session: session,
-        location: location, filename: filename, selectPath: selectPath, expandPath: expandPath, confirmPath: confirmPath))
+        location: location, filename: filename, selectPath: selectPath, expandPath: expandPath, cancel: cancelPanel, confirmPath: confirmPath))
 case "select":
     try guardUnlocked()
     guard let popup = option("--popup"), let item = option("--item") else { try fail("select requires --popup and --item") }
@@ -4858,7 +4859,12 @@ func mcpTools() -> [[String: Any]] {
         t("press", "Deep AXPress by role and text substring, including child labels. nth is 1-based; list inspects; popups auto-async.",
           ["role": s, "title": s, "nth": integer, "list": b, "async": b, "window": s]),
         t("select_popup_item", "Open a native popup asynchronously, then AXPress its menu item.", ["popup": s, "item": s, "timeout": n, "nth": integer], ["popup", "item"]),
-        t("file_panel", "Inspect the exact attached open-file panel in the active focus session. At most one location, filename, absolute select_path, expand_path or confirm_path action. Confirmation requires explicit provider file-path evidence.", ["location": s, "filename": s, "select_path": s, "expand_path": s, "confirm_path": s], []),
+        ["name": "file_panel",
+         "description": "Inspect or operate the exact attached open-file panel in the active focus session. At most one action. Confirmation requires an enabled confirmation control and explicit provider file-path evidence.",
+         "inputSchema": ["type": "object", "additionalProperties": false, "properties": [
+            "location": s, "filename": s, "select_path": s, "expand_path": s, "confirm_path": s,
+            "cancel": b, "assert_no_contention": b
+         ]], "annotations": ["readOnlyHint": false, "destructiveHint": true]],
         t("scroll_to", "Reveal a matching control using AX scrolling and bounded traversal.", ["role": s, "title": s, "contains": b, "window": s, "index": integer]),
         t("wait_text", "Poll AX text/value until substring appears, or disappears with gone.", ["text": s, "timeout": n, "gone": b], ["text"], readOnly: true),
         t("click", "Click x,y. Locked coordinates are window-relative; AX/pid routes preserve pointer.", ["x": n, "y": n, "right": b, "double": b, "hold": n, "via": s], ["x", "y"]),
@@ -5034,10 +5040,14 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
         for k in ["role", "title", "nth", "window"] { if let v = str(k) { argv += ["--\(k)", v] } }
         for k in ["list", "async"] where on(k) { argv.append("--\(k)") }
     case "file_panel":
-        guard Set(a.keys).isSubset(of: ["location", "filename", "select_path", "expand_path", "confirm_path", "assert_no_contention"]) else {
+        guard Set(a.keys).isSubset(of: ["location", "filename", "select_path", "expand_path", "confirm_path", "cancel", "assert_no_contention"]) else {
             return text("file_panel accepts only one action in the active focus session.", true)
         }
         argv = ["file-panel"]
+        if let raw = a["cancel"] {
+            guard let cancel = raw as? Bool else { return text("cancel must be boolean.", true) }
+            if cancel { argv.append("--cancel") }
+        }
         for key in ["location", "filename", "select_path", "expand_path", "confirm_path"] {
             if let raw = a[key] {
                 guard let value = raw as? String, !value.isEmpty else { return text("Invalid file panel argument.", true) }
