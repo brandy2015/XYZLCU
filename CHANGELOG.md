@@ -4,7 +4,14 @@ The public download is **0.12.2** for macOS 13 and later. Earlier entries docume
 
 If you are returning from 0.8.x to operate one window, start with the ordinary `windows` and `focus` commands in the [user guide](docs/USER_GUIDE.md). The strict identity protocol and the explicitly selected practical screenshot interface have their own requirements.
 
-## Unreleased — 0.13.0-dev.2
+## Unreleased — 0.13.0-dev.3
+
+- Publish complete, owner-only 0600 focus and reservation records through an exclusive same-directory temporary inode and atomic rename. No post-publication chmod window. This is process-crash atomicity, not power-loss durability.
+- Validate the session flock inode, distinguish SESSION_TRANSACTION_BUSY and APP_TRANSACTION_BUSY from other lock failures, and tolerate a session directory disappearing during a bounded ownership scan.
+- Once an exact focus identity is proven, an explicit pid: selector is checked against that PID rather than re-resolved through LaunchServices. Other PIDs and unproven targets remain refused.
+- Add an owned 20-client contention suite, covering 60 claims, four windows across two native processes, 40 verified direct AX writes, bounded pre-dispatch busy retries, and independent readback. No automatic mutation retry in the production client.
+
+## Previous development candidate — 0.13.0-dev.2
 
 - Reserve exact focused document windows across current-version sessions, including independent named agents and custom-root default focus clients. A second owner receives WINDOW_ALREADY_RESERVED before any AX mutation.
 - Check pre-existing canonical/default and named focus records during migration. Failed claims and switches do not replace the original session. Revalidate the captured binding after acquiring both mutation gates.

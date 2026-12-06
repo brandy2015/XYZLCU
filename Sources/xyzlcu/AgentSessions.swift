@@ -58,9 +58,13 @@ func acquireAppTransaction(_ pid: pid_t) throws -> Int32 {
         close(fd); try fail("Invalid application transaction lock.", code: 6)
     }
     guard flock(fd, LOCK_EX | LOCK_NB) == 0 else {
+        let reason = errno
         close(fd)
-        throw XErr(msg: "Another XYZLCU session is mutating this application. No action sent.",
-                   code: 6, policyCode: "APP_TRANSACTION_BUSY")
+        if reason == EWOULDBLOCK || reason == EAGAIN {
+            throw XErr(msg: "Another XYZLCU session is mutating this application. No action sent.",
+                       code: 6, policyCode: "APP_TRANSACTION_BUSY")
+        }
+        try fail("Cannot acquire the application transaction lock.", code: 6)
     }
     return fd
 }
