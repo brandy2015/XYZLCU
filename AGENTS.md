@@ -18,3 +18,5 @@ In 0.13.0-dev.2, WINDOW_ALREADY_RESERVED means another focus session owns the ex
 Only SESSION_TRANSACTION_BUSY and APP_TRANSACTION_BUSY are typed pre-dispatch contention denials. Reobserve the exact owner and target before any bounded retry; never automatically retry a timeout, ambiguous dispatched action, or reservation conflict. Stress validation: docs/validation/AGENT_TRANSACTION_STRESS.md.
 
 Async AXPress may return taskId; query worker-status or MCP worker_status in the same namespace. A provider error can occur after the action happened. Never blindly retry. Only after independent target inspection may an operator acknowledge the latest uncertainty with worker-ack TASK_UUID --accept-uncertainty; this neither resolves the original action nor releases an active worker. See docs/validation/AX_WORKER_RECEIPTS.md.
+
+Worker status diagnostics in 0.13.0-dev.5 are point-in-time observations, not cancellation or authorization. Do not signal real worker/target processes or force-release locks. Use independent target readback and preserve uncertain results. See docs/validation/AX_WORKER_EXIT_DIAGNOSTICS.md.

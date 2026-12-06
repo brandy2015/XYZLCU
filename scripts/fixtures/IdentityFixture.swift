@@ -23,6 +23,9 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate {
     var filePanel: NSOpenPanel?
     var slowPressStarted = false
     var slowPressFinished = false
+    var interruptedPressStarted = false
+    var interruptedPressFinished = false
+    var interruptedPressCount = 0
 
     var filePanelSelectionCallbacks = 0
     var filePanelAcceptedPaths: [String] = []
@@ -81,6 +84,10 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate {
             slow.frame = NSRect(x: 18, y: 65, width: 180, height: 28)
             slow.setAccessibilityIdentifier("xyzlcu-fixture-slow")
             content.addSubview(slow)
+            let interrupted = NSButton(title: "Fixture interrupted press", target: self, action: #selector(interruptedPress))
+            interrupted.frame = NSRect(x: 200, y: 65, width: 200, height: 28)
+            interrupted.setAccessibilityIdentifier("xyzlcu-fixture-interrupted")
+            content.addSubview(interrupted)
         }
         window.contentView = content
         window.orderFront(nil) // Does not activate or make the application frontmost.
@@ -92,6 +99,15 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate {
         publish()
         Thread.sleep(forTimeInterval: 2.0)
         slowPressFinished = true
+        publish()
+    }
+
+    @objc func interruptedPress() {
+        interruptedPressStarted = true
+        publish()
+        Thread.sleep(forTimeInterval: 4.0)
+        interruptedPressCount += 1
+        interruptedPressFinished = true
         publish()
     }
 
@@ -120,6 +136,8 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate {
             "cardPresses": cards.map { $0.presses },
             "cardReadCount": cardReadCount,
             "slowPressStarted": slowPressStarted, "slowPressFinished": slowPressFinished,
+            "interruptedPressStarted": interruptedPressStarted, "interruptedPressFinished": interruptedPressFinished,
+            "interruptedPressCount": interruptedPressCount,
             "filePanelVisible": filePanel?.isVisible ?? false,
             "filePanelURLs": filePanel?.urls.map { $0.standardizedFileURL.path } ?? [],
             "filePanelSelectionCallbacks": filePanelSelectionCallbacks,

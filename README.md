@@ -140,3 +140,5 @@ The 0.13.0-dev.2 candidate adds [exclusive cooperative window ownership](docs/va
 The 0.13.0-dev.3 candidate adds private atomic record publication and a [20-client contention integration suite](docs/validation/AGENT_TRANSACTION_STRESS.md).
 
 The 0.13.0-dev.4 candidate adds [queryable scoped async AX receipts](docs/validation/AX_WORKER_RECEIPTS.md), distinguishing dispatch, provider return and independently verified effect.
+
+The 0.13.0-dev.5 candidate adds [worker exit and gate diagnostics](docs/validation/AX_WORKER_EXIT_DIAGNOSTICS.md), with a real disposable-worker interruption test.

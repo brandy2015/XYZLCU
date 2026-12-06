@@ -138,3 +138,5 @@ XYZLCU 受 [LCU](https://github.com/amontlabs/lcu) 启发并独立实现。参�
 0.13.0-dev.3 增加私有锁记录原子发布及 [20 客户端并发压力验收](docs/validation/AGENT_TRANSACTION_STRESS.md)。仅明确未发送操作的 SESSION_TRANSACTION_BUSY / APP_TRANSACTION_BUSY 可在重新确认目标后有限重试；不得自动重试超时或结果不明确的动作。
 
 0.13.0-dev.4 新增 [异步 AX 任务状态查询](docs/validation/AX_WORKER_RECEIPTS.md)。API 错误不等于操作未发生；显式确认不确定记录不是取消、成功或重试授权。
+
+0.13.0-dev.5 增加 [工作进程异常退出与锁诊断](docs/validation/AX_WORKER_EXIT_DIAGNOSTICS.md)，真实测试表明工作进程退出后目标仍可能完成原操作，不能自动重试。
