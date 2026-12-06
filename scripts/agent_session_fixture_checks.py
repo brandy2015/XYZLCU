@@ -1,6 +1,8 @@
 """Real background multi-agent acceptance, using two owned fixture processes."""
 from concurrent.futures import ThreadPoolExecutor
 import fcntl
+import math
+import threading
 import json
 import os
 from pathlib import Path
@@ -341,9 +343,22 @@ def check_agent_sessions(core, env, work, first_app, host, fixture, command, sta
 
 
 def stress_agent_sessions(core, env, first, second, refresh_first, refresh_second, row, run):
-    """20 real CLI namespaces, two owned PIDs, no foreground/input events."""
+    """Bounded real CLI namespaces, two owned PIDs, no foreground/input events."""
+    def bounded(name, default, low, high):
+        raw = os.environ.get(name, str(default))
+        value = int(raw)
+        if not low <= value <= high:
+            raise ValueError(f"{name} must be between {low} and {high}")
+        return value
+
+    clients = bounded("XYZLCU_QA_CLIENTS", 20, 4, 50)
+    workers = bounded("XYZLCU_QA_WORKERS", 8, 2, clients)
+    claim_rounds = bounded("XYZLCU_QA_CLAIM_ROUNDS", 3, 1, 10)
+    min_writes = bounded("XYZLCU_QA_WRITE_ROUNDS", 10, 1, 200)
+    min_seconds = bounded("XYZLCU_QA_MIN_SECONDS", 0, 0, 120)
+    max_writes = 400
     root = Path.home() / ".xyzlcu" / "sessions"
-    names = ["qa-stress-" + uuid.uuid4().hex[:12] for _ in range(20)]
+    names = ["qa-stress-" + uuid.uuid4().hex[:12] for _ in range(clients)]
     environments = [
         {k: v for k, v in env.items() if k not in ("XYZLCU_SESSION", "XYZLCU_SOCKET")}
         | {"XYZLCU_SESSION": name} for name in names
@@ -351,10 +366,27 @@ def stress_agent_sessions(core, env, first, second, refresh_first, refresh_secon
     pids = [first["pid"], second["pid"]]
     windows = [first["windowIDs"], second["windowIDs"]]
 
+    timings = {}
+    timing_lock = threading.Lock()
+
     def cli(i, *args):
+        began = time.monotonic()
         result = run([core, *args], timeout=20, env=environments[i])
         data = json.loads(result.stdout)
+        elapsed = (time.monotonic() - began) * 1000
+        key = args[0] + (" " + args[1] if args[0] == "focus" else "")
+        with timing_lock:
+            timings.setdefault(key, []).append(elapsed)
         return result.returncode, data
+
+    def rss_kib(pid):
+        result = run(["ps", "-p", str(pid), "-o", "rss="])
+        assert result.returncode == 0 and result.stdout.strip().isdigit(), result.stderr
+        return int(result.stdout.strip())
+
+    def percentile(samples, percent):
+        ordered = sorted(samples)
+        return round(ordered[max(0, math.ceil(percent * len(ordered)) - 1)], 2)
 
     def require_ok(i, *args):
         code, data = cli(i, *args)
@@ -368,15 +400,21 @@ def stress_agent_sessions(core, env, first, second, refresh_first, refresh_secon
     claims = 0
     writes = 0
     busy = 0
+    rejected = 0
+    completed_rounds = 0
+    rss_before = [rss_kib(pid) for pid in pids]
+    rss_peak = rss_before[:]
+    rss_after = None
+    cleaned = 0
     try:
-        with ThreadPoolExecutor(max_workers=8) as pool:
-            for round_number in range(3):
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            for round_number in range(claim_rounds):
                 def claim(i):
                     group = i % 2
                     return cli(i, "focus", "start", "--pid", str(pids[group]),
                                "--window-id", str(windows[group][0]), "--no-border")
 
-                results = list(pool.map(claim, range(20)))
+                results = list(pool.map(claim, range(clients)))
                 claims += len(results)
                 winners = [i for i, (code, _) in enumerate(results) if code == 0]
                 assert len(winners) == 2 and {i % 2 for i in winners} == {0, 1}, results
@@ -385,6 +423,7 @@ def stress_agent_sessions(core, env, first, second, refresh_first, refresh_secon
                     if code:
                         assert data.get("code") in ("APP_TRANSACTION_BUSY", "WINDOW_ALREADY_RESERVED"), (round_number, i, data)
                         busy += data.get("code") == "APP_TRANSACTION_BUSY"
+                        rejected += 1
                     status = require_ok(i, "focus", "status")
                     assert bool(status["active"]) == (i in winners), (i, status)
                     if i in winners:
@@ -394,13 +433,16 @@ def stress_agent_sessions(core, env, first, second, refresh_first, refresh_secon
                 for i in winners:
                     released = require_ok(i, "focus", "stop")
                     assert released["reservationCleanup"] == "removed", released
-            row("20 concurrent clients, three rounds, 60 claims: exactly one owner per target PID/window each round")
+            row(f"{clients} clients, {workers} concurrent slots, {claim_rounds} rounds, {claims} claims: exactly one owner per target PID/window each round",
+                reason=f"refusedClaims={rejected}")
 
             owners = [(0, 0, 0), (2, 0, 1), (1, 1, 0), (3, 1, 1)]
+            bindings = {}
             for i, app, window in owners:
                 binding = require_ok(i, "focus", "start", "--pid", str(pids[app]),
                                      "--window-id", str(windows[app][window]), "--no-border")
                 assert binding["windowId"] == windows[app][window]
+                bindings[i] = binding["session"]
 
             # Numeric PID selectors remain exact constraints; a different
             # live fixture PID must never be substituted for the bound one.
@@ -420,7 +462,8 @@ def stress_agent_sessions(core, env, first, second, refresh_first, refresh_secon
                 assert_no_events(denial)
             row("held session gate reports typed pre-dispatch busy without mutation")
 
-            for round_number in range(10):
+            write_start = time.monotonic()
+            for round_number in range(max_writes):
                 def write(owner):
                     i, app, window = owner
                     value = f"stress-{round_number}-{i}"
@@ -434,6 +477,8 @@ def stress_agent_sessions(core, env, first, second, refresh_first, refresh_secon
                         # Only a typed, proven pre-dispatch gate denial may
                         # retry. No timeout/ambiguous write is retried.
                         assert data.get("code") in ("APP_TRANSACTION_BUSY", "SESSION_TRANSACTION_BUSY"), data
+                        current = require_ok(i, "focus", "status")
+                        assert current["available"] and current["session"] == bindings[i] and current["windowId"] == windows[app][window], current
                         time.sleep(min(0.01 * (attempt + 1), 0.15))
                     raise AssertionError("bounded write contention retries exhausted")
 
@@ -443,12 +488,23 @@ def stress_agent_sessions(core, env, first, second, refresh_first, refresh_secon
                 busy += sum(attempt for _, _, attempt in results)
                 assert refresh_first("refresh")["text"] == [values[0], values[2]]
                 assert refresh_second()["text"] == [values[1], values[3]]
-            row("four window owners complete 40 verified AX writes in ten concurrent rounds with independent exact readback")
+                completed_rounds += 1
+                if completed_rounds % 10 == 0:
+                    rss_peak = [max(peak, rss_kib(pid)) for peak, pid in zip(rss_peak, pids)]
+                    print(f"STRESS: rounds={completed_rounds}, verifiedWrites={writes}, elapsed={time.monotonic()-write_start:.2f}s", flush=True)
+                if completed_rounds >= min_writes and time.monotonic() - write_start >= min_seconds:
+                    break
+            assert completed_rounds >= min_writes and time.monotonic() - write_start >= min_seconds, "bounded soak duration not reached"
+            row(f"four window owners complete {writes} verified AX writes in {completed_rounds} rounds with independent exact readback")
             for i, _, _ in owners:
                 require_ok(i, "focus", "stop")
         assert not refresh_first("refresh")["everFrontmost"] and not refresh_second()["everFrontmost"]
+        rss_after = [rss_kib(pid) for pid in pids]
+        rss_peak = [max(peak, after) for peak, after in zip(rss_peak, rss_after)]
         row("stress run preserves background-only execution",
             reason=f"claims={claims}, verifiedWrites={writes}, typedBusyDenials={busy}, elapsedSeconds={time.monotonic()-start:.2f}")
+        row("fixture resource sampling (RSS KiB; not controller heap or leak proof)",
+            reason=json.dumps({"baseline": rss_before, "sampledPeak": rss_peak, "final": rss_after}))
     finally:
         for i, name in enumerate(names):
             try:
@@ -456,5 +512,22 @@ def stress_agent_sessions(core, env, first, second, refresh_first, refresh_secon
                 path = root / name
                 if path.is_dir() and not path.is_symlink() and not (path / "lock.json").exists():
                     shutil.rmtree(path)
+                assert not path.exists(), f"owned session directory retained: {name}"
+                cleaned += 1
             except Exception as error:
                 row("stress-owned session cleanup", "FAIL", str(error))
+        row("stress namespace cleanup", "PASS" if cleaned == clients else "FAIL",
+            reason=f"removed={cleaned}/{clients}")
+        for pid, window_ids in zip(pids, windows):
+            for wid in window_ids:
+                record = root.parent / "transactions" / f"window-{pid}-{wid}.json"
+                assert not record.exists(), "owned window reservation remained after stop"
+            gate_path = root.parent / "transactions" / f"pid-{pid}.lock"
+            with gate_path.open("r+") as gate:
+                fcntl.flock(gate, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.flock(gate, fcntl.LOCK_UN)
+        row("owned reservation cleanup and application gates released")
+        row("CLI end-to-end latency samples in milliseconds (includes startup, contention denials and readback)",
+            reason=json.dumps({name: {"count": len(values), "p50": percentile(values, 0.5),
+                                     "p95": percentile(values, 0.95), "max": round(max(values), 2)}
+                               for name, values in sorted(timings.items())}))

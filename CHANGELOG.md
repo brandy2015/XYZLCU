@@ -162,3 +162,8 @@ Build and pure-logic tests are separate from real-app acceptance. GUI behavior a
 | 0.3.0 | Resident daemon, window/region/fast capture, find/click-el/wait, batch error handling and app-targeted keys. |
 | 0.2.0 | Faster input/capture, run/batch and tap diagnostics. |
 | 0.1.0 | Initial dependency-free macOS GUI control CLI. |
+
+### Follow-up validation (dev.5, no binary change)
+
+- Configurable bounded stress suite with up to 50 clients/concurrent slots, write rounds, duration, CLI latency sampling, recipient RSS observations, exact-binding retry checks, and owned-namespace cleanup verification.
+- Actual MBP run: 200 claims, 400 independently verified writes, 423 typed busy denials, 39 integration checks passed. See docs/validation/AGENT_SCALE_SOAK.md.
