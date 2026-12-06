@@ -1,5 +1,6 @@
 // Owned integration fixture. Never activates itself and never posts input events.
 import AppKit
+import UniformTypeIdentifiers
 
 // Some applications expose the caption of a clickable card as a separate AXStaticText.
 final class FixtureCard: NSView {
@@ -17,8 +18,17 @@ final class FixtureCard: NSView {
     }
 }
 
-final class Fixture: NSObject, NSApplicationDelegate {
+final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate {
     var windows: [NSWindow] = []
+    var filePanel: NSOpenPanel?
+    var filePanelSelectionCallbacks = 0
+    var filePanelAcceptedPaths: [String] = []
+    var filePanelOutcome = "none"
+    func panelSelectionDidChange(_ sender: Any?) {
+        filePanelSelectionCallbacks += 1
+        publish()
+    }
+
     var fields: [NSTextField] = []
     var cards: [FixtureCard] = []
     var timer: Timer?
@@ -92,6 +102,11 @@ final class Fixture: NSObject, NSApplicationDelegate {
             "text": fields.map { $0.stringValue }, "lastCommand": lastCommand,
             "cardPresses": cards.map { $0.presses },
             "cardReadCount": cardReadCount,
+            "filePanelVisible": filePanel?.isVisible ?? false,
+            "filePanelURLs": filePanel?.urls.map { $0.standardizedFileURL.path } ?? [],
+            "filePanelSelectionCallbacks": filePanelSelectionCallbacks,
+            "filePanelAcceptedPaths": filePanelAcceptedPaths,
+            "filePanelOutcome": filePanelOutcome,
             "everFrontmost": everFrontmost, "foregroundPIDs": Array(foregroundPIDs),
             "frontmostPID": NSWorkspace.shared.frontmostApplication.map { Int($0.processIdentifier) } ?? -1]
         if let data = try? JSONSerialization.data(withJSONObject: state, options: [.sortedKeys]) {
@@ -160,6 +175,26 @@ final class Fixture: NSObject, NSApplicationDelegate {
             scroll.hasVerticalScroller = true
             windows[0].setContentSize(NSSize(width: 740, height: 320))
             windows[0].contentView?.addSubview(scroll)
+        case "open-file-panel":
+            guard filePanel == nil else { break }
+            let panel = NSOpenPanel()
+            panel.directoryURL = directory.appendingPathComponent("panel-files", isDirectory: true)
+            panel.allowedContentTypes = [.png]
+            panel.canChooseFiles = true
+            panel.canChooseDirectories = false
+            panel.allowsMultipleSelection = false
+            panel.delegate = self
+            filePanelSelectionCallbacks = 0
+            filePanelAcceptedPaths = []
+            filePanelOutcome = "open"
+            filePanel = panel
+            panel.beginSheetModal(for: windows[0]) { [weak self, weak panel] response in
+                guard let self else { return }
+                self.filePanelOutcome = response == .OK ? "accepted" : "cancelled"
+                self.filePanelAcceptedPaths = response == .OK ? (panel?.urls.map { $0.standardizedFileURL.path } ?? []) : []
+                self.filePanel = nil
+                self.publish()
+            }
         case "front-first": windows[0].orderFront(nil)
         case "hide-first": windows[0].orderOut(nil)
         case "refresh": break // publish text after an external AX write

@@ -49,7 +49,7 @@ func option(_ name: String) -> String? {
 }
 /// Validate before consuming any options: an absent/empty value must never eat the next flag.
 func validateOptionValues(_ argv: [String]) throws {
-    let valued: Set<String> = ["--app", "--at", "--delay", "--depth", "--display", "--duration", "--expect-front", "--focus", "--format", "--h", "--hold", "--id", "--index", "--item", "--label", "--limit", "--max", "--max-nodes", "--max-side", "--nth", "--path", "--permission", "--pid", "--popup", "--quality", "--ref", "--region", "--role", "--scale", "--since", "--speed", "--subrole", "--timeout", "--title", "--via", "--w", "--window", "--window-id", "--window-title", "--worker-window-id", "--location", "--filename", "--select-path", "--expand-path", "--confirm-path", "--out", "-o"]
+    let valued: Set<String> = ["--app", "--at", "--delay", "--depth", "--display", "--duration", "--expect-front", "--focus", "--format", "--h", "--hold", "--id", "--index", "--item", "--label", "--limit", "--max", "--max-nodes", "--max-side", "--nth", "--path", "--permission", "--pid", "--popup", "--quality", "--ref", "--region", "--role", "--scale", "--since", "--speed", "--subrole", "--timeout", "--title", "--via", "--w", "--window", "--window-id", "--window-title", "--worker-window-id", "--location", "--filename", "--select-path", "--row-select-path", "--expand-path", "--confirm-path", "--out", "-o"]
     let end = argv.firstIndex(of: "--") ?? argv.endIndex
     var i = 1
     while i < end {
@@ -3233,7 +3233,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
   click-el "App" --role AXButton --title 保存 [--click] [--right] [--double]
   click-el --ref N ["App"]   按上一次 ax --compact 的编号点（需要守护进程）
   wait "App" --title X [--role R] [--timeout 5] [--gone]   |   wait 毫秒 | sleep 毫秒
-  file-panel [App] [--location NAME | --filename NAME | --select-path PATH | --expand-path PATH | --cancel | --confirm-path PATH]
+  file-panel [App] [--location NAME | --filename NAME | --select-path PATH | --row-select-path PATH | --expand-path PATH | --cancel | --confirm-path PATH]
                         Inspect or operate a proven attached open-file panel in focus mode
   --assert-no-contention  Fail if frontmost application or pointer changes during a command
   --allow-global  Explicit global-input opt-in (no environment bypass)
@@ -3262,7 +3262,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
             XYZLCU_PNG=imageio 用系统 PNG 编码器；XYZLCU_PNG_LEVEL 压缩级别 1–9（默认 1）
             XYZLCU_CONNECT_WAIT_MS 守护进程正在启动时最多等多久（默认 3000）；XYZLCU_CORE 客户端调用的主程序路径
 """
-let version = "0.12.3-dev.2"
+let version = "0.12.3-dev.3"
 var inBatch = false
 let startedAt = Date()
 
@@ -3310,7 +3310,7 @@ func execute(_ argv: [String]) throws {
         "set-text", "settext", "insert", "press", "select", "scroll-to", "file-panel"]
     let options = argv.prefix { $0 != "--" }
     let readOnlyPanel = verb == "file-panel" &&
-        Set(options).isDisjoint(with: ["--location", "--filename", "--select-path", "--expand-path", "--confirm-path", "--cancel"])
+        Set(options).isDisjoint(with: ["--location", "--filename", "--select-path", "--row-select-path", "--expand-path", "--confirm-path", "--cancel"])
     let needsTransaction = commandFocusLock != nil && verb.map(focusedWrites.contains) == true &&
         !readOnlyPanel && !changesLock
     let transactionFD = try needsTransaction ? acquireLockMutation() : nil
@@ -4246,16 +4246,16 @@ case "press":
     } else { out(row) }
 case "file-panel":
     let location = option("--location"), filename = option("--filename"),
-        selectPath = option("--select-path"), expandPath = option("--expand-path"), confirmPath = option("--confirm-path")
+        selectPath = option("--select-path"), rowSelectPath = option("--row-select-path"), expandPath = option("--expand-path"), confirmPath = option("--confirm-path")
     let cancelPanel = flag("--cancel")
     try rejectUnknownOptions("file-panel")
     guard let session = commandFocusLock, args.count <= 1,
-          [location, filename, selectPath, expandPath, confirmPath].compactMap({ $0 }).count + (cancelPanel ? 1 : 0) <= 1 else {
+          [location, filename, selectPath, rowSelectPath, expandPath, confirmPath].compactMap({ $0 }).count + (cancelPanel ? 1 : 0) <= 1 else {
         try refuseFocusScope("file-panel requires the bound document and at most one action.")
     }
     let target = try bgTarget(appHint: args.first)
     bgOut(target, "ax-attached-file-panel", try scopedFilePanel(target: target, session: session,
-        location: location, filename: filename, selectPath: selectPath, expandPath: expandPath, cancel: cancelPanel, confirmPath: confirmPath))
+        location: location, filename: filename, selectPath: selectPath, rowSelectPath: rowSelectPath, expandPath: expandPath, cancel: cancelPanel, confirmPath: confirmPath))
 case "select":
     try guardUnlocked()
     guard let popup = option("--popup"), let item = option("--item") else { try fail("select requires --popup and --item") }
@@ -4862,7 +4862,7 @@ func mcpTools() -> [[String: Any]] {
         ["name": "file_panel",
          "description": "Inspect or operate the exact attached open-file panel in the active focus session. At most one action. Confirmation requires an enabled confirmation control and explicit provider file-path evidence.",
          "inputSchema": ["type": "object", "additionalProperties": false, "properties": [
-            "location": s, "filename": s, "select_path": s, "expand_path": s, "confirm_path": s,
+            "location": s, "filename": s, "select_path": s, "row_select_path": s, "expand_path": s, "confirm_path": s,
             "cancel": b, "assert_no_contention": b
          ]], "annotations": ["readOnlyHint": false, "destructiveHint": true]],
         t("scroll_to", "Reveal a matching control using AX scrolling and bounded traversal.", ["role": s, "title": s, "contains": b, "window": s, "index": integer]),
@@ -5040,7 +5040,7 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
         for k in ["role", "title", "nth", "window"] { if let v = str(k) { argv += ["--\(k)", v] } }
         for k in ["list", "async"] where on(k) { argv.append("--\(k)") }
     case "file_panel":
-        guard Set(a.keys).isSubset(of: ["location", "filename", "select_path", "expand_path", "confirm_path", "cancel", "assert_no_contention"]) else {
+        guard Set(a.keys).isSubset(of: ["location", "filename", "select_path", "row_select_path", "expand_path", "confirm_path", "cancel", "assert_no_contention"]) else {
             return text("file_panel accepts only one action in the active focus session.", true)
         }
         argv = ["file-panel"]
@@ -5048,7 +5048,7 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
             guard let cancel = raw as? Bool else { return text("cancel must be boolean.", true) }
             if cancel { argv.append("--cancel") }
         }
-        for key in ["location", "filename", "select_path", "expand_path", "confirm_path"] {
+        for key in ["location", "filename", "select_path", "row_select_path", "expand_path", "confirm_path"] {
             if let raw = a[key] {
                 guard let value = raw as? String, !value.isEmpty else { return text("Invalid file panel argument.", true) }
                 argv += ["--" + key.replacingOccurrences(of: "_", with: "-"), value]

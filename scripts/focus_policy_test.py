@@ -84,6 +84,7 @@ def run_test(directory):
         for args in [
             ("file-panel", "--location", "Desktop"),
             ("file-panel", "--cancel"),
+            ("file-panel", "--row-select-path", "/tmp/review.png"),
             ("file-panel", "--confirm-path", "/tmp/review.png"),
             ("select", "--popup", "Duration", "--item", "1 year"),
             ("set-text", "--role", "AXTextField", "new value"),

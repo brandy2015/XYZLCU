@@ -142,6 +142,10 @@ try:
     pointer_still = before["pointerX"] == after["pointerX"] and before["pointerY"] == after["pointerY"]
     row("pointer position unchanged across launch", "PASS" if pointer_still else "SKIP", "" if pointer_still else "external pointer contention; fixture sends no pointer events")
 
+    if sys.argv[2:] == ["--file-panel"]:
+        from file_panel_fixture_checks import check_file_panel
+        check_file_panel(CORE, ENV, WORK, initial, fixture_command, state, row, wait_for, parsed)
+        raise SystemExit(0)
     if sys.argv[2:] == ["--diff-retry"]:
         from focus_fixture_checks import check_diff_retry
         check_diff_retry(CORE, ENV, initial, fixture_command, row)

@@ -99,3 +99,5 @@ xyzlcu lock --pid 1234 --window-id 123 && \
 ### 系统文件选择器（开发候选 0.12.3-dev.2）
 
 先绑定原始文档窗口，再通过正确的上传控件打开文件选择器。使用 file-panel 检查、按绝对路径选中文件、展开目录以及单独确认。只有已读回且明确匹配的绝对文件路径才能确认；系统面板关闭不等于网站已保存。具体命令、安全边界和实测范围见 [文件选择器验收记录](validation/SCOPED_FILE_PANEL.md)。默认只容许能保守判定为目标范围外的被动活动，离散键鼠事件或目标状态不明确仍会拒绝；显式严格模式不变。
+
+文件面板新增 --row-select-path PATH：通过文件行公开的可写 AXSelected 属性选中明确路径，不会替换已选中的其他文件。--cancel 安全取消已绑定面板。selectionState 为 singlePathButConfirmationDisabled 时只代表已验证选中路径，不能确认上传，更不代表上传成功。
