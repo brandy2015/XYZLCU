@@ -4,7 +4,14 @@ The public download is **0.12.2** for macOS 13 and later. Earlier entries docume
 
 If you are returning from 0.8.x to operate one window, start with the ordinary `windows` and `focus` commands in the [user guide](docs/USER_GUIDE.md). The strict identity protocol and the explicitly selected practical screenshot interface have their own requirements.
 
-## Unreleased — 0.13.0-dev.4
+## Unreleased — 0.13.0-dev.5
+
+- Record worker process birth alongside PID and expose point-in-time worker identity, receipt age, session/application lock observations, and receipt-change diagnostics in worker-status / MCP worker_status.
+- Gate probes use existing private regular files and brief nonblocking shared flocks. They never create or unlink lock files or force an active lock to release; they are diagnostic only.
+- Real disposable-worker termination integration test demonstrates that the recipient can complete an already received AX action after the worker exits. Both kernel gates release, the original receipt remains uncertain, a repeat is blocked until explicit acknowledgment, and a distinct subsequent action can complete.
+- No production kill, cancellation, hard deadline or automatic replay facility is introduced. Process identity matches do not prove responsiveness; receipt age is wall-clock advisory only.
+
+## Previous development candidate — 0.13.0-dev.4
 
 - Scoped asynchronous AXPress returns a task UUID and persists one private, bounded latest receipt per session namespace. Read through worker-status or MCP worker_status. Record provider return, not business verification.
 - Record prepared/invoking/AX-returned/provider-error/pre-invocation-refusal/launch-failure phases. Do not infer completion or worker liveness from elapsed time.

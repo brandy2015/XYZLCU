@@ -111,3 +111,5 @@ xyzlcu lock --pid 1234 --window-id 123 && \
 SESSION_TRANSACTION_BUSY 与 APP_TRANSACTION_BUSY 表示此次请求未取得事务锁、未发送修改。重新确认目标后才可以有限重试。超时、操作结果不明或窗口归属冲突不得盲目重试。详见 [并发压力验收](validation/AGENT_TRANSACTION_STRESS.md)。
 
 使用 worker-status TASK_UUID 或 MCP worker_status 查询同会话最新异步记录。对不确定结果，独立观察目标后才可使用 worker-ack TASK_UUID --accept-uncertainty；不取消任务、不强制释放锁、不自动重试。详见 [任务状态与限制](validation/AX_WORKER_RECEIPTS.md)。
+
+worker-status 新增工作进程身份、记录年龄及两个事务锁的独立瞬时观察。它们仅用于诊断，不证明目标已停止、不授权重试或强制解锁。详见 [异常退出验收](validation/AX_WORKER_EXIT_DIAGNOSTICS.md)。

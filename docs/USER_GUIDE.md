@@ -111,3 +111,5 @@ In 0.13.0-dev.2, a document window may be owned by only one current-version focu
 Typed busy errors SESSION_TRANSACTION_BUSY and APP_TRANSACTION_BUSY mean the transaction gate was not acquired; no mutation was dispatched by that request. Do not blindly retry any other error, uncertain action, or ownership conflict. See [stress acceptance](validation/AGENT_TRANSACTION_STRESS.md).
 
 Use worker-status TASK_UUID or MCP worker_status to inspect the latest scoped asynchronous receipt. A provider return is not business verification. See [receipt lifecycle and limitations](validation/AX_WORKER_RECEIPTS.md).
+
+worker-status also reports worker birth identity, advisory receipt age and separate nonblocking gate probes. These diagnostics do not prove responsiveness, provider cancellation or authorization to act. See [exit diagnostics](validation/AX_WORKER_EXIT_DIAGNOSTICS.md).

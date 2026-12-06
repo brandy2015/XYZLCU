@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import plistlib
 import shutil
+import signal
 import subprocess
 import time
 import uuid
@@ -229,6 +230,52 @@ def check_agent_sessions(core, env, work, first_app, host, fixture, command, sta
         assert acknowledged["acknowledged"] and not acknowledged["requiresAcknowledgment"], acknowledged
         assert acknowledged["phase"] == "invoking" and not acknowledged["terminal"] and not acknowledged["retrySafe"], acknowledged
         row("simulated interrupted receipt preserves uncertainty; explicit acknowledgment never dispatches an action")
+        # Real termination of ONLY this test-created CLI worker. The target
+        # fixture and unrelated user processes are never signalled. Verify
+        # receipt identity, exact fixture PID/window, executable argv, and
+        # task namespace before the signal.
+        crash = cli(a, "press", "--role", "AXButton", "--title", "Fixture interrupted press", "--async")
+        crash_id = crash["taskId"]
+        wait_for(lambda: state().get("interruptedPressStarted"), "owned fixture action started", seconds=3)
+        live = cli(a, "worker-status", crash_id)
+        assert live["phase"] == "invoking" and live["workerIdentityAtProbe"] == "identityMatches", live
+        assert live["sessionGateAtProbe"] == live["applicationGateAtProbe"] == "exclusiveHolderAtProbe", live
+        assert not live["receiptChangedDuringProbe"] and live["targetPID"] == fixture["pid"], live
+        assert live["windowId"] == fixture["windowIDs"][0] and live["session"] == targets[names[0]]["session"]
+        worker = live["workerPID"]
+        assert worker > 1 and worker not in (fixture["pid"], second["pid"], os.getpid()), live
+        argv = subprocess.check_output(["ps", "-ww", "-p", str(worker), "-o", "command="], text=True).strip()
+        assert argv.startswith(str(Path(core).resolve()) + " __ax-press ") and f"--pid {fixture['pid']} " in argv, argv
+        rechecked = cli(a, "worker-status", crash_id)
+        assert rechecked["workerPID"] == worker and rechecked["workerProcessStart"] == live["workerProcessStart"]
+        assert rechecked["phase"] == "invoking" and rechecked["workerIdentityAtProbe"] == "identityMatches", rechecked
+        os.kill(worker, signal.SIGKILL)
+        def worker_exited():
+            r = cli(a, "worker-status", crash_id)
+            return r if (r["workerIdentityAtProbe"] in ("notPresentAtProbe", "unverifiable") and
+                r["sessionGateAtProbe"] == r["applicationGateAtProbe"] == "noExclusiveHolderAtProbe") else None
+        interrupted = wait_for(worker_exited, "owned worker exited and kernel released gates", seconds=5)
+        assert interrupted["phase"] == "invoking" and not interrupted["terminal"], interrupted
+        assert interrupted["requiresAcknowledgment"] and not interrupted["retrySafe"], interrupted
+        row("real disposable AX worker termination leaves ambiguous receipt; both kernel gates released")
+        # The recipient may still finish after its caller dies.
+        finished = wait_for(lambda: (v if (v := state()).get("interruptedPressFinished") else None),
+                            "recipient finished after worker exit", seconds=8)
+        assert finished["interruptedPressCount"] == 1, finished
+        denied = cli(a, "press", "--role", "AXButton", "--title", "Fixture interrupted press", "--async", success=False)
+        assert denied["code"] == "AX_WORKER_OUTCOME_UNRESOLVED", denied
+        assert command("refresh")["interruptedPressCount"] == 1
+        ack = cli(a, "worker-ack", crash_id, "--accept-uncertainty")
+        assert ack["acknowledged"] and ack["phase"] == "invoking" and not ack["retrySafe"]
+        row("recipient effect survived real worker exit; automatic repeat blocked and explicit acknowledgment preserves uncertainty")
+        # Independent subsequent action, not a replay of the interrupted one.
+        recovered = cli(a, "press", "--role", "AXButton", "--title", "Fixture counter", "--async")
+        done = wait_for(lambda: (r if (r := cli(a, "worker-status", recovered["taskId"])).get("terminal") else None),
+                        "new independent async action completed", seconds=5)
+        assert done["phase"] == "axReturned" and done["axStatus"] == 0, done
+        assert command("refresh")["counter"] == before + 2
+        row("new independent action succeeds after explicit acknowledgment; interrupted action stays exactly once")
+
         # Simulate an interrupted previous claim using only the owned fixture's
         # actual record, after its authoritative binding was released.
         claim = gate.parent / f"window-{fixture['pid']}-{fixture['windowIDs'][0]}.json"
