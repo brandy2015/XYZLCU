@@ -49,3 +49,5 @@ If the file is missing, follow the [installation and version check](../README.md
 | The border is missing | Ask for `focus_status`. If `available` is `true` and the window ID matches, you can continue. If it is `false`, restore or reselect the window. |
 
 To give this workflow to another agent, point it to the repository's [window-control instructions](../AGENTS.md).
+
+For multiple concurrent agents, use a distinct XYZLCU_SESSION for each client and generate its MCP configuration with XYZLCU_SESSION=agent-name xyzlcu mcp-config. Explicitly bind each intended window; the default session stays independent. See [session details](validation/INDEPENDENT_AGENT_SESSIONS.md).

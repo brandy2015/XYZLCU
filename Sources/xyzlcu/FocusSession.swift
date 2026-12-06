@@ -114,6 +114,7 @@ private func focusReport(_ lock: LockInfo) -> [String: Any] {
                                  "window": info?[kCGWindowName as String] as? String ?? lock.title,
                                  "borderRequested": lock.borderRequested, "borderRunning": false,
                                  "borderStatus": lock.borderRequested ? "unavailable" : "disabled"]
+    if let name = namedAgentSession { report["agentSession"] = name; report["inputPolicy"] = "background-ax-only" }
     if let pid = lock.borderPID, let birth = lock.borderStart {
         let running = processBirth(pid) == birth
         report["borderPID"] = Int(pid)
@@ -234,6 +235,8 @@ func executeFocus(_ args: [String]) throws {
             if !switching { try writeLockFailure(fromFocus: true) }
             throw error
         }
+        let appFD = try acquireAppTransaction(target.pid)
+        defer { close(appFD) }
         try writeLock(target)
         axRefs.removeAll()
         axRefsPid = 0

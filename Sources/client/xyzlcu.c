@@ -16,7 +16,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define VERSION "0.12.3-dev.3"
+#define VERSION "0.13.0-dev.1"
 // 和 main.swift 里的 forwardedEnv 保持一致
 static const char *FORWARDED_ENV[] = {"XYZLCU_EVENTS_HEALTH", "XYZLCU_TAP_THRESHOLD_MS", "XYZLCU_TYPE_VIA", "XYZLCU_KEY_VIA",
                                       "XYZLCU_PROBE", "XYZLCU_PNG", "XYZLCU_PNG_LEVEL", "XYZLCU_BACKGROUND", "XYZLCU_CLICK_HOLD", NULL};
@@ -114,6 +114,9 @@ int main(int argc, char **argv) {
         printf("xyzlcu-client %s\n", VERSION);
         return 0;
     }
+    // Named agents use the adjacent core and their independent MCP process.
+    // Never forward a named request to a shared or old daemon.
+    if (getenv("XYZLCU_SESSION") != NULL) { unsetenv("XYZLCU_CORE"); exec_core(); }
     // Proof/session descriptors are process local. Protocol 2 cannot transfer
     // or authenticate them. Never forward them, retry, or consult an override.
     for (int i = 1; i < argc; i++) {

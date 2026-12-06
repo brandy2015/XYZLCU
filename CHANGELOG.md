@@ -4,7 +4,16 @@ The public download is **0.12.2** for macOS 13 and later. Earlier entries docume
 
 If you are returning from 0.8.x to operate one window, start with the ordinary `windows` and `focus` commands in the [user guide](docs/USER_GUIDE.md). The strict identity protocol and the explicitly selected practical screenshot interface have their own requirements.
 
-## Unreleased — 0.12.3-dev.3
+## Unreleased — 0.13.0-dev.1
+
+- Add named, independent background AX-only agent sessions with explicit document IDs, private per-agent bindings, separate MCP processes and named MCP configuration exports.
+- Keep the legacy default session compatible; serialize focused writes across current-version clients per application PID. Distinct application processes may execute concurrently; same-app windows remain conservatively serialized.
+- Preserve both session and application transaction flocks across native asynchronous AX workers through inherited descriptors.
+- Named text writes use the exact writable AXValue with verified readback, without changing keyboard focus or falling back to PID/global keyboard input or shared clipboard. Unbound, active foreground and uncertain targets fail closed.
+- Add real two-process, three-window integration tests for independent bindings, concurrent writes, same-process contention, MCP routing and asynchronous lock lifetime. Preserve existing native file panel and focus integration checks.
+- Named sessions are cooperative namespaces, not OS-level security boundaries. Provider-specific disabled controls, arbitrary drag/keyboard workflows and external clients remain outside the supported concurrency guarantee.
+
+## Previous development candidate — 0.12.3-dev.3
 
 - Separate provider-confirmed selection from confirmation readiness; report row, outline and button diagnostics.
 - Add scoped cancellation and an explicit alternate AXSelected row setter for one proven regular file. No automatic retries or alternate file acceptance, no override of disabled confirmation.

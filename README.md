@@ -130,3 +130,7 @@ Earlier paired measurements used a 144-button window and 16 timed MCP requests p
 For window selection, everyday commands, and help interpreting errors, see the [user guide](docs/USER_GUIDE.md).
 
 XYZLCU is an independent implementation inspired by [LCU](https://github.com/amontlabs/lcu). See the [license](LICENSE).
+
+### Independent background agents (development candidate)
+
+Use XYZLCU_SESSION=agent-name with the CLI or export an independent MCP configuration with XYZLCU_SESSION=agent-name xyzlcu mcp-config. The default binding remains compatible. Named agents use explicit window-scoped AX operations; different application processes may run concurrently and same-application writes share a transaction gate. See [implementation and validation limits](docs/validation/INDEPENDENT_AGENT_SESSIONS.md).
