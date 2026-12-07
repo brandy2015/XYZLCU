@@ -1,8 +1,102 @@
-# XYZLCU 0.13.0
+# XYZLCU
 
 [简体中文](README.zh-CN.md) · [User guide](docs/USER_GUIDE.md) · [Release notes](docs/RELEASE_NOTES_0.13.0.md) · [Security](SECURITY.md)
 
 XYZLCU lets a terminal or a Model Context Protocol (MCP) client read and operate one macOS window while you use the mouse in another app. Focus mode uses the selected window's Accessibility controls for background edits, clicks and scrolling. An optional animated border shows which window is selected. Requires macOS 13 or later.
+
+## Project status · 2026-12-07
+
+| Channel | Version | Status |
+| --- | --- | --- |
+| [Stable release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.13.0) | 0.13.0 | Published; use this for production and installation instructions below |
+| [Development](https://github.com/brandy2015/XYZLCU/tree/feature/0140-bounded-press-search) | 0.14.0-dev.4 | Debug-compiled and targeted tests passed; not released or installed as the stable binary |
+| Platform | macOS 13+ | Universal arm64/x86_64 build; tested on Apple silicon, not Intel hardware |
+
+### What XYZLCU can do today (stable 0.13.0)
+
+XYZLCU is a local macOS CLI/MCP accessibility controller, not a general remote desktop simulator. Named focus sessions use semantic AX operations instead of global mouse/keyboard injection. A session owns one exact document window; distinct application processes can execute concurrently, while writes within the same application process are conservatively serialized.
+
+| Capability | Implemented scope and safeguards | Evidence |
+| --- | --- | --- |
+| Window discovery and focus | Filter by PID, exact app name or bundle ID; start/status/switch/stop, optional border, stale references and failed switches handled | [User guide](docs/USER_GUIDE.md) |
+| Independent agents | Separate named CLI/MCP namespaces, exact window binding, no shared clipboard or input fallback in named mode | [Sessions](docs/validation/INDEPENDENT_AGENT_SESSIONS.md) |
+| Window ownership and concurrency | Cooperative exclusive reservation, private atomic records, session/application flocks, typed busy refusals and stale ownership recovery | [Ownership](docs/validation/EXCLUSIVE_WINDOW_OWNERSHIP.md), [contention](docs/validation/AGENT_TRANSACTION_STRESS.md) |
+| Text and observation | Live AX tree, compact references, conditional snapshots, exact writable AXValue replacement/insertion and text/caret readback | [User guide](docs/USER_GUIDE.md) |
+| Native popups | Exact popup/item, scope/association and enabled-state checks, selected value readback | [Popup validation](docs/validation/SCOPED_NATIVE_POPUP.md) |
+| Attached file panels | Inspect, navigate sidebar, expand directories, select proven paths, alternate row selection, cancel or separately confirm a regular non-symlink file; native acceptance is not website upload success | [File panel validation](docs/validation/SCOPED_FILE_PANEL.md) |
+| Native tables | Known AXIdentifier, bounded AXRows pages (up to 50), scroll fraction, visible row index plus exact first-cell text and selection readback; duplicate business records require independent identity proof | [512-row fixture](docs/validation/SCOPED_TABLE_ROWS.md) |
+| Custom web menus | Already-open labelled group in one AXWebArea, exact enabled button, unique separate old/new state marker and group closure; no production JavaScript injection | [WebKit fixture](docs/validation/SCOPED_WEB_CHOICE.md) |
+| Native sliders | Exact AXIdentifier, finite bounds and expected old/new AXValue, readback; same-value no-op; not arbitrary drag-and-drop | [Range controls](docs/validation/SCOPED_RANGE_CONTROLS.md) |
+| Async actions | Task UUID and one latest private receipt per namespace; provider return is distinct from business verification; explicit uncertainty acknowledgment requires both gates | [Receipts](docs/validation/AX_WORKER_RECEIPTS.md) |
+| Worker exit diagnostics | Worker PID/birth, advisory age and separate lock probes; abnormal exit preserves uncertainty, never forces unlock or blindly replays | [Exit diagnostics](docs/validation/AX_WORKER_EXIT_DIAGNOSTICS.md) |
+| AX messaging timeout | Explicit scoped async press accepts 250–10,000 ms; records configured timeout and monotonic provider-call duration; not cancellation or a command deadline | [Release validation](docs/validation/RELEASE_0.13.0.md) |
+| Capture and resource management | On-demand window screenshots, full/thumbnail diff baselines committed after successful output; maximum four retained pixel baselines and 96 MiB per process; synchronized frame publication/stop/fail, late-frame rejection, allocation failure cleanup | [Release notes](docs/RELEASE_NOTES_0.13.0.md), [validation](docs/validation/RELEASE_0.13.0.md) |
+| Packaging | Paired client/core installer, checksum, upgrade/rollback and reconnect guidance; ad-hoc signed universal binary | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.13.0) |
+
+### Multi-agent quick start
+
+Use a different session name and real window ID for each agent. Replace placeholders using the actual window list. Stop only the binding you created.
+
+```sh
+XYZLCU_SESSION=agent-a xyzlcu windows --app com.apple.TextEdit
+XYZLCU_SESSION=agent-a xyzlcu focus start --window-id ACTUAL_WINDOW_ID --no-border
+XYZLCU_SESSION=agent-a xyzlcu observe
+XYZLCU_SESSION=agent-a xyzlcu mcp-config
+XYZLCU_SESSION=agent-a xyzlcu focus stop
+```
+
+| CLI | Dedicated MCP tool | Purpose |
+| --- | --- | --- |
+| `focus status` | `focus_status` | Inspect current binding |
+| `observe` | `observe` | Read live controls |
+| `file-panel` | `file_panel` | Inspect and operate a proven attached panel |
+| `table-rows` | `table_rows` | Page, scroll or select native table rows |
+| `web-choice` | `web_choice` | Choose an exact group item and verify state |
+| `range-control` | `range_control` | Inspect or set a native slider |
+| `press --async --ax-timeout-ms 250` | `press` (`async: true`, `ax_timeout_ms: 250`) | Optional explicit scoped AX message timeout |
+| `worker-status TASK_UUID` | `worker_status` | Inspect retained async result |
+| `worker-ack TASK_UUID --accept-uncertainty` | CLI | Acknowledge uncertainty after separate target inspection; not success or replay permission |
+
+See the linked contracts for required identifiers and parameters before sending actions. Never guess IDs, force a disabled control, steal another agent's binding, or infer that a timeout means no action occurred.
+
+### Validation and performance
+
+All figures are recorded fixture tests on Apple silicon, not production service guarantees.
+
+| Test | Actual recorded result |
+| --- | --- |
+| [0.13.0 release regression](docs/validation/RELEASE_0.13.0.md) | 222 passed, 2 external desktop/pointer checks skipped, 0 failed (115 Swift unit + 107 passing integration checks); CLI/MCP focus policy passed separately |
+| [20-client contention](docs/validation/AGENT_TRANSACTION_STRESS.md) | 60 claims, 40 verified writes across two native processes/four windows |
+| [50-client bounded soak](docs/validation/AGENT_SCALE_SOAK.md) | 39/39 checks; 200 claims (8 admitted, 192 refused); 400/400 independently verified writes, 423 typed busy denials, 50/50 namespace cleanup, 45.20 s stress phase |
+| [50-client CLI latency](docs/validation/AGENT_SCALE_SOAK.md) | P95 focus start 731.64 ms, set-text 190.09 ms, status 57.52 ms, stop 14.32 ms; includes command overhead and contention |
+| [Async timeout](docs/validation/RELEASE_0.13.0.md) | Configured 250 ms, observed 255.02 ms and AX -25204; recipient subsequently completed once, repeat blocked |
+| [Capture lifecycle](docs/validation/RELEASE_0.13.0.md) | Five pixel-budget and five frame-state tests; 1,000 concurrent state operations; diff retry passed |
+
+The 50-client test is not 50 independent applications or a 24-hour soak. Recipient RSS sampling is not controller heap measurement. The 96 MiB budget covers retained decoded baseline pixels only.
+
+### 0.14.0 development progress (not in the stable release)
+
+| Milestone | Status | Scope / evidence |
+| --- | --- | --- |
+| MCP stdio input framing | Implemented in dev.1 | 1 MiB per LF-delimited input, 16 KiB reads; discard oversized lines, reject invalid UTF-8 and incomplete EOF, recover next request; 120 unit tests and 1,000 ordered pings passed. [Validation](https://github.com/brandy2015/XYZLCU/blob/e5f3304e73943e39d183e1516196a950a5b18777/docs/validation/BOUNDED_MCP_FRAMING.md) |
+| AX observation budget | Implemented in dev.2 | Up to 256 children per node, 2,500 discovery nodes and 5,000 compact nodes, deduplication before scheduling. `resourcePartial` marks incomplete results and suppresses unchanged snapshot claims. 122 unit tests, 9/9 wide-view checks, 9 focus-read checks passed/1 skipped. [Validation](https://github.com/brandy2015/XYZLCU/blob/e5f3304e73943e39d183e1516196a950a5b18777/docs/validation/BOUNDED_AX_OBSERVATION.md) |
+| Async AX path budget | Implemented in dev.3 | 20,000 distinct scheduled nodes, 1,024 children per parent, 64 indices; worker reads one exact child per step. 125 unit tests, 32 agent-session and 4 over-width checks passed, 2 pointer comparisons skipped. [Validation](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-async-path/docs/validation/BOUNDED_ASYNC_AX_PATH.md) |
+| Scoped press search budget | Implemented in dev.4 | 12,000 main nodes, 2,048 children per parent, 100 descendant caption nodes per candidate and 24,000 cumulative caption admissions; refuse incomplete search. 128 unit and 78 integration checks passed, zero failed/skipped; real 2,100-button fixture. [Validation](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-press-search/docs/validation/BOUNDED_SCOPED_PRESS_SEARCH.md) |
+| Remaining mutation searches and full AX traversal | Next | Bound select/scroll/other initial searches and legacy dump without authorizing actions from incomplete results |
+| End-to-end execution budgets | Planned | Deadline-aware phases, timeout diagnostics and safe recovery; no provider cancellation guarantee |
+| Task scheduler | Planned | Per-agent queue, priority, dependencies, resource limits, cancellation before dispatch and uncertain outcome handling |
+| MCP transport hardening | Planned | Daemon socket framing, slow/incomplete sender handling and schema/connection recovery |
+| Native control center | Planned | SwiftUI session/task/resource/permission/log management; does not replace CLI/MCP |
+| App-specific adapters | Planned | Dynamic web forms, Safari/Finder/Xcode/Chrome compatibility, provider-supported semantic reordering |
+| Resource and release validation | Planned | TSan, Instruments, long-run capture/MCP/AX tests, Intel runtime verification, Developer ID notarization and signed update validation |
+
+The current development branch has targeted Debug validation, not a new release or complete release regression. See [CHANGELOG](CHANGELOG.md) and the development [changelog](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-press-search/CHANGELOG.md).
+
+### Boundaries and roadmap
+
+Named sessions are cooperative same-account isolation, not a macOS sandbox or universal control over other clients. Providers can activate themselves or continue work after returning an error. Only typed pre-dispatch busy failures may be considered for bounded retry after rechecking identity. A receipt, free lock, elapsed timeout or acknowledgment does not prove business completion or nonexecution. Arbitrary drag/drop, all web widgets, universal cancellation, the disabled Safari upload confirmation, complete race/leak freedom and Intel runtime validation are not delivered. The release is ad-hoc signed, not notarized. Development AX observation caps do not bound mutation searches or overall RSS, and a partial projection cannot prove absence or uniqueness. The compact CLI option/app-hint parsing issue remains recorded.
+
+Proposed longer-term sequence: 0.14.x stability and scheduler foundations → 0.15.x application adapters → 0.16.x recoverable workflows → 1.0 mature management, signed distribution and broader validation. These are engineering targets, not release promises.
 
 ## Try it in an AI chat
 
@@ -14,7 +108,7 @@ If XYZLCU is already connected, you can check its status directly in the chat.
 
 ## Install or upgrade
 
-On the repository’s **Releases** page, open **v0.13.0 → Assets**. Download both `xyzlcu-v0.13.0-macos-universal.zip` and `SHA256SUMS` into the same folder. The ZIP runs on Apple silicon and Intel. You need Python 3 for installation.
+On the repository’s **Releases** page, open **v0.13.0 → Assets**. Download both `xyzlcu-v0.13.0-macos-universal.zip` and `SHA256SUMS` into the same folder. The ZIP contains Apple silicon and Intel binaries; Intel runtime verification is pending. You need Python 3 for installation.
 
 Open Terminal in the folder containing both downloads. Check the ZIP before extracting it.
 
@@ -130,21 +224,3 @@ Earlier paired measurements used a 144-button window and 16 timed MCP requests p
 For window selection, everyday commands, and help interpreting errors, see the [user guide](docs/USER_GUIDE.md).
 
 XYZLCU is an independent implementation inspired by [LCU](https://github.com/amontlabs/lcu). See the [license](LICENSE).
-
-### Independent background agents (development candidate)
-
-Use XYZLCU_SESSION=agent-name with the CLI or export an independent MCP configuration with XYZLCU_SESSION=agent-name xyzlcu mcp-config. The default binding remains compatible. Named agents use explicit window-scoped AX operations; different application processes may run concurrently and same-application writes share a transaction gate. See [implementation and validation limits](docs/validation/INDEPENDENT_AGENT_SESSIONS.md).
-
-The 0.13.0-dev.2 candidate adds [exclusive cooperative window ownership](docs/validation/EXCLUSIVE_WINDOW_OWNERSHIP.md): a duplicate window claim is rejected, and normal release or verified stale-record recovery permits a new owner.
-
-The 0.13.0-dev.3 candidate adds private atomic record publication and a [20-client contention integration suite](docs/validation/AGENT_TRANSACTION_STRESS.md).
-
-The 0.13.0-dev.4 candidate adds [queryable scoped async AX receipts](docs/validation/AX_WORKER_RECEIPTS.md), distinguishing dispatch, provider return and independently verified effect.
-
-The 0.13.0-dev.5 candidate adds [worker exit and gate diagnostics](docs/validation/AX_WORKER_EXIT_DIAGNOSTICS.md), with a real disposable-worker interruption test.
-
-The 0.13.0-dev.6 candidate adds [scoped native table rows](docs/validation/SCOPED_TABLE_ROWS.md), including bounded paging, scoped scrolling and verified visible selection.
-
-The 0.13.0-dev.7 candidate adds [scoped custom webpage choices](docs/validation/SCOPED_WEB_CHOICE.md), with real local WKWebView acceptance.
-
-The 0.13.0-dev.8 candidate adds [native slider semantic movement](docs/validation/SCOPED_RANGE_CONTROLS.md) without pointer drag.
