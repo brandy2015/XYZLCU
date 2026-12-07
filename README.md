@@ -9,7 +9,7 @@ XYZLCU lets a terminal or a Model Context Protocol (MCP) client read and operate
 | Channel | Version | Status |
 | --- | --- | --- |
 | [Stable release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.13.0) | 0.13.0 | Published; use this for production and installation instructions below |
-| [Development](https://github.com/brandy2015/XYZLCU/tree/feature/0140-bounded-deep-observation) | 0.14.0-dev.8.3 | Debug unit and targeted GUI regressions passed; release rebuild and synchronous AX isolation outstanding |
+| [Development](https://github.com/brandy2015/XYZLCU/tree/feature/0140-isolated-wait-text) | 0.14.0-dev.8.4 | Debug unit, transport and native stalled-reader isolation passed; release rebuild and full acceptance outstanding |
 | Platform | macOS 13+ | Universal arm64/x86_64 build; tested on Apple silicon, not Intel hardware |
 
 ### What XYZLCU can do today (stable 0.13.0)
@@ -89,6 +89,7 @@ The 50-client test is not 50 independent applications or a 24-hour soak. Recipie
 | Cooperative command deadline | dev.8.1 candidate | Inherited monotonic wire deadline; covered scoped AX writes, worker launch and selected searches/waits; 136 unit, 25 transport/command/batch checks, 78 GUI fixture checks passed, 3 skipped. No forced cancellation of synchronous AX IPC. [Report](https://github.com/brandy2015/XYZLCU/blob/feature/0140-command-deadline/docs/validation/COMMAND_DEADLINE.md) |
 | Remaining AX mutation dispatch | dev.8.2 candidate | All direct AX action/value calls in core route through pre-dispatch deadline wrappers; explicit unsupported only for optional fallback, no PID-to-paste replay, paired releases remain policy-checked. 138 unit tests, 25 transport checks on Debug and Release, 20-client stress passed. [Report](https://github.com/brandy2015/XYZLCU/blob/feature/0140-remaining-ax-dispatch/docs/validation/REMAINING_AX_DISPATCH.md) |
 | Deep observation and search budgets | dev.8.3 candidate | Bounded deep search/text presence, window resolution, coordinate fallback and fingerprint sampling; incomplete search cannot prove absence. 138 unit, 25 transport and 76 GUI checks passed. [Report](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-deep-observation/docs/validation/BOUNDED_DEEP_OBSERVATION.md) |
+| Opt-in isolated focused wait-text | dev.8.4 candidate | Standalone daemon read in a disposable subprocess, 100...10000 ms budget and 1 MiB combined output cap. Actual 600 ms stalled-provider test returned in 606.59 ms; next version query 53.11 ms. [Report](https://github.com/brandy2015/XYZLCU/blob/feature/0140-isolated-wait-text/docs/validation/ISOLATED_WAIT_TEXT.md) |
 | End-to-end execution budgets | Planned | Deadline-aware phases, timeout diagnostics and safe recovery; no provider cancellation guarantee |
 | Task scheduler | Planned | Per-agent queue, priority, dependencies, resource limits, cancellation before dispatch and uncertain outcome handling |
 | MCP transport hardening | Planned | Daemon socket framing, slow/incomplete sender handling and schema/connection recovery |
@@ -96,7 +97,7 @@ The 50-client test is not 50 independent applications or a 24-hour soak. Recipie
 | App-specific adapters | Planned | Dynamic web forms, Safari/Finder/Xcode/Chrome compatibility, provider-supported semantic reordering |
 | Resource and release validation | Planned | TSan, Instruments, long-run capture/MCP/AX tests, Intel runtime verification, Developer ID notarization and signed update validation |
 
-dev.8.3 extends bounded AX searches and treats incomplete text traversal as uncertain rather than absent. The previous dev.8.2 universal build is historical evidence, not a build of this candidate. Synchronous AX IPC isolation, traditional native menu acceptance and complete release validation remain outstanding. See [validation](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-deep-observation/docs/validation/BOUNDED_DEEP_OBSERVATION.md) and the [development changelog](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-deep-observation/CHANGELOG.md).
+dev.8.4 adds opt-in focused wait-text process isolation using XYZLCU_READ_ISOLATION_MS=100...10000 with a current daemon. This is not general IPC or write cancellation. Direct/named sessions and unavailable or older daemons refuse this opt-in rather than falling back. See [validation](https://github.com/brandy2015/XYZLCU/blob/feature/0140-isolated-wait-text/docs/validation/ISOLATED_WAIT_TEXT.md) and [development changelog](https://github.com/brandy2015/XYZLCU/blob/feature/0140-isolated-wait-text/CHANGELOG.md). Stable 0.13.0 is unchanged.
 
 ### Boundaries and roadmap
 
