@@ -10,6 +10,7 @@ XYZLCU lets a terminal or a Model Context Protocol (MCP) client read and operate
 | --- | --- | --- |
 | [Stable release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.13.0) | 0.13.0 | Published; use this for production and installation instructions below |
 | [Development](https://github.com/brandy2015/XYZLCU/tree/feature/0140-bounded-press-search) | 0.14.0-dev.4 | Debug-compiled and targeted tests passed; not released or installed as the stable binary |
+| [File-panel fix candidate](https://github.com/brandy2015/XYZLCU/tree/fix/m62-file-panel-selftest-20261207) | 0.13.0 local patch | M62 installed and tested; not an official release |
 | Platform | macOS 13+ | Universal arm64/x86_64 build; tested on Apple silicon, not Intel hardware |
 
 ### What XYZLCU can do today (stable 0.13.0)
@@ -74,6 +75,16 @@ All figures are recorded fixture tests on Apple silicon, not production service 
 
 The 50-client test is not 50 independent applications or a 24-hour soak. Recipient RSS sampling is not controller heap measurement. The 96 MiB budget covers retained decoded baseline pixels only.
 
+### File-panel fix candidate (not in the published release)
+
+| Capability | Actual validation |
+| --- | --- |
+| Multi-column ColumnView | Proven selected ancestor chain, unique active file column and exact provider paths. Native fixture passed. |
+| Explicit native file-item open | `file-panel --open-path PATH` / MCP `open_path`; no forced disabled confirmation or global input. Exact fixture file acceptance and file-type rejection verified. |
+| Safari upload | One 8-bit JPEG accepted by App Store Connect while Safari was already frontmost; screenshot persistence verified after reload. The original 16-bit PNG attempt failed. Fully background Safari acceptance and the precise cause of the difference remain unverified. |
+
+See the [M62 validation record](docs/validation/M62_FILE_PANEL_FOLLOWUP_20261207.md). The public v0.13.0 installation package remains unchanged.
+
 ### 0.14.0 development progress (not in the stable release)
 
 | Milestone | Status | Scope / evidence |
@@ -94,7 +105,7 @@ The current development branch has targeted Debug validation, not a new release 
 
 ### Boundaries and roadmap
 
-Named sessions are cooperative same-account isolation, not a macOS sandbox or universal control over other clients. Providers can activate themselves or continue work after returning an error. Only typed pre-dispatch busy failures may be considered for bounded retry after rechecking identity. A receipt, free lock, elapsed timeout or acknowledgment does not prove business completion or nonexecution. Arbitrary drag/drop, all web widgets, universal cancellation, the disabled Safari upload confirmation, complete race/leak freedom and Intel runtime validation are not delivered. The release is ad-hoc signed, not notarized. Development AX observation caps do not bound mutation searches or overall RSS, and a partial projection cannot prove absence or uniqueness. The compact CLI option/app-hint parsing issue remains recorded.
+Named sessions are cooperative same-account isolation, not a macOS sandbox or universal control over other clients. Providers can activate themselves or continue work after returning an error. Only typed pre-dispatch busy failures may be considered for bounded retry after rechecking identity. A receipt, free lock, elapsed timeout or acknowledgment does not prove business completion or nonexecution. Arbitrary drag/drop, all web widgets, universal cancellation, a general fix for disabled Safari upload confirmation in the published release, complete race/leak freedom and Intel runtime validation are not delivered. The release is ad-hoc signed, not notarized. Development AX observation caps do not bound mutation searches or overall RSS, and a partial projection cannot prove absence or uniqueness. The compact CLI option/app-hint parsing issue remains recorded.
 
 Proposed longer-term sequence: 0.14.x stability and scheduler foundations → 0.15.x application adapters → 0.16.x recoverable workflows → 1.0 mature management, signed distribution and broader validation. These are engineering targets, not release promises.
 
