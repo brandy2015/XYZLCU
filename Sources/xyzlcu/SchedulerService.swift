@@ -248,6 +248,17 @@ private final class SchedulerServiceQueue {
         lock.broadcast()
     }
 
+    /// Normal lifecycle signals preserve committed waiting metadata.
+    /// An explicit stop request that has already linearized is not changed.
+    func stopForSignal() {
+        lock.lock(); defer { lock.unlock() }
+        guard !stopped else { return }
+        preserveWaitingOnStop = checkpoint != nil
+        stopped = true
+        if !preserveWaitingOnStop { discardWaiting() }
+        lock.broadcast()
+    }
+
     func stop(failed: Bool) {
         lock.lock(); defer { lock.unlock() }
         stopped = true; failure = failure || failed
@@ -344,7 +355,7 @@ func runSchedulerService(_ argv: [String]) throws -> Int32 {
     for sig in [SIGINT,SIGTERM,SIGHUP] {
         signal(sig,SIG_IGN)
         let source=DispatchSource.makeSignalSource(signal:sig,queue:.global(qos:.utility))
-        source.setEventHandler { queue.stop(failed:false) }
+        source.setEventHandler { queue.stopForSignal() }
         source.activate(); sources.append(source)
     }
     defer { for source in sources { source.cancel() } }

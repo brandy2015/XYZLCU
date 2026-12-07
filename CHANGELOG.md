@@ -4,7 +4,15 @@ This release targets **0.14.1** for macOS 13 and later. Earlier entries document
 
 If you are returning from 0.8.x to operate one window, start with the ordinary `windows` and `focus` commands in the [user guide](docs/USER_GUIDE.md). The strict identity protocol and the explicitly selected practical screenshot interface have their own requirements.
 
-## Unreleased — 0.14.2-rc.2
+## Unreleased — 0.14.2-rc.3
+
+- Preserve checkpointed waiting metadata on normal lifecycle signals; explicit stop still discards waiting work.
+- Add read-only backup verification and recovery guide, without restoring or converting live state.
+- Universal candidate: 159 unit tests, 291 GUI passes (7 skips), 228 protocol/core checks; 50-client pressure, isolated signed-pair upgrade/rollback, backup and launchd lifecycle passed. Initial GUI fixture abort retained; scheduler rerun 38/38.
+- Status-only 120.18-second soak: 5573 requests, RSS +128 KiB, FD 5 to 5. Background AX, full payload persistence/migration and multi-hour mixed workload outstanding. No stable install.
+- See docs/validation/RELEASE_0.14.2_RC3.md.
+
+### Development history — 0.14.2-rc.2
 
 - Add checkpoint-preserving suspend, live Accessibility gates, and explicit failure on checkpoint discard errors.
 - Add offline metadata audit and exclusive byte-exact backup with digest manifest and cooperating lock protection.

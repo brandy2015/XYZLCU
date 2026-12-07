@@ -9,7 +9,7 @@ XYZLCU lets a terminal or a Model Context Protocol (MCP) client read and operate
 | Channel | Version | Status |
 | --- | --- | --- |
 | [Stable release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.1) | 0.14.1 | Universal Release and upgrade checks passed; see release acceptance for scope |
-| [Release candidate](https://github.com/brandy2015/XYZLCU/tree/feature/0142-recovery-readiness) | 0.14.2-rc.2 | Queue-preserving suspend, migration backup, AX gates and memory improvement; focused tests passed, not installed |
+| [Release candidate](https://github.com/brandy2015/XYZLCU/tree/feature/0142-rc3-compatibility) | 0.14.2-rc.3 | Signal-safe checkpoint shutdown, backup verification, full GUI rerun; background AX and extended soak outstanding |
 | Platform | macOS 13+ | Universal arm64/x86_64 build; tested on Apple silicon, not Intel hardware |
 
 ### What XYZLCU can do today (0.14.1)

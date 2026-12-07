@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import tempfile
 
-from scheduler_state_backup import audit
+from scheduler_state_backup import audit, verify_backup
 
 
 def refuse(fn, fragment):
@@ -48,6 +48,26 @@ def main():
             assert p.read_bytes() == (root / row["path"]).read_bytes()
             assert p.stat().st_mode & 0o777 == 0o600
         assert backup.stat().st_mode & 0o777 == 0o700
+        assert verify_backup(backup)["verifiedRecords"] == 2
+        copy = backup / checkpoint.name
+        original_copy = copy.read_bytes()
+        obj = json.loads(original_copy)
+        obj["rows"][0]["digest"] = "b" * 64
+        copy.write_text(json.dumps(obj))
+        refuse(lambda: verify_backup(backup), "checksum mismatch")
+        copy.write_bytes(original_copy)
+        copy.unlink()
+        refuse(lambda: verify_backup(backup), "record set mismatch")
+        copy.write_bytes(original_copy); copy.chmod(0o600)
+        manifest_path = backup / "manifest.json"
+        manifest_original = manifest_path.read_bytes()
+        obj = json.loads(manifest_original)
+        obj["records"][0]["path"] = "../outside"
+        manifest_path.write_text(json.dumps(obj))
+        refuse(lambda: verify_backup(backup), "record set mismatch")
+        manifest_path.write_bytes(manifest_original)
+        assert verify_backup(backup)["restorePerformed"] is False
+
         refuse(lambda: audit(root, backup), "File exists")
         refuse(lambda: audit(root, root/"copy"), "outside")
         for name in ("scheduler.sock.lock", "scheduler.lock", "scheduler-control.lock"):

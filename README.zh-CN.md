@@ -9,7 +9,7 @@ XYZLCU 让终端或支持 MCP 的客户端操作一个 macOS 窗口，同时你�
 | 渠道 | 版本 | 当前状态 |
 | --- | --- | --- |
 | [正式发行](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.1) | 0.14.1 | 通用 Release 与升级专项已验收；具体范围见发行报告 |
-| [开发候选](https://github.com/brandy2015/XYZLCU/tree/feature/0142-recovery-readiness) | 0.14.2-rc.2 | 保留队列停机、迁移备份、AX 准入及内存优化；专项验收通过，未安装 |
+| [开发候选](https://github.com/brandy2015/XYZLCU/tree/feature/0142-rc3-compatibility) | 0.14.2-rc.3 | 信号停机保留队列、备份验真、完整 GUI 回归；后台 AX 及长时验收仍待完成 |
 | 平台 | macOS 13+ | arm64/x86_64 通用构建；已在 Apple Silicon 验证，未完成 Intel 真机运行验收 |
 
 ### 一、当前项目能力（正式版 0.14.1）
