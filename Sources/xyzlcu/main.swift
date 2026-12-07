@@ -149,14 +149,15 @@ func mainDisplayHeight() -> CGFloat { CGDisplayBounds(CGMainDisplayID()).height 
 /// 键盘事件的目标：nil = 系统 HID 事件流（发给前台应用）；设了 pid 就直接投递给该进程（--app）
 var globalEventsCreated = 0, globalEventsPosted = 0
 var keyTargetPid: pid_t? = nil
-func post(_ e: CGEvent?) throws { try guardGlobalInput(); if e != nil { globalEventsPosted += 1 }; lastInputAt = Date(); e?.post(tap: .cghidEventTap) }
-func postKey(_ e: CGEvent?) throws { if keyTargetPid == nil { try guardGlobalInput() }; lastInputAt = Date(); if let p = keyTargetPid { e?.postToPid(p) } else { if e != nil { globalEventsPosted += 1 }; e?.post(tap: .cghidEventTap) } }
+func post(_ e: CGEvent?, checkDeadline: Bool = true) throws { try guardGlobalInput(checkDeadline: checkDeadline); if e != nil { globalEventsPosted += 1 }; lastInputAt = Date(); e?.post(tap: .cghidEventTap) }
+func postKey(_ e: CGEvent?, checkDeadline: Bool = true) throws { if keyTargetPid == nil { try guardGlobalInput(checkDeadline: checkDeadline) }; lastInputAt = Date(); if let p = keyTargetPid { e?.postToPid(p) } else { if e != nil { globalEventsPosted += 1 }; e?.post(tap: .cghidEventTap) } }
 func mouse(_ type: CGEventType, _ p: CGPoint, _ btn: CGMouseButton = .left, clicks: Int64 = 1) throws {
-    try guardGlobalInput()
+    let release = [.leftMouseUp, .rightMouseUp, .otherMouseUp].contains(type)
+    try guardGlobalInput(checkDeadline: !release)
     globalEventsCreated += 1
     let e = CGEvent(mouseEventSource: eventSource, mouseType: type, mouseCursorPosition: p, mouseButton: btn)
     e?.setIntegerValueField(.mouseEventClickState, value: clicks)
-    try post(e)
+    try post(e, checkDeadline: !release)
 }
 func click(_ p: CGPoint, right: Bool, double: Bool) throws {
     let (down, up, btn): (CGEventType, CGEventType, CGMouseButton) = right ? (.rightMouseDown, .rightMouseUp, .right) : (.leftMouseDown, .leftMouseUp, .left)
@@ -194,13 +195,14 @@ func parseCombo(_ combo: String) throws -> (CGKeyCode, CGEventFlags, String) {
     return (k, flags, name)
 }
 func postCombo(_ k: CGKeyCode, _ flags: CGEventFlags) throws {
+    try checkCommandDeadline()
     if keyTargetPid == nil { try guardGlobalInput() }
     if keyTargetPid == nil { globalEventsCreated += 1 }
     let d = CGEvent(keyboardEventSource: eventSource, virtualKey: k, keyDown: true); d?.flags = flags; try postKey(d)
     sleepMs(keyHoldMs)
-    if keyTargetPid == nil { try guardGlobalInput() }
+    if keyTargetPid == nil { try guardGlobalInput(checkDeadline: false) }
     if keyTargetPid == nil { globalEventsCreated += 1 }
-    let u = CGEvent(keyboardEventSource: eventSource, virtualKey: k, keyDown: false); u?.flags = flags; try postKey(u)
+    let u = CGEvent(keyboardEventSource: eventSource, virtualKey: k, keyDown: false); u?.flags = flags; try postKey(u, checkDeadline: false)
 }
 func pressCombo(_ combo: String) throws { let (k, f, _) = try parseCombo(combo); try postCombo(k, f) }
 func typeText(_ text: String) throws {
@@ -208,16 +210,17 @@ func typeText(_ text: String) throws {
     let units = Array(text.utf16)
     var i = 0
     while i < units.count {
+        try checkCommandDeadline()
         var end = min(i + 20, units.count)
         if end < units.count, UTF16.isLeadSurrogate(units[end - 1]) { end -= 1 } // 不拆开代理对
         var chunk = Array(units[i..<end])
         for down in [true, false] {
-            if keyTargetPid == nil { try guardGlobalInput() }
+            if keyTargetPid == nil { try guardGlobalInput(checkDeadline: down) }
             if keyTargetPid == nil { globalEventsCreated += 1 }
             let e = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: down)
             e?.flags = []
             e?.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: &chunk)
-            try postKey(e)
+            try postKey(e, checkDeadline: down)
             if down { sleepMs(keyHoldMs) }
         }
         i = end; if i < units.count { sleepMs(stepDelay) }
@@ -647,11 +650,11 @@ func globalInputRefusal(background: Bool, allow: Bool, target: pid_t?, front: pi
     if let p = expected, p != front { return "Global HID input refused: --expect-front pid \(p) differs from frontmost pid \(front)." }
     return nil
 }
-func guardGlobalInput(targetPid: pid_t? = nil) throws {
+func guardGlobalInput(targetPid: pid_t? = nil, checkDeadline: Bool = true) throws {
     if commandFocusLock != nil || readLock()?.focusSession != nil {
         try refuseFocusScope("专注期间禁止全局键鼠输入")
     }
-    try guardLockFailure()
+    try guardLockFailure(checkDeadline: checkDeadline)
     // A lock removed by another CLI must not keep authorizing a running sequence.
     commandHasLock = !noLock && readLock() != nil
     func deny(_ reason: String, front snapshot: [String: Any]? = nil) throws -> Never {
@@ -1040,23 +1043,24 @@ func axSelectionRange(_ el: AXUIElement) -> CFRange? {
 }
 /// AX focus changes neither NSRunningApplication activation nor the mouse/global event stream.
 @discardableResult
-func focusTextElement(_ el: AXUIElement) -> Bool {
+func focusTextElement(_ el: AXUIElement) throws -> Bool {
     // AX focus belongs only to this process. Never set AXFrontmost, raise, or activate.
     var pid: pid_t = 0
     guard AXUIElementGetPid(el, &pid) == .success, pid > 0 else { return false }
     let app = AXUIElementCreateApplication(pid)
     if let focused = axElement(attr(app, kAXFocusedUIElementAttribute)), CFEqual(focused, el) { return true }
-    _ = AXUIElementSetAttributeValue(el, kAXFocusedAttribute as CFString, kCFBooleanTrue)
-    _ = AXUIElementSetAttributeValue(app, kAXFocusedUIElementAttribute as CFString, el)
+    _ = try optionalDeadlineAXSet(el, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+    if let focused = axElement(attr(app, kAXFocusedUIElementAttribute)), CFEqual(focused, el) { return true }
+    _ = try optionalDeadlineAXSet(app, kAXFocusedUIElementAttribute as CFString, el)
     if let focused = axElement(attr(app, kAXFocusedUIElementAttribute)), CFEqual(focused, el) { return true }
     return false
 }
-func axWrite(_ el: AXUIElement, _ text: String, replaceAll: Bool) -> [String: Any]? {
-    focusTextElement(el)
+func axWrite(_ el: AXUIElement, _ text: String, replaceAll: Bool) throws -> [String: Any]? {
+    _ = try focusTextElement(el)
     let before = axStringValue(el), selection = axSelectionRange(el)
     let expected = replaceAll ? text : before.flatMap { value in selection.flatMap { insertedTextValue(value, text, location: $0.location, length: $0.length) } }
     let caret = replaceAll || expected == nil ? nil : selection.map { $0.location + text.utf16.count }
-    func result(_ method: String, _ route: String, _ expected: String?) -> [String: Any] {
+    func result(_ method: String, _ route: String, _ expected: String?) throws -> [String: Any] {
         var adjustedCaret = false
         for _ in 0..<10 {
             // Insertion offsets are UTF-16 offsets. Canonically equivalent text
@@ -1070,7 +1074,7 @@ func axWrite(_ el: AXUIElement, _ text: String, replaceAll: Bool) -> [String: An
                         adjustedCaret = true
                         var range = CFRange(location: caret, length: 0)
                         if let value = AXValueCreate(.cfRange, &range) {
-                            _ = AXUIElementSetAttributeValue(el, kAXSelectedTextRangeAttribute as CFString, value)
+                            _ = try optionalDeadlineAXSet(el, kAXSelectedTextRangeAttribute as CFString, value)
                         }
                     }
                 } else {
@@ -1084,23 +1088,23 @@ func axWrite(_ el: AXUIElement, _ text: String, replaceAll: Bool) -> [String: An
                     adjustedCaret ? "AX text matched, but the insertion caret could not be verified" : "AX text did not match the expected value; no duplicate fallback was sent"]
     }
     if let value = expected {
-        if AXUIElementSetAttributeValue(el, kAXValueAttribute as CFString, value as CFString) == .success {
-            return result("ax-value", "ax-focus-value", value)
+        if try optionalDeadlineAXSet(el, kAXValueAttribute as CFString, value as CFString) {
+            return try result("ax-value", "ax-focus-value", value)
         }
-        if axStringValue(el) != before { return result("ax-value", "ax-focus-value", value) }
+        if axStringValue(el) != before { return try result("ax-value", "ax-focus-value", value) }
     }
     if replaceAll {
         // SelectedText can replace a whole field only after reading back its full selection.
         guard let value = before else { return nil }
         var range = CFRange(location: 0, length: value.utf16.count)
         guard let ax = AXValueCreate(.cfRange, &range),
-              AXUIElementSetAttributeValue(el, kAXSelectedTextRangeAttribute as CFString, ax) == .success,
+              try optionalDeadlineAXSet(el, kAXSelectedTextRangeAttribute as CFString, ax),
               axSelectionRange(el).map({ $0.location == 0 && $0.length == value.utf16.count }) == true else { return nil }
     }
-    if AXUIElementSetAttributeValue(el, kAXSelectedTextAttribute as CFString, text as CFString) == .success {
-        return result("ax-selected-text", "ax-selected-text", expected)
+    if try optionalDeadlineAXSet(el, kAXSelectedTextAttribute as CFString, text as CFString) {
+        return try result("ax-selected-text", "ax-selected-text", expected)
     }
-    return axStringValue(el) != before ? result("ax-selected-text", "ax-selected-text", expected) : nil
+    return axStringValue(el) != before ? try result("ax-selected-text", "ax-selected-text", expected) : nil
 }
 
 /// 剪贴板 + 菜单「编辑>粘贴」：不用 cmd+v，不经过键盘事件；结束后恢复剪贴板
@@ -1128,7 +1132,7 @@ func pasteWrite(_ appName: String?, _ el: AXUIElement?, _ text: String, replaceA
         }
         if let t = scoped { try bgEnsureKeyWindow(t); if !sameWindow(focused, t) { try fail("Paste focus left the locked window", code: 4) } }
     }
-    if let el = el { focusTextElement(el) }
+    if let el = el { _ = try focusTextElement(el) }
     try verifyFocus()
     let before = el.flatMap(axStringValue)
     if replaceAll { _ = try pressMenu(appName, menuSelectAll); sleepMs(50) }
@@ -1155,13 +1159,13 @@ func pasteWrite(_ appName: String?, _ el: AXUIElement?, _ text: String, replaceA
 /// 先试辅助功能写值，不行（或 --via paste）再走剪贴板 + 菜单粘贴
 func writeText(_ appName: String?, _ el: AXUIElement?, _ text: String, replaceAll: Bool, via: String) throws -> [String: Any] {
     if via == "paste" { return try pasteWrite(appName, el, text, replaceAll: replaceAll) }
-    if let el = el, via != "pid", let result = axWrite(el, text, replaceAll: replaceAll) { return result }
+    if let el = el, via != "pid", let result = try axWrite(el, text, replaceAll: replaceAll) { return result }
     if via == "ax" { try fail("AXValue / AXSelectedText is not writable; use --via pid with a target text element", code: 4) }
     if bgMode || via == "pid" {
         let t = try bgTarget(appHint: appName, titleHint: bgMode ? nil : el.flatMap(windowTitle))
         guard let el = el, sameWindow(el, t) else { try fail("No text element inside the target window; refusing PID text input", code: 4) }
         try bgEnsureKeyWindow(t)
-        guard focusTextElement(el), let focused = axElement(attr(t.axApp, kAXFocusedUIElementAttribute)), CFEqual(focused, el), sameWindow(focused, t) else {
+        guard try focusTextElement(el), let focused = axElement(attr(t.axApp, kAXFocusedUIElementAttribute)), CFEqual(focused, el), sameWindow(focused, t) else {
             try fail("Cannot verify AX focus inside the target window; refusing PID text input", code: 4)
         }
         let before = axStringValue(el)
@@ -1170,7 +1174,7 @@ func writeText(_ appName: String?, _ el: AXUIElement?, _ text: String, replaceAl
             guard let value = before else { try fail("Cannot replace text via PID without a readable value and verifiable full selection", code: 4) }
             var full = CFRange(location: 0, length: value.utf16.count)
             guard let ax = AXValueCreate(.cfRange, &full),
-                  AXUIElementSetAttributeValue(el, kAXSelectedTextRangeAttribute as CFString, ax) == .success,
+                  try optionalDeadlineAXSet(el, kAXSelectedTextRangeAttribute as CFString, ax),
                   axSelectionRange(el).map({ $0.location == 0 && $0.length == value.utf16.count }) == true else {
                 try fail("Cannot verify full-field selection; refusing PID replacement", code: 4)
             }
@@ -1253,7 +1257,7 @@ func typeChain(_ appOpt: String?, _ text: String, via: String, window: String? =
                 if via == "ax" { try fail("\(app.xName ?? "应用") 没有焦点元素，无法用辅助功能输入", code: 4) }
                 tried.append(["path": "ax", "result": "没有焦点元素"]); continue
             }
-            if let r = axWrite(el, text, replaceAll: false) {
+            if let r = try axWrite(el, text, replaceAll: false) {
                 return result(r["route"] as? String ?? "ax-selected-text", r["verified"] ?? false, r)
             } else { tried.append(["path": "ax-selected-text", "result": "AXSelectedText 不可写"]) }
         case "events":
@@ -1268,9 +1272,9 @@ func typeChain(_ appOpt: String?, _ text: String, via: String, window: String? =
             keyTargetPid = panel?.pid ?? app.processIdentifier
             try typeText(text); keyTargetPid = nil
             let v = waitValueChange(el, from: before, contains: text, ms: 600)
-            if v == true || via == "pid" { return result("events-pid", v ?? false) }
-            if v == nil { return result("events-pid", false, ["note": "读不到输入框内容，无法核对；为避免重复输入，不再尝试其它路径"]) }
-            tried.append(["path": "events-pid", "result": "600 毫秒内没有生效（事件可能在排队，稍后才出现）"])
+            // A posted PID event has no acknowledgment. Missing readback
+            // is not proof of non-delivery; never replay via the pasteboard.
+            return result("events-pid", v ?? false, ["note": "PID input already posted; no duplicate fallback sent. Inspect target before retrying."])
         case "paste":
             let r = try pasteWrite(appKey, el, text, replaceAll: false)
             if (r["verified"] as? Bool) == true || el == nil || via == "paste" { return result("paste-menu", r["verified"] ?? false, r) }
@@ -1414,8 +1418,8 @@ func setMainWindow(_ appName: String, _ title: String) throws -> String {
     guard let w = wins.first(where: { (str($0, kAXTitleAttribute) ?? "").localizedCaseInsensitiveContains(title) }) else {
         try fail("\(app.xName ?? appName) 没有标题含「\(title)」的窗口", code: 4)
     }
-    AXUIElementSetAttributeValue(w, kAXMainAttribute as CFString, kCFBooleanTrue)
-    AXUIElementSetAttributeValue(w, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+    _ = try optionalDeadlineAXSet(w, kAXMainAttribute as CFString, kCFBooleanTrue)
+    _ = try optionalDeadlineAXSet(w, kAXFocusedAttribute as CFString, kCFBooleanTrue)
     return str(w, kAXTitleAttribute) ?? ""
 }
 
@@ -2365,8 +2369,8 @@ func focusFailed() -> Bool {
           let record = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return false }
     return record["state"] as? String == "lock-failed" && record["source"] as? String == "focus"
 }
-func guardLockFailure() throws {
-    try checkCommandDeadline()
+func guardLockFailure(checkDeadline: Bool = true) throws {
+    if checkDeadline { try checkCommandDeadline() }
     if lockFailed() { throw XErr(msg: "input refused: previous lock failed; unlock or successfully lock a target first", code: 6, policyCode: "LOCK_FAILED") }
 }
 func writeLockFailure(fromFocus: Bool = false) throws {
@@ -2668,9 +2672,11 @@ func pidMouse(_ t: BGTarget, _ g: CGPoint, right: Bool, double: Bool) throws {
         e.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(t.windowId))
         lastInputAt = Date(); e.postToPid(t.pid)
     }
+    try checkCommandDeadline()
     ev(.mouseMoved, 0); sleepMs(max(stepDelay, hoverDelayMs))
+    try checkCommandDeadline()
     ev(down, 1); sleepMs(clickHoldMs); ev(up, 1)
-    if double { sleepMs(max(stepDelay, 40)); ev(down, 2); sleepMs(clickHoldMs); ev(up, 2) }
+    if double { sleepMs(max(stepDelay, 40)); try checkCommandDeadline(); ev(down, 2); sleepMs(clickHoldMs); ev(up, 2) }
 }
 let pressableRoles: Set<String> = ["AXButton", "AXLink", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXMenuButton", "AXMenuItem", "AXTab",
                                    "AXDisclosureTriangle", "AXSwitch", "AXToggle", "AXIncrementor", "AXCell", "AXRow", "AXImage", "AXStaticText"]
@@ -2679,10 +2685,10 @@ let focusableRoles: Set<String> = ["AXTextField", "AXTextArea", "AXSearchField",
 /// Only an explicit unsupported response permits a different click route.
 func performOptionalAXAction(_ action: String, on element: AXUIElement) throws -> Bool {
     let result = try deadlineAXPerform(element, action as CFString)
-    switch result {
-    case .success: return true
-    case .actionUnsupported, .notImplemented: return false
-    default: try fail("\(action) returned AXError \(result.rawValue). Check the target state before retrying.", code: 5)
+    switch AXFallbackDisposition.classify(result, operation: .action) {
+    case .accepted: return true
+    case .unsupported: return false
+    case .uncertain: try fail("\(action) returned AXError \(result.rawValue). Check the target state before retrying.", code: 5)
     }
 }
 
@@ -2721,7 +2727,7 @@ func focusClickElement(_ element: AXUIElement, target: BGTarget, session: LockIn
 }
 /// 后台点击：AX（按 / 聚焦 / 选中）→ PostToPid。返回 route 和命中的元素
 /// 后台滚动：找到点下方的 AXScrollArea，直接设它滚动条的 AXValue（0…1）。很多应用（如 Safari 网页）会忽略投递给后台进程的滚轮事件
-func bgAXScroll(_ t: BGTarget, _ g: CGPoint, dx: Double, dy: Double) -> [String: Any]? {
+func bgAXScroll(_ t: BGTarget, _ g: CGPoint, dx: Double, dy: Double) throws -> [String: Any]? {
     guard var e = bgHit(t, g), sameWindow(e, t) else { return nil }
     let pts = 40.0  // 1 "行" ≈ 40pt
     for _ in 0..<40 {
@@ -2739,7 +2745,7 @@ func bgAXScroll(_ t: BGTarget, _ g: CGPoint, dx: Double, dy: Double) -> [String:
                 let range = Double(cs - vs)
                 let step = range > 1 ? d * pts / range : d * 0.1
                 let nv = min(1, max(0, old - step))
-                if AXUIElementSetAttributeValue(sb, kAXValueAttribute as CFString, NSNumber(value: nv)) == .success {
+                if try optionalDeadlineAXSet(sb, kAXValueAttribute as CFString, NSNumber(value: nv)) {
                     usleep(80_000)  // 部分应用（Safari）异步更新滚动条值
                     let after = (attr(sb, kAXValueAttribute) as? NSNumber)?.doubleValue ?? -1
                     let r3 = { (x: Double) in (x * 1000).rounded() / 1000 }
@@ -2770,19 +2776,18 @@ func bgClick(_ t: BGTarget, _ g: CGPoint, right: Bool, double: Bool, via: String
             if !sameWindow(hit, t) { try fail("这个位置上是 \(t.appName) 的另一个窗口里的元素，已拒绝（锁定的是「\(t.title)」）", code: 4) }
             let stopRoles: Set<String> = ["AXWindow", "AXApplication", "AXWebArea", "AXScrollArea", "AXSplitGroup", "AXToolbar"]
             /// 对一个元素试 AX 动作：右键 → AXShowMenu；输入框 → 聚焦；按钮类 → AXPress；行 / 单元格 → 选中
-            func act(_ e: AXUIElement, first: Bool) -> String? {
+            func act(_ e: AXUIElement, first: Bool) throws -> String? {
                 guard sameWindow(e, t) else { return nil }
                 let role = str(e, kAXRoleAttribute) ?? ""
                 let acts = axActions(e)
-                if right { return acts.contains("AXShowMenu") && AXUIElementPerformAction(e, "AXShowMenu" as CFString) == .success ? "ax-showmenu" : nil }
-                if focusableRoles.contains(role), focusTextElement(e) { return "ax-focus" }
+                if right { return acts.contains("AXShowMenu") ? (try performOptionalAXAction("AXShowMenu", on: e) ? "ax-showmenu" : nil) : nil }
+                if focusableRoles.contains(role), try focusTextElement(e) { return "ax-focus" }
                 if acts.contains(kAXPressAction) && (pressableRoles.contains(role) || first) {
-                    let r = AXUIElementPerformAction(e, kAXPressAction as CFString)
-                    if r == .success { return "ax-press" }
-                    tried.append(["route": "ax-press", "role": role, "result": "AXError \(r.rawValue)"])
+                    if try performOptionalAXAction(kAXPressAction, on: e) { return "ax-press" }
+                    tried.append(["route": "ax-press", "role": role, "result": "Explicitly unsupported AXPress"])
                 }
                 if role == "AXRow" || role == "AXCell", axSettable(e, kAXSelectedAttribute),
-                   AXUIElementSetAttributeValue(e, kAXSelectedAttribute as CFString, kCFBooleanTrue) == .success { return "ax-select" }
+                   try optionalDeadlineAXSet(e, kAXSelectedAttribute as CFString, kCFBooleanTrue) { return "ax-select" }
                 return nil
             }
             // 1) 命中的元素和它的上级
@@ -2793,7 +2798,7 @@ func bgClick(_ t: BGTarget, _ g: CGPoint, right: Bool, double: Bool, via: String
                 roles.append(role)
                 if stopRoles.contains(role) { if role == "AXToolbar" { toolbar = e }; break }
                 chain.append(e)
-                if let r = act(e, first: chain.count == 1) { info["element"] = describe(e); info.merge(bgAXVerification(t, before: before)) { _, b in b }; return (r, info) }
+                if let r = try act(e, first: chain.count == 1) { info["element"] = describe(e); info.merge(bgAXVerification(t, before: before)) { _, b in b }; return (r, info) }
                 el = axElement(attr(e, kAXParentAttribute))
             }
             // 2) 命中测试有时落在控件旁边的装饰元素上（比如 Safari 地址栏上显示网址的静态文字）：
@@ -2811,7 +2816,7 @@ func bgClick(_ t: BGTarget, _ g: CGPoint, right: Bool, double: Bool, via: String
                     if d < 4 { for c in (attr(e, kAXChildrenAttribute) as? [AXUIElement]) ?? [] { queue.append((c, d + 1)) } }
                 }
                 for (e, _) in found.sorted(by: { $0.1 < $1.1 }) {
-                    if let r = act(e, first: false) { info["element"] = describe(e); info["nearby"] = true; info.merge(bgAXVerification(t, before: before)) { _, b in b }; return (r, info) }
+                    if let r = try act(e, first: false) { info["element"] = describe(e); info["nearby"] = true; info.merge(bgAXVerification(t, before: before)) { _, b in b }; return (r, info) }
                 }
             }
             tried.append(["route": "ax", "result": "命中的元素和它的上级都没有可用的 AX 动作", "chain": roles])
@@ -2840,8 +2845,8 @@ func bgEnsureKeyWindow(_ t: BGTarget) throws {
     }
     if isMain() { return }
     if commandFocusLock != nil { try refuseFocusScope("目标应用的键盘焦点已转至其他窗口，已停止本次操作。") }
-    AXUIElementSetAttributeValue(w, kAXMainAttribute as CFString, kCFBooleanTrue)
-    AXUIElementSetAttributeValue(w, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+    _ = try optionalDeadlineAXSet(w, kAXMainAttribute as CFString, kCFBooleanTrue)
+    _ = try optionalDeadlineAXSet(w, kAXFocusedAttribute as CFString, kCFBooleanTrue)
     for _ in 0..<20 where !isMain() { sleepMs(10) }
     if !isMain() { try fail("锁定的窗口「\(t.title)」不是 \(t.appName) 的焦点窗口，设不过去；按键会进别的窗口，已拒绝", code: 4) }
 }
@@ -2874,6 +2879,7 @@ func typeTextBG(_ text: String, target: BGTarget) throws {
     var i = 0
     while i < units.count {
         if commandFocusLock != nil { try bgEnsureKeyWindow(target) }
+        try checkCommandDeadline()
         var end = min(i + 20, units.count)
         if end < units.count, UTF16.isLeadSurrogate(units[end - 1]) { end -= 1 }
         var chunk = Array(units[i..<end])
@@ -2981,7 +2987,7 @@ func bgRefuse(_ what: String) throws {
 /// --allow-foreground：把目标应用 / 窗口提到前面，再走原来的 HID 路线
 func bgForeground(_ t: BGTarget) throws {
     try guardActivation(t.app)
-    if let w = t.axWin { AXUIElementPerformAction(w, kAXRaiseAction as CFString) }
+    if let w = t.axWin { _ = try performOptionalAXAction(kAXRaiseAction, on: w) }
     try guardActivation(t.app)
     t.app?.activate(options: [])
     for _ in 0..<20 where frontPid() != t.pid { RunLoop.current.run(until: Date().addingTimeInterval(0.03)) }
@@ -3456,7 +3462,7 @@ func deepAXNearestScrollArea(_ el: AXUIElement, context: DeepAXContext) -> AXUIE
     }
     return nil
 }
-func deepAXSetScroll(_ area: AXUIElement, dx: Double, dy: Double, fraction: Double? = nil) -> [String: Any]? {
+func deepAXSetScroll(_ area: AXUIElement, dx: Double, dy: Double, fraction: Double? = nil) throws -> [String: Any]? {
     var axes: [String: Any] = [:], verified = true
     for (axis, delta, attribute, dimension) in [("vertical", dy, kAXVerticalScrollBarAttribute, "h"), ("horizontal", dx, kAXHorizontalScrollBarAttribute, "w")] where delta != 0 {
         guard let bar = axElement(attr(area, attribute)), axSettable(bar, kAXValueAttribute),
@@ -3468,7 +3474,7 @@ func deepAXSetScroll(_ area: AXUIElement, dx: Double, dy: Double, fraction: Doub
         let content = children(area).filter { str($0, kAXRoleAttribute) != "AXScrollBar" }.compactMap { frame($0)?[dimension] }.max() ?? visible
         let step = fraction.map { $0 * (hi - lo) } ?? (content > visible ? delta * 40 / Double(content - visible) * (hi - lo) : delta * 0.1 * (hi - lo))
         let target = min(hi, max(lo, before - step))
-        guard AXUIElementSetAttributeValue(bar, kAXValueAttribute as CFString, NSNumber(value: target)) == .success else { continue }
+        guard try optionalDeadlineAXSet(bar, kAXValueAttribute as CFString, NSNumber(value: target)) else { continue }
         sleepMs(60)
         let after = (attr(bar, kAXValueAttribute) as? NSNumber)?.doubleValue
         let axisVerified = after.map { abs($0 - target) <= max(0.001, (hi - lo) * 0.01) } ?? false
@@ -3573,7 +3579,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
             XYZLCU_PNG=imageio 用系统 PNG 编码器；XYZLCU_PNG_LEVEL 压缩级别 1–9（默认 1）
             XYZLCU_CONNECT_WAIT_MS 守护进程正在启动时最多等多久（默认 3000）；XYZLCU_CORE 客户端调用的主程序路径
 """
-let version = "0.14.0-dev.8.1"
+let version = "0.14.0-dev.8.2"
 var inBatch = false
 let startedAt = Date()
 
@@ -4102,7 +4108,19 @@ case "drag":
     try guardGlobalInput(targetPid: bgT?.pid)
     let dd = max(stepDelay, 8)  // 拖拽需要一点时间让应用识别
     try mouse(.mouseMoved, a); sleepMs(dd); try mouse(.leftMouseDown, a); sleepMs(dd)
-    for i in 1...12 { let t = CGFloat(i) / 12; try mouse(.leftMouseDragged, CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t)); sleepMs(dd) }
+    var last = a
+    do {
+        for i in 1...12 {
+            let t = CGFloat(i) / 12
+            let next = CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t)
+            try mouse(.leftMouseDragged, next)
+            last = next
+            sleepMs(dd)
+        }
+    } catch let error as XErr where error.policyCode == "COMMAND_DEADLINE_EXPIRED" {
+        try mouse(.leftMouseUp, last)
+        throw error
+    }
     try mouse(.leftMouseUp, b)
     if let t = bgT { bgOut(t, "events-hid-foreground") } else { emit("ok") }
 case "scroll":
@@ -4210,7 +4228,7 @@ case "scroll":
                 }
                 lastInputAt = Date(); bgOut(t, "ax-scrollbar", r); break
             }
-            if var r = bgAXScroll(t, g, dx: sdx, dy: sdy) {
+            if var r = try bgAXScroll(t, g, dx: sdx, dy: sdy) {
                 r["at"] = ["x": Int(lx), "y": Int(ly)]
                 lastInputAt = Date(); bgOut(t, "ax-scrollbar", r); break
             }
@@ -4222,6 +4240,7 @@ case "scroll":
         e?.location = g
         e?.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(t.windowId))
         e?.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(t.windowId))
+        try checkCommandDeadline()
         lastInputAt = Date(); e?.postToPid(t.pid)
         bgOut(t, "pid-scroll", ["at": ["x": Int(lx), "y": Int(ly)], "verified": false, "reason": "Event/action dispatched; no target state change was verified"]); break
     }
@@ -4492,14 +4511,14 @@ case "movewin":
     }
     guard let w = win else { try fail("找不到 \(app.xName ?? args[0]) 的窗口") }
     var pt = CGPoint(x: try dbl(args[1]), y: try dbl(args[2]))
-    if let v = AXValueCreate(.cgPoint, &pt) { AXUIElementSetAttributeValue(w, kAXPositionAttribute as CFString, v) }
+    if let v = AXValueCreate(.cgPoint, &pt) { _ = try optionalDeadlineAXSet(w, kAXPositionAttribute as CFString, v) }
     if wOpt != nil || hOpt != nil {
         let cur = frame(w) ?? ["w": 800, "h": 600]
         var sz = CGSize(width: wOpt ?? Double(cur["w"]!), height: hOpt ?? Double(cur["h"]!))
-        if let v = AXValueCreate(.cgSize, &sz) { AXUIElementSetAttributeValue(w, kAXSizeAttribute as CFString, v) }
+        if let v = AXValueCreate(.cgSize, &sz) { _ = try optionalDeadlineAXSet(w, kAXSizeAttribute as CFString, v) }
     }
     try guardActivation(app)
-    AXUIElementPerformAction(w, kAXRaiseAction as CFString)
+    _ = try performOptionalAXAction(kAXRaiseAction, on: w)
     try guardActivation(app)
     app.activate(options: [])
     var res: [String: Any] = ["app": app.xName ?? "", "title": str(w, kAXTitleAttribute) ?? ""]

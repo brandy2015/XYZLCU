@@ -4,7 +4,14 @@ This release targets **0.13.0** for macOS 13 and later. Earlier entries document
 
 If you are returning from 0.8.x to operate one window, start with the ordinary `windows` and `focus` commands in the [user guide](docs/USER_GUIDE.md). The strict identity protocol and the explicitly selected practical screenshot interface have their own requirements.
 
-## Unreleased — 0.14.0-dev.8.1
+## Unreleased — 0.14.0-dev.8.2
+
+- Route remaining direct core AX actions and attribute writes through cooperative pre-dispatch deadline wrappers. Only operation-matching unsupported/not-implemented results permit optional fallback; ambiguous provider outcomes stop the route. Stop PID input from replaying via clipboard.
+- Check deadline before new key/mouse pairs and drag steps; paired releases retain scope and policy checks but are not blocked solely by expiry. Browser accessibility setup retains the committed binding and reports failure/uncertainty.
+- 138 Debug unit tests passed; 25 transport/command checks passed on each Debug and universal Release build; CLI/MCP policy checks passed on both. 20-client pressure fixture: 41 passed, 1 external pointer skip, 40 exact writes, 20/20 namespace cleanup. Focus rerun 20/20 after an initial border failure.
+- Both universal binaries pass strict local ad-hoc signature verification. No production install or public release; synchronous AX IPC hard cutoff, native traditional menu acceptance and comprehensive release checks remain outstanding. See docs/validation/REMAINING_AX_DISPATCH.md.
+
+### Development history — 0.14.0-dev.8.1
 
 - Introduce per-command monotonic cooperative deadline scope, constrained by the inherited wire or private worker deadline. Default 120s; XYZLCU_COMMAND_TIMEOUT_MS accepts integer 100...120000.
 - Add immediately-before-dispatch deadline checks to covered AX actions and scoped value writes, worker launch, selected searches and explicit sleep/wait. A previously dispatched operation cannot be cancelled by expiry. Preserve key down/up pairing.
