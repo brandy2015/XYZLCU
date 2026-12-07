@@ -34,6 +34,7 @@ private struct ScopedRangeControl {
         var queue = [root], seen = Set<AXUIElement>(), matches: [AXUIElement] = []
         var head = 0
         while head < queue.count {
+        try checkCommandDeadline()
             guard head < 1800, queue.count <= 3600 else { try refuseFocusScope("Range discovery budget exhausted.") }
             let node = queue[head]; head += 1
             guard sameWindow(node, target) else { try refuseFocusScope("Range tree leaves original window.") }
@@ -106,7 +107,7 @@ private struct ScopedRangeControl {
             try refuseFocusScope("Slider changed before dispatch.")
         }
         let activity = try transaction.check()
-        let result = AXUIElementSetAttributeValue(control, kAXValueAttribute as CFString, NSNumber(value: desired))
+        let result = try deadlineAXSet(control, kAXValueAttribute as CFString, NSNumber(value: desired))
         guard result == .success else {
             try fail("Slider AXValue returned \(result.rawValue); inspect before retrying.", code: 5)
         }

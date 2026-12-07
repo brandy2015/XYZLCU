@@ -15,6 +15,7 @@ func scopedScrollHit(_ target: BGTarget, _ point: CGPoint) throws -> AXUIElement
     var queue = [(root, 0)], seen = Set<AXUIElement>([root]), head = 0
     var best: (element: AXUIElement, depth: Int, area: Double)?
     while head < queue.count {
+        try checkCommandDeadline()
         let (element, depth) = queue[head]; head += 1
         guard sameWindow(element, target) else { continue }
         let node = try scopedPressNode(element, operation: "Scoped scroll hit")
@@ -87,7 +88,7 @@ func scopedSetScroll(_ area: AXUIElement, context: DeepAXContext, dx: Double, dy
               (attr(write.bar, kAXValueAttribute) as? NSNumber)?.doubleValue == write.before else {
             try refuseFocusScope("Scrollbar changed before dispatch; earlier axes may have moved. Inspect before retrying.")
         }
-        let status = AXUIElementSetAttributeValue(write.bar, kAXValueAttribute as CFString, NSNumber(value: write.requested))
+        let status = try deadlineAXSet(write.bar, kAXValueAttribute as CFString, NSNumber(value: write.requested))
         guard status == .success else {
             try fail("Scoped scrollbar write returned \(status.rawValue); outcome uncertain. Inspect before retrying.", code: 5)
         }

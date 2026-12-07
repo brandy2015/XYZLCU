@@ -31,6 +31,7 @@ func boundedAsyncAXPath(root: AXUIElement, target: AXUIElement) throws -> [Int] 
     var seen = Set<AXUIElement>([root])
     var head = 0
     while head < queue.count {
+        try checkCommandDeadline()
         let (element, path) = queue[head]
         head += 1
         if CFEqual(element, target) { return path }
@@ -53,6 +54,7 @@ func resolveBoundedAsyncAXPath(root: AXUIElement, encoded: String) throws -> AXU
     var element = root
     var seen = Set<AXUIElement>([root])
     for index in path {
+        try checkCommandDeadline()
         let count = try pathChildCount(element)
         guard AsyncAXPathBudget.permitsChildCount(count, remaining: AsyncAXPathBudget.maximumChildren),
               index < count,

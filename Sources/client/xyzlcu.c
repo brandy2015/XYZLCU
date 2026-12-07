@@ -17,12 +17,12 @@
 #include <time.h>
 #include <unistd.h>
 
-#define VERSION "0.14.0-dev.8"
+#define VERSION "0.14.0-dev.8.1"
 #define REQUEST_MAX (16U * 1024U * 1024U)
 #define REPLY_MAX (128U * 1024U * 1024U)
 // 和 main.swift 里的 forwardedEnv 保持一致
 static const char *FORWARDED_ENV[] = {"XYZLCU_EVENTS_HEALTH", "XYZLCU_TAP_THRESHOLD_MS", "XYZLCU_TYPE_VIA", "XYZLCU_KEY_VIA",
-                                      "XYZLCU_PROBE", "XYZLCU_PNG", "XYZLCU_PNG_LEVEL", "XYZLCU_BACKGROUND", "XYZLCU_CLICK_HOLD", "XYZLCU_BATCH_TIMEOUT_MS", NULL};
+                                      "XYZLCU_PROBE", "XYZLCU_PNG", "XYZLCU_PNG_LEVEL", "XYZLCU_BACKGROUND", "XYZLCU_CLICK_HOLD", "XYZLCU_BATCH_TIMEOUT_MS", "XYZLCU_COMMAND_TIMEOUT_MS", NULL};
 
 static char **g_argv;
 

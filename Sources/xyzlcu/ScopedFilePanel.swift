@@ -84,6 +84,7 @@ private struct ScopedFilePanel {
         var queue = linkedChildren(outline).filter { str($0, kAXRoleAttribute) == "AXRow" }
         var seen = Set<AXUIElement>(), result: [AXUIElement] = [], head = 0
         while head < queue.count {
+        try checkCommandDeadline()
             guard head < 6000, queue.count <= 12000 else {
                 try refuseFocusScope("Outline row search exceeded its bounded budget.")
             }
@@ -100,6 +101,7 @@ private struct ScopedFilePanel {
     func nodes(from root: AXUIElement? = nil, limit: Int = 6000) throws -> [AXUIElement] {
         var queue = [root ?? sheet], seen = Set<AXUIElement>(), result: [AXUIElement] = [], head = 0
         while head < queue.count {
+        try checkCommandDeadline()
             guard head < limit, queue.count <= limit * 2 else {
                 try refuseFocusScope("File panel search budget exceeded.")
             }
@@ -181,7 +183,7 @@ private struct ScopedFilePanel {
             try refuseFocusScope("Row is not a proven member of the current outline.")
         }
         let activity = try transaction.check()
-        let result = AXUIElementSetAttributeValue(outline, "AXSelectedRows" as CFString, [row] as CFArray)
+        let result = try deadlineAXSet(outline, "AXSelectedRows" as CFString, [row] as CFArray)
         guard result == .success else { try fail("AXSelectedRows failed: \(result.rawValue)", code: 5) }
         return activity
     }
@@ -303,7 +305,7 @@ private struct ScopedFilePanel {
             try refuseFocusScope("Directory row changed before expansion.")
         }
         let activity = try transaction.check()
-        let status = AXUIElementSetAttributeValue(row, "AXDisclosing" as CFString, kCFBooleanTrue)
+        let status = try deadlineAXSet(row, "AXDisclosing" as CFString, kCFBooleanTrue)
         guard status == .success else { try fail("AXDisclosing failed: \(status.rawValue)", code: 5) }
         for _ in 0..<30 {
             let current = try live()
@@ -345,7 +347,7 @@ private struct ScopedFilePanel {
                 try refuseFocusScope("File selection changed before row selection.")
             }
             activity = try transaction.check()
-            let status = AXUIElementSetAttributeValue(row, kAXSelectedAttribute as CFString, kCFBooleanTrue)
+            let status = try deadlineAXSet(row, kAXSelectedAttribute as CFString, kCFBooleanTrue)
             guard status == .success else { try fail("AXSelected failed: \(status.rawValue)", code: 5) }
         } else {
             activity = try selectRow(outline, row, transaction: transaction,
@@ -381,7 +383,7 @@ private struct ScopedFilePanel {
             try refuseFocusScope("Panel cancellation is unavailable.")
         }
         let activity = try transaction.check()
-        let status = AXUIElementPerformAction(button, kAXPressAction as CFString)
+        let status = try deadlineAXPerform(button, kAXPressAction as CFString)
         guard status == .success else { try fail("Panel cancellation returned \(status.rawValue).", code: 5) }
         for _ in 0..<30 {
             try verifyFocusTarget(session)
@@ -422,7 +424,7 @@ private struct ScopedFilePanel {
             try refuseFocusScope("Selection changed or confirmation is unavailable.")
         }
         let activity = try transaction.check()
-        let result = AXUIElementPerformAction(button, kAXPressAction as CFString)
+        let result = try deadlineAXPerform(button, kAXPressAction as CFString)
         guard result == .success else { try fail("Panel confirmation failed: \(result.rawValue)", code: 5) }
         for _ in 0..<30 {
             try verifyFocusTarget(session)

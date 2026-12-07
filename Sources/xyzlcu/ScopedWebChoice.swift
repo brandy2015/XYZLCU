@@ -115,7 +115,7 @@ private struct ScopedWebChoice {
             try refuseFocusScope("Web choice changed before dispatch.")
         }
         let activity = try transaction.check()
-        let status = AXUIElementPerformAction(liveChoice, kAXPressAction as CFString)
+        let status = try deadlineAXPerform(liveChoice, kAXPressAction as CFString)
         guard status == .success else { try fail("Web choice AXPress returned \(status.rawValue); inspect before retrying.", code: 5) }
         for _ in 0..<20 {
             guard CFEqual(try document(), area) else { try fail("Web document changed after dispatch; outcome uncertain.", code: 5) }

@@ -54,3 +54,6 @@ For each implemented capability or release milestone, update both README.md and 
 
 
 0.14.0-dev.8 first stage: connected transport timeouts and corrupt responses are uncertain outcomes (exit 75), not target-side cancellation. Do not replay automatically. The wire deadline is checked before daemon execution; a previously dispatched operation may still finish. CLI/MCP batch checks stop the next step, not the current operation. Do not describe this as a whole-command hard deadline. See docs/validation/TRANSPORT_DEADLINE.md.
+
+
+0.14.0-dev.8.1 uses a main-thread cooperative command deadline inherited from wire/worker scope. Exit 75 COMMAND_DEADLINE_EXPIRED refuses additional covered dispatches, not rollback or proof of zero earlier effects. Preserve paired input releases; never kill an in-flight AX worker merely to satisfy a caller deadline. An invoking or prepared receipt can remain unresolved if the worker exits before reporting a terminal phase; inspect the receipt and target instead of replaying. Deadline checks do not cover all legacy routes or interrupt synchronous IPC. See docs/validation/COMMAND_DEADLINE.md.

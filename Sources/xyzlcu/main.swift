@@ -768,6 +768,7 @@ func axFind(_ appName: String?, _ query: Query, in target: BGTarget? = nil,
     var head = 0, visited = 0, seen = 0
     var matches: [[String: Any]] = [], els: [AXUIElement] = []
     while head < queue.count {
+        try checkCommandDeadline()
         let el = queue[head]; head += 1; visited += 1
         if let target, !sameWindow(el, target) { continue }
         guard let vals = axValues(el, findAttrs), let role = axs(clean(vals[0])) else {
@@ -855,7 +856,7 @@ func windowTitle(of el: AXUIElement) -> String? {
 var envOverlay: [String: String] = [:]
 func envv(_ k: String) -> String? { daemonMode ? envOverlay[k] : ProcessInfo.processInfo.environment[k] }
 // 改这个列表时同时改 Sources/client/xyzlcu.c 里的 FORWARDED_ENV
-let forwardedEnv = ["XYZLCU_EVENTS_HEALTH", "XYZLCU_TAP_THRESHOLD_MS", "XYZLCU_TYPE_VIA", "XYZLCU_KEY_VIA", "XYZLCU_PROBE", "XYZLCU_PNG", "XYZLCU_PNG_LEVEL", "XYZLCU_BACKGROUND", "XYZLCU_CLICK_HOLD", "XYZLCU_BATCH_TIMEOUT_MS"]
+let forwardedEnv = ["XYZLCU_EVENTS_HEALTH", "XYZLCU_TAP_THRESHOLD_MS", "XYZLCU_TYPE_VIA", "XYZLCU_KEY_VIA", "XYZLCU_PROBE", "XYZLCU_PNG", "XYZLCU_PNG_LEVEL", "XYZLCU_BACKGROUND", "XYZLCU_CLICK_HOLD", "XYZLCU_BATCH_TIMEOUT_MS", "XYZLCU_COMMAND_TIMEOUT_MS"]
 
 struct TapInfo { let pid: pid_t; let process: String; let enabled: Bool; let listenOnly: Bool; let mask: UInt64; let avgMs: Double; let maxMs: Double }
 func eventTaps() -> [TapInfo] {
@@ -1001,8 +1002,8 @@ func pressMenu(_ appName: String?, _ path: [[String]]) throws -> [String] {
                 let hint = app.isActive ? "" : "; the app is inactive, so NSMenu validation may disable this item only in the background. Use a scoped AX operation (for Select All, AXSelectedTextRange) instead"
                 try fail("Scoped background menu item is disabled; no action sent" + hint, code: 4)
             }
-            let r = AXUIElementPerformAction(hit, kAXPressAction as CFString)
-            guard r == .success else { try fail("按下菜单项失败: AXError \(r.rawValue)") }
+            let r = try deadlineAXPerform(hit, kAXPressAction as CFString)
+            guard r == .success else { try fail("按下菜单项失败: AXError \(r.rawValue); inspect before retrying.", code: 5) }
         } else {
             // 菜单栏项 / 子菜单项的唯一子元素是 AXMenu，里面才是菜单项
             level = []
@@ -1299,6 +1300,7 @@ func menuItemForShortcut(_ root: AXUIElement, keyName: String, keycode: CGKeyCod
     var head = 0
     var fallback: (AXUIElement, String, Bool)? = nil
     while head < queue.count {
+        try checkCommandDeadline()
         let (el, prefix) = queue[head]; head += 1
         var pid: pid_t = 0
         guard AXUIElementGetPid(el, &pid) == .success, pid == ownerPID else {
@@ -1376,7 +1378,7 @@ func keyChain(_ appOpt: String?, _ combos: [String], via: String) throws -> [Str
             case "menu":
                 let ax = AXUIElementCreateApplication(app.processIdentifier); AXUIElementSetMessagingTimeout(ax, 3)
                 if let (el, path, enabled) = try menuItemForShortcut(ax, keyName: name, keycode: k, flags: f) {
-                    let r = AXUIElementPerformAction(el, kAXPressAction as CFString)
+                    let r = try deadlineAXPerform(el, kAXPressAction as CFString)
                     if r == .success { done = ["key": c, "path": "menu", "menuItem": path, "enabledBefore": enabled] }
                     else if r == .actionUnsupported || r == .notImplemented {
                         tried.append(["path": "menu", "menuItem": path, "result": "AXPress unsupported: AXError \(r.rawValue)"])
@@ -2364,6 +2366,7 @@ func focusFailed() -> Bool {
     return record["state"] as? String == "lock-failed" && record["source"] as? String == "focus"
 }
 func guardLockFailure() throws {
+    try checkCommandDeadline()
     if lockFailed() { throw XErr(msg: "input refused: previous lock failed; unlock or successfully lock a target first", code: 6, policyCode: "LOCK_FAILED") }
 }
 func writeLockFailure(fromFocus: Bool = false) throws {
@@ -2459,6 +2462,7 @@ func refuseFocusScope(_ message: String) throws -> Never {
 }
 
 func verifyFocusTarget(_ expected: LockInfo) throws {
+    try checkCommandDeadline()
     try verifyNamedMutationForeground()
     guard let session = expected.focusSession, let current = readLock(),
           current.focusSession == session, current.windowId == expected.windowId,
@@ -2674,7 +2678,7 @@ let focusableRoles: Set<String> = ["AXTextField", "AXTextArea", "AXSearchField",
 /// A timeout can mean that the provider handled the action before losing the reply.
 /// Only an explicit unsupported response permits a different click route.
 func performOptionalAXAction(_ action: String, on element: AXUIElement) throws -> Bool {
-    let result = AXUIElementPerformAction(element, action as CFString)
+    let result = try deadlineAXPerform(element, action as CFString)
     switch result {
     case .success: return true
     case .actionUnsupported, .notImplemented: return false
@@ -2908,7 +2912,7 @@ func bgKeys(_ t: BGTarget, _ combos: [String], via: String) throws -> (String, [
            scopedShortcutMenuAllowed(path), try performOptionalAXAction(kAXPressAction, on: el) {
             res.append(["key": c, "route": "ax-menu", "menuItem": path])
         } else if via == "auto", let (btn, which) = dialogButtonFor(t, name: name, flags: f), sameWindow(btn, t), case let bl = label(btn),
-                  AXUIElementPerformAction(btn, kAXPressAction as CFString) == .success {
+                  try performOptionalAXAction(kAXPressAction, on: btn) {
             res.append(["key": c, "route": "ax-press-\(which)", "button": bl])
         } else if via == "menu" {
             guard let (el, path, enabled) = try menuItemForShortcut(t.axApp, keyName: name, keycode: k, flags: f) else {
@@ -2916,13 +2920,14 @@ func bgKeys(_ t: BGTarget, _ combos: [String], via: String) throws -> (String, [
             }
             guard scopedShortcutMenuAllowed(path) else { try fail("Menu shortcut is not confined to the locked document", code: 6) }
             guard enabled else { try fail("Menu shortcut \(path) is disabled", code: 4) }
-            let r = AXUIElementPerformAction(el, kAXPressAction as CFString)
-            guard r == .success else { try fail("按菜单项「\(path)」失败: AXError \(r.rawValue)", code: 4) }
+            let r = try deadlineAXPerform(el, kAXPressAction as CFString)
+            guard r == .success else { try fail("按菜单项「\(path)」失败: AXError \(r.rawValue); inspect before retrying.", code: 5) }
             res.append(["key": c, "route": "ax-menu", "menuItem": path, "enabledBefore": enabled])
         } else {
             // Fingerprinting and menu inspection can take time. Recheck the
             // actual key window immediately before sending this key pair.
             if commandFocusLock != nil { try bgEnsureKeyWindow(t) }
+            try checkCommandDeadline()
             for down in [true, false] {
                 let e = CGEvent(keyboardEventSource: bgSource, virtualKey: k, keyDown: down); e?.flags = f
                 e?.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(t.windowId))
@@ -3334,6 +3339,7 @@ private func boundedScopedPressSearch(_ context: DeepAXContext, _ query: DeepAXQ
     var head = 0, els: [AXUIElement] = [], rows: [[String: Any]] = []
     var labelBudget = ScopedPressSearchBudget.maximumTotalLabelNodes
     while head < queue.count {
+        try checkCommandDeadline()
         let el = queue[head]; head += 1
         guard sameWindow(el, target) else { continue }
         let node = try scopedPressNode(el, operation: operation)
@@ -3417,6 +3423,8 @@ func deepAXPress(_ context: DeepAXContext, _ query: DeepAXQuery, el: AXUIElement
         process.arguments = argv
         var environment = ProcessInfo.processInfo.environment; environment["XYZLCU_DAEMON"] = "0"; environment["XYZLCU_AX_PRESS_WORKER"] = "1"
         environment["XYZLCU_AX_WORKER_FOCUS"] = commandFocusLock?.focusSession
+        environment["XYZLCU_AX_WORKER_DEADLINE_MS"] = activeCommandDeadline.map { String($0.milliseconds) }
+        try checkCommandDeadline()
         process.environment = environment // Never queue a blocking menu action behind the caller in the daemon.
         process.standardInput = FileHandle.nullDevice; process.standardOutput = FileHandle.nullDevice; process.standardError = FileHandle.nullDevice
         if commandFocusLock != nil {
@@ -3425,7 +3433,7 @@ func deepAXPress(_ context: DeepAXContext, _ query: DeepAXQuery, el: AXUIElement
         } else { try process.run() }
         return "ax-press-async"
     }
-    let error = AXUIElementPerformAction(el, kAXPressAction as CFString)
+    let error = try deadlineAXPerform(el, kAXPressAction as CFString)
     guard error == .success else { try fail("AXPress failed (\(error.rawValue)); no mouse/keyboard fallback was sent", code: 5) }
     return "ax-press"
 }
@@ -3565,7 +3573,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
             XYZLCU_PNG=imageio 用系统 PNG 编码器；XYZLCU_PNG_LEVEL 压缩级别 1–9（默认 1）
             XYZLCU_CONNECT_WAIT_MS 守护进程正在启动时最多等多久（默认 3000）；XYZLCU_CORE 客户端调用的主程序路径
 """
-let version = "0.14.0-dev.8"
+let version = "0.14.0-dev.8.1"
 var inBatch = false
 let startedAt = Date()
 
@@ -3596,11 +3604,15 @@ func publishFocusedRead(_ focus: LockInfo, _ read: () throws -> Void) throws {
     if outBuf != nil { outBuf! += verified } else { print(verified, terminator: "") }
 }
 func execute(_ argv: [String]) throws {
+    let previousDeadline = activeCommandDeadline
+    activeCommandDeadline = try beginCommandDeadline()
+    defer { activeCommandDeadline = previousDeadline }
     defer { keyTargetPid = nil; verifiedGlobalTarget = nil }
     globalEventsCreated = 0; globalEventsPosted = 0
     latestDispatchedAXTask = nil
     inputFrontmostBefore = nil; inputPointerBefore = nil; inputResultEmitted = false
     observedContention = false; assertNoContention = false; actionProducesVerification = false
+    try checkCommandDeadline()
     let verb = commandVerb(argv)
     let changesLock = verb == "unlock" || (verb == "lock" && argv != ["lock", "--status"]) ||
                       (verb == "focus" && argv != ["focus", "status"])
@@ -4340,9 +4352,9 @@ case "menu":
 case "cursor":
     let p = cursorPos(); out(["x": Int(p.x), "y": Int(p.y)])
 case "sleep":
-    try need(1, "sleep 毫秒"); sleepMs(Int(try dbl(args[0]))); emit("ok")
+    try need(1, "sleep 毫秒"); try deadlineSleep(args[0]); emit("ok")
 case "wait":
-    if args.count == 1, let ms = Double(args[0]) { sleepMs(Int(ms)); emit("ok"); break }
+    if args.count == 1, Double(args[0]) != nil { try deadlineSleep(args[0]); emit("ok"); break }
     let timeout = try option("--timeout").map(dbl) ?? 5, gone = flag("--gone")
     guard timeout.isFinite && timeout >= 0 else { try fail("--timeout must be finite and nonnegative") }
     let q = try parseQuery()
@@ -4352,6 +4364,7 @@ case "wait":
     guard let name = target.map({ "pid:\($0.pid)" }) ?? args.first else { try fail("wait requires an app, --pid, or a lock") }
     let t0 = Date(); var interval = 0.02
     while true {
+        try checkCommandDeadline()
         if let focus = commandFocusLock { try verifyFocusTarget(focus) }
         if let app = findApp(name) {
             let r = try axFind(name, q, in: target)
@@ -4613,9 +4626,10 @@ case "__ax-press":
         }
     }
     if let expected = commandFocusLock { try verifyFocusTarget(expected) }
+    try checkCommandDeadline()
     try receipt?.transition(to: .invoking, pid: getpid())
     let begin = ProcessInfo.processInfo.systemUptime
-    let result = AXUIElementPerformAction(el, kAXPressAction as CFString)
+    let result = try deadlineAXPerform(el, kAXPressAction as CFString)
     let elapsed = max(0, ProcessInfo.processInfo.systemUptime - begin) * 1000
     try receipt?.transition(to: result == .success ? .axReturned : .providerError, status: result.rawValue, providerElapsedMs: elapsed)
     guard result == .success else { try fail("AXPress failed: \(result.rawValue)", code: 5) }
@@ -4781,6 +4795,7 @@ case "scroll-to":
     let context = try deepAXContext(args.first, window: query.window), start = Date()
     var step = 0, lastRoute = "ax-scroll-to-visible"
     while true {
+        try checkCommandDeadline()
         if let expected = commandFocusLock { try verifyFocusTarget(expected) }
         let result = try commandFocusLock != nil
             ? boundedScopedPressSearch(context, query, list: false, pressableOnly: false, operation: "Scoped scroll-to")
@@ -4817,9 +4832,9 @@ case "scroll-to":
                     guard let target = context.background, sameWindow(el, target) else {
                         try refuseFocusScope("Scroll target left the selected window.")
                     }
-                    action = AXUIElementPerformAction(el, "AXScrollToVisible" as CFString)
+                    action = try deadlineAXPerform(el, "AXScrollToVisible" as CFString)
                 } else { action = .actionUnsupported }
-            } else { action = AXUIElementPerformAction(el, "AXScrollToVisible" as CFString) }
+            } else { action = try deadlineAXPerform(el, "AXScrollToVisible" as CFString) }
             if commandFocusLock != nil, action != .success, action != .actionUnsupported, action != .notImplemented {
                 try fail("Scoped AXScrollToVisible returned \(action.rawValue); outcome uncertain. Inspect before retrying.", code: 5)
             }
@@ -4828,11 +4843,11 @@ case "scroll-to":
                 if let session = commandFocusLock {
                     try verifyFocusTarget(session)
                     guard let target = context.background, sameWindow(el, target) else { try refuseFocusScope("Scroll focus target left the window.") }
-                    let status = AXUIElementSetAttributeValue(el, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+                    let status = try deadlineAXSet(el, kAXFocusedAttribute as CFString, kCFBooleanTrue)
                     guard status == .success || status == .attributeUnsupported || status == .notImplemented else {
                         try fail("Scoped focus-scroll returned \(status.rawValue); inspect before retrying.", code: 5)
                     }
-                } else { _ = AXUIElementSetAttributeValue(el, kAXFocusedAttribute as CFString, kCFBooleanTrue) }
+                } else { _ = try deadlineAXSet(el, kAXFocusedAttribute as CFString, kCFBooleanTrue) }
             }
             sleepMs(50)
             if deepAXVisible(el, context: context) {
@@ -4867,7 +4882,7 @@ case "scroll-to":
                     try refuseFocusScope("Scroll focus fallback is outside the selected area.")
                 }
             }
-            guard AXUIElementSetAttributeValue(el, kAXFocusedAttribute as CFString, kCFBooleanTrue) == .success else { try fail("Focus-scroll failed; inspect before retrying.", code: 5) }
+            guard try deadlineAXSet(el, kAXFocusedAttribute as CFString, kCFBooleanTrue) == .success else { try fail("Focus-scroll failed; inspect before retrying.", code: 5) }
             lastRoute = "ax-focus-scroll"
         }
         step += 1; sleepMs(60)
@@ -4885,9 +4900,11 @@ case "wait-text":
     else { targetName = "pid:\(try bgTarget().pid)" }
     var query = DeepAXQuery(); query.title = text
     while true {
+        try checkCommandDeadline()
         if findApp(targetName) != nil {
             let context = try deepAXContext(targetName, window: window)
             let found = deepAXHasText(context, query)
+            try checkCommandDeadline()
             if gone != found {
                 out(["app": context.app.xName ?? "", "pid": Int(context.app.processIdentifier), "text": text, "gone": gone,
                      "found": found, "route": "ax-text", "waitedMs": Int(Date().timeIntervalSince(start) * 1000)]); break
@@ -5216,14 +5233,11 @@ func handle(_ data: Data) -> (Data, Bool) {
         return (json(["code": 1, "out": "", "err": "bad request"]), false)
     }
     let proto = req["proto"] as? Int ?? 1
-    // __stop 不看版本：升级后用新版本也能停掉旧的守护进程
-    if argv.first == "__stop" {
-        let r = RunResult(code: 0, out: "ok\n", err: "", bin: nil)
-        return (proto >= 2 ? encodeFrame(r) : json(["code": 0, "out": "ok\n", "err": ""]), true)
+    // __stop remains version-independent, but must not execute after expiry.
+    if argv.first != "__stop", req["v"] as? String != version {
+        return (json(["code": 98, "err": "version mismatch", "version": version]), false)
     }
-    if req["v"] as? String != version { return (json(["code": 98, "err": "version mismatch", "version": version]), false) }
-    // Reject an expired queued request before execution. A request already
-    // executing at expiration is not cancelled by the transport.
+    var wireDeadline: Int64?
     if let raw = req["deadlineMonotonicMs"] {
         let now = SocketExchangeBudget.monotonicMilliseconds()
         let deadline = (raw as? NSNumber).flatMap { number -> Int64? in
@@ -5234,6 +5248,20 @@ func handle(_ data: Data) -> (Data, Bool) {
             let r = RunResult(code: 75, out: "", err: "error: REQUEST_DEADLINE_EXPIRED; daemon refused before execution.\n", bin: nil)
             return (proto >= 2 ? encodeFrame(r) : json(["code": Int(r.code), "out": r.out, "err": r.err]), false)
         }
+        wireDeadline = deadline
+    }
+    if argv.first == "__stop" {
+        let r = RunResult(code: 0, out: "ok\n", err: "", bin: nil)
+        return (proto >= 2 ? encodeFrame(r) : json(["code": 0, "out": "ok\n", "err": ""]), true)
+    }
+    let previousDeadline = inheritedCommandDeadlineMs
+    let previousEnvironment = envOverlay
+    let previousDirectory = FileManager.default.currentDirectoryPath
+    inheritedCommandDeadlineMs = wireDeadline
+    defer {
+        inheritedCommandDeadlineMs = previousDeadline
+        envOverlay = previousEnvironment
+        _ = FileManager.default.changeCurrentDirectoryPath(previousDirectory)
     }
     if let cwd = req["cwd"] as? String { FileManager.default.changeCurrentDirectoryPath(cwd) }
     let saved = stepDelay
@@ -5359,7 +5387,8 @@ func stopDaemon(quiet: Bool = false) -> Int32 {
     let path = socketPath()
     guard let fd = connectDaemonWaiting(path) else { FileHandle.standardError.write("守护进程没有运行\n".data(using: .utf8)!); return 1 }
     let pid = peerPid(fd)
-    let req: [String: Any] = ["v": version, "proto": 2, "argv": ["__stop"]]
+    guard let now = SocketExchangeBudget.monotonicMilliseconds() else { close(fd); return 75 }
+    let req: [String: Any] = ["v": version, "proto": 2, "argv": ["__stop"], "deadlineMonotonicMs": now + 5_000]
     let budget = SocketExchangeBudget(milliseconds: 5_000)
     guard SocketExchangeBudget.nonblocking(fd), let body = try? JSONSerialization.data(withJSONObject: req),
           budget.write(fd, body), shutdown(fd, SHUT_WR) == 0,
@@ -5369,7 +5398,11 @@ func stopDaemon(quiet: Bool = false) -> Int32 {
         return 75
     }
     close(fd)
-    if let r = decodeFrame(resp), r.code == 0 { if !quiet { print("ok") }; waitSocketGone(path); return 0 }
+    if let r = decodeFrame(resp) {
+        if r.code == 0 { if !quiet { print("ok") }; waitSocketGone(path); return 0 }
+        FileHandle.standardError.write(Data(r.err.utf8))
+        return r.code
+    }
     if let p = pid, (pathOf(p) as NSString).lastPathComponent.hasPrefix("xyzlcu") {
         kill(p, SIGTERM)
         for _ in 0..<100 { if kill(p, 0) != 0 { break }; usleep(20000) }
