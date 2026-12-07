@@ -149,6 +149,7 @@ def probe_ready(root, pid, timeout=8):
         if (not isinstance(status, dict) or status.get("ok") is not True
                 or status.get("servicePID") != pid
                 or not isinstance(status.get("accessibilityAtStart"), bool)
+                or not isinstance(status.get("accessibilityNow"), bool)
                 or not isinstance(status.get("serviceID"), str)):
             raise ValueError("socket status does not identify the launched service")
         return status
@@ -191,7 +192,7 @@ def main():
                 # Do not use -k; never terminate an existing instance.
                 pid = int(checked("kickstart", "-p", target))
                 status = probe_ready(root, pid)
-                permitted = status["accessibilityAtStart"]
+                permitted = status["accessibilityAtStart"] and status["accessibilityNow"]
                 print(json.dumps({"ok": permitted, "launchctlPID": pid,
                                   "readyVerified": True, "accessibilityAtStart": permitted,
                                   "accepting": status.get("accepting") is True,

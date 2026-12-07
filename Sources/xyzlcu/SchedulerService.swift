@@ -18,6 +18,7 @@ private final class SchedulerServiceQueue {
     private var ids = Set<String>()
     private var active: String?
     private var stopped = false
+    private var preserveWaitingOnStop = false
     private var paused = false
     private var states: [String: String] = [:]
     private var discarded: [String] = []
@@ -57,9 +58,11 @@ private final class SchedulerServiceQueue {
     }
 
     private func snapshot() -> [String: Any] {
-        ["ok":true, "version":version, "accepting":!stopped && !paused && accessibilityAtStart,
-         "accessibilityAtStart":accessibilityAtStart, "servicePID":Int(getpid()), "serviceID":serviceID,
-         "paused":paused, "stopping":stopped,
+        let current = axTrusted()
+        return ["ok":true, "version":version, "accepting":!stopped && !paused && accessibilityAtStart && current,
+         "accessibilityAtStart":accessibilityAtStart, "accessibilityNow":current,
+         "servicePID":Int(getpid()), "serviceID":serviceID,
+         "paused":paused, "stopping":stopped, "preservingWaiting":preserveWaitingOnStop,
          "batches":states.keys.sorted().map { ["batch_id":$0,"state":states[$0] ?? "unknown"] },
          "active":active.map { $0 as Any } ?? NSNull(), "queued":queue.map(\.id),
          "discarded":discarded, "last":last.map { $0 as Any } ?? NSNull(),
@@ -68,11 +71,13 @@ private final class SchedulerServiceQueue {
 
     /// Called only under the condition lock. IDs remain reserved for this
     /// service lifetime, including cancellation and discard.
-    private func discardWaiting() {
+    @discardableResult
+    private func discardWaiting() -> Bool {
         let ids = queue.map(\.id) + awaiting
-        guard persist({ next in for id in ids { next.transition(id,to:"not_started_discarded") } }) else { return }
+        guard ids.isEmpty || persist({ next in for id in ids { next.transition(id,to:"not_started_discarded") } }) else { return false }
         for id in ids { states[id] = "not_started_discarded"; discarded.append(id) }
         queue.removeAll()
+        return true
     }
 
     func request(_ data: Data, reply: ([String: Any]) -> Bool) {
@@ -80,14 +85,33 @@ private final class SchedulerServiceQueue {
               let op = object["op"] as? String else {
             _ = reply(["ok":false,"code":"INVALID_REQUEST"]); return
         }
-        if ["status","stop","pause","resume"].contains(op), Set(object.keys) == ["op"] {
+        if ["status","stop","pause","resume","suspend"].contains(op), Set(object.keys) == ["op"] {
             lock.lock(); defer { lock.unlock() }
-            if op == "stop" {
+            if op == "suspend" {
+                guard !stopped, checkpoint != nil else {
+                    _ = reply(["ok":false,"code":stopped ? "SERVICE_STOPPING" : "CHECKPOINT_REQUIRED"]); return
+                }
+                // Already committed queued metadata remains intact. Stop
+                // dequeue under the same lock and let active work finish.
+                preserveWaitingOnStop = true
                 stopped = true
-                discardWaiting()
                 lock.broadcast()
+            } else if op == "stop" {
+                guard !stopped else {
+                    _ = reply(["ok":false,"code":"SERVICE_STOPPING"]); return
+                }
+                stopped = true
+                let discarded = discardWaiting()
+                lock.broadcast()
+                guard discarded else {
+                    _ = reply(["ok":false,"code":"CHECKPOINT_FAILED","retrySafe":false,"stopping":true]); return
+                }
             } else if op == "pause" || op == "resume" {
                 guard !stopped else { _ = reply(["ok":false,"code":"SERVICE_STOPPING"]); return }
+                guard op != "resume" || (accessibilityAtStart && axTrusted()) else {
+                    paused = true
+                    _ = reply(["ok":false,"code":"ACCESSIBILITY_NOT_GRANTED","paused":true,"retrySafe":false]); return
+                }
                 guard op != "resume" || awaiting.isEmpty else {
                     _ = reply(["ok":false,"code":"PAYLOADS_REQUIRED","awaitingPayload":awaiting]); return
                 }
@@ -99,6 +123,7 @@ private final class SchedulerServiceQueue {
         if op == "cancel-queued", Set(object.keys) == ["op","batch_id"],
            let id = object["batch_id"] as? String, AgentSessionPolicy.validName(id) {
             lock.lock(); defer { lock.unlock() }
+            guard !stopped else { _ = reply(["ok":false,"code":"SERVICE_STOPPING"]); return }
             if states[id] == "not_started_cancelled" {
                 _ = reply(["ok":true,"batch_id":id,"state":"not_started_cancelled","retrySafe":false])
                 return
@@ -121,7 +146,7 @@ private final class SchedulerServiceQueue {
               let plan = SchedulerPlan.parse(planData), let id = plan.batchID else {
             _ = reply(["ok":false,"code":"INVALID_PLAN"]); return
         }
-        guard accessibilityAtStart else {
+        guard accessibilityAtStart && axTrusted() else {
             _ = reply(["ok":false,"code":"ACCESSIBILITY_NOT_GRANTED","batch_id":id]); return
         }
         var pins: [SchedulerPinnedBinding] = []
@@ -139,6 +164,10 @@ private final class SchedulerServiceQueue {
             _ = reply(["ok":false,"code":"INVALID_GRAPH_OR_CLOCK"]); return
         }
         lock.lock(); defer { lock.unlock() }
+        guard accessibilityAtStart && axTrusted() else {
+            paused = true
+            _ = reply(["ok":false,"code":"ACCESSIBILITY_NOT_GRANTED","batch_id":id]); return
+        }
         if op == "reattach" {
             guard !stopped, paused, let checkpoint,
                   let row = checkpoint.record.rows.first(where: { $0.id == id && $0.state == "awaiting_payload" }),
@@ -186,7 +215,15 @@ private final class SchedulerServiceQueue {
 
     func next() -> Entry? {
         lock.lock(); defer { lock.unlock() }
-        while (queue.isEmpty || paused) && !stopped { lock.wait() }
+        while !stopped {
+            if !queue.isEmpty && !paused {
+                if accessibilityAtStart && axTrusted() { break }
+                // Never dequeue while authorization is missing. Manual resume
+                // is required; existing pinned identities still apply.
+                paused = true
+            }
+            lock.wait()
+        }
         guard !stopped, !queue.isEmpty else { return nil }
         let item = queue[0]
         guard persist({ $0.transition(item.id,to:"dequeued") }) else { return nil }
@@ -214,7 +251,7 @@ private final class SchedulerServiceQueue {
     func stop(failed: Bool) {
         lock.lock(); defer { lock.unlock() }
         stopped = true; failure = failure || failed
-        if !failure { discardWaiting() }
+        if !failure && !preserveWaitingOnStop { discardWaiting() }
         lock.broadcast()
     }
 
@@ -286,17 +323,19 @@ func runSchedulerService(_ argv: [String]) throws -> Int32 {
                 if errno==EAGAIN || errno==EWOULDBLOCK || errno==EINTR { usleep(10_000); continue }
                 queue.stop(failed:true); return
             }
-            defer { close(client) }
-            var uid:uid_t=0, gid:gid_t=0, one:Int32=1
-            guard getpeereid(client,&uid,&gid)==0, uid==getuid(),
-                  fcntl(client,F_SETFD,FD_CLOEXEC)==0, SocketExchangeBudget.nonblocking(client) else { continue }
-            setsockopt(client,SOL_SOCKET,SO_NOSIGPIPE,&one,socklen_t(MemoryLayout<Int32>.size))
-            guard let body = SocketExchangeBudget(milliseconds:1_000).read(client,maximum:SchedulerPlan.inputLimit+1024),
-                  !body.isEmpty else { continue }
-            queue.request(body) { response in
-                guard let data = try? JSONSerialization.data(withJSONObject:response,options:[.sortedKeys]),
-                      data.count<=65_536 else { return false }
-                return SocketExchangeBudget(milliseconds:1_000).write(client,data)
+            autoreleasepool {
+                defer { close(client) }
+                var uid:uid_t=0, gid:gid_t=0, one:Int32=1
+                guard getpeereid(client,&uid,&gid)==0, uid==getuid(),
+                      fcntl(client,F_SETFD,FD_CLOEXEC)==0, SocketExchangeBudget.nonblocking(client) else { return }
+                setsockopt(client,SOL_SOCKET,SO_NOSIGPIPE,&one,socklen_t(MemoryLayout<Int32>.size))
+                guard let body = SocketExchangeBudget(milliseconds:1_000).read(client,maximum:SchedulerPlan.inputLimit+1024),
+                      !body.isEmpty else { return }
+                queue.request(body) { response in
+                    guard let data = try? JSONSerialization.data(withJSONObject:response,options:[.sortedKeys]),
+                          data.count<=65_536 else { return false }
+                    return SocketExchangeBudget(milliseconds:1_000).write(client,data)
+                }
             }
         }
     }
@@ -313,6 +352,10 @@ func runSchedulerService(_ argv: [String]) throws -> Int32 {
         guard let now=SocketExchangeBudget.monotonicMilliseconds(), now>=item.accepted,
               now-item.accepted<=SchedulerStreamPolicy.queueTimeoutMs else {
             queue.complete(item.id,code:75,reason:"queue_deadline"); break
+        }
+        guard axTrusted() else {
+            queue.complete(item.id,code:4,reason:"batch_error")
+            break
         }
         do {
             let (code,_) = try executeSchedulerPlan(item.plan,pinned:item.pinned)

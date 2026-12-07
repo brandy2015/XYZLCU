@@ -178,6 +178,41 @@ def check_service(core, env, work, names, command, state, refresh_second, row):
             row("explicit stop discards queued work without terminating active batch")
         finally:
             release.touch();cleanup(service)
+        # Explicit checkpoint suspend preserves waiting work on a clean
+        # service exit. Volatile service cannot promise that preservation.
+        service=start()
+        try:
+            assert request("suspend")["code"]=="CHECKPOINT_REQUIRED"
+            assert request("stop")["ok"] and service.wait(timeout=5)==0
+        finally:cleanup(service)
+        checkpoint=prefix+"-suspend"
+        checkpoint_file=root/("scheduler-queue-"+checkpoint+".json")
+        assert not checkpoint_file.exists()
+        first,expected,release=paused("susp-read")
+        pending=write("susp-write","must remain queued on suspend")
+        service=start(checkpoint)
+        try:
+            assert request("submit",first)["checkpointed"]
+            until(lambda:state()["cardReadCount"]==expected,1.5)
+            assert request("submit",pending)["checkpointed"]
+            response=request("suspend")
+            assert response["stopping"] and response["preservingWaiting"] and response["queued"]==[pending["batch_id"]],response
+            release.touch()
+            assert service.wait(timeout=6)==0
+            saved=json.loads(checkpoint_file.read_text())
+            assert [x["state"] for x in saved["rows"]]==["completed","queued"],saved
+            assert refresh_second()["text"][0]=="resumed write"
+            service.stderr.close()
+            service=start(checkpoint)
+            status=request("status")
+            assert status["paused"] and status["awaitingPayload"]==[pending["batch_id"]],status
+            assert request("cancel-queued",batch_id=pending["batch_id"])["ok"]
+            assert request("stop")["ok"] and service.wait(timeout=5)==0
+            assert refresh_second()["text"][0]=="resumed write"
+            row("explicit checkpoint suspend preserves waiting work on clean exit; restart requires explicit recovery")
+        finally:
+            release.touch();cleanup(service)
+            if checkpoint_file.exists():checkpoint_file.unlink()
         # Kill only the disposable service supervisor, not its AX child.
         # A checkpoint must preserve intent uncertainty and pending order.
         checkpoint=prefix+"-recover"

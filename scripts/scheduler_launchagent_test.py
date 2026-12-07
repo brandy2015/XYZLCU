@@ -78,10 +78,16 @@ def main(core):
         print("SERVICE_STARTUP", json.dumps(status,sort_keys=True), flush=True)
         plan = {"batch_id":"qa-no-binding","tasks":[{"id":"probe","session":"qa-no-such-binding","argv":["value","--id","no-target"]}]}
         refusal = request(socket_path, {"op":"submit","plan":plan})
-        expected = "BINDING_UNAVAILABLE" if status["accessibilityAtStart"] else "ACCESSIBILITY_NOT_GRANTED"
+        permitted = status["accessibilityAtStart"] and status["accessibilityNow"]
+        expected = "BINDING_UNAVAILABLE" if permitted else "ACCESSIBILITY_NOT_GRANTED"
         assert refusal["code"] == expected, refusal
         assert request(socket_path, {"op":"pause"})["paused"]
-        assert request(socket_path, {"op":"resume"})["paused"] is False
+        resumed = request(socket_path, {"op":"resume"})
+        if permitted:
+            assert resumed["paused"] is False,resumed
+        else:
+            assert resumed["code"] == "ACCESSIBILITY_NOT_GRANTED" and resumed["paused"],resumed
+            assert not request(socket_path, {"op":"status"})["accepting"]
         assert request(socket_path, {"op":"stop"})["stopping"]
         until(lambda: not socket_path.exists())
         # Both service and batch lease must be free before bootout.
