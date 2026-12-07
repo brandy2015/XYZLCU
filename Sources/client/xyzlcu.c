@@ -5,6 +5,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <poll.h>
 #include <libgen.h>
 #include <mach-o/dyld.h>
 #include <stdint.h>
@@ -16,10 +17,12 @@
 #include <time.h>
 #include <unistd.h>
 
-#define VERSION "0.14.0-dev.7"
+#define VERSION "0.14.0-dev.8"
+#define REQUEST_MAX (16U * 1024U * 1024U)
+#define REPLY_MAX (128U * 1024U * 1024U)
 // 和 main.swift 里的 forwardedEnv 保持一致
 static const char *FORWARDED_ENV[] = {"XYZLCU_EVENTS_HEALTH", "XYZLCU_TAP_THRESHOLD_MS", "XYZLCU_TYPE_VIA", "XYZLCU_KEY_VIA",
-                                      "XYZLCU_PROBE", "XYZLCU_PNG", "XYZLCU_PNG_LEVEL", "XYZLCU_BACKGROUND", "XYZLCU_CLICK_HOLD", NULL};
+                                      "XYZLCU_PROBE", "XYZLCU_PNG", "XYZLCU_PNG_LEVEL", "XYZLCU_BACKGROUND", "XYZLCU_CLICK_HOLD", "XYZLCU_BATCH_TIMEOUT_MS", NULL};
 
 static char **g_argv;
 
@@ -106,6 +109,73 @@ static int write_all(int fd, const char *p, size_t n) {
     while (n) { ssize_t k = write(fd, p, n); if (k <= 0) return -1; p += k; n -= (size_t)k; }
     return 0;
 }
+// Connected-socket budget; not a cancellation of an action already sent.
+static int64_t monotonic_ms(void) {
+    struct timespec t;
+    if (clock_gettime(CLOCK_MONOTONIC, &t) != 0) return -1;
+    return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+static int transport_timeout(void) {
+    const char *raw = getenv("XYZLCU_SOCKET_TIMEOUT_MS");
+    if (!raw || !*raw) return 120000;
+    char *end; errno = 0; long n = strtol(raw, &end, 10);
+    return !errno && !*end && n >= 100 && n <= 120000 ? (int)n : 120000;
+}
+static int socket_ready(int fd, short events, int64_t deadline) {
+    for (;;) {
+        int64_t now = monotonic_ms();
+        if (now < 0 || now >= deadline) return 0;
+        struct pollfd p = { .fd = fd, .events = events };
+        int n = poll(&p, 1, (int)(deadline - now));
+        if (n < 0 && errno == EINTR) continue;
+        return n > 0 && monotonic_ms() < deadline &&
+               !(p.revents & (POLLERR | POLLNVAL)) && (p.revents & (events | POLLHUP));
+    }
+}
+static int socket_write(int fd, const char *p, size_t n, int64_t deadline) {
+    while (n) {
+        if (!socket_ready(fd, POLLOUT, deadline)) return -1;
+        ssize_t k = write(fd, p, n);
+        if (k < 0 && (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)) continue;
+        if (k <= 0) return -1;
+        p += k; n -= (size_t)k;
+    }
+    return 0;
+}
+// Accept only the complete known mismatch object, never a substring embedded
+// in arbitrary or truncated data. Keys may be in any order.
+static void skip_ws(const char **p) {
+    while (**p == ' ' || **p == '\t' || **p == '\r' || **p == '\n') ++*p;
+}
+static int take(const char **p, const char *token) {
+    skip_ws(p); size_t n = strlen(token);
+    if (strncmp(*p, token, n)) return 0;
+    *p += n; return 1;
+}
+static int mismatch_reply(const char *p, size_t n) {
+    if (!p || strlen(p) != n || !take(&p, "{")) return 0;
+    unsigned seen = 0;
+    for (;;) {
+        unsigned bit = 0;
+        if (take(&p, "\"code\"")) {
+            bit = 1; if (!take(&p, ":") || !take(&p, "98")) return 0;
+        } else if (take(&p, "\"err\"")) {
+            bit = 2; if (!take(&p, ":") || !take(&p, "\"version mismatch\"")) return 0;
+        } else if (take(&p, "\"version\"")) {
+            bit = 4; if (!take(&p, ":") || !take(&p, "\"")) return 0;
+            size_t length = 0;
+            while ((*p >= '0' && *p <= '9') || (*p >= 'a' && *p <= 'z') ||
+                   (*p >= 'A' && *p <= 'Z') || *p == '.' || *p == '-' || *p == '+') {
+                ++p; ++length; if (length > 128) return 0;
+            }
+            if (!length || *p++ != '"') return 0;
+        } else return 0;
+        if (seen & bit) return 0;
+        seen |= bit;
+        if (take(&p, "}")) { skip_ws(&p); return seen == 7 && !*p; }
+        if (!take(&p, ",")) return 0;
+    }
+}
 static uint32_t be32(const unsigned char *p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
 
 int main(int argc, char **argv) {
@@ -187,13 +257,29 @@ int main(int argc, char **argv) {
             bstr(&req, ",\"stdin\":"); bjson(&req, in.p ? in.p : "");
         }
     }
-    bstr(&req, "}");
-    if (write_all(fd, req.p, req.n) != 0) { fprintf(stderr, "error: 发送请求失败\n"); return 1; }
-    shutdown(fd, SHUT_WR);
-
+    int64_t start = monotonic_ms();
+    if (start < 0) { close(fd); return 4; }
+    int64_t deadline = start + transport_timeout();
+    char wireDeadline[80];
+    snprintf(wireDeadline, sizeof wireDeadline, ",\"deadlineMonotonicMs\":%lld}", (long long)deadline);
+    bstr(&req, wireDeadline);
+    int flags = fcntl(fd, F_GETFL);
+    if (req.n > REQUEST_MAX || flags < 0 || fcntl(fd, F_SETFL, flags | O_NONBLOCK) < 0) {
+        close(fd); fprintf(stderr, "error: daemon request budget or socket setup failed; no request sent\n"); return 4;
+    }
+    if (socket_write(fd, req.p, req.n, deadline) != 0 || shutdown(fd, SHUT_WR) != 0) {
+        close(fd); goto uncertain;
+    }
     buf_t r = {0};
-    char tmp[262144]; ssize_t k;
-    while ((k = read(fd, tmp, sizeof tmp)) > 0) bput(&r, tmp, (size_t)k);
+    char tmp[65536]; ssize_t k;
+    for (;;) {
+        if (!socket_ready(fd, POLLIN, deadline)) { close(fd); goto uncertain; }
+        k = read(fd, tmp, sizeof tmp);
+        if (k < 0 && (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)) continue;
+        if (k == 0) break;
+        if (k < 0 || (size_t)k > REPLY_MAX - r.n) { close(fd); goto uncertain; }
+        bput(&r, tmp, (size_t)k);
+    }
     close(fd);
     const unsigned char *p = (const unsigned char *)r.p;
     if (r.n >= 20 && memcmp(p, "XYZ2", 4) == 0) {
@@ -205,6 +291,7 @@ int main(int argc, char **argv) {
             if (off + len[i] > r.n) goto bad;
             seg[i] = p + off; off += len[i];
         }
+        if (off != r.n) goto bad;
         fwrite(seg[0], 1, len[0], stdout);
         fwrite(seg[2], 1, len[2], stdout);
         fflush(stdout);
@@ -212,7 +299,7 @@ int main(int argc, char **argv) {
         return code;
     }
     // JSON：98 = 版本不一致，自己执行（批处理的标准输入已经读掉了，转给主程序）
-    if (r.n && strstr(r.p, "\"code\":98")) {
+    if (mismatch_reply(r.p, r.n)) {
         if (in.p) {
             int pfd[2];
             if (pipe(pfd) == 0) {
@@ -223,6 +310,7 @@ int main(int argc, char **argv) {
         exec_core();
     }
 bad:
-    fprintf(stderr, "error: 守护进程回复无法解析%s\n", r.n ? "" : "（没有回复，可能在执行中退出了）");
-    return 1;
+uncertain:
+    fprintf(stderr, "error: TRANSPORT_OUTCOME_UNCERTAIN; daemon may have executed the command. Inspect target before retrying; no local fallback.\n");
+    return 75;
 }

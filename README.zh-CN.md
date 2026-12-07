@@ -9,7 +9,7 @@ XYZLCU 让终端或支持 MCP 的客户端操作一个 macOS 窗口，同时你�
 | 渠道 | 版本 | 当前状态 |
 | --- | --- | --- |
 | [正式发行](https://github.com/brandy2015/XYZLCU/releases/tag/v0.13.0) | 0.13.0 | 已发布，下面的安装说明对应正式版 |
-| [开发分支](https://github.com/brandy2015/XYZLCU/tree/feature/0140-bounded-legacy-ax) | 0.14.0-dev.7 | Debug 单元及传统 AX 边界通过；传统菜单真实派发与部分回归待验收，未发行或安装 |
+| [开发分支](https://github.com/brandy2015/XYZLCU/tree/feature/0140-transport-deadline) | 0.14.0-dev.8 | Debug 单元及传输/批处理专项通过；全命令 AX 取消、完整回归未完成，未发行或安装 |
 | 平台 | macOS 13+ | arm64/x86_64 通用构建；已在 Apple Silicon 验证，未完成 Intel 真机运行验收 |
 
 ### 一、当前项目能力（正式版 0.13.0）
@@ -85,6 +85,7 @@ XYZLCU_SESSION=agent-a xyzlcu focus stop
 | 专注原生下拉菜单搜索预算 | dev.5 候选 | 初始候选及窗口菜单搜索每次最多 12,000 节点、每父节点 2,048 子项；菜单项搜索最多 1,024 次节点准入。129 项单元、6 项边界集成检查通过；实际选项切换因输入活动不确定而拒绝，待验收。[专项报告](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-popup-search/docs/validation/BOUNDED_SCOPED_POPUP_SEARCH.md) |
 | 专注滚动搜索与写入保护 | dev.6 已实现 | 主搜索每次 12,000 节点、每父节点 2,048 子项；坐标备用搜索 1,200 节点/20 层；双轴预检查、有限数值计划、写前身份复核及写后读回；132 项单元、8 项滚动、8 项按压、6 项菜单边界、7 项原生菜单切换检查通过。[专项报告](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-scroll-search/docs/validation/BOUNDED_SCOPED_SCROLL_SEARCH.md) |
 | 传统 AX 查找、菜单及完整树预算 | dev.7 候选 | 查找 20,000 节点/每父节点 2,048；菜单 6,000 节点、32 层路径、8 KiB；完整树 3,000 节点/64 层、部分结果标记。134 项单元通过，传统 AX 最终专项 7 通过/1 跳过；真实传统菜单尚未验收。[专项报告](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-legacy-ax/docs/validation/BOUNDED_LEGACY_AX.md) |
+| 传输截止时间与防重放 | dev.8 第一阶段 | C/Swift socket 单调时钟预算、过期请求派发前拒绝、损坏回复不回退、CLI/MCP 批处理步间预算；134 单元及 15 专项通过。[报告](https://github.com/brandy2015/XYZLCU/blob/feature/0140-transport-deadline/docs/validation/TRANSPORT_DEADLINE.md) |
 | 其余 AX 写操作和观察辅助路径 | 后续 | 逐项核查尚未覆盖的窗口解析、命中、指纹和深度搜索等路径；不将局部预算视为全命令限制 |
 | 全链路时间预算 | 规划中 | 分阶段截止、超时诊断和安全恢复，不承诺目标业务操作取消 |
 | 多智能体任务调度中心 | 规划中 | 会话队列、优先级、依赖、资源限额、派发前取消及未决结果 |
@@ -93,7 +94,7 @@ XYZLCU_SESSION=agent-a xyzlcu focus stop
 | 应用专用适配 | 规划中 | 动态网页表单、Safari/Finder/Xcode/Chrome 兼容性及提供方支持的语义重排 |
 | 资源和发行验收 | 规划中 | TSan、Instruments、长时间截图/MCP/AX 测试、Intel 真机、Developer ID 公证及签名更新校验 |
 
-dev.7 完成 Debug 单元及传统 AX 边界专项验证；传统菜单真实派发尚待验收，部分回归因窗口解析或桌面活动变化未通过/跳过，保留实际记录。未完成正式发行回归。详见[更新记录](CHANGELOG.md)及[开发分支更新记录](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-legacy-ax/CHANGELOG.md)。
+dev.8 已完成传输及步间时间预算专项验证；dev.7 传统 AX 边界结果作为历史记录保留；传统菜单真实派发尚待验收，部分回归因窗口解析或桌面活动变化未通过/跳过，保留实际记录。未完成正式发行回归。详见[更新记录](CHANGELOG.md)及[开发分支更新记录](https://github.com/brandy2015/XYZLCU/blob/feature/0140-transport-deadline/CHANGELOG.md)。
 
 ### 五、限制与长期路线
 

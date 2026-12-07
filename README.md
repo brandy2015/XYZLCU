@@ -9,7 +9,7 @@ XYZLCU lets a terminal or a Model Context Protocol (MCP) client read and operate
 | Channel | Version | Status |
 | --- | --- | --- |
 | [Stable release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.13.0) | 0.13.0 | Published; use this for production and installation instructions below |
-| [Development](https://github.com/brandy2015/XYZLCU/tree/feature/0140-bounded-legacy-ax) | 0.14.0-dev.7 | Debug unit and legacy AX boundary checks passed; native menu dispatch and some regressions outstanding; not released or installed |
+| [Development](https://github.com/brandy2015/XYZLCU/tree/feature/0140-transport-deadline) | 0.14.0-dev.8 | Debug unit and transport/batch tests passed; whole-command AX cancellation and release regression outstanding; not released or installed |
 | Platform | macOS 13+ | Universal arm64/x86_64 build; tested on Apple silicon, not Intel hardware |
 
 ### What XYZLCU can do today (stable 0.13.0)
@@ -85,6 +85,7 @@ The 50-client test is not 50 independent applications or a 24-hour soak. Recipie
 | Scoped native popup search budget | dev.5 candidate | Initial candidate and window-menu discovery: 12,000 nodes per search, 2,048 children per parent; menu-item search: 1,024 node admissions. 129 unit and 6 boundary integration checks passed; actual choice blocked by uncertain input activity. [Validation](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-popup-search/docs/validation/BOUNDED_SCOPED_POPUP_SEARCH.md) |
 | Scoped scroll search and write protection | Implemented in dev.6 | 12,000 nodes per main search, 2,048 children per parent; coordinate fallback 1,200 nodes/20 levels; both axes planned before dispatch, finite values, live identity check and readback. 132 unit, 8 scroll, 8 press, 6 popup-boundary and 7 native popup checks passed. [Validation](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-scroll-search/docs/validation/BOUNDED_SCOPED_SCROLL_SEARCH.md) |
 | Legacy AX find, menu and full dump budgets | dev.7 candidate | Find: 20,000 nodes, 2,048 children per parent; menu: 6,000 nodes, 32 path levels, 8 KiB; dump: 3,000 nodes, depth 64, explicit partial marker. 134 unit tests passed; final legacy AX fixture 7 passed/1 skipped. Native menu dispatch not yet accepted. [Validation](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-legacy-ax/docs/validation/BOUNDED_LEGACY_AX.md) |
+| Transport deadline and no replay | dev.8 first stage | C/Swift monotonic socket budget, reject expired request before execution, no fallback on malformed reply, CLI/MCP between-step budget; 134 unit and 15 targeted checks passed. [Report](https://github.com/brandy2015/XYZLCU/blob/feature/0140-transport-deadline/docs/validation/TRANSPORT_DEADLINE.md) |
 | Remaining AX mutation and observation helper paths | Later | Audit remaining window resolution, hit, fingerprint and deep search routes individually; local budgets are not a whole-command limit |
 | End-to-end execution budgets | Planned | Deadline-aware phases, timeout diagnostics and safe recovery; no provider cancellation guarantee |
 | Task scheduler | Planned | Per-agent queue, priority, dependencies, resource limits, cancellation before dispatch and uncertain outcome handling |
@@ -93,7 +94,7 @@ The 50-client test is not 50 independent applications or a 24-hour soak. Recipie
 | App-specific adapters | Planned | Dynamic web forms, Safari/Finder/Xcode/Chrome compatibility, provider-supported semantic reordering |
 | Resource and release validation | Planned | TSan, Instruments, long-run capture/MCP/AX tests, Intel runtime verification, Developer ID notarization and signed update validation |
 
-dev.7 has targeted Debug unit and legacy AX boundary validation. Native menu dispatch remains unverified; some regression checks failed or were skipped when window resolution or desktop activity changed. Actual evidence is retained. This is not a new release or complete release regression. See [CHANGELOG](CHANGELOG.md) and the development [changelog](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-legacy-ax/CHANGELOG.md).
+dev.8 adds tested transport and between-step deadlines. The dev.7 legacy AX boundary validation remains historical evidence. Native menu dispatch remains unverified; some regression checks failed or were skipped when window resolution or desktop activity changed. Actual evidence is retained. This is not a new release or complete release regression. See [CHANGELOG](CHANGELOG.md) and the development [changelog](https://github.com/brandy2015/XYZLCU/blob/feature/0140-transport-deadline/CHANGELOG.md).
 
 ### Boundaries and roadmap
 

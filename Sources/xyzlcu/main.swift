@@ -855,7 +855,7 @@ func windowTitle(of el: AXUIElement) -> String? {
 var envOverlay: [String: String] = [:]
 func envv(_ k: String) -> String? { daemonMode ? envOverlay[k] : ProcessInfo.processInfo.environment[k] }
 // 改这个列表时同时改 Sources/client/xyzlcu.c 里的 FORWARDED_ENV
-let forwardedEnv = ["XYZLCU_EVENTS_HEALTH", "XYZLCU_TAP_THRESHOLD_MS", "XYZLCU_TYPE_VIA", "XYZLCU_KEY_VIA", "XYZLCU_PROBE", "XYZLCU_PNG", "XYZLCU_PNG_LEVEL", "XYZLCU_BACKGROUND", "XYZLCU_CLICK_HOLD"]
+let forwardedEnv = ["XYZLCU_EVENTS_HEALTH", "XYZLCU_TAP_THRESHOLD_MS", "XYZLCU_TYPE_VIA", "XYZLCU_KEY_VIA", "XYZLCU_PROBE", "XYZLCU_PNG", "XYZLCU_PNG_LEVEL", "XYZLCU_BACKGROUND", "XYZLCU_CLICK_HOLD", "XYZLCU_BATCH_TIMEOUT_MS"]
 
 struct TapInfo { let pid: pid_t; let process: String; let enabled: Bool; let listenOnly: Bool; let mask: UInt64; let avgMs: Double; let maxMs: Double }
 func eventTaps() -> [TapInfo] {
@@ -3565,7 +3565,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
             XYZLCU_PNG=imageio 用系统 PNG 编码器；XYZLCU_PNG_LEVEL 压缩级别 1–9（默认 1）
             XYZLCU_CONNECT_WAIT_MS 守护进程正在启动时最多等多久（默认 3000）；XYZLCU_CORE 客户端调用的主程序路径
 """
-let version = "0.14.0-dev.7"
+let version = "0.14.0-dev.8"
 var inBatch = false
 let startedAt = Date()
 
@@ -5006,12 +5006,18 @@ func runMain(_ top: [String], stdinText: () -> String, err: (String) -> Void) ->
             else if let f = rest.first { guard let t = try? String(contentsOfFile: f, encoding: .utf8) else { try fail("读不到脚本: \(f)") }; text = t }
             else { text = stdinText() }
             var worst: Int32 = 0
+            let batchStart = ProcessInfo.processInfo.systemUptime
+            let budgetSeconds = Double(SocketExchangeBudget.timeoutMs(envv("XYZLCU_BATCH_TIMEOUT_MS"))) / 1_000
             for (n, c) in parseScript(text).enumerated() {
+                if ProcessInfo.processInfo.systemUptime - batchStart >= budgetSeconds {
+                    err("error: BATCH_DEADLINE_EXPIRED; no next step sent. Earlier steps may have executed.")
+                    return 75
+                }
                 defer { markIfMutating(c) }
                 do { try execute(c) } catch let e as XErr {
                     err("error: 第 \(n + 1) 步（\(c.joined(separator: " "))）: \(e.msg)")
                     inputError(e.msg, e.code, hint: e.hint, policyCode: e.policyCode)
-                    if !coe { return e.code }
+                    if !coe || e.code == 5 || e.code == 75 { return e.code }
                     worst = e.code
                 }
             }
@@ -5102,7 +5108,7 @@ func decodeFrame(_ d: Data) -> RunResult? {
     var i = 4
     func u32() -> Int? { guard i + 4 <= a.count else { return nil }; defer { i += 4 }; return Int(a[i]) << 24 | Int(a[i+1]) << 16 | Int(a[i+2]) << 8 | Int(a[i+3]) }
     func bytes() -> Data? { guard let n = u32(), i + n <= a.count else { return nil }; defer { i += n }; return Data(a[i..<(i+n)]) }
-    guard let c = u32(), let o = bytes(), let e = bytes(), let b = bytes() else { return nil }
+    guard let c = u32(), let o = bytes(), let e = bytes(), let b = bytes(), i == a.count else { return nil }
     return RunResult(code: Int32(bitPattern: UInt32(c)), out: String(decoding: o, as: UTF8.self), err: String(decoding: e, as: UTF8.self), bin: b.isEmpty ? nil : b)
 }
 /// 发一条请求给守护进程。nil = 守护进程不在或版本不一致（调用方改为自己执行）
@@ -5115,18 +5121,34 @@ func daemonRequest(_ argv: [String], stdin: String? = nil, wait: Bool = true) ->
     for k in forwardedEnv { if let v = ProcessInfo.processInfo.environment[k] { env[k] = v } }
     req["env"] = env
     if let s = stdin { req["stdin"] = s }
-    guard let body = try? JSONSerialization.data(withJSONObject: req), writeAll(fd, body) else { return nil }
-    shutdown(fd, SHUT_WR)
-    let resp = readAll(fd)
+    let timeout = SocketExchangeBudget.timeoutMs(ProcessInfo.processInfo.environment["XYZLCU_SOCKET_TIMEOUT_MS"])
+    guard let start = SocketExchangeBudget.monotonicMilliseconds() else {
+        return RunResult(code: 4, out: "", err: "error: monotonic clock unavailable; no request sent.\n", bin: nil)
+    }
+    req["deadlineMonotonicMs"] = start + Int64(timeout)
+    let budget = SocketExchangeBudget(milliseconds: timeout)
+    guard let body = try? JSONSerialization.data(withJSONObject: req), body.count <= SocketExchangeBudget.requestBytes,
+          SocketExchangeBudget.nonblocking(fd) else {
+        return RunResult(code: 4, out: "", err: "error: daemon request exceeds budget or socket configuration failed; no request sent.\n", bin: nil)
+    }
+    func uncertain() -> RunResult {
+        RunResult(code: 75, out: "", err: "error: TRANSPORT_OUTCOME_UNCERTAIN; daemon may have executed the command. Inspect target before retrying; no local fallback.\n", bin: nil)
+    }
+    guard budget.write(fd, body), shutdown(fd, SHUT_WR) == 0,
+          let resp = budget.read(fd, maximum: SocketExchangeBudget.replyBytes) else { return uncertain() }
     if let r = decodeFrame(resp) { return r }
     // JSON 回复：版本不一致（98）或者旧版本守护进程
     if let j = try? JSONSerialization.jsonObject(with: resp) as? [String: Any], let code = j["code"] as? Int {
-        if code == 98 { daemonVersionSeen = j["version"] as? String ?? "0"; return nil }
-        return RunResult(code: Int32(code), out: j["out"] as? String ?? "", err: j["err"] as? String ?? "",
+        if code == 98 {
+            guard j["err"] as? String == "version mismatch", let old = j["version"] as? String, !old.isEmpty,
+                  Set(j.keys).isSubset(of: ["code", "err", "version"]) else { return uncertain() }
+            daemonVersionSeen = old; return nil
+        }
+        guard let resultCode = Int32(exactly: code), let output = j["out"] as? String, let error = j["err"] as? String else { return uncertain() }
+        return RunResult(code: resultCode, out: output, err: error,
                          bin: (j["bin"] as? String).flatMap { Data(base64Encoded: $0) })
     }
-    if resp.isEmpty { return RunResult(code: 1, out: "", err: "error: 守护进程没有回复（可能在执行中退出了）\n", bin: nil) }
-    return nil
+    return uncertain()
 }
 /// 守护进程回 98（版本不一致）时带回的它的版本
 var daemonVersionSeen: String? = nil
@@ -5200,6 +5222,19 @@ func handle(_ data: Data) -> (Data, Bool) {
         return (proto >= 2 ? encodeFrame(r) : json(["code": 0, "out": "ok\n", "err": ""]), true)
     }
     if req["v"] as? String != version { return (json(["code": 98, "err": "version mismatch", "version": version]), false) }
+    // Reject an expired queued request before execution. A request already
+    // executing at expiration is not cancelled by the transport.
+    if let raw = req["deadlineMonotonicMs"] {
+        let now = SocketExchangeBudget.monotonicMilliseconds()
+        let deadline = (raw as? NSNumber).flatMap { number -> Int64? in
+            guard CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
+            return Int64(number.stringValue)
+        }
+        guard let now, let deadline, deadline > now, deadline - now <= 120_000 else {
+            let r = RunResult(code: 75, out: "", err: "error: REQUEST_DEADLINE_EXPIRED; daemon refused before execution.\n", bin: nil)
+            return (proto >= 2 ? encodeFrame(r) : json(["code": Int(r.code), "out": r.out, "err": r.err]), false)
+        }
+    }
     if let cwd = req["cwd"] as? String { FileManager.default.changeCurrentDirectoryPath(cwd) }
     let saved = stepDelay
     if let d = req["delay"] as? Int { stepDelay = d }
@@ -5260,11 +5295,17 @@ func serve() throws -> Never {
             var uid: uid_t = 0, gid: gid_t = 0
             // 只接受同一用户的连接
             if getpeereid(c, &uid, &gid) != 0 || uid != me { close(c); continue }
-            let body = readAll(c)
+            guard SocketExchangeBudget.nonblocking(c),
+                  let body = SocketExchangeBudget(milliseconds: 5_000).read(c, maximum: SocketExchangeBudget.requestBytes) else {
+                close(c); continue
+            }
             if body.isEmpty { close(c); continue }   // 只是连上看看守护进程在不在
             var reply = Data(); var stop = false
             DispatchQueue.main.sync { (reply, stop) = handle(body) }
-            _ = writeAll(c, reply); close(c)
+            if reply.count <= SocketExchangeBudget.replyBytes {
+                _ = SocketExchangeBudget(milliseconds: 10_000).write(c, reply)
+            }
+            close(c)
             if stop { unlink(path); exit(0) }
         }
     }.start()
@@ -5319,9 +5360,15 @@ func stopDaemon(quiet: Bool = false) -> Int32 {
     guard let fd = connectDaemonWaiting(path) else { FileHandle.standardError.write("守护进程没有运行\n".data(using: .utf8)!); return 1 }
     let pid = peerPid(fd)
     let req: [String: Any] = ["v": version, "proto": 2, "argv": ["__stop"]]
-    if let body = try? JSONSerialization.data(withJSONObject: req) { _ = writeAll(fd, body) }
-    shutdown(fd, SHUT_WR)
-    let resp = readAll(fd); close(fd)
+    let budget = SocketExchangeBudget(milliseconds: 5_000)
+    guard SocketExchangeBudget.nonblocking(fd), let body = try? JSONSerialization.data(withJSONObject: req),
+          budget.write(fd, body), shutdown(fd, SHUT_WR) == 0,
+          let resp = budget.read(fd, maximum: SocketExchangeBudget.replyBytes) else {
+        close(fd)
+        FileHandle.standardError.write(Data("error: stop request outcome uncertain; inspect daemon status.\n".utf8))
+        return 75
+    }
+    close(fd)
     if let r = decodeFrame(resp), r.code == 0 { if !quiet { print("ok") }; waitSocketGone(path); return 0 }
     if let p = pid, (pathOf(p) as NSString).lastPathComponent.hasPrefix("xyzlcu") {
         kill(p, SIGTERM)
@@ -5443,11 +5490,17 @@ func mcpImageContent(_ r: RunResult) -> [[String: Any]] {
 /// MCP batch：一次调用执行多条命令（比如 截图 + 点击 + 验证），省掉每一步一个来回
 func mcpBatch(_ steps: [String], continueOnError: Bool, allowGlobal: Bool = false) -> [String: Any] {
     let t0 = Date()
+    let batchStart = ProcessInfo.processInfo.systemUptime
+    let budgetSeconds = Double(SocketExchangeBudget.timeoutMs(ProcessInfo.processInfo.environment["XYZLCU_BATCH_TIMEOUT_MS"])) / 1_000
     var content: [[String: Any]] = []
     var failed = false, n = 0
     outer: for step in steps {
         for var argv in parseScript(step) {
             guard let f = argv.first else { continue }
+            if ProcessInfo.processInfo.systemUptime - batchStart >= budgetSeconds {
+                content.append(["type": "text", "text": "BATCH_DEADLINE_EXPIRED; no next step sent. Earlier steps may have executed."])
+                failed = true; break outer
+            }
             n += 1
             if f.hasPrefix("__") || ["mcp", "serve", "record", "replay", "batch", "run"].contains(f) {
                 content.append(["type": "text", "text": "[\(n)] \(step)\n`\(f)` 不能放进 batch / not allowed in batch"]); failed = true
@@ -5474,7 +5527,10 @@ func mcpBatch(_ steps: [String], continueOnError: Bool, allowGlobal: Bool = fals
                 if r.code != 0 { s += "\nexit code \(r.code)" }
                 content.append(["type": "text", "text": "[\(n)] \(argv.joined(separator: " ")) (\(ms) ms)\n" + (s.isEmpty ? "ok" : s)])
             }
-            if r.code != 0 { failed = true; if !continueOnError { break outer } }
+            if r.code != 0 {
+                failed = true
+                if !continueOnError || r.code == 5 || r.code == 75 { break outer }
+            }
         }
     }
     content.append(["type": "text", "text": "batch: \(n) steps, \(failed ? "failed" : "ok"), \(Int(Date().timeIntervalSince(t0) * 1000)) ms"])

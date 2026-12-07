@@ -4,7 +4,14 @@ This release targets **0.13.0** for macOS 13 and later. Earlier entries document
 
 If you are returning from 0.8.x to operate one window, start with the ordinary `windows` and `focus` commands in the [user guide](docs/USER_GUIDE.md). The strict identity protocol and the explicitly selected practical screenshot interface have their own requirements.
 
-## Unreleased — 0.14.0-dev.7
+## Unreleased — 0.14.0-dev.8
+
+- Bound connected daemon request/reply exchanges with monotonic deadlines and 16 MiB request / 128 MiB reply caps. The server accepts only complete EOF-terminated requests and rejects expired wire deadlines before execution.
+- Return exit 75 TRANSPORT_OUTCOME_UNCERTAIN after incomplete or invalid replies; never silently replay via local execution. Recognize only explicit version mismatch as the existing safe fallback. Strictly validate binary reply length.
+- Stop CLI/MCP batches before the next step after their time budget expires, and stop on codes 5/75 even with continue-on-error. Existing in-flight AX actions are not cancelled by these changes.
+- 134 Debug unit tests and 15 transport/batch checks passed. Whole-command deadline propagation, in-flight cancellation, complete regression and release remain outstanding. See docs/validation/TRANSPORT_DEADLINE.md.
+
+### Development history — 0.14.0-dev.7
 
 - Bound legacy AX find (including window lists, scoped click-el, value and wait selectors), exact child arrays, node admissions and numeric query parameters. Treat required attribute transport errors as incomplete searches; cap result lists without claiming uniqueness.
 - Replace recursive full tree dump with bounded iterative traversal, explicit resourcePartial marker, depth and geometry validation.
