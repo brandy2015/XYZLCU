@@ -18,15 +18,36 @@ private final class SchedulerServiceQueue {
     private var ids = Set<String>()
     private var active: String?
     private var stopped = false
+    private var paused = false
+    private var states: [String: String] = [:]
     private var discarded: [String] = []
     private var last: [String: Any]?
     private var failure = false
+    private let accessibilityAtStart: Bool
+    private let serviceID = UUID().uuidString
+
+    init(accessibilityAtStart: Bool) {
+        self.accessibilityAtStart = accessibilityAtStart
+    }
 
     private func snapshot() -> [String: Any] {
-        ["ok":true, "version":version, "accepting":!stopped,
+        ["ok":true, "version":version, "accepting":!stopped && !paused && accessibilityAtStart,
+         "accessibilityAtStart":accessibilityAtStart, "servicePID":Int(getpid()), "serviceID":serviceID,
+         "paused":paused, "stopping":stopped,
+         "batches":states.keys.sorted().map { ["batch_id":$0,"state":states[$0] ?? "unknown"] },
          "active":active.map { $0 as Any } ?? NSNull(), "queued":queue.map(\.id),
          "discarded":discarded, "last":last.map { $0 as Any } ?? NSNull(),
          "durableQueue":false, "retrySafe":false]
+    }
+
+    /// Called only under the condition lock. IDs remain reserved for this
+    /// service lifetime, including cancellation and discard.
+    private func discardWaiting() {
+        for item in queue {
+            states[item.id] = "not_started_discarded"
+            discarded.append(item.id)
+        }
+        queue.removeAll()
     }
 
     func request(_ data: Data, reply: ([String: Any]) -> Bool) {
@@ -34,20 +55,43 @@ private final class SchedulerServiceQueue {
               let op = object["op"] as? String else {
             _ = reply(["ok":false,"code":"INVALID_REQUEST"]); return
         }
-        if ["status","stop"].contains(op), Set(object.keys) == ["op"] {
+        if ["status","stop","pause","resume"].contains(op), Set(object.keys) == ["op"] {
             lock.lock(); defer { lock.unlock() }
             if op == "stop" {
                 stopped = true
-                discarded += queue.map(\.id); queue.removeAll()
+                discardWaiting()
+                lock.broadcast()
+            } else if op == "pause" || op == "resume" {
+                guard !stopped else { _ = reply(["ok":false,"code":"SERVICE_STOPPING"]); return }
+                paused = op == "pause"
                 lock.broadcast()
             }
             _ = reply(snapshot()); return
+        }
+        if op == "cancel-queued", Set(object.keys) == ["op","batch_id"],
+           let id = object["batch_id"] as? String, AgentSessionPolicy.validName(id) {
+            lock.lock(); defer { lock.unlock() }
+            if states[id] == "not_started_cancelled" {
+                _ = reply(["ok":true,"batch_id":id,"state":"not_started_cancelled","retrySafe":false])
+                return
+            }
+            guard let index = queue.firstIndex(where: { $0.id == id }) else {
+                _ = reply(["ok":false,"code":"NOT_QUEUED","batch_id":id,
+                           "state":states[id] ?? "unknown","retrySafe":false]); return
+            }
+            queue.remove(at:index)
+            states[id] = "not_started_cancelled"
+            _ = reply(["ok":true,"batch_id":id,"state":"not_started_cancelled","retrySafe":false])
+            return
         }
         guard op == "submit", Set(object.keys) == ["op","plan"],
               let raw = object["plan"], JSONSerialization.isValidJSONObject(raw),
               let planData = try? JSONSerialization.data(withJSONObject:raw),
               let plan = SchedulerPlan.parse(planData), let id = plan.batchID else {
             _ = reply(["ok":false,"code":"INVALID_PLAN"]); return
+        }
+        guard accessibilityAtStart else {
+            _ = reply(["ok":false,"code":"ACCESSIBILITY_NOT_GRANTED","batch_id":id]); return
         }
         var pins: [SchedulerPinnedBinding] = []
         do {
@@ -64,9 +108,9 @@ private final class SchedulerServiceQueue {
             _ = reply(["ok":false,"code":"INVALID_GRAPH_OR_CLOCK"]); return
         }
         lock.lock(); defer { lock.unlock() }
-        guard !stopped, !ids.contains(id), ids.count < SchedulerStreamPolicy.submissionLimit,
+        guard !stopped, !paused, !ids.contains(id), ids.count < SchedulerStreamPolicy.submissionLimit,
               queue.count < SchedulerStreamPolicy.queueLimit else {
-            let code = stopped ? "SERVICE_STOPPING" : ids.contains(id) ? "DUPLICATE_ID" :
+            let code = stopped ? "SERVICE_STOPPING" : paused ? "SERVICE_PAUSED" : ids.contains(id) ? "DUPLICATE_ID" :
                 ids.count >= SchedulerStreamPolicy.submissionLimit ? "SUBMISSION_LIMIT" : "QUEUE_FULL"
             _ = reply(["ok":false,"code":code,"batch_id":id]); return
         }
@@ -75,26 +119,29 @@ private final class SchedulerServiceQueue {
         guard reply(["ok":true,"accepted":true,"batch_id":id,"durable":false,
                      "retrySafe":false,"queued":queue.count+1]) else { return }
         ids.insert(id)
+        states[id] = "queued"
         queue.append(.init(plan:plan,id:id,pinned:pins,accepted:now))
         lock.signal()
     }
 
     func next() -> Entry? {
         lock.lock(); defer { lock.unlock() }
-        while queue.isEmpty && !stopped { lock.wait() }
+        while (queue.isEmpty || paused) && !stopped { lock.wait() }
         guard !stopped, !queue.isEmpty else { return nil }
         let item = queue.removeFirst()
         active = item.id
+        states[item.id] = "dequeued"
         return item
     }
 
     func complete(_ id: String, code: Int32, reason: String) {
         lock.lock(); defer { lock.unlock() }
         active = nil
+        states[id] = reason
         last = ["batch_id":id,"exitCode":Int(code),"state":reason,"retrySafe":false]
         if code != 0 {
             failure = true; stopped = true
-            discarded += queue.map(\.id); queue.removeAll()
+            discardWaiting()
         }
         lock.broadcast()
     }
@@ -102,7 +149,7 @@ private final class SchedulerServiceQueue {
     func stop(failed: Bool) {
         lock.lock(); defer { lock.unlock() }
         stopped = true; failure = failure || failed
-        discarded += queue.map(\.id); queue.removeAll()
+        discardWaiting()
         lock.broadcast()
     }
 
@@ -149,7 +196,7 @@ func runSchedulerService(_ argv: [String]) throws -> Int32 {
     defer { _ = unlink(path) }
     guard chmod(path,0o600)==0, listen(fd,8)==0 else { try fail("Cannot listen on private scheduler service.",code:6) }
     signal(SIGPIPE,SIG_IGN)
-    let queue = SchedulerServiceQueue()
+    let queue = SchedulerServiceQueue(accessibilityAtStart: axTrusted())
     let group = DispatchGroup()
     group.enter()
     DispatchQueue.global(qos:.utility).async {

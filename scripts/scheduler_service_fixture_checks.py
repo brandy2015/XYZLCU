@@ -25,9 +25,10 @@ def check_service(core, env, work, names, command, state, refresh_second, row):
                 "tasks":[{"id":f"t{i}","session":names[s],"argv":a} for i,(s,a) in enumerate(entries)],**kw}
     def write(suffix,value):
         return plan(suffix,[(2,["set-text","--id","xyzlcu-fixture-text-0","--",value])])
-    def request(op, p=None):
+    def request(op, p=None, batch_id=None):
         data={"op":op}
         if p is not None:data["plan"]=p
+        if batch_id is not None:data["batch_id"]=batch_id
         with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as c:
             c.settimeout(4)
             c.connect(str(path))
@@ -115,6 +116,45 @@ def check_service(core, env, work, names, command, state, refresh_second, row):
             row("independent same-account clients share bounded FIFO; singleton, slow-input and overload protection")
         finally:
             release.touch();cleanup(service)
+        # Pause and selective cancellation linearize with dequeue. Do not
+        # pause the already-running AX worker or grant permission to replay.
+        service=start()
+        first,expected,release=paused("pause")
+        try:
+            assert request("submit",first)["accepted"]
+            until(lambda:state()["cardReadCount"]==expected,1.5)
+            keep=write("keep","resumed write")
+            remove=write("remove","must not execute")
+            assert request("submit",keep)["accepted"]
+            assert request("submit",remove)["accepted"]
+            assert request("pause")["paused"]
+            assert request("pause")["accepting"] is False
+            assert request("cancel-queued",batch_id=first["batch_id"])["code"]=="NOT_QUEUED"
+            helper=Path(__file__).with_name("scheduler_client.py")
+            cancelled=subprocess.run(["python3",str(helper),"cancel-queued",remove["batch_id"]],
+                                     env=local_env,capture_output=True,text=True,timeout=6)
+            assert cancelled.returncode==0,cancelled
+            assert json.loads(cancelled.stdout)["state"]=="not_started_cancelled"
+            assert request("cancel-queued",batch_id=remove["batch_id"])["ok"]
+            assert request("submit",write("paused","must not execute"))["code"]=="SERVICE_PAUSED"
+            release.touch()
+            until(lambda:request("status")["active"] is None,4)
+            status=request("status")
+            assert status["queued"]==[keep["batch_id"]] and status["paused"],status
+            phases={item["batch_id"]:item["state"] for item in status["batches"]}
+            assert phases[first["batch_id"]]=="completed" and phases[remove["batch_id"]]=="not_started_cancelled" and phases[keep["batch_id"]]=="queued",status
+            assert refresh_second()["text"][0]=="service 7"
+            assert not (root/"scheduler-history"/(remove["batch_id"]+".json")).exists()
+            assert request("resume")["accepting"]
+            assert request("submit",remove)["code"]=="DUPLICATE_ID"
+            until(lambda:request("status")["active"] is None and not request("status")["queued"],5)
+            assert refresh_second()["text"][0]=="resumed write"
+            phases={item["batch_id"]:item["state"] for item in request("status")["batches"]}
+            assert phases[keep["batch_id"]]=="completed" and phases[remove["batch_id"]]=="not_started_cancelled",phases
+            assert request("stop")["ok"] and service.wait(timeout=5)==0
+            row("pause and resume gate batch admission; selective queued cancellation preserves active worker and deduplication")
+        finally:
+            release.touch();cleanup(service)
         service=start()
         first,expected,release=paused("stop")
         try:
@@ -127,7 +167,7 @@ def check_service(core, env, work, names, command, state, refresh_second, row):
             assert service.poll() is None
             release.touch()
             assert service.wait(timeout=6)==0
-            assert not records[-1].exists() and refresh_second()["text"][0]=="service 7"
+            assert not records[-1].exists() and refresh_second()["text"][0]=="resumed write"
             row("explicit stop discards queued work without terminating active batch")
         finally:
             release.touch();cleanup(service)

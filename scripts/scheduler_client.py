@@ -16,8 +16,14 @@ def main():
     submit.add_argument("plan", type=Path)
     commands.add_parser("status")
     commands.add_parser("stop")
+    commands.add_parser("pause")
+    commands.add_parser("resume")
+    cancel = commands.add_parser("cancel-queued")
+    cancel.add_argument("batch_id")
     args = parser.parse_args()
     request = {"op": args.op}
+    if args.op == "cancel-queued":
+        request["batch_id"] = args.batch_id
     sent = False
     try:
         if args.op == "submit":

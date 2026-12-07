@@ -4,6 +4,14 @@ This release targets **0.14.1** for macOS 13 and later. Earlier entries document
 
 If you are returning from 0.8.x to operate one window, start with the ordinary `windows` and `focus` commands in the [user guide](docs/USER_GUIDE.md). The strict identity protocol and the explicitly selected practical screenshot interface have their own requirements.
 
+## Unreleased — 0.14.2-dev.1
+
+- Add pause, resume, and cancel-queued to the local scheduler service, plus bounded batch-state snapshots. Pausing blocks new admission and dequeue but does not interrupt an already-dequeued batch. Cancelled IDs remain reserved for the service lifetime.
+- Protect the default paired install and rollback with the existing service and inherited batch leases; refuse busy or invalid leases without terminating processes.
+- Add explicit current-session launchd lifecycle helper with stable-version verification, no automatic login start or restart, process-group preservation, readiness PID matching and Accessibility-at-start diagnostics. Refuse submissions when AX permission was absent at startup. No automatic permission changes.
+- Debug: 157 unit tests, 33 scheduler GUI passes and one external pointer skip, 228 protocol/core checks, installer regression passed. Two real disposable launchd lifecycle tests passed from a private non-Documents path, with AX permission absent and submission correctly refused. Two earlier launch attempts from Documents failed to reach socket readiness; cause not conclusively identified. No real AX action via launchd or production registration yet.
+- See docs/validation/SCHEDULER_LIFECYCLE.md.
+
 ## 0.14.1 — 2026-12-07
 
 - Ship dev.1–3 monitoring, cancellation, archive and local stream scheduling features.

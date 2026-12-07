@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Real macOS filesystem swaps and signing checks, confined to a temporary prefix."""
 import concurrent.futures
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -144,6 +145,36 @@ def main():
         expect_failure(lambda: installer.install(new, signed), "signing identity changed")
         assert not (signed / NAMES[0]).is_symlink()
         assert (signed / NAMES[0]).read_bytes() == Path("/bin/ls").read_bytes()
+
+        guarded = root / "scheduler guard"
+        guarded.mkdir(mode=0o700)
+        for lock_name in ("scheduler.sock.lock", "scheduler.lock"):
+            fd = os.open(guarded / lock_name, os.O_CREAT | os.O_RDWR, 0o600)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                def attempt():
+                    with installer.scheduler_install_guard(guarded):
+                        raise AssertionError("active lease bypassed")
+                expect_failure(attempt, "retains its lease")
+            finally:
+                os.close(fd)
+            # Refusal releases any earlier lock acquired by the installer.
+            with installer.scheduler_install_guard(guarded):
+                pass
+        with installer.scheduler_install_guard(guarded):
+            for name in ("scheduler.sock.lock", "scheduler.lock"):
+                fd = os.open(guarded / name, os.O_RDWR)
+                try:
+                    expect_failure(lambda: fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB), "Resource temporarily unavailable")
+                finally:
+                    os.close(fd)
+        invalid_root = root / "symlink state"
+        invalid_root.symlink_to(guarded, target_is_directory=True)
+        def invalid_guard():
+            with installer.scheduler_install_guard(invalid_root):
+                raise AssertionError("symlink accepted")
+        expect_failure(invalid_guard, "owned and private")
+        print("PASS: scheduler service/batch leases protect default install and rollback; failed acquisition releases prior lease")
 
         state = root / "scheduler state"
         history = state / "scheduler-history"
