@@ -277,6 +277,33 @@ def check_agent_sessions(core, env, work, first_app, host, fixture, command, sta
         assert done["phase"] == "axReturned" and done["axStatus"] == 0, done
         assert command("refresh")["counter"] == before + 2
         row("new independent action succeeds after explicit acknowledgment; interrupted action stays exactly once")
+        # Explicit per-element AX timeout against an owned four-second
+        # action. A messaging error is not proof of provider cancellation.
+        for bad in (["--ax-timeout-ms", "250"], ["--async", "--ax-timeout-ms", "249"],
+                    ["--async", "--ax-timeout-ms", "10001"], ["--async", "--ax-timeout-ms", "nan"],
+                    ["--async", "--list", "--ax-timeout-ms", "250"]):
+            cli(a, "press", "--role", "AXButton", "--title", "Fixture interrupted press", *bad, success=False)
+        assert command("refresh")["interruptedPressCount"] == 1
+        row("invalid or non-async message timeout refuses without effect")
+        timed = mcp(a, "press", {"role": "AXButton", "title": "Fixture interrupted press",
+                                  "async": True, "ax_timeout_ms": 250})
+        assert timed["messageTimeoutMs"] == 250 and not timed["verified"], timed
+        timed_result = wait_for(lambda: (r if (r := cli(a, "worker-status", timed["taskId"])).get("terminal") else None),
+                                "explicit messaging timeout returned", seconds=6)
+        assert timed_result["phase"] == "providerError" and timed_result["axStatus"] == -25204, timed_result
+        assert timed_result["messageTimeoutMs"] == 250 and timed_result["providerElapsedMs"] is not None, timed_result
+        assert timed_result["providerElapsedMs"] < 2500, timed_result
+        assert timed_result["requiresAcknowledgment"] and not timed_result["retrySafe"] and not timed_result["timeoutIsCancellation"]
+        assert state()["interruptedPressCount"] == 1, "provider finished before observed timeout"
+        row("explicit 250 ms messaging timeout returned before recipient completed",
+            reason=f"AX={timed_result['axStatus']}, observedMs={timed_result['providerElapsedMs']:.2f}")
+        wait_for(lambda: state()["interruptedPressCount"] == 2, "timed-out recipient completed independently", seconds=8)
+        denied = cli(a, "press", "--role", "AXButton", "--title", "Fixture interrupted press", "--async", success=False)
+        assert denied["code"] == "AX_WORKER_OUTCOME_UNRESOLVED", denied
+        assert command("refresh")["interruptedPressCount"] == 2
+        cli(a, "worker-ack", timed["taskId"], "--accept-uncertainty")
+        row("timed-out action independently completed once and repeat was blocked")
+
 
         # Simulate an interrupted previous claim using only the owned fixture's
         # actual record, after its authoritative binding was released.

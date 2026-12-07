@@ -1,10 +1,21 @@
 # Changelog
 
-The public download is **0.12.2** for macOS 13 and later. Earlier entries document behavior and migration history. For installation, checksums and first use, start with the [0.12.2 release notes](docs/RELEASE_NOTES_0.12.2.md) or the [中文入门说明](README.zh-CN.md).
+This release targets **0.13.0** for macOS 13 and later. Earlier entries document behavior and migration history. For installation, checksums and first use, start with the [0.13.0 release notes](docs/RELEASE_NOTES_0.13.0.md) or the [中文入门说明](README.zh-CN.md).
 
 If you are returning from 0.8.x to operate one window, start with the ordinary `windows` and `focus` commands in the [user guide](docs/USER_GUIDE.md). The strict identity protocol and the explicitly selected practical screenshot interface have their own requirements.
 
-## Unreleased — 0.13.0-dev.8
+## 0.13.0 — 2026-12-07
+
+- Independent named background AX sessions, cooperative window ownership and per-application transaction gates.
+- Scoped native file panels, popup menus, tables, custom web choices and slider value changes.
+- Asynchronous AX receipts with provider return codes, explicit acknowledgment of uncertain outcomes, worker identity and gate diagnostics.
+- Optional explicit scoped async AX messaging timeout (250–10000 ms) and observed provider-call duration. This is not cancellation or a whole-command deadline.
+- Bound retained screenshot baseline pixel storage to four entries and 96 MiB per process. Preserve original resolution and commit baselines only after successful output.
+- Synchronize live-frame publication, failure and stop state. Release retained frames on terminal state, reject late callbacks and fix an allocation failure path in pixel scaling.
+
+The detailed development history below records the features incorporated in this release.
+
+### Development history — 0.13.0-dev.8
 
 - Add range-control CLI and range_control MCP for scoped native AXSlider inspection and semantic value setting by exact AXIdentifier, with paired expected old and desired new values.
 - Require finite numeric range/value, enabled and writable state, reciprocal window ancestry, unchanged identity/state before dispatch and existing transaction checks. No-op equal values; verify exact value and range after dispatch.

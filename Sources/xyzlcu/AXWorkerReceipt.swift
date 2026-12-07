@@ -19,6 +19,8 @@ struct AXWorkerReceipt: Codable {
     var workerPID: Int32?
     var workerProcessStart: String?
     var acknowledgedAt: Date?
+    var messageTimeoutMs: Int?
+    var providerElapsedMs: Double?
 
     var needsAcknowledgment: Bool {
         phase.requiresAcknowledgment && acknowledgedAt == nil
@@ -55,7 +57,10 @@ struct AXWorkerReceipt: Codable {
         try publishPrivateRecord(JSONEncoder().encode(self), to: Self.path)
     }
 
-    static func prepare(session: LockInfo) throws -> Self {
+    static func prepare(session: LockInfo, messageTimeoutMs: Int? = nil) throws -> Self {
+        guard messageTimeoutMs.map(AXMessageTimeout.valid) ?? true else {
+            try fail("Invalid AX messaging timeout.", code: 4)
+        }
         guard let identifier = session.focusSession else { try refuseFocusScope("AX receipt requires a focused session.") }
         // Caller holds both mutation gates. A previous nonterminal receipt
         // may represent a crashed worker or an unresolved provider result.
@@ -67,7 +72,7 @@ struct AXWorkerReceipt: Codable {
         let now = Date()
         let receipt = Self(id: UUID(), session: identifier, targetPID: session.pid,
                            windowID: session.windowId, createdAt: now, updatedAt: now,
-                           phase: .prepared, axStatus: nil, workerPID: nil, workerProcessStart: nil, acknowledgedAt: nil)
+                           phase: .prepared, axStatus: nil, workerPID: nil, workerProcessStart: nil, acknowledgedAt: nil, messageTimeoutMs: messageTimeoutMs, providerElapsedMs: nil)
         try receipt.publish()
         return receipt
     }
@@ -83,7 +88,7 @@ struct AXWorkerReceipt: Codable {
         return receipt
     }
 
-    mutating func transition(to next: AXWorkerPhase, status: Int32? = nil, pid: Int32? = nil) throws {
+    mutating func transition(to next: AXWorkerPhase, status: Int32? = nil, pid: Int32? = nil, providerElapsedMs: Double? = nil) throws {
         guard phase.permitsTransition(to: next), let current = try Self.read(),
               current.id == id, current.session == session,
               current.phase == phase, current.acknowledgedAt == nil, acknowledgedAt == nil else {
@@ -92,6 +97,7 @@ struct AXWorkerReceipt: Codable {
         phase = next
         updatedAt = Date()
         axStatus = status
+        self.providerElapsedMs = providerElapsedMs
         if let pid {
             guard let birth = Self.processStart(pid) else {
                 try fail("Cannot prove AX worker process identity; no further action sent.", code: 6)
@@ -128,6 +134,9 @@ struct AXWorkerReceipt: Codable {
          "acknowledgedAt": acknowledgedAt.map { ISO8601DateFormatter().string(from: $0) } as Any? ?? NSNull(),
          "axStatus": axStatus as Any? ?? NSNull(), "workerPID": workerPID as Any? ?? NSNull(),
          "workerProcessStart": workerProcessStart as Any? ?? NSNull(),
+         "messageTimeoutMs": messageTimeoutMs as Any? ?? NSNull(),
+         "providerElapsedMs": providerElapsedMs as Any? ?? NSNull(),
+         "timeoutIsCancellation": false,
          "recordAgeSeconds": max(0, Date().timeIntervalSince(updatedAt)),
          "createdAt": ISO8601DateFormatter().string(from: createdAt),
          "updatedAt": ISO8601DateFormatter().string(from: updatedAt),

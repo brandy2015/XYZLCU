@@ -1,6 +1,6 @@
-# XYZLCU 0.12.2
+# XYZLCU 0.13.0
 
-[简体中文](README.zh-CN.md) · [User guide](docs/USER_GUIDE.md) · [Release notes](docs/RELEASE_NOTES_0.12.2.md) · [Security](SECURITY.md)
+[简体中文](README.zh-CN.md) · [User guide](docs/USER_GUIDE.md) · [Release notes](docs/RELEASE_NOTES_0.13.0.md) · [Security](SECURITY.md)
 
 XYZLCU lets a terminal or a Model Context Protocol (MCP) client read and operate one macOS window while you use the mouse in another app. Focus mode uses the selected window's Accessibility controls for background edits, clicks and scrolling. An optional animated border shows which window is selected. Requires macOS 13 or later.
 
@@ -14,7 +14,7 @@ If XYZLCU is already connected, you can check its status directly in the chat.
 
 ## Install or upgrade
 
-On the repository’s **Releases** page, open **v0.12.2 → Assets**. Download both `xyzlcu-v0.12.2-macos-universal.zip` and `SHA256SUMS` into the same folder. The ZIP runs on Apple silicon and Intel. You need Python 3 for installation.
+On the repository’s **Releases** page, open **v0.13.0 → Assets**. Download both `xyzlcu-v0.13.0-macos-universal.zip` and `SHA256SUMS` into the same folder. The ZIP runs on Apple silicon and Intel. You need Python 3 for installation.
 
 Open Terminal in the folder containing both downloads. Check the ZIP before extracting it.
 
@@ -22,17 +22,17 @@ Open Terminal in the folder containing both downloads. Check the ZIP before extr
 shasum -a 256 -c SHA256SUMS
 ```
 
-Continue when you see `xyzlcu-v0.12.2-macos-universal.zip: OK`. If the check fails, download both files from the same release again.
+Continue when you see `xyzlcu-v0.13.0-macos-universal.zip: OK`. If the check fails, download both files from the same release again.
 
 ```sh
-unzip xyzlcu-v0.12.2-macos-universal.zip
-cd xyzlcu-v0.12.2-macos-universal
+unzip xyzlcu-v0.13.0-macos-universal.zip
+cd xyzlcu-v0.13.0-macos-universal
 python3 install_pair.py --from-build .
 export PATH="$HOME/.local/bin:$PATH"
 xyzlcu --version
 ```
 
-The expected output is `xyzlcu 0.12.2`. The installer checks the client and core executables and installs them together. The `export` line applies to this terminal session. To use the short command in future zsh sessions, add that line once to `~/.zshrc`, or use `"$HOME/.local/bin/xyzlcu"` as the command.
+The expected output is `xyzlcu 0.13.0`. The installer checks the client and core executables and installs them together. The `export` line applies to this terminal session. To use the short command in future zsh sessions, add that line once to `~/.zshrc`, or use `"$HOME/.local/bin/xyzlcu"` as the command.
 
 Upgrading uses the same installer. To restore the previous complete installation, run `python3 install_pair.py --rollback` from the extracted folder. Reconnect existing MCP sessions after an upgrade or rollback. A running daemon may also need a restart.
 
@@ -70,7 +70,7 @@ The blank document should now contain the example text. Stopping releases the wi
 
 While focus is active, you can switch to another app and keep using your mouse. To move XYZLCU to a second document, run `xyzlcu focus switch --window-id N` before stopping focus. Use a real ID from the window list. A failed switch keeps the previous selection. After switching, run `xyzlcu ax --compact` again if you use numbered control references.
 
-**New in 0.12.2.** Both the CLI and MCP `windows` tool filter by PID, exact app name or bundle ID. `windows` without a filter lists windows across apps. The violet and mint border follows the selected window, clips where other windows cover it and respects Reduce Motion. If the border cannot start, the window stays selected and `focus status` reports `borderStatus` as `unavailable`. Add `--no-border` to `focus start` to disable it.
+**Introduced in 0.12.2.** Both the CLI and MCP `windows` tool filter by PID, exact app name or bundle ID. `windows` without a filter lists windows across apps. The violet and mint border follows the selected window, clips where other windows cover it and respects Reduce Motion. If the border cannot start, the window stays selected and `focus status` reports `borderStatus` as `unavailable`. Add `--no-border` to `focus start` to disable it.
 
 ## Connect an MCP client
 

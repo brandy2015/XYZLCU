@@ -168,7 +168,7 @@ func namedAXWrite(_ element: AXUIElement, text: String, replaceAll: Bool,
 private let inheritedFocusFD: Int32 = 198
 private let inheritedAppFD: Int32 = 199
 
-func launchScopedPressWorker(executable: String, argv: [String], environment: [String: String]) throws {
+func launchScopedPressWorker(executable: String, argv: [String], environment: [String: String], messageTimeoutMs: Int? = nil) throws {
     guard let focus = activeFocusMutationFD, let app = activeAppMutationFD else {
         try refuseFocusScope("Asynchronous AX press requires active focused transaction locks.")
     }
@@ -194,7 +194,7 @@ func launchScopedPressWorker(executable: String, argv: [String], environment: [S
         try fail("Cannot configure inherited AX worker descriptors.", code: 6)
     }
     guard let session = commandFocusLock else { try refuseFocusScope("Missing focused worker session.") }
-    var receipt = try AXWorkerReceipt.prepare(session: session)
+    var receipt = try AXWorkerReceipt.prepare(session: session, messageTimeoutMs: messageTimeoutMs)
     var workerEnvironment = environment
     workerEnvironment["XYZLCU_AX_WORKER_ID"] = receipt.id.uuidString
     let arguments = ([executable] + argv).map { strdup($0) } + [nil]
