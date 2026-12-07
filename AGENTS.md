@@ -22,3 +22,5 @@ Async AXPress may return taskId; query worker-status or MCP worker_status in the
 Worker status diagnostics in 0.13.0-dev.5 are point-in-time observations, not cancellation or authorization. Do not signal real worker/target processes or force-release locks. Use independent target readback and preserve uncertain results. See docs/validation/AX_WORKER_EXIT_DIAGNOSTICS.md.
 
 The bounded stress runner supports 50 test clients; see docs/validation/AGENT_SCALE_SOAK.md for exact reproduction. Only run it against owned disposable fixtures. RSS and latency samples are diagnostics, not proof of leak-free operation or a production SLA.
+
+Native table_rows requires an exact known AXIdentifier, bounded page inspection and an explicit zero-based index with exact first-cell text for visible selection. Scroll then reobserve; never select an ambiguous duplicate record or replay an unverified dispatch. See docs/validation/SCOPED_TABLE_ROWS.md.

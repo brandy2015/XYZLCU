@@ -49,7 +49,7 @@ func option(_ name: String) -> String? {
 }
 /// Validate before consuming any options: an absent/empty value must never eat the next flag.
 func validateOptionValues(_ argv: [String]) throws {
-    let valued: Set<String> = ["--app", "--at", "--delay", "--depth", "--display", "--duration", "--expect-front", "--focus", "--format", "--h", "--hold", "--id", "--index", "--item", "--label", "--limit", "--max", "--max-nodes", "--max-side", "--nth", "--path", "--permission", "--pid", "--popup", "--quality", "--ref", "--region", "--role", "--scale", "--since", "--speed", "--subrole", "--timeout", "--title", "--via", "--w", "--window", "--window-id", "--window-title", "--worker-window-id", "--location", "--filename", "--select-path", "--row-select-path", "--expand-path", "--confirm-path", "--out", "-o"]
+    let valued: Set<String> = ["--app", "--at", "--delay", "--depth", "--display", "--duration", "--expect-front", "--focus", "--format", "--h", "--hold", "--id", "--index", "--item", "--label", "--limit", "--max", "--max-nodes", "--max-side", "--nth", "--path", "--permission", "--pid", "--popup", "--quality", "--ref", "--region", "--role", "--scale", "--since", "--speed", "--subrole", "--timeout", "--title", "--via", "--w", "--window", "--window-id", "--window-title", "--worker-window-id", "--location", "--filename", "--select-path", "--row-select-path", "--expand-path", "--confirm-path", "--table-id", "--row-offset", "--row-limit", "--select-index", "--expected-cell", "--scroll-fraction", "--out", "-o"]
     let end = argv.firstIndex(of: "--") ?? argv.endIndex
     var i = 1
     while i < end {
@@ -3246,6 +3246,9 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
   click-el "App" --role AXButton --title 保存 [--click] [--right] [--double]
   click-el --ref N ["App"]   按上一次 ax --compact 的编号点（需要守护进程）
   wait "App" --title X [--role R] [--timeout 5] [--gone]   |   wait 毫秒 | sleep 毫秒
+  table-rows --table-id ID [--row-offset N --row-limit N]
+  table-rows --table-id ID --select-index N --expected-cell TEXT
+  table-rows --table-id ID --scroll-fraction F
   worker-status [TASK_UUID]   Inspect latest scoped async AX receipt (not business success)
   worker-ack TASK_UUID --accept-uncertainty
                               Acknowledge unresolved receipt only; no retry or cancellation
@@ -3280,7 +3283,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
             XYZLCU_PNG=imageio 用系统 PNG 编码器；XYZLCU_PNG_LEVEL 压缩级别 1–9（默认 1）
             XYZLCU_CONNECT_WAIT_MS 守护进程正在启动时最多等多久（默认 3000）；XYZLCU_CORE 客户端调用的主程序路径
 """
-let version = "0.13.0-dev.5"
+let version = "0.13.0-dev.6"
 var inBatch = false
 let startedAt = Date()
 
@@ -3327,12 +3330,13 @@ func execute(_ argv: [String]) throws {
     defer { commandFocusLock = nil }
     try enforceNamedSession(argv, focus: commandFocusLock)
     let focusedWrites: Set<String> = ["click", "click-el", "scroll", "type", "key",
-        "set-text", "settext", "insert", "press", "select", "scroll-to", "file-panel"]
+        "set-text", "settext", "insert", "press", "select", "scroll-to", "file-panel", "table-rows"]
     let options = argv.prefix { $0 != "--" }
     let readOnlyPanel = verb == "file-panel" &&
         Set(options).isDisjoint(with: ["--location", "--filename", "--select-path", "--row-select-path", "--expand-path", "--confirm-path", "--cancel"])
+    let readOnlyTable = verb == "table-rows" && !options.contains("--select-index") && !options.contains("--scroll-fraction")
     let needsTransaction = commandFocusLock != nil && verb.map(focusedWrites.contains) == true &&
-        !readOnlyPanel && !changesLock
+        !readOnlyPanel && !readOnlyTable && !changesLock
     let transactionFD = try needsTransaction ? acquireLockMutation() : nil
     defer { if let transactionFD { close(transactionFD) } }
     // Preserve existing stale-target error precedence. The command will still
@@ -4321,6 +4325,27 @@ case "press":
         if route != "ax-press-async" { row.merge(bgAXVerification(t, before: pressBefore)) { _, new in new } }
         bgOut(t, route, row)
     } else { out(row) }
+case "table-rows":
+    guard let session = commandFocusLock, let id = option("--table-id") else {
+        try refuseFocusScope("table-rows requires a focused window and exact --table-id.")
+    }
+    let rawOffset = option("--row-offset"), rawLimit = option("--row-limit")
+    let rawIndex = option("--select-index"), expected = option("--expected-cell")
+    let rawFraction = option("--scroll-fraction")
+    guard let offset = Int(rawOffset ?? "0"), let limit = Int(rawLimit ?? "20"),
+          offset >= 0, (1...50).contains(limit),
+          (rawIndex == nil) == (expected == nil),
+          rawIndex == nil || Int(rawIndex ?? "").map({ $0 >= 0 }) == true,
+          rawFraction == nil || Double(rawFraction ?? "").map({ $0.isFinite && (0...1).contains($0) }) == true,
+          rawIndex == nil || rawFraction == nil,
+          (rawIndex == nil && rawFraction == nil) || (rawOffset == nil && rawLimit == nil) else {
+        try fail("Invalid table page or selection arguments.", code: 4)
+    }
+    try rejectUnknownOptions("table-rows")
+    guard args.isEmpty else { try fail("table-rows accepts no positional arguments.", code: 4) }
+    let target = try bgTarget()
+    bgOut(target, "ax-scoped-table", try scopedTableRows(target: target, session: session, identifier: id,
+        offset: offset, limit: limit, selectIndex: rawIndex.flatMap(Int.init), expected: expected, scrollFraction: rawFraction.flatMap(Double.init)))
 case "file-panel":
     let location = option("--location"), filename = option("--filename"),
         selectPath = option("--select-path"), rowSelectPath = option("--row-select-path"), expandPath = option("--expand-path"), confirmPath = option("--confirm-path")
@@ -4953,6 +4978,12 @@ func mcpTools() -> [[String: Any]] {
             "location": s, "filename": s, "select_path": s, "row_select_path": s, "expand_path": s, "confirm_path": s,
             "cancel": b, "assert_no_contention": b
          ]], "annotations": ["readOnlyHint": false, "destructiveHint": true]],
+        ["name": "table_rows",
+         "description": "Inspect a bounded native AXTable row page by exact AXIdentifier; or select one visible row by zero-based index and exact first-cell text; or set that table's vertical scroll fraction. Actions are mutually exclusive.",
+         "inputSchema": ["type": "object", "additionalProperties": false, "required": ["table_id"], "properties": [
+            "table_id": s, "row_offset": integer, "row_limit": integer, "select_index": integer,
+            "expected_cell": s, "scroll_fraction": n
+         ]], "annotations": ["readOnlyHint": false, "destructiveHint": true]],
         t("scroll_to", "Reveal a matching control using AX scrolling and bounded traversal.", ["role": s, "title": s, "contains": b, "window": s, "index": integer]),
         t("wait_text", "Poll AX text/value until substring appears, or disappears with gone.", ["text": s, "timeout": n, "gone": b], ["text"], readOnly: true),
         t("click", "Click x,y. Locked coordinates are window-relative; AX/pid routes preserve pointer.", ["x": n, "y": n, "right": b, "double": b, "hold": n, "via": s], ["x", "y"]),
@@ -5134,6 +5165,22 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
         argv = ["press"] + target()
         for k in ["role", "title", "nth", "window"] { if let v = str(k) { argv += ["--\(k)", v] } }
         for k in ["list", "async"] where on(k) { argv.append("--\(k)") }
+    case "table_rows":
+        guard Set(a.keys).isSubset(of: ["table_id", "row_offset", "row_limit", "select_index", "expected_cell", "scroll_fraction"]),
+              let id = a["table_id"] as? String, !id.isEmpty else { return text("Exact table_id required.", true) }
+        argv = ["table-rows", "--table-id", id]
+        for key in ["row_offset", "row_limit", "select_index", "scroll_fraction"] {
+            if let raw = a[key] {
+                guard let value = raw as? NSNumber, CFGetTypeID(value) != CFBooleanGetTypeID() else {
+                    return text("Invalid numeric table argument.", true)
+                }
+                argv += ["--" + key.replacingOccurrences(of: "_", with: "-"), value.stringValue]
+            }
+        }
+        if let raw = a["expected_cell"] {
+            guard let value = raw as? String, !value.isEmpty else { return text("Invalid expected_cell.", true) }
+            argv += ["--expected-cell", value]
+        }
     case "file_panel":
         guard Set(a.keys).isSubset(of: ["location", "filename", "select_path", "row_select_path", "expand_path", "confirm_path", "cancel", "assert_no_contention"]) else {
             return text("file_panel accepts only one action in the active focus session.", true)
@@ -5218,7 +5265,7 @@ func mcpServe() -> Never {
         case "tools/list":
             let tools = mcpTools()
             let allowed: Set<String> = ["focus", "focus_status", "check", "screenshot", "observe", "apps", "windows", "cursor",
-                "ax", "find", "click_element", "set_text", "press", "worker_status", "select_popup_item", "file_panel", "scroll_to", "wait_text", "xyzlcu"]
+                "ax", "find", "click_element", "set_text", "press", "worker_status", "select_popup_item", "file_panel", "table_rows", "scroll_to", "wait_text", "xyzlcu"]
             send(["jsonrpc": "2.0", "id": id, "result": ["tools": namedAgentSession == nil ? tools : tools.filter { allowed.contains($0["name"] as? String ?? "") }]])
         case "tools/call":
             let name = params["name"] as? String ?? ""

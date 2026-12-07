@@ -113,3 +113,5 @@ Typed busy errors SESSION_TRANSACTION_BUSY and APP_TRANSACTION_BUSY mean the tra
 Use worker-status TASK_UUID or MCP worker_status to inspect the latest scoped asynchronous receipt. A provider return is not business verification. See [receipt lifecycle and limitations](validation/AX_WORKER_RECEIPTS.md).
 
 worker-status also reports worker birth identity, advisory receipt age and separate nonblocking gate probes. These diagnostics do not prove responsiveness, provider cancellation or authorization to act. See [exit diagnostics](validation/AX_WORKER_EXIT_DIAGNOSTICS.md).
+
+Use table-rows or MCP table_rows for a proven native table AXIdentifier. Inspect, scroll, and select are separate operations. Selection requires a provider-visible zero-based index and exact first-cell text; see [scope and limits](validation/SCOPED_TABLE_ROWS.md).
