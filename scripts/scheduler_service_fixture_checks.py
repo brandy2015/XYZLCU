@@ -1,0 +1,136 @@
+"""Exercise real same-account service and pacing on disposable named fixtures."""
+import json
+import os
+import socket
+import subprocess
+import time
+import uuid
+from pathlib import Path
+
+
+def check_service(core, env, work, names, command, state, refresh_second, row):
+    local_env={k:v for k,v in env.items() if not k.startswith("XYZLCU_")}
+    local_env.update(XYZLCU_DAEMON="0",XYZLCU_AUTO_RESTART="0")
+    root=Path.home()/".xyzlcu"
+    path=root/"scheduler.sock"
+    assert not path.exists(), "Existing scheduler service; refusing fixture interference"
+    prefix="sv-"+uuid.uuid4().hex[:10]
+    records=[]
+    def plan(suffix, entries, **kw):
+        id=prefix+"-"+suffix
+        record=root/"scheduler-history"/(id+".json")
+        assert not record.exists()
+        records.append(record)
+        return {"batch_id":id,"slots":1,"timeout_ms":5000,
+                "tasks":[{"id":f"t{i}","session":names[s],"argv":a} for i,(s,a) in enumerate(entries)],**kw}
+    def write(suffix,value):
+        return plan(suffix,[(2,["set-text","--id","xyzlcu-fixture-text-0","--",value])])
+    def request(op, p=None):
+        data={"op":op}
+        if p is not None:data["plan"]=p
+        with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as c:
+            c.settimeout(4)
+            c.connect(str(path))
+            c.sendall(json.dumps(data).encode());c.shutdown(socket.SHUT_WR)
+            response=b""
+            while True:
+                b=c.recv(65536)
+                if not b:break
+                response+=b
+                assert len(response)<=65536
+        assert response, ("empty service reply",op, data.get("plan",{}).get("batch_id"))
+        return json.loads(response)
+    def until(pred,timeout=4):
+        end=time.monotonic()+timeout
+        while True:
+            if pred():return
+            assert time.monotonic()<end, "service fixture timeout"
+            time.sleep(.02)
+    def start():
+        p=subprocess.Popen([str(core.with_name("xyzlcu")),"schedule-service"],env=local_env,
+                           stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
+        until(lambda:path.exists() and p.poll() is None)
+        assert request("status")["ok"]
+        helper=Path(__file__).with_name("scheduler_client.py")
+        status=subprocess.run(["python3",str(helper),"status"],env=local_env,
+                              capture_output=True,text=True,timeout=6)
+        assert status.returncode==0 and json.loads(status.stdout)["ok"],status
+        return p
+    def cleanup(p):
+        if p.poll() is None:
+            try:request("stop")
+            except (OSError,ValueError):pass
+            try:p.wait(timeout=8)
+            except subprocess.TimeoutExpired:
+                p.terminate();p.wait(timeout=8)
+        p.stderr.close()
+    def paused(suffix):
+        armed=command("pause-first-read")
+        expected=armed["cardReadCount"]+1
+        p=plan(suffix,[(0,["wait-text","Missing service fixture","--gone","--timeout","0"])])
+        return p,expected,work/f"release-read-{expected}"
+    try:
+        # Exact AX replacements followed by independent readback. The next
+        # same-PID task is deliberately delayed after verified completion.
+        p=plan("pace",[(2,["set-text","--id","xyzlcu-fixture-text-0","--","paced first"]),
+                       (2,["set-text","--id","xyzlcu-fixture-text-0","--","paced second"])],
+               interaction_interval_ms=250)
+        r=subprocess.run([str(core),"schedule"],env=local_env,input=json.dumps(p),text=True,capture_output=True,timeout=8)
+        result=json.loads(r.stdout)
+        assert r.returncode==0,result
+        a,b=result["results"]
+        assert b["startedMs"]-a["finishedMs"]>=250,result
+        assert refresh_second()["text"][0]=="paced second"
+        row("verified AX writes enforce deterministic post-completion interval")
+        service=start()
+        try:
+            duplicate=subprocess.run([str(core),"schedule-service"],env=local_env,capture_output=True,text=True,timeout=3)
+            assert duplicate.returncode!=0
+            # A partial client cannot hold admission indefinitely.
+            with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as stalled:
+                stalled.settimeout(4);stalled.connect(str(path));stalled.sendall(b"{")
+                begin=time.monotonic()
+                status=request("status")
+                assert status["active"] is None,status
+                assert time.monotonic()-begin<2.5
+        except Exception:
+            cleanup(service);raise
+        first,expected,release=paused("active")
+        try:
+            assert request("submit",first)["accepted"]
+            until(lambda:state()["cardReadCount"]==expected,1.5)
+            batches=[write(f"q{i}",f"service {i}") for i in range(8)]
+            for item in batches:
+                assert request("submit",item)["accepted"]
+            assert request("submit",batches[0])["code"]=="DUPLICATE_ID"
+            overflow=write("overflow","must not write")
+            assert request("submit",overflow)["code"]=="QUEUE_FULL"
+            assert request("status")["queued"]==[p["batch_id"] for p in batches]
+            release.touch()
+            until(lambda:request("status")["active"] is None and not request("status")["queued"],6)
+            assert refresh_second()["text"][0]=="service 7"
+            assert request("stop")["accepting"] is False
+            assert service.wait(timeout=5)==0
+            assert not path.exists()
+            row("independent same-account clients share bounded FIFO; singleton, slow-input and overload protection")
+        finally:
+            release.touch();cleanup(service)
+        service=start()
+        first,expected,release=paused("stop")
+        try:
+            assert request("submit",first)["accepted"]
+            until(lambda:state()["cardReadCount"]==expected,1.5)
+            queued=write("discard","must not write")
+            assert request("submit",queued)["accepted"]
+            response=request("stop")
+            assert response["active"]==first["batch_id"] and response["discarded"]==[queued["batch_id"]],response
+            assert service.poll() is None
+            release.touch()
+            assert service.wait(timeout=6)==0
+            assert not records[-1].exists() and refresh_second()["text"][0]=="service 7"
+            row("explicit stop discards queued work without terminating active batch")
+        finally:
+            release.touch();cleanup(service)
+    finally:
+        for p in records:
+            if p.exists():p.unlink()
