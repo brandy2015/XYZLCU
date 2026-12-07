@@ -4,7 +4,12 @@ This release targets **0.13.0** for macOS 13 and later. Earlier entries document
 
 If you are returning from 0.8.x to operate one window, start with the ordinary `windows` and `focus` commands in the [user guide](docs/USER_GUIDE.md). The strict identity protocol and the explicitly selected practical screenshot interface have their own requirements.
 
-## Unreleased — 0.14.0-dev.2
+## Unreleased — 0.14.0-dev.3
+
+- Bound async AXPress path discovery to 20,000 distinct scheduled nodes, 1,024 children per parent and 64 indices. Refuse incomplete discovery before a new worker receipt; worker reads one exact child per path step and rejects malformed, over-budget or cyclic paths.
+- 125 unit tests, 32 agent-session and 4 over-width fixture checks passed; two external pointer comparisons skipped. Initial mutation search remains a separate next milestone. See docs/validation/BOUNDED_ASYNC_AX_PATH.md.
+
+### Development history — 0.14.0-dev.2
 
 - Bound observation-only child reads to 256 entries per node, content discovery to 2500 distinct scheduled nodes and compact projection to 5000. Deduplicate before scheduling; expose resourcePartial and suppress unchanged snapshot claims for resource-partial results.
 - Actual native 300-button view and focus-read regression passed (one external desktop comparison skipped). Existing mutation searches are unchanged; see docs/validation/BOUNDED_AX_OBSERVATION.md.

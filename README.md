@@ -9,7 +9,7 @@ XYZLCU lets a terminal or a Model Context Protocol (MCP) client read and operate
 | Channel | Version | Status |
 | --- | --- | --- |
 | [Stable release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.13.0) | 0.13.0 | Published; use this for production and installation instructions below |
-| [Development](https://github.com/brandy2015/XYZLCU/tree/feature/0140-bounded-ax-observe) | 0.14.0-dev.2 | Debug-compiled and targeted tests passed; not released or installed as the stable binary |
+| [Development](https://github.com/brandy2015/XYZLCU/tree/feature/0140-bounded-async-path) | 0.14.0-dev.3 | Debug-compiled and targeted tests passed; not released or installed as the stable binary |
 | Platform | macOS 13+ | Universal arm64/x86_64 build; tested on Apple silicon, not Intel hardware |
 
 ### What XYZLCU can do today (stable 0.13.0)
@@ -37,25 +37,25 @@ XYZLCU is a local macOS CLI/MCP accessibility controller, not a general remote d
 
 Use a different session name and real window ID for each agent. Replace placeholders using the actual window list. Stop only the binding you created.
 
-\`\`\`sh
+```sh
 XYZLCU_SESSION=agent-a xyzlcu windows --app com.apple.TextEdit
 XYZLCU_SESSION=agent-a xyzlcu focus start --window-id ACTUAL_WINDOW_ID --no-border
 XYZLCU_SESSION=agent-a xyzlcu observe
 XYZLCU_SESSION=agent-a xyzlcu mcp-config
 XYZLCU_SESSION=agent-a xyzlcu focus stop
-\`\`\`
+```
 
 | CLI | Dedicated MCP tool | Purpose |
 | --- | --- | --- |
-| \`focus status\` | \`focus_status\` | Inspect current binding |
-| \`observe\` | \`observe\` | Read live controls |
-| \`file-panel\` | \`file_panel\` | Inspect and operate a proven attached panel |
-| \`table-rows\` | \`table_rows\` | Page, scroll or select native table rows |
-| \`web-choice\` | \`web_choice\` | Choose an exact group item and verify state |
-| \`range-control\` | \`range_control\` | Inspect or set a native slider |
-| \`press --async --ax-timeout-ms 250\` | \`press\` (\`async: true\`, \`ax_timeout_ms: 250\`) | Optional explicit scoped AX message timeout |
-| \`worker-status TASK_UUID\` | \`worker_status\` | Inspect retained async result |
-| \`worker-ack TASK_UUID --accept-uncertainty\` | CLI | Acknowledge uncertainty after separate target inspection; not success or replay permission |
+| `focus status` | `focus_status` | Inspect current binding |
+| `observe` | `observe` | Read live controls |
+| `file-panel` | `file_panel` | Inspect and operate a proven attached panel |
+| `table-rows` | `table_rows` | Page, scroll or select native table rows |
+| `web-choice` | `web_choice` | Choose an exact group item and verify state |
+| `range-control` | `range_control` | Inspect or set a native slider |
+| `press --async --ax-timeout-ms 250` | `press` (`async: true`, `ax_timeout_ms: 250`) | Optional explicit scoped AX message timeout |
+| `worker-status TASK_UUID` | `worker_status` | Inspect retained async result |
+| `worker-ack TASK_UUID --accept-uncertainty` | CLI | Acknowledge uncertainty after separate target inspection; not success or replay permission |
 
 See the linked contracts for required identifiers and parameters before sending actions. Never guess IDs, force a disabled control, steal another agent's binding, or infer that a timeout means no action occurred.
 
@@ -79,8 +79,9 @@ The 50-client test is not 50 independent applications or a 24-hour soak. Recipie
 | Milestone | Status | Scope / evidence |
 | --- | --- | --- |
 | MCP stdio input framing | Implemented in dev.1 | 1 MiB per LF-delimited input, 16 KiB reads; discard oversized lines, reject invalid UTF-8 and incomplete EOF, recover next request; 120 unit tests and 1,000 ordered pings passed. [Validation](https://github.com/brandy2015/XYZLCU/blob/e5f3304e73943e39d183e1516196a950a5b18777/docs/validation/BOUNDED_MCP_FRAMING.md) |
-| AX observation budget | Implemented in dev.2 | Up to 256 children per node, 2,500 discovery nodes and 5,000 compact nodes, deduplication before scheduling. \`resourcePartial\` marks incomplete results and suppresses unchanged snapshot claims. 122 unit tests, 9/9 wide-view checks, 9 focus-read checks passed/1 skipped. [Validation](https://github.com/brandy2015/XYZLCU/blob/e5f3304e73943e39d183e1516196a950a5b18777/docs/validation/BOUNDED_AX_OBSERVATION.md) |
-| Mutation search budgets and full AX traversal | Next | Bound search, async path lookup and legacy dump without authorizing actions from incomplete results |
+| AX observation budget | Implemented in dev.2 | Up to 256 children per node, 2,500 discovery nodes and 5,000 compact nodes, deduplication before scheduling. `resourcePartial` marks incomplete results and suppresses unchanged snapshot claims. 122 unit tests, 9/9 wide-view checks, 9 focus-read checks passed/1 skipped. [Validation](https://github.com/brandy2015/XYZLCU/blob/e5f3304e73943e39d183e1516196a950a5b18777/docs/validation/BOUNDED_AX_OBSERVATION.md) |
+| Async AX path budget | Implemented in dev.3 | 20,000 distinct scheduled nodes, 1,024 children per parent, 64 indices; worker reads one exact child per step. 125 unit tests, 32 agent-session and 4 over-width checks passed, 2 pointer comparisons skipped. [Validation](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-async-path/docs/validation/BOUNDED_ASYNC_AX_PATH.md) |
+| Remaining mutation searches and full AX traversal | Next | Bound initial target search and legacy dump without authorizing actions from incomplete results |
 | End-to-end execution budgets | Planned | Deadline-aware phases, timeout diagnostics and safe recovery; no provider cancellation guarantee |
 | Task scheduler | Planned | Per-agent queue, priority, dependencies, resource limits, cancellation before dispatch and uncertain outcome handling |
 | MCP transport hardening | Planned | Daemon socket framing, slow/incomplete sender handling and schema/connection recovery |
@@ -88,7 +89,7 @@ The 50-client test is not 50 independent applications or a 24-hour soak. Recipie
 | App-specific adapters | Planned | Dynamic web forms, Safari/Finder/Xcode/Chrome compatibility, provider-supported semantic reordering |
 | Resource and release validation | Planned | TSan, Instruments, long-run capture/MCP/AX tests, Intel runtime verification, Developer ID notarization and signed update validation |
 
-The current development branch has targeted Debug validation, not a new release or complete release regression. See [CHANGELOG](CHANGELOG.md) and the development [changelog](https://github.com/brandy2015/XYZLCU/blob/e5f3304e73943e39d183e1516196a950a5b18777/CHANGELOG.md).
+The current development branch has targeted Debug validation, not a new release or complete release regression. See [CHANGELOG](CHANGELOG.md) and the development [changelog](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-async-path/CHANGELOG.md).
 
 ### Boundaries and roadmap
 

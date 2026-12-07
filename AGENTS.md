@@ -38,3 +38,5 @@ The 0.14.0 development observe/compact paths use bounded child prefixes. resourc
 ## Documentation maintenance
 
 For each implemented capability or release milestone, update both README.md and README.zh-CN.md status/capability tables, link the actual validation evidence, and distinguish stable release, development branch, planned work, failed/skipped checks, and unverified environments. Keep installation instructions tied to the published release. Never imply a development feature is already shipped.
+
+0.14.0-dev.3 async path discovery refuses over-width or unavailable child arrays before creating a worker; it is not a guarantee that every mutation search is bounded. Never weaken scope or force input on a budget refusal. See docs/validation/BOUNDED_ASYNC_AX_PATH.md.

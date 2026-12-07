@@ -3217,13 +3217,7 @@ func deepAXPress(_ context: DeepAXContext, _ query: DeepAXQuery, el: AXUIElement
         // AXPress alive while its native menu tracks; it inherits no client/daemon pipes.
         let process = Process()
         process.executableURL = Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])
-        var queue: [(AXUIElement, [Int])] = [(context.root, [])], head = 0, path: [Int]? = nil
-        while head < queue.count && head < 20000 {
-            let (candidate, indexes) = queue[head]; head += 1
-            if CFEqual(candidate, el) { path = indexes; break }
-            queue += children(candidate).enumerated().map { ($0.element, indexes + [$0.offset]) }
-        }
-        guard let path = path else { try fail("Cannot resolve a stable AX path for asynchronous press", code: 5) }
+        let path = try boundedAsyncAXPath(root: context.root, target: el)
         let argv = ["__ax-press", "--pid", String(context.app.processIdentifier), "--path", path.map(String.init).joined(separator: ","),
                     "--role", str(el, kAXRoleAttribute) ?? "", "--label", label(el)] + (context.background.map { ["--worker-window-id", String($0.windowId)] } ?? [])
         process.arguments = argv
@@ -3372,7 +3366,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
             XYZLCU_PNG=imageio 用系统 PNG 编码器；XYZLCU_PNG_LEVEL 压缩级别 1–9（默认 1）
             XYZLCU_CONNECT_WAIT_MS 守护进程正在启动时最多等多久（默认 3000）；XYZLCU_CORE 客户端调用的主程序路径
 """
-let version = "0.14.0-dev.2"
+let version = "0.14.0-dev.3"
 var inBatch = false
 let startedAt = Date()
 
@@ -4349,14 +4343,7 @@ case "__ax-press":
     do {
     let path = option("--path") ?? "", role = option("--role") ?? "", expectedLabel = option("--label") ?? ""
     let (root, _) = try axRoot(nil)
-    var el = root
-    if !path.isEmpty {
-        for component in path.split(separator: ",", omittingEmptySubsequences: false) {
-            let kids = children(el)
-            guard let index = Int(component), kids.indices.contains(index) else { try fail("Asynchronous AX target disappeared", code: 4) }
-            el = kids[index]
-        }
-    }
+    let el = try resolveBoundedAsyncAXPath(root: root, encoded: path)
     guard str(el, kAXRoleAttribute) == role, label(el) == expectedLabel else { try fail("Asynchronous AX target changed; action refused", code: 4) }
     if let wid = workerWindowId {
         if let current = readLock(), current.windowId != wid || current.pid != commandTargetPid {
