@@ -86,6 +86,7 @@ def run_test(directory):
             ("file-panel", "--cancel"),
             ("table-rows", "--table-id", "fixture", "--select-index", "0", "--expected-cell", "fixture"),
             ("table-rows", "--table-id", "fixture", "--scroll-fraction", "1"),
+            ("web-choice", "--web-group", "Options", "--item", "Annual", "--before-title", "Monthly", "--after-title", "Annual"),
             ("file-panel", "--row-select-path", "/tmp/review.png"),
             ("file-panel", "--confirm-path", "/tmp/review.png"),
             ("select", "--popup", "Duration", "--item", "1 year"),

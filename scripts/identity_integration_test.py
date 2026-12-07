@@ -137,8 +137,13 @@ try:
     require(all(RUN in title for title in initial["titles"]), "fixture nonce absent")
     row("NSWorkspace background fixture launch reports two windows and nonce titles")
     _, after = parsed([HOST, "snapshot"])
-    require(before["frontmostPID"] == after["frontmostPID"] and after["frontmostPID"] != initial["pid"], "fixture changed frontmost app")
-    row("background launch preserves frontmost app")
+    if sys.argv[2:] == ["--web-controls"] and before["frontmostPID"] != after["frontmostPID"]:
+        require(after["frontmostPID"] != initial["pid"] and initial["everFrontmost"] is False,
+                "web fixture became frontmost")
+        row("background launch preserves frontmost app", "SKIP", "external foreground changed; owned fixture not frontmost in sampled state")
+    else:
+        require(before["frontmostPID"] == after["frontmostPID"] and after["frontmostPID"] != initial["pid"], "fixture changed frontmost app")
+        row("background launch preserves frontmost app")
     pointer_still = before["pointerX"] == after["pointerX"] and before["pointerY"] == after["pointerY"]
     row("pointer position unchanged across launch", "PASS" if pointer_still else "SKIP", "" if pointer_still else "external pointer contention; fixture sends no pointer events")
 
@@ -146,6 +151,10 @@ try:
         from agent_session_fixture_checks import check_agent_sessions
         check_agent_sessions(CORE, ENV, WORK, APP, HOST, initial, fixture_command, state, row, wait_for, run,
                              stress=sys.argv[2:] == ["--agent-stress"])
+        raise SystemExit(0)
+    if sys.argv[2:] == ["--web-controls"]:
+        from web_controls_fixture_checks import check_web_controls
+        check_web_controls(CORE, ENV, initial, fixture_command, state, row, wait_for, parsed)
         raise SystemExit(0)
     if sys.argv[2:] == ["--table-rows"]:
         from table_rows_fixture_checks import check_table_rows
@@ -342,7 +351,7 @@ finally:
               "executor": globals().get("capabilities", {}).get("executor", {}),
               "notes": ["Injected stale expected timestamp is not observed OS PID reuse.", "Fixture generation protocol is isolated test evidence, not shipping content authority."]}
     suite = {"--perf": "perf", "--capture-perf": "capture-perf", "--text-wait-perf": "text-wait-perf", "--focus": "focus",
-             "--focus-reads": "focus-reads", "--diff-retry": "diff-retry", "--lock-capture": "lock-capture", "--agent-sessions": "agent-sessions", "--agent-stress": "agent-stress", "--file-panel": "file-panel", "--table-rows": "table-rows"}.get(
+             "--focus-reads": "focus-reads", "--diff-retry": "diff-retry", "--lock-capture": "lock-capture", "--agent-sessions": "agent-sessions", "--agent-stress": "agent-stress", "--file-panel": "file-panel", "--table-rows": "table-rows", "--web-controls": "web-controls"}.get(
         next(iter(sys.argv[2:]), None), "identity")
     report_path = Path(os.environ.get("XYZLCU_INTEGRATION_REPORT", str(ROOT / f"build/{suite}-integration-results.json")))
     report_path.parent.mkdir(parents=True, exist_ok=True)

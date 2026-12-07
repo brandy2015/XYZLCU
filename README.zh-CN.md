@@ -142,3 +142,5 @@ XYZLCU 受 [LCU](https://github.com/amontlabs/lcu) 启发并独立实现。参�
 0.13.0-dev.5 增加 [工作进程异常退出与锁诊断](docs/validation/AX_WORKER_EXIT_DIAGNOSTICS.md)，真实测试表明工作进程退出后目标仍可能完成原操作，不能自动重试。
 
 0.13.0-dev.6 新增 [原生表格定向控制](docs/validation/SCOPED_TABLE_ROWS.md)，支持分页、独立滚动和可见行精确选择。相同文本的重复业务记录不能仅靠行索引确定身份。
+
+0.13.0-dev.7 新增 [自定义网页菜单定向选择](docs/validation/SCOPED_WEB_CHOICE.md)，限定已打开的有名组、准确按钮及独立状态回读，不注入网页脚本。

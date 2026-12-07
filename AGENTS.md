@@ -24,3 +24,5 @@ Worker status diagnostics in 0.13.0-dev.5 are point-in-time observations, not ca
 The bounded stress runner supports 50 test clients; see docs/validation/AGENT_SCALE_SOAK.md for exact reproduction. Only run it against owned disposable fixtures. RSS and latency samples are diagnostics, not proof of leak-free operation or a production SLA.
 
 Native table_rows requires an exact known AXIdentifier, bounded page inspection and an explicit zero-based index with exact first-cell text for visible selection. Scroll then reobserve; never select an ambiguous duplicate record or replay an unverified dispatch. See docs/validation/SCOPED_TABLE_ROWS.md.
+
+web_choice requires an already-open exact labelled group and a unique separate old/new state-button title. Observe the target, never replay an uncertain action, and verify the business effect separately. See docs/validation/SCOPED_WEB_CHOICE.md.

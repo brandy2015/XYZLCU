@@ -1,5 +1,6 @@
 // Owned integration fixture. Never activates itself and never posts input events.
 import AppKit
+import WebKit
 import UniformTypeIdentifiers
 
 // Some applications expose the caption of a clickable card as a separate AXStaticText.
@@ -19,6 +20,12 @@ final class FixtureCard: NSView {
 }
 
 final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, NSTableViewDataSource, NSTableViewDelegate {
+    var fixtureWeb: WKWebView?
+    var webSelection = ""
+    var webSelectionCount = 0
+    var webToggleCount = 0
+    var webDecoyCount = 0
+    var webRefreshSerial = 0
     var fixtureTable: NSTableView?
     var tableCallbacks = 0
     var tableReversed = false
@@ -156,6 +163,9 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
             "interruptedPressCount": interruptedPressCount,
             "tableSelectedIndices": fixtureTable.map { Array($0.selectedRowIndexes) } ?? [],
             "tableCallbacks": tableCallbacks,
+            "webSelection": webSelection, "webSelectionCount": webSelectionCount, "webToggleCount": webToggleCount,
+            "webDecoyCount": webDecoyCount, "webRefreshSerial": webRefreshSerial,
+
             "filePanelVisible": filePanel?.isVisible ?? false,
             "filePanelURLs": filePanel?.urls.map { $0.standardizedFileURL.path } ?? [],
             "filePanelSelectionCallbacks": filePanelSelectionCallbacks,
@@ -216,6 +226,59 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
             CATransaction.commit()
             windows[0].displayIfNeeded()
             CATransaction.flush()
+        case "populate-web":
+            guard fixtureWeb == nil else { break }
+            let web = WKWebView(frame: NSRect(x: 425, y: 0, width: 450, height: 320))
+            fixtureWeb = web
+            windows[0].setContentSize(NSSize(width: 890, height: 340))
+            windows[0].contentView?.addSubview(web)
+            web.loadHTMLString("""
+            <!doctype html><html lang="en"><meta charset="UTF-8">
+            <body style="font:16px system-ui">
+            <h1>Fixture web controls</h1>
+            <button id="fixture-plan" aria-controls="fixture-options" aria-expanded="false">Plan: Monthly</button>
+            <div id="fixture-options" role="group" aria-label="Plan options" hidden>
+              <button id="fixture-monthly">Monthly</button>
+              <button id="fixture-annual">Annual</button>
+              <button id="fixture-disabled" disabled>Unavailable</button>
+            </div>
+            <button id="fixture-other">Annual</button>
+            <p id="fixture-result" role="status">Monthly</p>
+            <script>
+            window.fixtureState = { selection: "Monthly", count: 0, toggles: 0, decoy: 0 };
+            document.getElementById("fixture-other").onclick = () => { fixtureState.decoy++; };
+            const trigger = document.getElementById("fixture-plan");
+            const options = document.getElementById("fixture-options");
+            trigger.onclick = () => {
+                options.hidden = !options.hidden;
+                trigger.setAttribute("aria-expanded", String(!options.hidden));
+                fixtureState.toggles++;
+            };
+            for (const label of ["Monthly", "Annual"]) {
+                document.getElementById("fixture-" + label.toLowerCase()).onclick = () => {
+                    fixtureState.selection = label; fixtureState.count++;
+                    document.getElementById("fixture-result").textContent = label;
+                    trigger.textContent = "Plan: " + label;
+                    trigger.setAttribute("aria-expanded", "false");
+                    options.hidden = true;
+                };
+            }
+            </script></body></html>
+            """, baseURL: nil)
+        case "refresh-web":
+            if let web = fixtureWeb {
+                web.evaluateJavaScript("JSON.stringify(window.fixtureState)") { [weak self] value, error in
+                    guard let self, error == nil, let raw = value as? String,
+                          let data = raw.data(using: .utf8),
+                          let state = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return }
+                    self.webSelection = state["selection"] as? String ?? ""
+                    self.webSelectionCount = state["count"] as? Int ?? 0
+                    self.webToggleCount = state["toggles"] as? Int ?? 0
+                    self.webDecoyCount = state["decoy"] as? Int ?? 0
+                    self.webRefreshSerial += 1
+                    self.publish()
+                }
+            }
         case "populate-table":
             guard fixtureTable == nil else { break }
             let scroll = NSScrollView(frame: NSRect(x: 425, y: 0, width: 300, height: 300))

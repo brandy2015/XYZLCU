@@ -115,3 +115,5 @@ SESSION_TRANSACTION_BUSY 与 APP_TRANSACTION_BUSY 表示此次请求未取得事
 worker-status 新增工作进程身份、记录年龄及两个事务锁的独立瞬时观察。它们仅用于诊断，不证明目标已停止、不授权重试或强制解锁。详见 [异常退出验收](validation/AX_WORKER_EXIT_DIAGNOSTICS.md)。
 
 使用 table-rows 或 MCP table_rows 操作已绑定窗口中具有准确 AXIdentifier 的原生表格。分页、滚动、选择为互斥操作；选择必须提供可见行的零基索引和准确首单元格文本。详见 [原生表格验收与限制](validation/SCOPED_TABLE_ROWS.md)。
+
+web-choice / MCP web_choice 仅支持已打开且有明确 AX 名称的组、唯一启用按钮和独立状态按钮的新旧标题回读。详见 [专项验收与限制](validation/SCOPED_WEB_CHOICE.md)。

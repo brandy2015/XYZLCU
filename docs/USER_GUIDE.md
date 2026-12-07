@@ -115,3 +115,5 @@ Use worker-status TASK_UUID or MCP worker_status to inspect the latest scoped as
 worker-status also reports worker birth identity, advisory receipt age and separate nonblocking gate probes. These diagnostics do not prove responsiveness, provider cancellation or authorization to act. See [exit diagnostics](validation/AX_WORKER_EXIT_DIAGNOSTICS.md).
 
 Use table-rows or MCP table_rows for a proven native table AXIdentifier. Inspect, scroll, and select are separate operations. Selection requires a provider-visible zero-based index and exact first-cell text; see [scope and limits](validation/SCOPED_TABLE_ROWS.md).
+
+Use web-choice / MCP web_choice only for an already-open exact labelled group and a separate button with a verifiable old/new title. See [contract and limits](validation/SCOPED_WEB_CHOICE.md).

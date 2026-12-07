@@ -4,7 +4,14 @@ The public download is **0.12.2** for macOS 13 and later. Earlier entries docume
 
 If you are returning from 0.8.x to operate one window, start with the ordinary `windows` and `focus` commands in the [user guide](docs/USER_GUIDE.md). The strict identity protocol and the explicitly selected practical screenshot interface have their own requirements.
 
-## Unreleased — 0.13.0-dev.6
+## Unreleased — 0.13.0-dev.7
+
+- Add web-choice CLI and web_choice MCP for an exact enabled button in an already-open labelled group in one document AXWebArea, including named sessions.
+- Bound discovery to the original window, require reciprocal ancestry for the actual group/item/state marker, exact unique labels and unchanged identities before dispatch; do not mistake unrelated flattened WebKit wrapper nodes for actionable ancestry.
+- Verify the same independent state button's exact title change and disappearance of the group after one AXPress. This is AX state verification, not business verification or permission to replay.
+- Actual local WKWebView acceptance covers duplicate outside-group buttons, missing/disabled items, stale state refusal, cross-window refusal, named MCP and independent fixture DOM counts. No production browser scripting or global input.
+
+## Previous development candidate — 0.13.0-dev.6
 
 - Add scoped native AXTable inspection, bounded AXRows paging, provider-visible row selection by zero-based index and exact first-cell text, and a verified vertical-scrollbar fraction setter.
 - Expose table-rows CLI and table_rows MCP, including named agents. Mutations acquire existing session/application transaction gates; no HID, PID input, activation, or clipboard fallback.

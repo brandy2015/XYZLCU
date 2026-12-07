@@ -49,7 +49,7 @@ func option(_ name: String) -> String? {
 }
 /// Validate before consuming any options: an absent/empty value must never eat the next flag.
 func validateOptionValues(_ argv: [String]) throws {
-    let valued: Set<String> = ["--app", "--at", "--delay", "--depth", "--display", "--duration", "--expect-front", "--focus", "--format", "--h", "--hold", "--id", "--index", "--item", "--label", "--limit", "--max", "--max-nodes", "--max-side", "--nth", "--path", "--permission", "--pid", "--popup", "--quality", "--ref", "--region", "--role", "--scale", "--since", "--speed", "--subrole", "--timeout", "--title", "--via", "--w", "--window", "--window-id", "--window-title", "--worker-window-id", "--location", "--filename", "--select-path", "--row-select-path", "--expand-path", "--confirm-path", "--table-id", "--row-offset", "--row-limit", "--select-index", "--expected-cell", "--scroll-fraction", "--out", "-o"]
+    let valued: Set<String> = ["--app", "--at", "--delay", "--depth", "--display", "--duration", "--expect-front", "--focus", "--format", "--h", "--hold", "--id", "--index", "--item", "--label", "--limit", "--max", "--max-nodes", "--max-side", "--nth", "--path", "--permission", "--pid", "--popup", "--quality", "--ref", "--region", "--role", "--scale", "--since", "--speed", "--subrole", "--timeout", "--title", "--via", "--w", "--window", "--window-id", "--window-title", "--worker-window-id", "--location", "--filename", "--select-path", "--row-select-path", "--expand-path", "--confirm-path", "--web-group", "--before-title", "--after-title", "--table-id", "--row-offset", "--row-limit", "--select-index", "--expected-cell", "--scroll-fraction", "--out", "-o"]
     let end = argv.firstIndex(of: "--") ?? argv.endIndex
     var i = 1
     while i < end {
@@ -3246,6 +3246,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
   click-el "App" --role AXButton --title 保存 [--click] [--right] [--double]
   click-el --ref N ["App"]   按上一次 ax --compact 的编号点（需要守护进程）
   wait "App" --title X [--role R] [--timeout 5] [--gone]   |   wait 毫秒 | sleep 毫秒
+  web-choice --web-group NAME --item ITEM --before-title OLD --after-title NEW
   table-rows --table-id ID [--row-offset N --row-limit N]
   table-rows --table-id ID --select-index N --expected-cell TEXT
   table-rows --table-id ID --scroll-fraction F
@@ -3283,7 +3284,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
             XYZLCU_PNG=imageio 用系统 PNG 编码器；XYZLCU_PNG_LEVEL 压缩级别 1–9（默认 1）
             XYZLCU_CONNECT_WAIT_MS 守护进程正在启动时最多等多久（默认 3000）；XYZLCU_CORE 客户端调用的主程序路径
 """
-let version = "0.13.0-dev.6"
+let version = "0.13.0-dev.7"
 var inBatch = false
 let startedAt = Date()
 
@@ -3330,7 +3331,7 @@ func execute(_ argv: [String]) throws {
     defer { commandFocusLock = nil }
     try enforceNamedSession(argv, focus: commandFocusLock)
     let focusedWrites: Set<String> = ["click", "click-el", "scroll", "type", "key",
-        "set-text", "settext", "insert", "press", "select", "scroll-to", "file-panel", "table-rows"]
+        "set-text", "settext", "insert", "press", "select", "scroll-to", "file-panel", "table-rows", "web-choice"]
     let options = argv.prefix { $0 != "--" }
     let readOnlyPanel = verb == "file-panel" &&
         Set(options).isDisjoint(with: ["--location", "--filename", "--select-path", "--row-select-path", "--expand-path", "--confirm-path", "--cancel"])
@@ -4325,6 +4326,16 @@ case "press":
         if route != "ax-press-async" { row.merge(bgAXVerification(t, before: pressBefore)) { _, new in new } }
         bgOut(t, route, row)
     } else { out(row) }
+case "web-choice":
+    guard let session = commandFocusLock, let group = option("--web-group"), let item = option("--item"),
+          let before = option("--before-title"), let after = option("--after-title") else {
+        try refuseFocusScope("web-choice requires focused window, --web-group, --item, --before-title and --after-title.")
+    }
+    try rejectUnknownOptions("web-choice")
+    guard args.isEmpty else { try fail("web-choice accepts no positional arguments.", code: 4) }
+    let target = try bgTarget()
+    bgOut(target, "ax-scoped-web-choice", try scopedWebChoice(target: target, session: session, group: group,
+        item: item, before: before, after: after))
 case "table-rows":
     guard let session = commandFocusLock, let id = option("--table-id") else {
         try refuseFocusScope("table-rows requires a focused window and exact --table-id.")
@@ -4978,6 +4989,11 @@ func mcpTools() -> [[String: Any]] {
             "location": s, "filename": s, "select_path": s, "row_select_path": s, "expand_path": s, "confirm_path": s,
             "cancel": b, "assert_no_contention": b
          ]], "annotations": ["readOnlyHint": false, "destructiveHint": true]],
+        ["name": "web_choice",
+         "description": "Choose an exact enabled button in an already-open labelled group of a single webpage. Require unique separate state button title change and group closure. No global input.",
+         "inputSchema": ["type": "object", "additionalProperties": false, "required": ["group", "item", "before_title", "after_title"],
+            "properties": ["group": s, "item": s, "before_title": s, "after_title": s]],
+         "annotations": ["readOnlyHint": false, "destructiveHint": true]],
         ["name": "table_rows",
          "description": "Inspect a bounded native AXTable row page by exact AXIdentifier; or select one visible row by zero-based index and exact first-cell text; or set that table's vertical scroll fraction. Actions are mutually exclusive.",
          "inputSchema": ["type": "object", "additionalProperties": false, "required": ["table_id"], "properties": [
@@ -5165,6 +5181,13 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
         argv = ["press"] + target()
         for k in ["role", "title", "nth", "window"] { if let v = str(k) { argv += ["--\(k)", v] } }
         for k in ["list", "async"] where on(k) { argv.append("--\(k)") }
+    case "web_choice":
+        guard Set(a.keys) == ["group", "item", "before_title", "after_title"],
+              let group = a["group"] as? String, let item = a["item"] as? String,
+              let before = a["before_title"] as? String, let after = a["after_title"] as? String else {
+            return text("web_choice requires exact group, item, before_title and after_title strings.", true)
+        }
+        argv = ["web-choice", "--web-group", group, "--item", item, "--before-title", before, "--after-title", after]
     case "table_rows":
         guard Set(a.keys).isSubset(of: ["table_id", "row_offset", "row_limit", "select_index", "expected_cell", "scroll_fraction"]),
               let id = a["table_id"] as? String, !id.isEmpty else { return text("Exact table_id required.", true) }
@@ -5265,7 +5288,7 @@ func mcpServe() -> Never {
         case "tools/list":
             let tools = mcpTools()
             let allowed: Set<String> = ["focus", "focus_status", "check", "screenshot", "observe", "apps", "windows", "cursor",
-                "ax", "find", "click_element", "set_text", "press", "worker_status", "select_popup_item", "file_panel", "table_rows", "scroll_to", "wait_text", "xyzlcu"]
+                "ax", "find", "click_element", "set_text", "press", "worker_status", "select_popup_item", "file_panel", "table_rows", "web_choice", "scroll_to", "wait_text", "xyzlcu"]
             send(["jsonrpc": "2.0", "id": id, "result": ["tools": namedAgentSession == nil ? tools : tools.filter { allowed.contains($0["name"] as? String ?? "") }]])
         case "tools/call":
             let name = params["name"] as? String ?? ""
