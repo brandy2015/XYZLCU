@@ -24,7 +24,9 @@ func beginCommandDeadline() throws -> CommandDeadline {
     if ProcessInfo.processInfo.environment["XYZLCU_AX_PRESS_WORKER"] == "1" {
         workerDeadline = ProcessInfo.processInfo.environment["XYZLCU_AX_WORKER_DEADLINE_MS"].flatMap(Int64.init)
     } else { workerDeadline = nil }
-    let parents = [activeCommandDeadline?.milliseconds, inheritedCommandDeadlineMs, workerDeadline].compactMap { $0 }
+    let readerDeadline = ProcessInfo.processInfo.environment["XYZLCU_READ_WORKER_SESSION"] == nil ? nil :
+        ProcessInfo.processInfo.environment["XYZLCU_READ_WORKER_DEADLINE_MS"].flatMap(Int64.init)
+    let parents = [activeCommandDeadline?.milliseconds, inheritedCommandDeadlineMs, workerDeadline, readerDeadline].compactMap { $0 }
     guard let now = SocketExchangeBudget.monotonicMilliseconds(),
           let deadline = CommandDeadline.make(now: now, timeout: timeout, inherited: parents.min()) else {
         try fail("Cannot establish command deadline; command refused.", code: 75)

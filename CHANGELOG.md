@@ -4,7 +4,14 @@ This release targets **0.13.0** for macOS 13 and later. Earlier entries document
 
 If you are returning from 0.8.x to operate one window, start with the ordinary `windows` and `focus` commands in the [user guide](docs/USER_GUIDE.md). The strict identity protocol and the explicitly selected practical screenshot interface have their own requirements.
 
-## Unreleased — 0.14.0-dev.8.3
+## Unreleased — 0.14.0-dev.8.4
+
+- Add opt-in standalone focused wait-text isolation through the current daemon, configured by XYZLCU_READ_ISOLATION_MS (100...10000). Spawn only a restricted read grammar, inherit deadline and original binding, cap combined stdout/stderr at 1 MiB, discard expired or incomplete results.
+- On timeout, signal only the exact unreaped disposable reader; do not signal target apps or write workers. Reject a new reader while the previous child remains unreaped. No global input or mutation fallback.
+- C/Swift clients and MCP reject explicit isolation when the current daemon is unavailable, incompatible or direct mode is selected. Existing non-isolated behavior is retained by default.
+- Final Debug: 140 unit, 25 transport, 7 isolation routing and 8 owned GUI checks passed. Actual 600 ms provider-blocked read returned in 606.59 ms; next daemon version query 53.11 ms while provider remained paused. Initial run 601.43/41.34 ms. No Release rebuild, general synchronous IPC isolation, write cancellation or formal distribution. See docs/validation/ISOLATED_WAIT_TEXT.md.
+
+### Development history — 0.14.0-dev.8.3
 
 - Bound unfocused deep searches and text presence traversal using complete counted child slices, deduplicated admission, 12,000 main nodes, 2,048 children per parent and existing bounded descendant-label limits. Refuse incomplete search and unknown ownership instead of returning an incomplete ordinal or false gone result.
 - Bound window resolution, reject duplicate exact/geometry matches, and avoid geometry fallback for a known mismatching window ID. Bound legacy coordinate fallback, nearby search and scroll geometry array reads.

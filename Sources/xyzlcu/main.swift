@@ -859,7 +859,7 @@ func windowTitle(of el: AXUIElement) -> String? {
 var envOverlay: [String: String] = [:]
 func envv(_ k: String) -> String? { daemonMode ? envOverlay[k] : ProcessInfo.processInfo.environment[k] }
 // 改这个列表时同时改 Sources/client/xyzlcu.c 里的 FORWARDED_ENV
-let forwardedEnv = ["XYZLCU_EVENTS_HEALTH", "XYZLCU_TAP_THRESHOLD_MS", "XYZLCU_TYPE_VIA", "XYZLCU_KEY_VIA", "XYZLCU_PROBE", "XYZLCU_PNG", "XYZLCU_PNG_LEVEL", "XYZLCU_BACKGROUND", "XYZLCU_CLICK_HOLD", "XYZLCU_BATCH_TIMEOUT_MS", "XYZLCU_COMMAND_TIMEOUT_MS"]
+let forwardedEnv = ["XYZLCU_EVENTS_HEALTH", "XYZLCU_TAP_THRESHOLD_MS", "XYZLCU_TYPE_VIA", "XYZLCU_KEY_VIA", "XYZLCU_PROBE", "XYZLCU_PNG", "XYZLCU_PNG_LEVEL", "XYZLCU_BACKGROUND", "XYZLCU_CLICK_HOLD", "XYZLCU_BATCH_TIMEOUT_MS", "XYZLCU_COMMAND_TIMEOUT_MS", "XYZLCU_READ_ISOLATION_MS"]
 
 struct TapInfo { let pid: pid_t; let process: String; let enabled: Bool; let listenOnly: Bool; let mask: UInt64; let avgMs: Double; let maxMs: Double }
 func eventTaps() -> [TapInfo] {
@@ -3667,7 +3667,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
             XYZLCU_PNG=imageio 用系统 PNG 编码器；XYZLCU_PNG_LEVEL 压缩级别 1–9（默认 1）
             XYZLCU_CONNECT_WAIT_MS 守护进程正在启动时最多等多久（默认 3000）；XYZLCU_CORE 客户端调用的主程序路径
 """
-let version = "0.14.0-dev.8.3"
+let version = "0.14.0-dev.8.4"
 var inBatch = false
 let startedAt = Date()
 
@@ -3708,12 +3708,26 @@ func execute(_ argv: [String]) throws {
     observedContention = false; assertNoContention = false; actionProducesVerification = false
     try checkCommandDeadline()
     let verb = commandVerb(argv)
+    if verb == "wait-text", envv("XYZLCU_READ_ISOLATION_MS") != nil {
+        throw XErr(msg: "Explicit read isolation requires a current daemon and standalone wait-text; no local or batch fallback.",
+                   code: 6, policyCode: "READ_ISOLATION_UNAVAILABLE")
+    }
     let changesLock = verb == "unlock" || (verb == "lock" && argv != ["lock", "--status"]) ||
                       (verb == "focus" && argv != ["focus", "status"])
     let mutation = try changesLock ? acquireLockMutation() : nil
     defer { if let mutation { close(mutation) } }
     var pendingBaseline: PrevFrame?
     let initialLock = readLock()
+    let workerEnv = ProcessInfo.processInfo.environment
+    if let expected = workerEnv["XYZLCU_READ_WORKER_SESSION"] {
+        guard ReadIsolationPolicy.accepts(argv),
+              let pid = workerEnv["XYZLCU_READ_WORKER_PID"],
+              let window = workerEnv["XYZLCU_READ_WORKER_WINDOW"],
+              let birth = workerEnv["XYZLCU_READ_WORKER_BIRTH"],
+              isolatedReadBindingMatches(initialLock, session: expected, pid: pid, window: window, birth: birth) else {
+            throw XErr(msg: "Original read-worker focus binding unavailable.", code: 4, policyCode: "FOCUS_TARGET_UNAVAILABLE")
+        }
+    }
     commandFocusLock = initialLock?.focusSession == nil ? nil : initialLock
     defer { commandFocusLock = nil }
     try enforceNamedSession(argv, focus: commandFocusLock)
@@ -5318,7 +5332,9 @@ func forward(_ top: [String]) -> Int32? {
         stdin = String(data: FileHandle.standardInput.readDataToEndOfFile(), encoding: .utf8) ?? ""
         consumedStdin = stdin
     }
-    guard let r = requestRestartingStale(top, stdin: stdin) else { return nil }
+    let isolated = commandVerb(top) == "wait-text" && ProcessInfo.processInfo.environment["XYZLCU_READ_ISOLATION_MS"] != nil
+    let response = isolated ? daemonRequest(top, stdin: stdin) : requestRestartingStale(top, stdin: stdin)
+    guard let r = response else { return nil }
     if !r.out.isEmpty { FileHandle.standardOutput.write(Data(r.out.utf8)) }
     if let b = r.bin { FileHandle.standardOutput.write(b) }
     if !r.err.isEmpty { FileHandle.standardError.write(Data(r.err.utf8)) }
@@ -5338,6 +5354,7 @@ func runCaptured(_ argv: [String], stdin: String = "") -> RunResult {
     return r
 }
 func handle(_ data: Data) -> (Data, Bool) {
+    reapIsolatedReadWorker()
     func json(_ o: [String: Any]) -> Data { (try? JSONSerialization.data(withJSONObject: o)) ?? Data("{\"code\":1}".utf8) }
     guard let req = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let argv = req["argv"] as? [String] else {
         return (json(["code": 1, "out": "", "err": "bad request"]), false)
@@ -5377,7 +5394,12 @@ func handle(_ data: Data) -> (Data, Bool) {
     let saved = stepDelay
     if let d = req["delay"] as? Int { stepDelay = d }
     envOverlay = req["env"] as? [String: String] ?? [:]
-    let r = runCaptured(argv, stdin: req["stdin"] as? String ?? "")
+    let r: RunResult
+    if argv.first == "wait-text", let raw = envOverlay["XYZLCU_READ_ISOLATION_MS"] {
+        r = isolatedWaitText(argv, timeoutRaw: raw)
+    } else {
+        r = runCaptured(argv, stdin: req["stdin"] as? String ?? "")
+    }
     stepDelay = saved
     if proto >= 2 { return (encodeFrame(r), false) }
     var resp: [String: Any] = ["code": Int(r.code), "out": r.out, "err": r.err]
@@ -5526,6 +5548,11 @@ func stopDaemon(quiet: Bool = false) -> Int32 {
 /// 执行一条 xyzlcu 命令并拿回输出：守护进程在就直接发给它（不起新进程），不在就在本进程里执行
 var mcpUseDaemon = true
 func mcpRunSelf(_ argv: [String]) -> RunResult {
+    if commandVerb(argv) == "wait-text", ProcessInfo.processInfo.environment["XYZLCU_READ_ISOLATION_MS"] != nil {
+        if namedAgentSession == nil, mcpUseDaemon, ProcessInfo.processInfo.environment["XYZLCU_DAEMON"] != "0",
+           let result = daemonRequest(argv) { return result }
+        return readIsolationError("READ_ISOLATION_UNAVAILABLE", "Explicit isolation requires a current daemon; no local fallback.", code: 6)
+    }
     let identityOptions: Set<String> = ["--assurance", "--consumer", "--request-fd", "--proof-protocol", "--hmac-key-fd", "--thumbnails", "--show-all"]
     let identityCommands: Set<String> = ["capabilities", "identity-observe", "identity-check", "open-app", "bind-window", "mcp-config"]
     if namedAgentSession == nil, mcpUseDaemon, ProcessInfo.processInfo.environment["XYZLCU_DAEMON"] != "0",

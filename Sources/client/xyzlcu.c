@@ -17,12 +17,12 @@
 #include <time.h>
 #include <unistd.h>
 
-#define VERSION "0.14.0-dev.8.3"
+#define VERSION "0.14.0-dev.8.4"
 #define REQUEST_MAX (16U * 1024U * 1024U)
 #define REPLY_MAX (128U * 1024U * 1024U)
 // 和 main.swift 里的 forwardedEnv 保持一致
 static const char *FORWARDED_ENV[] = {"XYZLCU_EVENTS_HEALTH", "XYZLCU_TAP_THRESHOLD_MS", "XYZLCU_TYPE_VIA", "XYZLCU_KEY_VIA",
-                                      "XYZLCU_PROBE", "XYZLCU_PNG", "XYZLCU_PNG_LEVEL", "XYZLCU_BACKGROUND", "XYZLCU_CLICK_HOLD", "XYZLCU_BATCH_TIMEOUT_MS", "XYZLCU_COMMAND_TIMEOUT_MS", NULL};
+                                      "XYZLCU_PROBE", "XYZLCU_PNG", "XYZLCU_PNG_LEVEL", "XYZLCU_BACKGROUND", "XYZLCU_CLICK_HOLD", "XYZLCU_BATCH_TIMEOUT_MS", "XYZLCU_COMMAND_TIMEOUT_MS", "XYZLCU_READ_ISOLATION_MS", NULL};
 
 static char **g_argv;
 
@@ -178,12 +178,22 @@ static int mismatch_reply(const char *p, size_t n) {
 }
 static uint32_t be32(const unsigned char *p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
 
+static int read_isolation_unavailable(void) {
+    fputs("{\"ok\":false,\"code\":\"READ_ISOLATION_UNAVAILABLE\",\"error\":\"Explicit isolation requires a current daemon; no local fallback.\",\"globalEventsCreated\":0,\"globalEventsPosted\":0}\n", stdout);
+    fputs("error: READ_ISOLATION_UNAVAILABLE; no local fallback.\n", stderr);
+    return 6;
+}
+
 int main(int argc, char **argv) {
     g_argv = argv;
     if (argc == 2 && strcmp(argv[1], "--client-version") == 0) {
         printf("xyzlcu-client %s\n", VERSION);
         return 0;
     }
+    const int isolate = argc >= 2 && strcmp(argv[1], "wait-text") == 0 && getenv("XYZLCU_READ_ISOLATION_MS") != NULL;
+    const char *daemonSetting = getenv("XYZLCU_DAEMON");
+    if (isolate && (getenv("XYZLCU_SESSION") != NULL || (daemonSetting && strcmp(daemonSetting, "0") == 0)))
+        return read_isolation_unavailable();
     // Named agents use the adjacent core and their independent MCP process.
     // Never forward a named request to a shared or old daemon.
     if (getenv("XYZLCU_SESSION") != NULL) { unsetenv("XYZLCU_CORE"); exec_core(); }
@@ -220,10 +230,11 @@ int main(int argc, char **argv) {
     char path[PATH_MAX];
     const char *sp = getenv("XYZLCU_SOCKET");
     if (sp && *sp) snprintf(path, sizeof path, "%s", sp);
-    else { const char *h = getenv("HOME"); if (!h) exec_core(); snprintf(path, sizeof path, "%s/.xyzlcu/sock", h); }
+    else { const char *h = getenv("HOME"); if (!h) { if (isolate) return read_isolation_unavailable(); exec_core(); } snprintf(path, sizeof path, "%s/.xyzlcu/sock", h); }
 
     int fd = connect_waiting(path);
     if (fd < 0) {
+        if (isolate) return read_isolation_unavailable();
         if (d && strcmp(d, "1") == 0) { fprintf(stderr, "error: 守护进程没有运行（先执行 xyzlcu serve --background）\n"); return 5; }
         exec_core();
     }
@@ -300,6 +311,7 @@ int main(int argc, char **argv) {
     }
     // JSON：98 = 版本不一致，自己执行（批处理的标准输入已经读掉了，转给主程序）
     if (mismatch_reply(r.p, r.n)) {
+        if (isolate) return read_isolation_unavailable();
         if (in.p) {
             int pfd[2];
             if (pipe(pfd) == 0) {
