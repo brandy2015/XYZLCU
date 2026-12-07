@@ -1,8 +1,100 @@
-# XYZLCU 0.13.0
+# XYZLCU
 
 [English](README.md) · [使用手册](docs/USER_GUIDE.zh-CN.md) · [本版说明](docs/RELEASE_NOTES_0.13.0.md) · [安全说明](SECURITY.md)
 
 XYZLCU 让终端或支持 MCP 的客户端操作一个 macOS 窗口，同时你可以在别的应用里继续用鼠标。专注模式通过所选窗口的辅助功能控件读取文字、编辑、点击和滚动。可选的紫青色跑边标出当前目标。需要 macOS 13 或更高版本。
+
+## 项目状态 · 2026-12-07
+
+| 渠道 | 版本 | 当前状态 |
+| --- | --- | --- |
+| [正式发行](https://github.com/brandy2015/XYZLCU/releases/tag/v0.13.0) | 0.13.0 | 已发布，下面的安装说明对应正式版 |
+| [开发分支](https://github.com/brandy2015/XYZLCU/tree/feature/0140-bounded-ax-observe) | 0.14.0-dev.2 | Debug 编译及专项验收通过，尚未正式发布或安装为稳定版本 |
+| 平台 | macOS 13+ | arm64/x86_64 通用构建；已在 Apple Silicon 验证，未完成 Intel 真机运行验收 |
+
+### 一、当前项目能力（正式版 0.13.0）
+
+XYZLCU 是本地 macOS CLI/MCP 辅助功能控制器，不是通用远程桌面模拟器。具名专注会话通过语义 AX 控件操作，避免全局鼠标、键盘回退。一个会话绑定一个准确文档窗口；不同应用进程可以并行，同一应用进程的写操作保守串行。
+
+| 能力 | 当前实现及安全边界 | 验收与说明 |
+| --- | --- | --- |
+| 窗口发现与专注 | PID、准确应用名、Bundle ID 筛选；启动、查询、切换、释放；可选跑边、旧引用失效和切换失败保护 | [使用手册](docs/USER_GUIDE.zh-CN.md) |
+| 多智能体独立会话 | 独立 CLI/MCP 具名命名空间、准确窗口绑定；具名模式无共享剪贴板、全局键鼠回退 | [会话验收](docs/validation/INDEPENDENT_AGENT_SESSIONS.md) |
+| 窗口独占及并发 | 协作式独占认领、私有记录原子发布、会话锁与应用事务锁、明确忙碌拒绝及陈旧记录恢复 | [所有权](docs/validation/EXCLUSIVE_WINDOW_OWNERSHIP.md)、[并发验收](docs/validation/AGENT_TRANSACTION_STRESS.md) |
+| 文本和控件观察 | 实时 AX 树、紧凑编号、条件快照、可写 AXValue 文本替换/插入，内容及光标回读 | [使用手册](docs/USER_GUIDE.zh-CN.md) |
+| 原生弹出菜单 | 准确菜单及选项、归属和启用状态验证、选择后回读 | [原生菜单](docs/validation/SCOPED_NATIVE_POPUP.md) |
+| 系统文件选择器 | 检查附属面板、侧栏导航、目录展开、准确路径选择、可选行选择、取消和独立确认普通非符号链接文件；面板确认不等于网站上传成功 | [文件面板](docs/validation/SCOPED_FILE_PANEL.md) |
+| 原生复杂表格 | 准确 AXIdentifier、AXRows 分页（每页最多 50 行）、滚动比例、可见行索引加准确首单元格文本及选中回读；重复业务记录需额外核验 | [512 行表格验收](docs/validation/SCOPED_TABLE_ROWS.md) |
+| 自定义网页菜单 | 单一 AXWebArea 中已打开的有名组、唯一启用按钮、独立状态标记前后变化和菜单关闭回读；生产代码不注入 JS | [WebKit 验收](docs/validation/SCOPED_WEB_CHOICE.md) |
+| 原生滑块 | 准确 AXIdentifier、有限数值范围、预期旧值及目标新值、回读；相同值不重复执行，不是任意拖拽 | [滑块验收](docs/validation/SCOPED_RANGE_CONTROLS.md) |
+| 异步任务生命周期 | 唯一 UUID、每个命名空间保留最近一份私有记录；区分 API 返回和业务成功；显式确认不确定性须获得两个事务锁 | [任务记录](docs/validation/AX_WORKER_RECEIPTS.md) |
+| 工作进程异常恢复 | PID/启动身份、记录年龄及锁瞬时诊断；真实异常退出后保留未决结果，不强制解锁或盲目重试 | [异常退出](docs/validation/AX_WORKER_EXIT_DIAGNOSTICS.md) |
+| AX 消息超时 | 显式专注异步 press 支持 250～10,000 ms，记录配置及单调时钟测量的 AX 调用耗时；不等于取消或全命令截止 | [正式版验收](docs/validation/RELEASE_0.13.0.md) |
+| 截图及资源治理 | 按需窗口截图、原图/缩略图差分、成功导出才提交基准；每进程最多四份差分像素基准且 96 MiB 预算；帧发布/停止/失败状态同步、拒绝迟到帧及分配失败清理 | [发行说明](docs/RELEASE_NOTES_0.13.0.md)、[验收](docs/validation/RELEASE_0.13.0.md) |
+| 安装与回滚 | 客户端和核心配对安装、SHA256、升级与回滚、重连指引；ad-hoc 签名通用包 | [正式发行](https://github.com/brandy2015/XYZLCU/releases/tag/v0.13.0) |
+
+### 二、多智能体独立控制
+
+每个智能体使用不同的会话名和实际窗口编号，仅释放自己建立的绑定。以下窗口编号占位符须替换为实际查询结果。
+
+\`\`\`sh
+XYZLCU_SESSION=agent-a xyzlcu windows --app com.apple.TextEdit
+XYZLCU_SESSION=agent-a xyzlcu focus start --window-id ACTUAL_WINDOW_ID --no-border
+XYZLCU_SESSION=agent-a xyzlcu observe
+XYZLCU_SESSION=agent-a xyzlcu mcp-config
+XYZLCU_SESSION=agent-a xyzlcu focus stop
+\`\`\`
+
+| CLI | 专用 MCP 工具 | 用途 |
+| --- | --- | --- |
+| \`focus status\` | \`focus_status\` | 查询当前绑定 |
+| \`observe\` | \`observe\` | 读取实时控件 |
+| \`file-panel\` | \`file_panel\` | 检查或操作已验证的附属面板 |
+| \`table-rows\` | \`table_rows\` | 原生表格分页、滚动或选中行 |
+| \`web-choice\` | \`web_choice\` | 组内精确选项及状态回读 |
+| \`range-control\` | \`range_control\` | 原生滑块查询或数值调整 |
+| \`press --async --ax-timeout-ms 250\` | \`press\`（\`async: true\`、\`ax_timeout_ms: 250\`） | 显式专注异步消息超时 |
+| \`worker-status TASK_UUID\` | \`worker_status\` | 查询最近保留的异步结果 |
+| \`worker-ack TASK_UUID --accept-uncertainty\` | CLI | 独立核对目标后确认不确定性；不代表成功或重试授权 |
+
+实际操作前应查阅能力表中对应文档和参数约束，不猜测 ID、不强制触发禁用控件、不抢占他人绑定，也不能把超时解释为操作未发生。
+
+### 三、实际验收与性能数据
+
+以下为 Apple Silicon 上的历史实测证据，不代表生产环境 SLA。
+
+| 验收项目 | 实际记录 |
+| --- | --- |
+| [0.13.0 正式版回归](docs/validation/RELEASE_0.13.0.md) | 222 项通过、2 项外部桌面/鼠标活动检查跳过、0 失败（115 项 Swift 单元 + 107 项通过的集成检查）；CLI/MCP 安全回归另行通过 |
+| [20 客户端并发](docs/validation/AGENT_TRANSACTION_STRESS.md) | 60 次认领、40 次验证写入，两个原生进程、四个窗口 |
+| [50 客户端压力](docs/validation/AGENT_SCALE_SOAK.md) | 39/39 检查；200 次认领（8 成功、192 拒绝）；400/400 独立回读写入、423 次明确忙碌拒绝、50/50 会话清理，压力阶段 45.20 秒 |
+| [50 客户端 CLI 延迟](docs/validation/AGENT_SCALE_SOAK.md) | P95：窗口认领 731.64 ms、文本写入 190.09 ms、状态查询 57.52 ms、释放 14.32 ms；含命令及竞争开销 |
+| [异步超时](docs/validation/RELEASE_0.13.0.md) | 配置 250 ms，实测 255.02 ms 返回 AX -25204，目标随后仍完成动作一次，重复异步派发被拒绝 |
+| [截图生命周期](docs/validation/RELEASE_0.13.0.md) | 5 项预算、5 项帧状态测试，含 1,000 次并发状态操作；截图差分失败恢复通过 |
+
+50 客户端测试不是 50 个独立应用同时运行，也不是 24 小时耐久性测试。测试宿主 RSS 采样不是控制器堆内存检测。96 MiB 仅限定保留的差分像素缓冲区，不是整个进程的内存上限。
+
+### 四、0.14.0 开发进度（尚未进入正式版）
+
+| 阶段 | 状态 | 范围及验收 |
+| --- | --- | --- |
+| MCP stdio 消息边界 | dev.1 已实现 | 每条 LF 消息 1 MiB 上限、16 KiB 分块；整行拒绝超限、非法 UTF-8 及不完整 EOF，恢复后续请求；120 项单元、1,000 条连续 Ping 通过。[专项报告](https://github.com/brandy2015/XYZLCU/blob/e5f3304e73943e39d183e1516196a950a5b18777/docs/validation/BOUNDED_MCP_FRAMING.md) |
+| AX 观察资源治理 | dev.2 已实现 | 单节点子项最多 256、内容发现 2,500、紧凑树 5,000；入队前去重，\`resourcePartial\` 标识不完整，禁止不完整结果报告未变化；122 项单元、宽树 9/9、焦点读取 9 通过/1 跳过。[专项报告](https://github.com/brandy2015/XYZLCU/blob/e5f3304e73943e39d183e1516196a950a5b18777/docs/validation/BOUNDED_AX_OBSERVATION.md) |
+| AX 写操作搜索预算及完整树 | 下一阶段 | 写操作搜索、异步路径解析、传统完整树有界执行；搜索不完整不得授权动作 |
+| 全链路时间预算 | 规划中 | 分阶段截止、超时诊断和安全恢复，不承诺目标业务操作取消 |
+| 多智能体任务调度中心 | 规划中 | 会话队列、优先级、依赖、资源限额、派发前取消及未决结果 |
+| MCP 传输健壮性 | 规划中 | 守护进程 Socket 消息边界、慢速和不完整发送、参数校验及连接恢复 |
+| 原生管理面板 | 规划中 | SwiftUI 会话、任务、资源、权限和日志管理，保留 CLI/MCP |
+| 应用专用适配 | 规划中 | 动态网页表单、Safari/Finder/Xcode/Chrome 兼容性及提供方支持的语义重排 |
+| 资源和发行验收 | 规划中 | TSan、Instruments、长时间截图/MCP/AX 测试、Intel 真机、Developer ID 公证及签名更新校验 |
+
+开发分支目前只完成 Debug 专项验证，未完成新版本正式发行回归。详见[更新记录](CHANGELOG.md)及[开发分支更新记录](https://github.com/brandy2015/XYZLCU/blob/e5f3304e73943e39d183e1516196a950a5b18777/CHANGELOG.md)。
+
+### 五、限制与长期路线
+
+具名会话属于同一 macOS 用户内的协作隔离，而不是系统安全沙箱。目标应用可能自行激活或在 API 返回错误后继续执行。仅明确的派发前忙碌拒绝可在重新核对目标后考虑有限重试；任务记录、空闲锁、超时或确认不确定性都不能证明业务完成或未执行。尚未交付任意拖放、所有网页控件、通用取消、Safari 禁用上传确认问题的修复、无竞争/无泄漏保证、Intel 真机验收；正式包仍为 ad-hoc 签名，未公证。开发版 AX 观察预算不覆盖写操作搜索或整进程 RSS，不完整投影不能证明不存在或唯一性。紧凑 CLI 参数被误识别为应用提示的问题已记录，尚未修复。
+
+长期建议路线：0.14.x 稳定性与调度基础 → 0.15.x 应用适配 → 0.16.x 可恢复工作流 → 1.0 成熟管理、签名发行与广泛验收。以上均为工程目标，不是已完成能力或发布日期承诺。
 
 ## 在智能体的聊天框里试用
 
@@ -14,7 +106,7 @@ XYZLCU 让终端或支持 MCP 的客户端操作一个 macOS 窗口，同时你�
 
 ## 安装与升级
 
-在仓库首页打开 **Releases → v0.13.0 → Assets**，将 `xyzlcu-v0.13.0-macos-universal.zip` 和 `SHA256SUMS` 下载到同一文件夹。安装包同时支持 Apple 芯片和 Intel 芯片，安装时需要 Python 3。
+在仓库首页打开 **Releases → v0.13.0 → Assets**，将 `xyzlcu-v0.13.0-macos-universal.zip` 和 `SHA256SUMS` 下载到同一文件夹。安装包含 Apple 芯片和 Intel 芯片的通用二进制；Intel 真机运行待验收。安装时需要 Python 3。
 
 在存放这两个文件的文件夹打开终端，先校验安装包。
 
@@ -130,19 +222,3 @@ python3 -B scripts/identity_integration_test.py build/xyzlcu-core --lock-capture
 选择窗口、常用操作和错误处理请见[中文使用手册](docs/USER_GUIDE.zh-CN.md)。
 
 XYZLCU 受 [LCU](https://github.com/amontlabs/lcu) 启发并独立实现。参见[许可证](LICENSE)。
-
-### 多智能体独立控制与窗口独占（开发候选 0.13.0-dev.2）
-
-每个智能体使用独立的 XYZLCU_SESSION，绑定真实窗口编号，不同应用可并行进行 AX 操作；同一应用写操作保守串行。窗口由一个会话独占认领，其他会话无法抢占。遇到 WINDOW_ALREADY_RESERVED 应由原会话主动释放或选择其他窗口，不能修改锁文件绕过限制。详细说明见 [窗口独占认领与验收](docs/validation/EXCLUSIVE_WINDOW_OWNERSHIP.md)。
-
-0.13.0-dev.3 增加私有锁记录原子发布及 [20 客户端并发压力验收](docs/validation/AGENT_TRANSACTION_STRESS.md)。仅明确未发送操作的 SESSION_TRANSACTION_BUSY / APP_TRANSACTION_BUSY 可在重新确认目标后有限重试；不得自动重试超时或结果不明确的动作。
-
-0.13.0-dev.4 新增 [异步 AX 任务状态查询](docs/validation/AX_WORKER_RECEIPTS.md)。API 错误不等于操作未发生；显式确认不确定记录不是取消、成功或重试授权。
-
-0.13.0-dev.5 增加 [工作进程异常退出与锁诊断](docs/validation/AX_WORKER_EXIT_DIAGNOSTICS.md)，真实测试表明工作进程退出后目标仍可能完成原操作，不能自动重试。
-
-0.13.0-dev.6 新增 [原生表格定向控制](docs/validation/SCOPED_TABLE_ROWS.md)，支持分页、独立滚动和可见行精确选择。相同文本的重复业务记录不能仅靠行索引确定身份。
-
-0.13.0-dev.7 新增 [自定义网页菜单定向选择](docs/validation/SCOPED_WEB_CHOICE.md)，限定已打开的有名组、准确按钮及独立状态回读，不注入网页脚本。
-
-0.13.0-dev.8 新增 [原生滑块语义控制](docs/validation/SCOPED_RANGE_CONTROLS.md)，以准确标识、旧值及范围校验执行 AXValue 修改，不模拟拖拽。

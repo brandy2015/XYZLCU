@@ -9,7 +9,7 @@ Use this workflow when the user asks you to work in a Mac window through XYZLCU.
 5. A missing permission is diagnosed in the same client with `check` and the relevant `permission`, such as `accessibility` for controls. Give the user the host name and setting they need. A text-only task can be completed through accessibility controls.
 6. If the user requests a switch, use the new window's actual ID, verify the returned target and reread its controls. A failed switch can leave the previous window selected. When finished, including after an error, recheck the current session. Stop the focus you started with `focus` and `{"action":"stop"}` if it is still yours. Leave any pre-existing or subsequently replaced session with its owner.
 
-## Independent agents (0.13.0 development candidate)
+## Independent agents (stable since 0.13.0)
 
 For simultaneous agents use distinct XYZLCU_SESSION names and independent MCP configurations. Never share a session name or retarget another agent. Named agents must choose an explicit document window ID. Same-app writes return APP_TRANSACTION_BUSY while another current-version focused operation holds the application gate; inspect before retrying. Named agents do not use global or PID input, clipboard, activation or coordinate mouse fallback. Stop only the binding you created. See docs/validation/INDEPENDENT_AGENT_SESSIONS.md.
 
@@ -30,3 +30,7 @@ web_choice requires an already-open exact labelled group and a unique separate o
 range_control supports exact native slider IDs and finite paired expected/new values. Read back the value; do not treat it as arbitrary drag-and-drop or retry uncertain operations. See docs/validation/SCOPED_RANGE_CONTROLS.md.
 
 0.13.0 includes optional scoped async AX message timeouts, bounded decoded screenshot baselines and synchronized live-frame state. Timeout is not cancellation; preserve uncertain receipts. The 96 MiB limit applies only to retained baseline pixel buffers. Do not claim full-process memory limits or race freedom.
+
+## Documentation maintenance
+
+For each implemented capability or release milestone, update both README.md and README.zh-CN.md status/capability tables, link the actual validation evidence, and distinguish stable release, development branch, planned work, failed/skipped checks, and unverified environments. Keep installation instructions tied to the published release. Never imply a development feature is already shipped.
