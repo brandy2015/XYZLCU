@@ -3169,6 +3169,97 @@ func deepAXSearch(_ context: DeepAXContext, _ query: DeepAXQuery, pressableOnly:
     return (els, rows, head)
 }
 
+// Scoped press only: exact child slices, no silently truncated ordered
+// prefix. Other legacy search routes retain their existing behavior.
+private func scopedPressChildren(_ element: AXUIElement, remaining: Int, width: Int) throws -> [AXUIElement] {
+    var count: CFIndex = 0
+    let status = AXUIElementGetAttributeValueCount(element, kAXChildrenAttribute as CFString, &count)
+    if status == .attributeUnsupported || status == .noValue { return [] }
+    guard status == .success, count >= 0 else {
+        try fail("Scoped press child count unavailable; search incomplete; no press sent.", code: 5)
+    }
+    guard ScopedPressSearchBudget.permitsChildren(count, remaining: remaining, width: width) else {
+        try fail("Scoped press search budget exhausted; no press sent.", code: 5)
+    }
+    guard count > 0 else { return [] }
+    var raw: CFArray?
+    guard AXUIElementCopyAttributeValues(element, kAXChildrenAttribute as CFString, 0, count, &raw) == .success,
+          let nodes = raw as? [AXUIElement], nodes.count == count else {
+        try fail("Scoped press child slice unavailable; search incomplete; no press sent.", code: 5)
+    }
+    return nodes
+}
+
+private func scopedPressNode(_ element: AXUIElement) throws -> AXNode {
+    guard let node = observationNode(element), node.role != "?" else {
+        try fail("Scoped press metadata unavailable; search incomplete; no press sent.", code: 5)
+    }
+    return node
+}
+
+private func scopedPressChildText(_ element: AXUIElement, target: BGTarget, total: inout Int) throws -> [String] {
+    let limit = min(ScopedPressSearchBudget.maximumLabelNodes, total)
+    let initial = try scopedPressChildren(element, remaining: limit, width: limit)
+    var seen = Set<AXUIElement>([element]), stack: [(AXUIElement, Int)] = [], result: [String] = []
+    var admitted = 0
+    for child in initial where seen.insert(child).inserted {
+        stack.append((child, 0)); admitted += 1; total -= 1
+    }
+    // Retain legacy reverse-child DFS order for descendant captions.
+    while let (child, depth) = stack.popLast() {
+        guard sameWindow(child, target) else { continue }
+        let node = try scopedPressNode(child)
+        if node.role == "AXStaticText" { result += node.texts.prefix(3).compactMap { $0 } }
+        if depth < ScopedPressSearchBudget.maximumLabelDepth {
+            let remaining = min(limit - admitted, total)
+            let nested = try scopedPressChildren(child, remaining: remaining, width: remaining)
+            for item in nested where seen.insert(item).inserted {
+                stack.append((item, depth + 1)); admitted += 1; total -= 1
+            }
+        }
+    }
+    return result
+}
+
+private func boundedScopedPressSearch(_ context: DeepAXContext, _ query: DeepAXQuery, list: Bool) throws -> (els: [AXUIElement], rows: [[String: Any]], visited: Int) {
+    guard let target = context.background, let window = target.axWin,
+          ScopedPressSearchBudget.validNodeLimit(query.maxNodes),
+          list || query.nth <= query.maxNodes else {
+        try fail("Scoped press requires a window and node budget 1...12000; nth must fit the budget.", code: 4)
+    }
+    var queue = [window], seen = Set<AXUIElement>([window])
+    var head = 0, els: [AXUIElement] = [], rows: [[String: Any]] = []
+    var labelBudget = ScopedPressSearchBudget.maximumTotalLabelNodes
+    while head < queue.count {
+        let el = queue[head]; head += 1
+        guard sameWindow(el, target) else { continue }
+        let node = try scopedPressNode(el)
+        let roleOK = query.role.map { node.role.caseInsensitiveCompare($0) == .orderedSame } ?? true
+        if roleOK && (pressableRoles.contains(node.role) || interactiveRoles.contains(node.role)) {
+            var texts = node.texts.compactMap { $0 }
+            if !candidateMatches(role: node.role, wantedRole: query.role, texts: texts, title: query.title, contains: true) {
+                texts += try scopedPressChildText(el, target: target, total: &labelBudget)
+            }
+            if candidateMatches(role: node.role, wantedRole: query.role, texts: texts, title: query.title, contains: true) {
+                els.append(el)
+                var row: [String: Any] = ["index": els.count, "role": node.role,
+                    "title": node.texts[0] ?? node.texts[1] ?? texts.first ?? "",
+                    "description": node.texts[1] ?? "", "value": node.texts[2] ?? "",
+                    "enabled": node.enabled ?? true, "focused": node.focused ?? false]
+                if let f = node.frame { row["frame"] = relFrame(f) }
+                rows.append(row)
+                // The explicit ordinal needs only the complete preceding
+                // search prefix, not proof that no later matches exist.
+                if !list && els.count == query.nth { return (els, rows, head) }
+            }
+        }
+        let children = try scopedPressChildren(el, remaining: query.maxNodes - queue.count,
+                                                width: ScopedPressSearchBudget.maximumChildren)
+        for child in children where seen.insert(child).inserted { queue.append(child) }
+    }
+    return (els, rows, head)
+}
+
 private let waitTextAttrs = [kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute,
                              "AXIdentifier", kAXChildrenAttribute] as CFArray
 
@@ -3366,7 +3457,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
             XYZLCU_PNG=imageio 用系统 PNG 编码器；XYZLCU_PNG_LEVEL 压缩级别 1–9（默认 1）
             XYZLCU_CONNECT_WAIT_MS 守护进程正在启动时最多等多久（默认 3000）；XYZLCU_CORE 客户端调用的主程序路径
 """
-let version = "0.14.0-dev.3"
+let version = "0.14.0-dev.4"
 var inBatch = false
 let startedAt = Date()
 
@@ -4403,7 +4494,9 @@ case "press":
     if !bgMode { try need(1, "press \"App\" [\"title substring\"] [--role R] [--nth N] [--list] [--async]") }
     if query.role == nil && query.title == nil && !list { try fail("press requires --role or a title substring (or --list)") }
     let context = try deepAXContext(args.first, window: query.window)
-    let result = deepAXSearch(context, query, pressableOnly: true, matchLimit: list ? nil : query.nth)
+    let result = try commandFocusLock != nil
+        ? boundedScopedPressSearch(context, query, list: list)
+        : deepAXSearch(context, query, pressableOnly: true, matchLimit: list ? nil : query.nth)
     if list {
         out(["app": context.app.xName ?? "", "pid": Int(context.app.processIdentifier), "candidates": result.rows, "count": result.rows.count, "visited": result.visited]); break
     }

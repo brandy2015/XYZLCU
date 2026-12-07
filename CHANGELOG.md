@@ -4,7 +4,12 @@ This release targets **0.13.0** for macOS 13 and later. Earlier entries document
 
 If you are returning from 0.8.x to operate one window, start with the ordinary `windows` and `focus` commands in the [user guide](docs/USER_GUIDE.md). The strict identity protocol and the explicitly selected practical screenshot interface have their own requirements.
 
-## Unreleased — 0.14.0-dev.3
+## Unreleased — 0.14.0-dev.4
+
+- Bound focused press search: 12,000 scheduled main nodes, 2,048 children per parent, 100 descendant caption nodes per candidate and 24,000 cumulative caption admissions. Refuse incomplete searches before dispatch; preserve ordered nth semantics without claiming uniqueness.
+- 128 unit tests and 78 integration checks passed, zero failed/skipped, including a 2,100-button owned native view and existing async, WebKit and focus regressions. See docs/validation/BOUNDED_SCOPED_PRESS_SEARCH.md.
+
+### Development history — 0.14.0-dev.3
 
 - Bound async AXPress path discovery to 20,000 distinct scheduled nodes, 1,024 children per parent and 64 indices. Refuse incomplete discovery before a new worker receipt; worker reads one exact child per path step and rejects malformed, over-budget or cyclic paths.
 - 125 unit tests, 32 agent-session and 4 over-width fixture checks passed; two external pointer comparisons skipped. Initial mutation search remains a separate next milestone. See docs/validation/BOUNDED_ASYNC_AX_PATH.md.

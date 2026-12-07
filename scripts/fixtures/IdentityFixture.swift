@@ -231,10 +231,12 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
             CATransaction.commit()
             windows[0].displayIfNeeded()
             CATransaction.flush()
-        case "populate-wide-observation", "populate-oversized-async-path":
+        case "populate-wide-observation", "populate-oversized-async-path", "populate-oversized-press-search":
             guard wideObservationButtons.isEmpty, let content = windows[0].contentView else { break }
             windows[0].setContentSize(NSSize(width: 900, height: 650))
-            for index in 0..<(command["operation"] == "populate-oversized-async-path" ? 1100 : 300) {
+            let count = command["operation"] == "populate-oversized-press-search" ? 2100 :
+                (command["operation"] == "populate-oversized-async-path" ? 1100 : 300)
+            for index in 0..<count {
                 let button = NSButton(title: "Wide fixture \(index)", target: self, action: #selector(increment))
                 button.frame = NSRect(x: (index % 15) * 60, y: 220 + (index / 15) * 20, width: 58, height: 20)
                 button.setAccessibilityIdentifier("xyzlcu-wide-\(index)")
