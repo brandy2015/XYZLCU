@@ -136,12 +136,17 @@ func runScheduler(_ argv: [String]) throws -> Int32 {
         bindings.append(binding)
     }
     let pids = bindings.map(\.pid)
+    guard let graph = plan.graph(pids: pids) else {
+        try fail("Scheduler dependency cycle conflicts with same-PID FIFO; no task launched.", code: 4)
+    }
     var pending = Array(plan.tasks.indices), running: [ScheduledChild] = []
-    var blocked = Set<pid_t>(), results = [[String: Any]?](repeating: nil, count: plan.tasks.count)
+    var completed = Set<Int>(), failed = Set<Int>()
+    var results = [[String: Any]?](repeating: nil, count: plan.tasks.count)
     var peak = 0
     func base(_ i: Int, _ state: String) -> [String: Any] {
         ["id": plan.tasks[i].id, "session": plan.tasks[i].session,
-         "targetPID": Int(pids[i]), "windowId": Int(bindings[i].windowId), "state": state]
+         "targetPID": Int(pids[i]), "windowId": Int(bindings[i].windowId), "state": state,
+         "priority": plan.tasks[i].priority, "depends_on": plan.tasks[i].dependsOn]
     }
     while !pending.isEmpty || !running.isEmpty {
         let tick = SocketExchangeBudget.monotonicMilliseconds() ?? end
@@ -163,29 +168,47 @@ func runScheduler(_ argv: [String]) throws -> Int32 {
             let okExit = status == 0
             let payload = (!child.incomplete ? try? JSONSerialization.jsonObject(with: child.output) as? [String: Any] : nil) ?? nil
             let complete = !child.incomplete && payload != nil && status >= 0 && status & 0x7f == 0
-            let succeeded = complete && okExit && (payload?["ok"] as? Bool != false)
+            let writeVerified = plan.tasks[i].argv.first != "set-text" || payload?["verified"] as? Bool == true
+            let succeeded = complete && okExit && writeVerified && (payload?["ok"] as? Bool != false)
             var row = base(i, succeeded ? "completed" : "failed_or_uncertain")
             row["workerPID"] = Int(child.pid); row["startedMs"] = child.started - now
             row["finishedMs"] = (SocketExchangeBudget.monotonicMilliseconds() ?? end) - now
             if complete { row["exitCode"] = (status >> 8) & 0xff; row["result"] = payload }
-            if !succeeded { blocked.insert(pids[i]) }
+            if succeeded { completed.insert(i) } else { failed.insert(i) }
             results[i] = row
         }
         running = remaining
-        pending.removeAll { i in
-            guard blocked.contains(pids[i]) else { return false }
-            results[i] = base(i, "not_started_predecessor_failed")
-            return true
+        // Propagate explicit and implicit failures to a fixed point before
+        // considering new launches. Unrelated PID queues continue.
+        func propagateFailures() {
+            var changed = true
+            while changed {
+                changed = false
+                pending.removeAll { i in
+                    let parents = graph.failedParents(i, failed: failed)
+                    guard !parents.isEmpty else { return false }
+                    let explicit = parents.contains { graph.explicit[i].contains($0) }
+                    var row = base(i, explicit ? "not_started_dependency_failed" : "not_started_predecessor_failed")
+                    row["blockedBy"] = parents.map { plan.tasks[$0].id }
+                    results[i] = row
+                    failed.insert(i)
+                    changed = true
+                    return true
+                }
+            }
         }
+        propagateFailures()
         while running.count < plan.slots,
-              let i = SchedulerPlan.nextIndex(pids: pids, pending: pending, active: Set(running.map { pids[$0.index] }), blocked: blocked) {
+              let i = graph.nextReady(pending: pending, completed: completed) {
+            guard let current = SocketExchangeBudget.monotonicMilliseconds(), current < end else { break }
             pending.removeAll { $0 == i }
             do {
                 let child = try launchScheduled(plan.tasks[i], index: i, lock: bindings[i], lease: lease, end: end)
                 running.append(child); peak = max(peak, running.count)
             } catch {
                 results[i] = base(i, "not_started_launch_failed")
-                blocked.insert(pids[i])
+                failed.insert(i)
+                propagateFailures()
             }
         }
         if !pending.isEmpty || !running.isEmpty { usleep(5_000) }
@@ -193,5 +216,5 @@ func runScheduler(_ argv: [String]) throws -> Int32 {
     let rows = results.enumerated().map { $0.element ?? base($0.offset, "not_started") }
     let succeeded = rows.allSatisfy { $0["state"] as? String == "completed" }
     out(["ok": succeeded, "peakWorkers": peak, "slots": plan.slots, "results": rows])
-    return succeeded ? 0 : (rows.contains { $0["state"] as? String == "outcome_uncertain_deadline" } ? 75 : 1)
+    return succeeded ? 0 : (rows.contains { ["outcome_uncertain_deadline", "not_started_deadline"].contains($0["state"] as? String ?? "") } ? 75 : 1)
 }

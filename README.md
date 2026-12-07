@@ -9,7 +9,7 @@ XYZLCU lets a terminal or a Model Context Protocol (MCP) client read and operate
 | Channel | Version | Status |
 | --- | --- | --- |
 | [Stable release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.13.0) | 0.13.0 | Published; use this for production and installation instructions below |
-| [Development](https://github.com/brandy2015/XYZLCU/tree/feature/0140-scheduler-foundation) | 0.14.0-dev.9 | Standalone CLI batch scheduler and Debug regression passed; persistent scheduler, Release and full acceptance outstanding |
+| [Development](https://github.com/brandy2015/XYZLCU/tree/feature/0140-scheduler-dag) | 0.14.0-dev.10 | Priority/DAG CLI scheduler and Debug regressions passed; persistent scheduler, Release and full acceptance outstanding |
 | Platform | macOS 13+ | Universal arm64/x86_64 build; tested on Apple silicon, not Intel hardware |
 
 ### What XYZLCU can do today (stable 0.13.0)
@@ -92,6 +92,7 @@ The 50-client test is not 50 independent applications or a 24-hour soak. Recipie
 | Opt-in isolated focused wait-text | dev.8.4 candidate | Standalone daemon read in a disposable subprocess, 100...10000 ms budget and 1 MiB combined output cap. Actual 600 ms stalled-provider test returned in 606.59 ms; next version query 53.11 ms. [Report](https://github.com/brandy2015/XYZLCU/blob/feature/0140-isolated-wait-text/docs/validation/ISOLATED_WAIT_TEXT.md) |
 | Additional isolated read routes | dev.8.5 candidate | Explicit focused find, value and selector wait use the same bounded read worker. No cached references or menu scope. 141 unit, 50 transport/routing and 33 GUI checks passed, one pointer skip. [Report](https://github.com/brandy2015/XYZLCU/blob/feature/0140-isolated-read-routes/docs/validation/ISOLATED_READ_ROUTES.md) |
 | Named-agent batch scheduler | dev.9 foundation | Standalone schedule JSON plan, 32 tasks, 1–4 workers, per-PID FIFO, cross-PID concurrency, inherited lease across supervisor deadline. Read routes and exact set-text only. 144 unit, 50 transport/routing, 61 GUI checks passed. [Report](https://github.com/brandy2015/XYZLCU/blob/feature/0140-scheduler-foundation/docs/validation/SCHEDULER_FOUNDATION.md) |
+| Scheduler priority and dependency graph | dev.10 candidate | Priority 0–9, explicit dependency DAG plus implicit per-PID FIFO, preflight cycle rejection, transitive failure propagation and blockedBy IDs. 146 unit, 50 transport/routing, 63 GUI checks passed, 2 pointer skips. [Report](https://github.com/brandy2015/XYZLCU/blob/feature/0140-scheduler-dag/docs/validation/SCHEDULER_DAG.md) |
 | End-to-end execution budgets | Planned | Deadline-aware phases, timeout diagnostics and safe recovery; no provider cancellation guarantee |
 | Task scheduler | Planned | Per-agent queue, priority, dependencies, resource limits, cancellation before dispatch and uncertain outcome handling |
 | MCP transport hardening | Planned | Daemon socket framing, slow/incomplete sender handling and schema/connection recovery |
