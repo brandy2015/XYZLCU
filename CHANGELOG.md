@@ -4,6 +4,12 @@ This release targets **0.14.0** for macOS 13 and later. Earlier entries document
 
 If you are returning from 0.8.x to operate one window, start with the ordinary `windows` and `focus` commands in the [user guide](docs/USER_GUIDE.md). The strict identity protocol and the explicitly selected practical screenshot interface have their own requirements.
 
+## Unreleased — 0.14.1-dev.1
+
+- Add optional scheduler supervisor/worker process-birth metadata with backward-compatible journal decoding. Status reports point-in-time process identity, not responsiveness or outcome proof.
+- Add local read-only schedule-watch BATCH_ID --timeout-ms 100...30000; emits changed NDJSON snapshots and stops on a terminal record or cooperative watch deadline. No automatic recovery or replay. Output backpressure and synchronous filesystem reads are not hard-deadline bounded.
+- Debug: 153 unit, 24 scheduler GUI, 50 transport/routing, 110 core selftest and 68 structured assertions passed; focus and CLI/MCP policy passed. See docs/validation/SCHEDULER_MONITOR.md.
+
 ## 0.14.0 — 2026-12-07
 
 - Release the implemented dev.1–12 bounded discovery, transport/deadline, isolated read and standalone scheduling features.
