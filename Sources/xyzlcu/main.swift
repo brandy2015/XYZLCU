@@ -319,6 +319,10 @@ private func axFrame(_ position: AnyObject?, _ size: AnyObject?) -> [String: Int
     var point = CGPoint.zero, dimensions = CGSize.zero
     guard AXValueGetValue(position as! AXValue, .cgPoint, &point),
           AXValueGetValue(size as! AXValue, .cgSize, &dimensions) else { return nil }
+    // Provider geometry is untrusted. Keep arithmetic headroom for centers and areas.
+    let values = [point.x, point.y, dimensions.width, dimensions.height]
+    guard values.allSatisfy({ $0.isFinite && abs($0) <= CGFloat(Int32.max) }),
+          dimensions.width >= 0, dimensions.height >= 0 else { return nil }
     return ["x": Int(point.x), "y": Int(point.y), "w": Int(dimensions.width), "h": Int(dimensions.height)]
 }
 func frame(_ el: AXUIElement) -> [String: Int]? {
@@ -354,16 +358,40 @@ func short(_ s: String, _ n: Int = 80) -> String {
     let t = s.replacingOccurrences(of: "\n", with: " ")
     return t.count > n ? String(t.prefix(n)) + "…" : t
 }
-func dump(_ el: AXUIElement, depth: Int, max: Int, indent: String = "", count: inout Int) {
-    if count > 3000 { return }
-    count += 1
-    guard let n = axNode(el) else { emit(indent + "?"); return }
-    var line = indent + n.role
-    if let sub = n.sub { line += "(\(sub))" }
-    for (k, t) in zip(["title", "desc", "value", "id"], n.texts) { if let s = t { line += " \(k)=\"\(short(s))\"" } }
-    if let f = n.frame { line += " [\(f["x"]!),\(f["y"]!) \(f["w"]!)x\(f["h"]!)]" }
-    emit(line)
-    if depth < max { for c in n.kids { dump(c, depth: depth + 1, max: max, indent: indent + "  ", count: &count) } }
+func dump(_ roots: [(AXUIElement, Int)]) {
+    var budget = ObservationNodeBudget<AXUIElement>(limit: LegacyAXBudget.dumpNodes)
+    var stack: [(AXUIElement, Int, Int)] = []
+    var partial = false
+    for (root, maxDepth) in roots.reversed() {
+        if budget.admit(root) == .admitted { stack.append((root, 0, maxDepth)) }
+    }
+    while let (el, depth, maxDepth) = stack.popLast() {
+        let indent = String(repeating: "  ", count: depth)
+        guard let n = observationNode(el), n.role != "?" else {
+            emit(indent + "?"); partial = true; continue
+        }
+        var line = indent + n.role
+        if let sub = n.sub { line += "(\(sub))" }
+        for (k, t) in zip(["title", "desc", "value", "id"], n.texts) {
+            if let t { line += " \(k)=\"\(short(t))\"" }
+        }
+        if let f = n.frame, let x = f["x"], let y = f["y"], let w = f["w"], let h = f["h"] {
+            line += " [\(x),\(y) \(w)x\(h)]"
+        }
+        emit(line)
+        let slice = observationChildren(el, remaining: depth < maxDepth ? budget.remaining : 0)
+        partial = partial || slice.partial
+        var admitted: [AXUIElement] = []
+        for child in slice.nodes {
+            switch budget.admit(child) {
+            case .admitted: admitted.append(child)
+            case .duplicate: partial = true
+            case .exhausted: partial = true
+            }
+        }
+        for child in admitted.reversed() { stack.append((child, depth + 1, maxDepth)) }
+    }
+    if partial { emit("# AX dump resourcePartial=true; bounded or unavailable children; not exhaustive") }
 }
 // MARK: - 精简树：只列可以操作的控件，每个带编号；click-el --ref 编号 直接按（编号在守护进程里保留到下一次 ax --compact）
 let interactiveRoles: Set<String> = ["AXButton", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXMenuButton", "AXComboBox", "AXTextField",
@@ -683,15 +711,15 @@ func parseQuery() throws -> Query {
     var q = Query()
     q.role = option("--role"); q.subrole = option("--subrole"); q.title = option("--title")
     q.windowTitle = option("--window"); q.contains = flag("--contains"); q.all = flag("--all"); q.menu = flag("--menu")
-    if let i = option("--index") { q.index = max(1, Int(try dbl(i))) }
-    if let l = option("--limit") { q.limit = max(1, Int(try dbl(l))) }
-    if let m = option("--max-nodes") { q.maxNodes = max(1, Int(try dbl(m))) }
+    if let i = option("--index") { q.index = try legacyAXPositiveInt(i, maximum: LegacyAXBudget.findNodes) }
+    if let l = option("--limit") { q.limit = try legacyAXPositiveInt(l, maximum: LegacyAXBudget.findNodes) }
+    if let m = option("--max-nodes") { q.maxNodes = try legacyAXPositiveInt(m, maximum: LegacyAXBudget.findNodes) }
     // 位置参数：App [标题]
     if q.title == nil && args.count >= 2 { q.title = args[1] }
     if q.role == nil && q.title == nil && q.subrole == nil { try fail("至少给出 --role、--subrole 或 --title 之一") }
     return q
 }
-let findAttrs = [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute, "AXIdentifier", kAXValueAttribute, kAXChildrenAttribute] as CFArray
+let findAttrs = [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute, "AXIdentifier", kAXValueAttribute] as CFArray
 private let matchDetailAttrs = [kAXEnabledAttribute, kAXFocusedAttribute, kAXPositionAttribute, kAXSizeAttribute] as CFArray
 func searchWindows(_ root: AXUIElement, selected: AXUIElement?) -> [AXUIElement] {
     if let selected { return [selected] }
@@ -720,27 +748,49 @@ func axFind(_ appName: String?, _ query: Query, in target: BGTarget? = nil,
         guard let window = target.axWin else { try fail("Cannot resolve the locked AX window", code: 4) }
         q.winEl = window; q.windowTitle = nil
     }
-    var queue: [AXUIElement] = []
-    // 先搜焦点窗口，再搜其它窗口；菜单栏很大，只有 --menu 时才搜
-    var wins = searchWindows(root, selected: q.winEl)
+    guard LegacyAXBudget.validFindLimit(q.maxNodes), q.index > 0,
+          q.index <= q.maxNodes, q.limit > 0, q.limit <= LegacyAXBudget.findNodes else {
+        try fail("AX find budget or index is invalid; search refused.", code: 4)
+    }
+    var queue: [AXUIElement] = [], admitted = Set<AXUIElement>()
+    func admit(_ nodes: [AXUIElement]) throws {
+        for node in nodes where admitted.insert(node).inserted {
+            guard queue.count < q.maxNodes else { try fail("AX find node budget exhausted; search incomplete.", code: 5) }
+            queue.append(node)
+        }
+    }
+    var wins = try boundedLegacyWindows(root, selected: q.winEl, remaining: q.maxNodes)
     if let wt = q.windowTitle { wins = wins.filter { (str($0, kAXTitleAttribute) ?? "").localizedCaseInsensitiveContains(wt) } }
-    queue.append(contentsOf: wins)
-    if q.menu && q.winEl == nil, let mb = attr(root, kAXMenuBarAttribute) { queue.append(mb as! AXUIElement) }
-    if wins.isEmpty && !q.menu && q.windowTitle == nil { queue.append(root) }
+    try admit(wins)
+    if q.menu && q.winEl == nil, let mb = try boundedLegacyOptionalElement(root, kAXMenuBarAttribute, operation: "AX find menu") { try admit([mb]) }
+    if wins.isEmpty && !q.menu && q.windowTitle == nil { try admit([root]) }
     let sl = q.subrole?.lowercased()
     var head = 0, visited = 0, seen = 0
     var matches: [[String: Any]] = [], els: [AXUIElement] = []
-    while head < queue.count && visited < q.maxNodes {
+    while head < queue.count {
         let el = queue[head]; head += 1; visited += 1
-        guard let vals = axValues(el, findAttrs) else { continue }
-        let role = axs(clean(vals[0])), sub = axs(clean(vals[1]))
-        let texts = [vals[2], vals[3], vals[4], vals[5]].map { axs(clean($0)) }
+        if let target, !sameWindow(el, target) { continue }
+        guard let vals = axValues(el, findAttrs), let role = axs(clean(vals[0])) else {
+            try fail("AX find metadata unavailable; search incomplete.", code: 5)
+        }
+        let sub = axs(clean(vals[1]))
+        let roleMatches = q.role.map { role.caseInsensitiveCompare($0) == .orderedSame } ?? true
+        if roleMatches {
+            if q.subrole != nil, !legacyAXReadComplete([vals[1]]) {
+                try fail("AX find subrole unavailable; search incomplete.", code: 5)
+            }
+            if q.title != nil, (q.subrole == nil || sub?.lowercased() == sl),
+               !legacyAXReadComplete(Array(vals[2...5])) {
+                try fail("AX find title metadata unavailable; search incomplete.", code: 5)
+            }
+        }
+        let texts = vals[2...5].map { axs(clean($0)) }
         var ok = candidateMatches(role: role, wantedRole: q.role, texts: texts.compactMap { $0 }, title: q.title, contains: q.contains)
         if ok, let r = sl, sub?.lowercased() != r { ok = false }
         if ok {
             seen += 1
             if q.all || seen == q.index {
-                var m: [String: Any] = ["role": role ?? "", "title": (texts.prefix(3).compactMap { $0 }.first ?? texts[3].map { String($0.prefix(80)) } ?? "")]
+                var m: [String: Any] = ["role": role, "title": (texts.prefix(3).compactMap { $0 }.first ?? texts[3].map { String($0.prefix(80)) } ?? "")]
                 if let sub = sub { m["subrole"] = sub }
                 let enabled: Bool?, focused: Bool?, rect: [String: Int]?
                 if let details = axValues(el, matchDetailAttrs) {
@@ -761,7 +811,8 @@ func axFind(_ appName: String?, _ query: Query, in target: BGTarget? = nil,
                 if !q.all || matches.count >= q.limit { break }
             }
         }
-        if let kids = clean(vals[6]) as? [AXUIElement] { queue.append(contentsOf: kids) }
+        let kids = try boundedLegacyAttribute(el, kAXChildrenAttribute, remaining: q.maxNodes - queue.count, width: LegacyAXBudget.children, operation: "AX find")
+        try admit(kids)
     }
     return (matches, els, visited, app)
 }
@@ -775,7 +826,11 @@ func findOutput(_ r: (matches: [[String: Any]], els: [AXUIElement], visited: Int
         return m
     }
     if coordOrigin != nil { o["coords"] = "window" }
-    if all { o["matches"] = r.matches.map(rel) } else { o.merge(rel(r.matches[0])) { a, _ in a } }
+    if all {
+        o["matches"] = r.matches.map(rel)
+        // A caller-supplied result cap is not proof of uniqueness or exhaustion.
+        o["resultLimitMayTruncate"] = true
+    } else { o.merge(rel(r.matches[0])) { a, _ in a } }
     o.merge(extra) { a, _ in a }
     out(o)
 }
@@ -910,20 +965,35 @@ func menuNorm(_ s: String) -> String {
 }
 var lastMenuWasDisabled = false
 func pressMenu(_ appName: String?, _ path: [[String]]) throws -> [String] {
+    guard LegacyAXBudget.validMenuPath(path) else { try fail("AX menu path budget exceeded; no menu press sent.", code: 4) }
     let (root, app) = try axRoot(appName)
-    guard let bar = axElement(attr(root, kAXMenuBarAttribute)) else { try fail("这个应用没有菜单栏") }
-    var level: [AXUIElement] = children(bar)
+    guard let bar = try boundedLegacyOptionalElement(root, kAXMenuBarAttribute, operation: "AX menu") else { try fail("这个应用没有菜单栏") }
+    var remaining = LegacyAXBudget.menuNodes
+    func readChildren(_ el: AXUIElement) throws -> [AXUIElement] {
+        let items = try boundedLegacyAttribute(el, kAXChildrenAttribute, remaining: remaining,
+                                               width: LegacyAXBudget.children, operation: "AX menu")
+        remaining -= items.count
+        return items
+    }
+    var level = try readChildren(bar)
     var picked: [String] = []
+    var ancestors = Set<AXUIElement>([bar])
     for (i, cands) in path.enumerated() {
         let want = Set(cands.map(menuNorm))
-        guard let hit = level.first(where: { el in
-            guard let t = str(el, kAXTitleAttribute) else { return false }
-            return want.contains(menuNorm(t))
-        }) else {
-            let have = level.compactMap { str($0, kAXTitleAttribute) }.filter { !$0.isEmpty }
-            try fail("菜单里找不到「\(cands.joined(separator: "|"))」。这一级有：\(have.joined(separator: "、"))", code: 4)
+        var matches: [(AXUIElement, String)] = [], have: [String] = []
+        for el in level {
+            let node = try legacyAXMenuMetadata(el, pid: app.processIdentifier)
+            if !node.title.isEmpty { have.append(short(node.title)) }
+            if want.contains(menuNorm(node.title)), !matches.contains(where: { CFEqual($0.0, el) }) {
+                matches.append((el, node.title))
+            }
         }
-        picked.append(str(hit, kAXTitleAttribute) ?? "")
+        guard matches.count <= 1 else { try fail("AX menu path is ambiguous; no menu press sent.", code: 4) }
+        guard let (hit, title) = matches.first else {
+            try fail("菜单里找不到「\(cands.joined(separator: "|"))」。这一级有：\(have.prefix(30).joined(separator: "、"))", code: 4)
+        }
+        guard ancestors.insert(hit).inserted else { try fail("AX menu cycle; no menu press sent.", code: 5) }
+        picked.append(title)
         if i == path.count - 1 {
             // AXEnabled 可能是上次打开菜单时的旧状态（应用不在前台时尤其如此），所以只记录、仍然尝试按下
             if let en = attr(hit, kAXEnabledAttribute) as? Bool, !en { lastMenuWasDisabled = true } else { lastMenuWasDisabled = false }
@@ -935,7 +1005,14 @@ func pressMenu(_ appName: String?, _ path: [[String]]) throws -> [String] {
             guard r == .success else { try fail("按下菜单项失败: AXError \(r.rawValue)") }
         } else {
             // 菜单栏项 / 子菜单项的唯一子元素是 AXMenu，里面才是菜单项
-            level = children(hit).flatMap { c -> [AXUIElement] in str(c, kAXRoleAttribute) == kAXMenuRole ? children(c) : [c] }
+            level = []
+            for child in try readChildren(hit) {
+                let node = try legacyAXMenuMetadata(child, pid: app.processIdentifier)
+                if node.role == kAXMenuRole {
+                    guard ancestors.insert(child).inserted else { try fail("AX menu cycle; no menu press sent.", code: 5) }
+                    level += try readChildren(child)
+                } else { level.append(child) }
+            }
         }
     }
     return picked
@@ -1208,26 +1285,44 @@ let menuGlyphs: [String: Int] = ["tab": 2, "enter": 4, "kpenter": 4, "space": 9,
     "esc": 27, "escape": 27, "pageup": 98, "left": 100, "right": 101, "home": 102, "up": 104, "end": 105, "down": 106, "pagedown": 107,
     "f1": 111, "f2": 112, "f3": 113, "f4": 114, "f5": 115, "f6": 116, "f7": 117, "f8": 118, "f9": 119, "f10": 120, "f11": 121, "f12": 122]
 let menuScanAttrs = [kAXRoleAttribute, kAXTitleAttribute, "AXMenuItemCmdChar", "AXMenuItemCmdVirtualKey", "AXMenuItemCmdModifiers",
-                     kAXChildrenAttribute, kAXEnabledAttribute, "AXMenuItemCmdGlyph"] as CFArray
+                     kAXEnabledAttribute, "AXMenuItemCmdGlyph"] as CFArray
 /// 在应用菜单栏里找快捷键等于 combo 的菜单项（按 pid 读取，不激活应用）。优先返回可用的菜单项
-func menuItemForShortcut(_ root: AXUIElement, keyName: String, keycode: CGKeyCode, flags: CGEventFlags) -> (AXUIElement, String, Bool)? {
-    guard let bar = axElement(attr(root, kAXMenuBarAttribute)) else { return nil }
+func menuItemForShortcut(_ root: AXUIElement, keyName: String, keycode: CGKeyCode, flags: CGEventFlags) throws -> (AXUIElement, String, Bool)? {
+    guard let bar = try boundedLegacyOptionalElement(root, kAXMenuBarAttribute, operation: "AX shortcut menu") else { return nil }
     let want = (flags.contains(.maskCommand), flags.contains(.maskShift), flags.contains(.maskAlternate), flags.contains(.maskControl))
-    var queue: [(AXUIElement, String)] = children(bar).map { ($0, "") }
+    var ownerPID: pid_t = 0
+    guard AXUIElementGetPid(root, &ownerPID) == .success else { try fail("AX shortcut menu owner unavailable.", code: 5) }
+    let initial = try boundedLegacyAttribute(bar, kAXChildrenAttribute, remaining: LegacyAXBudget.menuNodes,
+                                             width: LegacyAXBudget.children, operation: "AX shortcut menu")
+    var queue: [(AXUIElement, String)] = [], seen = Set<AXUIElement>([bar])
+    for child in initial where seen.insert(child).inserted { queue.append((child, "")) }
     var head = 0
     var fallback: (AXUIElement, String, Bool)? = nil
-    while head < queue.count && head < 6000 {
+    while head < queue.count {
         let (el, prefix) = queue[head]; head += 1
+        var pid: pid_t = 0
+        guard AXUIElementGetPid(el, &pid) == .success, pid == ownerPID else {
+            try fail("AX shortcut menu element belongs to an unproven process.", code: 5)
+        }
         var raw: CFArray?
         guard AXUIElementCopyMultipleAttributeValues(el, menuScanAttrs, AXCopyMultipleAttributeOptions(rawValue: 0), &raw) == .success,
-              let v = raw as? [AnyObject], v.count == 8 else { continue }
-        let role = axs(clean(v[0])) ?? "", title = axs(clean(v[1])) ?? ""
+              let v = raw as? [AnyObject], v.count == 7,
+              let role = axs(clean(v[0])) else {
+            try fail("AX shortcut menu metadata unavailable; search incomplete.", code: 5)
+        }
+        guard legacyAXReadComplete(role == "AXMenuItem" ? Array(v[1...6]) : [v[1]]) else {
+            try fail("AX shortcut menu attribute unavailable; search incomplete.", code: 5)
+        }
+        let title = axs(clean(v[1])) ?? ""
         let path = title.isEmpty ? prefix : (prefix.isEmpty ? title : prefix + ">" + title)
+        guard path.utf8.count <= LegacyAXBudget.menuPathBytes else {
+            try fail("AX shortcut menu path budget exhausted; search incomplete.", code: 5)
+        }
         if role == "AXMenuItem" {
             let ch = axs(clean(v[2])) ?? ""
             let vk = (clean(v[3]) as? NSNumber)?.intValue
             let mods = (clean(v[4]) as? NSNumber)?.intValue ?? 0
-            let glyph = (clean(v[7]) as? NSNumber)?.intValue
+            let glyph = (clean(v[6]) as? NSNumber)?.intValue
             var keyOK = false
             if !ch.isEmpty && keyName.count == 1 { keyOK = ch.uppercased() == keyName.uppercased() }
             if !keyOK, let g = glyph, g != 0, let wg = menuGlyphs[keyName] { keyOK = g == wg }
@@ -1235,12 +1330,14 @@ func menuItemForShortcut(_ root: AXUIElement, keyName: String, keycode: CGKeyCod
             // kAXMenuItemModifier：Shift=1、Option=2、Control=4、NoCommand=8（不带 8 表示含 Command）
             let have = (mods & 8 == 0, mods & 1 != 0, mods & 2 != 0, mods & 4 != 0)
             if keyOK && have == want && (!ch.isEmpty || glyph != nil || vk != nil) {
-                let enabled = (clean(v[6]) as? Bool) ?? true
+                let enabled = (clean(v[5]) as? Bool) ?? true
                 if enabled { return (el, path, true) }
                 if fallback == nil { fallback = (el, path, false) }
             }
         }
-        if let kids = clean(v[5]) as? [AXUIElement] { queue.append(contentsOf: kids.map { ($0, path) }) }
+        let kids = try boundedLegacyAttribute(el, kAXChildrenAttribute, remaining: LegacyAXBudget.menuNodes - queue.count,
+                                              width: LegacyAXBudget.children, operation: "AX shortcut menu")
+        for child in kids where seen.insert(child).inserted { queue.append((child, path)) }
     }
     return fallback
 }
@@ -1278,10 +1375,14 @@ func keyChain(_ appOpt: String?, _ combos: [String], via: String) throws -> [Str
                 done = ["key": c, "path": pname]
             case "menu":
                 let ax = AXUIElementCreateApplication(app.processIdentifier); AXUIElementSetMessagingTimeout(ax, 3)
-                if let (el, path, enabled) = menuItemForShortcut(ax, keyName: name, keycode: k, flags: f) {
+                if let (el, path, enabled) = try menuItemForShortcut(ax, keyName: name, keycode: k, flags: f) {
                     let r = AXUIElementPerformAction(el, kAXPressAction as CFString)
                     if r == .success { done = ["key": c, "path": "menu", "menuItem": path, "enabledBefore": enabled] }
-                    else { tried.append(["path": "menu", "menuItem": path, "result": "AXPress 失败: AXError \(r.rawValue)"]) }
+                    else if r == .actionUnsupported || r == .notImplemented {
+                        tried.append(["path": "menu", "menuItem": path, "result": "AXPress unsupported: AXError \(r.rawValue)"])
+                    } else {
+                        try fail("AX shortcut menu press returned \(r.rawValue); outcome uncertain. Inspect before retrying.", code: 5)
+                    }
                 } else { tried.append(["path": "menu", "result": "\(app.xName ?? "应用") 的菜单栏里没有快捷键为 \(c) 的菜单项"]) }
             case "pid":
                 keyTargetPid = panel?.pid ?? app.processIdentifier
@@ -2800,17 +2901,17 @@ func bgKeys(_ t: BGTarget, _ combos: [String], via: String) throws -> (String, [
         let (k, f, name) = try parseCombo(c)
         let before = bgAXFingerprint(t)
         if inputPolicy.strict, f.contains(.maskCommand),
-           let (_, path, _) = menuItemForShortcut(t.axApp, keyName: name, keycode: k, flags: f), !scopedShortcutMenuAllowed(path) {
+           let (_, path, _) = try menuItemForShortcut(t.axApp, keyName: name, keycode: k, flags: f), !scopedShortcutMenuAllowed(path) {
             try fail("refused: resolved shortcut menu is not confined to the target document", code: 6)
         }
-        if commandFocusLock == nil, via == "auto", f.contains(.maskCommand), let (el, path, enabled) = menuItemForShortcut(t.axApp, keyName: name, keycode: k, flags: f), enabled,
-           scopedShortcutMenuAllowed(path), AXUIElementPerformAction(el, kAXPressAction as CFString) == .success {
+        if commandFocusLock == nil, via == "auto", f.contains(.maskCommand), let (el, path, enabled) = try menuItemForShortcut(t.axApp, keyName: name, keycode: k, flags: f), enabled,
+           scopedShortcutMenuAllowed(path), try performOptionalAXAction(kAXPressAction, on: el) {
             res.append(["key": c, "route": "ax-menu", "menuItem": path])
         } else if via == "auto", let (btn, which) = dialogButtonFor(t, name: name, flags: f), sameWindow(btn, t), case let bl = label(btn),
                   AXUIElementPerformAction(btn, kAXPressAction as CFString) == .success {
             res.append(["key": c, "route": "ax-press-\(which)", "button": bl])
         } else if via == "menu" {
-            guard let (el, path, enabled) = menuItemForShortcut(t.axApp, keyName: name, keycode: k, flags: f) else {
+            guard let (el, path, enabled) = try menuItemForShortcut(t.axApp, keyName: name, keycode: k, flags: f) else {
                 try fail("\(t.appName) 的菜单里没有快捷键为 \(c) 的菜单项（可用 --via pid）", code: 4)
             }
             guard scopedShortcutMenuAllowed(path) else { try fail("Menu shortcut is not confined to the locked document", code: 6) }
@@ -3464,7 +3565,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
             XYZLCU_PNG=imageio 用系统 PNG 编码器；XYZLCU_PNG_LEVEL 压缩级别 1–9（默认 1）
             XYZLCU_CONNECT_WAIT_MS 守护进程正在启动时最多等多久（默认 3000）；XYZLCU_CORE 客户端调用的主程序路径
 """
-let version = "0.14.0-dev.6"
+let version = "0.14.0-dev.7"
 var inBatch = false
 let startedAt = Date()
 
@@ -4162,7 +4263,7 @@ case "insert", "settext", "set-text":
     guard ["auto", "ax", "paste", "pid"].contains(via) else { try fail("--via requires auto, ax, pid, paste") }
     if via == "paste" && inputPolicy.strict && !inputPolicy.permitsGlobal { try refuseGlobal("Shared pasteboard requires --allow-global in locked mode") }
     let role = option("--role"), subrole = option("--subrole"), title = option("--title") ?? option("--id"), win = option("--window")
-    let idx = Int(try option("--index").map(dbl) ?? 1)
+    let idx = try legacyAXPositiveInt(option("--index") ?? "1", maximum: LegacyAXBudget.findNodes)
     let contains = flag("--contains"), ref = option("--ref")
     try rejectUnknownOptions(cmd)
     if bgMode && args.count == 1 { let t = try bgTarget(); args.insert("pid:\(t.pid)", at: 0) }
@@ -4181,7 +4282,7 @@ case "insert", "settext", "set-text":
 case "value":
     // 读回元素的值（默认焦点元素），用来核对 insert / settext / type 的结果
     let role = option("--role"), subrole = option("--subrole"), title = option("--title") ?? option("--id"), win = option("--window")
-    let idx = Int(try option("--index").map(dbl) ?? 1)
+    let idx = try legacyAXPositiveInt(option("--index") ?? "1", maximum: LegacyAXBudget.findNodes)
     let contains = flag("--contains"), ref = option("--ref")
     if bgMode && args.isEmpty { let t = try bgTarget(); args.insert("pid:\(t.pid)", at: 0) }
     try rejectUnknownOptions("value")
@@ -4200,6 +4301,8 @@ case "menu":
     try rejectUnknownOptions("menu")
     if bgMode && args.count == 1 { let t = try bgTarget(); args.insert("pid:\(t.pid)", at: 0) }
     try need(2, "menu \"App\" \"文件>存储\" [--window 窗口标题] [--activate]   （每级可写 文件|File）")
+    let path = parseMenuPath(args.dropFirst().joined(separator: " "))
+    guard LegacyAXBudget.validMenuPath(path) else { try fail("AX menu path budget exceeded; no menu press sent.", code: 4) }
     if bgMode {
         let t = try bgTarget(appHint: args.first, titleHint: winOpt)
         try bgEnsureKeyWindow(t)
@@ -4219,8 +4322,6 @@ case "menu":
     }
     var mainWin: String? = nil
     if let w = winOpt, !bgMode { mainWin = try setMainWindow(args[0], w) }
-    let path = parseMenuPath(args.dropFirst().joined(separator: " "))
-    guard !path.isEmpty else { try fail("菜单路径为空，例如 \"文件>存储\" 或 \"File>Save\"") }
     try guardScopedMenu(path)
     let scopedMenuTarget = bgMode ? try bgTarget(appHint: args[0]) : nil
     let menuBefore = scopedMenuTarget.flatMap(bgAXFingerprint)
@@ -4288,7 +4389,7 @@ case "click-el":
             let t = try bgTarget(appHint: args.first)
             guard axRefsPid == t.pid, sameWindow(el, t) else { try fail("AX reference is outside the locked window; refresh ax --compact", code: 4) }
         }
-        guard let n = axNode(el) else { try fail("编号 \(ref) 的控件已经不在了，重新 ax --compact", code: 4) }
+        guard let n = observationNode(el), n.role != "?" else { try fail("编号 \(ref) 的控件已经不在了，重新 ax --compact", code: 4) }
         var how = "AXPress"
         if let session = commandFocusLock {
             how = try focusClickElement(el, target: bgTarget(appHint: args.first), session: session,
@@ -4318,7 +4419,7 @@ case "click-el":
         guard let w = t.axWin else { try fail("对不上锁定窗口的辅助功能元素", code: 4) }
         q.winEl = w; q.windowTitle = nil; appArg = "pid:\(t.pid)"; bgT = t
     }
-    let r = try axFind(appArg, q)
+    let r = try axFind(appArg, q, in: bgT)
     guard let el = r.els.first else { try fail("找不到元素（搜索了 \(r.visited) 个节点）", code: 4) }
     if let t = bgT, !sameWindow(el, t) { try fail("AX target is outside the locked process/window", code: 4) }
     var how = "AXPress"
@@ -4413,7 +4514,13 @@ case "windows":
     out(rows)
 case "ax":
     let compact = flag("--compact") || flag("-c"), withMenu = flag("--menu")
-    let depth = Int(option("--depth") ?? "") ?? (compact ? 30 : 12)
+    let rawDepth = option("--depth")
+    let depth = try rawDepth.map { raw -> Int in
+        guard let depth = Int(raw), (0...LegacyAXBudget.dumpDepth).contains(depth) else {
+            try fail("AX depth must be 0...64.", code: 4)
+        }
+        return depth
+    } ?? (compact ? 30 : 12)
     let focus = (option("--focus") ?? "content").lowercased()
     guard ["content", "window", "web"].contains(focus) else { try fail("--focus 只能是 content（默认：网页 / 内容区先列）、window（按窗口原顺序）、web（只列网页）") }
     var appArg = args.first
@@ -4450,9 +4557,9 @@ case "ax":
         break
     }
     emit("# \(app.xName ?? "?") pid=\(app.processIdentifier)")
-    var n = 0
-    if let w = win { dump(w, depth: 0, max: depth, count: &n) } else { dump(root, depth: 0, max: depth, count: &n) }
-    if let mb = attr(root, kAXMenuBarAttribute), withMenu && bgT == nil { dump(mb as! AXUIElement, depth: 0, max: 3, count: &n) }
+    var roots = [(win ?? root, depth)]
+    if withMenu && bgT == nil, let mb = axElement(attr(root, kAXMenuBarAttribute)) { roots.append((mb, 3)) }
+    dump(roots)
 case "__ax-press":
     guard !daemonMode && !inBatch && ProcessInfo.processInfo.environment["XYZLCU_AX_PRESS_WORKER"] == "1" else {
         try fail("Private AX worker is only available to an asynchronous press child", code: 4)

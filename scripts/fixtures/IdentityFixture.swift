@@ -20,6 +20,7 @@ final class FixtureCard: NSView {
 }
 
 final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, NSTableViewDataSource, NSTableViewDelegate {
+    var fixtureMenu: NSMenu?
     var fixtureScroll: NSScrollView?
     var fixturePopup: NSPopUpButton?
     var popupCallbacks = 0
@@ -349,6 +350,31 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
         case "reverse-table":
             tableReversed.toggle()
             fixtureTable?.reloadData()
+        case "populate-menu":
+            guard fixtureMenu == nil else { break }
+            let bar = NSMenu()
+            let top = NSMenuItem(title: "Fixture Menu", action: nil, keyEquivalent: "")
+            let menu = NSMenu(title: "Fixture Menu")
+            menu.autoenablesItems = false
+            let item = NSMenuItem(title: "Increment fixture", action: #selector(increment), keyEquivalent: "9")
+            item.target = self
+            menu.addItem(item)
+            top.submenu = menu
+            bar.addItem(top)
+            NSApp.mainMenu = bar
+            fixtureMenu = menu
+        case "populate-duplicate-menu":
+            guard let menu = fixtureMenu else { break }
+            let item = NSMenuItem(title: "Increment fixture", action: #selector(increment), keyEquivalent: "")
+            item.target = self
+            menu.addItem(item)
+        case "populate-wide-menu":
+            guard let menu = fixtureMenu else { break }
+            for i in 0..<2100 {
+                let item = NSMenuItem(title: "Fixture menu item \(i)", action: #selector(increment), keyEquivalent: "")
+                item.target = self
+                menu.addItem(item)
+            }
         case "populate-list":
             // A second, longer AX workload, independent of the ordinary fixture.
             let scroll = NSScrollView(frame: NSRect(x: 425, y: 0, width: 300, height: 300))
