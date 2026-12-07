@@ -95,6 +95,7 @@ The 50-client test is not 50 independent applications or a 24-hour soak. Recipie
 | Task scheduler | Planned | Per-agent queue, priority, dependencies, resource limits, cancellation before dispatch and uncertain outcome handling |
 | MCP transport hardening | Planned | Daemon socket framing, slow/incomplete sender handling and schema/connection recovery |
 | Native control center | Planned | SwiftUI session/task/resource/permission/log management; does not replace CLI/MCP |
+| Human-interaction compatibility | Planned (P1) | Response-aware click pacing, paired events, per-app rate limits and human handoff on restrictions; see [TODO](docs/TODO.md#待开发交互兼容性与操作节奏) |
 | App-specific adapters | Planned | Dynamic web forms, Safari/Finder/Xcode/Chrome compatibility, provider-supported semantic reordering |
 | Resource and release validation | Planned | TSan, Instruments, long-run capture/MCP/AX tests, Intel runtime verification, Developer ID notarization and signed update validation |
 
