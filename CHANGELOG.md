@@ -4,7 +4,16 @@ This release targets **0.13.0** for macOS 13 and later. Earlier entries document
 
 If you are returning from 0.8.x to operate one window, start with the ordinary `windows` and `focus` commands in the [user guide](docs/USER_GUIDE.md). The strict identity protocol and the explicitly selected practical screenshot interface have their own requirements.
 
-## Unreleased — 0.14.0-dev.8.5
+## Unreleased — 0.14.0-dev.9
+
+- Add standalone local `xyzlcu schedule` consuming a bounded JSON plan on stdin (up to 256 KiB, 32 tasks, 1–4 slots, 100...120000 ms execution budget).
+- Validate all existing named focus bindings before launching any task. Pin binding identity and absolute deadline in independent core children, retaining named-session policy and existing session/application transaction gates. FIFO per PID, cross-PID parallel dispatch, conservative blocking of later same-PID tasks after a failed/uncertain result.
+- Inherit a single same-user scheduler flock in children. Batch deadline refuses pending tasks and reports running tasks uncertain without signaling them or releasing their app gates. New batches are refused until all remaining children exit. No automatic replay.
+- First supported grammar: find, value, selector wait, wait-text and exact-selector set-text with literal delimiter. No async actions, stateful refs, foreground input or general arbitrary commands.
+- Debug: 144 unit, 50 transport/routing and 61 GUI checks passed (13 scheduler, 33 named-session, 15 isolated-read), no failures/skips in these runs. Actual native blocked-provider case returned at 826.34 ms for an 800 ms budget, independent PID completed and lease remained held until child exit.
+- No resident scheduling service, priority/DAG, durable task journal, adaptive slots, Release rebuild or stable installation. See docs/validation/SCHEDULER_FOUNDATION.md.
+
+### Development history — 0.14.0-dev.8.5
 
 - Expand opt-in focused read process isolation to find, value and selector-based wait, alongside wait-text. Reject reference/cache access, menu queries, numeric sleep, ambiguous selectors and embedded NUL arguments in the restricted worker grammar. Carry only the command budget from the request environment.
 - Isolated searches refuse uncertain window ownership, isolated value reads reject incomplete value/selected-text metadata, and isolated waits cannot establish absence from an unavailable target. Direct and incompatible daemon fallback remain prohibited for the four opted-in routes across C/Swift CLI and MCP.
