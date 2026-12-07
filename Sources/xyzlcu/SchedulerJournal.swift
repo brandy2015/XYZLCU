@@ -25,9 +25,10 @@ private func schedulerObservation(_ record: SchedulerJournalRecord) -> [String: 
 }
 
 
-private func journalDirectory() throws -> String {
+private func journalDirectory(archive: Bool = false) throws -> String {
     let root = NSHomeDirectory() + "/.xyzlcu"
-    for path in [root, root + "/scheduler-history"] {
+    let directory = root + (archive ? "/scheduler-archive" : "/scheduler-history")
+    for path in [root, directory] {
         if mkdir(path, 0o700) != 0, errno != EEXIST { try fail("Cannot create scheduler history directory.", code: 6) }
         var info = stat()
         guard lstat(path, &info) == 0, (info.st_mode & S_IFMT) == S_IFDIR,
@@ -35,7 +36,7 @@ private func journalDirectory() throws -> String {
             try fail("Scheduler history requires an owned private directory.", code: 6)
         }
     }
-    return root + "/scheduler-history"
+    return directory
 }
 
 private func journalNames(_ directory: String) throws -> [String] {
@@ -94,6 +95,47 @@ private func readJournal(_ id: String, directory: String) throws -> SchedulerJou
     return record
 }
 
+/// Serialize the cancellation decision with persisted dispatch intent.
+private func withSchedulerControl<T>(_ body: () throws -> T) throws -> T {
+    _ = try journalDirectory()
+    let path = NSHomeDirectory() + "/.xyzlcu/scheduler-control.lock"
+    let fd = open(path, O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC, 0o600)
+    guard fd >= 0 else { try fail("Cannot open scheduler control lock.", code: 6) }
+    defer { close(fd) }
+    var info = stat()
+    guard fstat(fd, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG,
+          info.st_uid == getuid(), info.st_nlink == 1, info.st_mode & 0o077 == 0,
+          let start = SocketExchangeBudget.monotonicMilliseconds() else {
+        try fail("Invalid scheduler control lock.", code: 6)
+    }
+    while flock(fd, LOCK_EX | LOCK_NB) != 0 {
+        let reason = errno
+        guard reason == EWOULDBLOCK || reason == EAGAIN || reason == EINTR,
+              let now = SocketExchangeBudget.monotonicMilliseconds(), now - start < 250 else {
+            throw XErr(msg: "Scheduler control lock unavailable; no further dispatch authorized.",
+                       code: 6, policyCode: "SCHEDULER_CONTROL_BUSY")
+        }
+        usleep(5_000)
+    }
+    return try body()
+}
+
+private func journalExists(_ path: String) throws -> Bool {
+    var info = stat()
+    if lstat(path, &info) == 0 { return true }
+    guard errno == ENOENT else { try fail("Cannot inspect scheduler record path.", code: 6) }
+    return false
+}
+
+private func locatedJournal(_ id: String, directory: String) throws -> (SchedulerJournalRecord, Bool) {
+    try withSchedulerControl {
+        let path = try journalPath(id, directory: directory)
+        let archived = try !journalExists(path)
+        let source = archived ? try journalDirectory(archive: true) : directory
+        return (try readJournal(id, directory: source), archived)
+    }
+}
+
 private func writeJournal(_ record: SchedulerJournalRecord, path: String) throws {
     guard record.isValid else { try fail("Invalid scheduler journal state; no further dispatch authorized.", code: 6) }
     try publishPrivateRecord(JSONEncoder().encode(record), to: path)
@@ -103,33 +145,62 @@ private func writeJournal(_ record: SchedulerJournalRecord, path: String) throws
 /// or credentials. The scheduler lease serializes writers and recovery.
 final class SchedulerJournal {
     private let path: String
-    private var record: SchedulerJournalRecord
+    private let directory: String
+    private let id: String
 
     init(id: String, plan: SchedulerPlan, pids: [Int32], windows: [UInt32]) throws {
-        let directory = try journalDirectory()
+        self.id = id
+        directory = try journalDirectory()
         path = try journalPath(id, directory: directory)
-        var info = stat()
-        guard lstat(path, &info) != 0, errno == ENOENT else {
-            throw XErr(msg: "Batch ID already exists; no task sent.", code: 6, policyCode: "SCHEDULER_BATCH_EXISTS")
+        let archived = try journalPath(id, directory: journalDirectory(archive: true))
+        guard try !journalExists(path), try !journalExists(archived) else {
+            throw XErr(msg: "Batch ID already exists in history or archive; no task sent.", code: 6, policyCode: "SCHEDULER_BATCH_EXISTS")
         }
-        guard try journalNames(directory).count < journalLimit else { try fail("Scheduler history full; no task sent.", code: 6) }
-        record = .init(batchID: id, supervisorPID: getpid(), plan: plan, pids: pids, windows: windows, now: Date(), supervisorProcessStart: schedulerProcessStart(getpid()))
+        guard try journalNames(directory).count < journalLimit else { try fail("Scheduler history full; archive a terminal record first.", code: 6) }
+        let record = SchedulerJournalRecord(batchID: id, supervisorPID: getpid(), plan: plan, pids: pids,
+            windows: windows, now: Date(), supervisorProcessStart: schedulerProcessStart(getpid()), cancellationEnabled: true)
         try writeJournal(record, path: path)
+    }
+
+    func cancellationRequested() throws -> Bool {
+        try readJournal(id, directory: directory).cancelRequestedAt != nil
+    }
+
+    /// The control lock linearizes cancellation vs dispatch intent. A
+    /// committed intent is not cancellable, even before the actual spawn.
+    func beginDispatch(_ index: Int) throws -> Bool {
+        try withSchedulerControl {
+            var record = try readJournal(id, directory: directory)
+            guard record.phase == "active", record.tasks[index].state == "queued" else {
+                try fail("Invalid scheduler dispatch state.", code: 6)
+            }
+            if record.cancelRequestedAt != nil { return false }
+            record.tasks[index].state = "dispatch_intent"
+            record.updatedAt = Date()
+            try writeJournal(record, path: path)
+            return true
+        }
     }
 
     func transition(_ index: Int, state: String, workerPID: Int32? = nil) throws {
-        record.tasks[index].state = state
-        if let workerPID, record.tasks[index].workerPID == nil {
-            record.tasks[index].workerPID = workerPID
-            record.tasks[index].workerProcessStart = schedulerProcessStart(workerPID)
+        try withSchedulerControl {
+            var record = try readJournal(id, directory: directory)
+            record.tasks[index].state = state
+            if let workerPID, record.tasks[index].workerPID == nil {
+                record.tasks[index].workerPID = workerPID
+                record.tasks[index].workerProcessStart = schedulerProcessStart(workerPID)
+            }
+            record.updatedAt = Date()
+            try writeJournal(record, path: path)
         }
-        record.updatedAt = Date()
-        try writeJournal(record, path: path)
     }
 
     func finish() throws {
-        record.phase = "finished"; record.updatedAt = Date()
-        try writeJournal(record, path: path)
+        try withSchedulerControl {
+            var record = try readJournal(id, directory: directory)
+            record.phase = "finished"; record.updatedAt = Date()
+            try writeJournal(record, path: path)
+        }
     }
 }
 
@@ -141,8 +212,9 @@ func runSchedulerHistory(_ argv: [String]) throws -> Int32 {
     func object(_ record: SchedulerJournalRecord) throws -> Any {
         try JSONSerialization.jsonObject(with: JSONEncoder().encode(record))
     }
-    if argv == ["schedule-history"] {
-        let records = try journalNames(directory).map { try readJournal($0, directory: directory) }
+    if argv == ["schedule-history"] || argv == ["schedule-archive-history"] {
+        let source = argv[0] == "schedule-history" ? directory : try journalDirectory(archive: true)
+        let records = try journalNames(source).map { try readJournal($0, directory: source) }
         let ordered = records.sorted { $0.createdAt == $1.createdAt ? $0.batchID < $1.batchID : $0.createdAt > $1.createdAt }
         out(["ok": true, "records": try ordered.map { try object($0) }])
         return 0
@@ -158,13 +230,13 @@ func runSchedulerHistory(_ argv: [String]) throws -> Int32 {
         // monotonic timeout; timeout never authorizes replay or recovery.
         var previous: Data?
         while true {
-            let record = try readJournal(argv[1], directory: directory)
+            let (record, archived) = try locatedJournal(argv[1], directory: directory)
             let observation = schedulerObservation(record)
             let tick = SocketExchangeBudget.monotonicMilliseconds() ?? deadline.milliseconds
             let reason: String? = record.phase != "active" ? "record_terminal" :
                 tick >= deadline.milliseconds ? "watch_deadline" : nil
             var frame: [String: Any] = ["ok": true, "record": try object(record),
-                                       "observation": observation, "livenessVerified": false]
+                                       "observation": observation, "livenessVerified": false, "archived": archived]
             if let reason { frame["stopReason"] = reason }
             let encoded = try JSONSerialization.data(withJSONObject: frame, options: [.sortedKeys])
             if encoded != previous {
@@ -181,16 +253,57 @@ func runSchedulerHistory(_ argv: [String]) throws -> Int32 {
     guard argv.count == 2, let verb = argv.first else { try fail("Expected schedule-status or schedule-recover with batch ID.", code: 4) }
     let id = argv[1]
     if verb == "schedule-status" {
-        let record = try readJournal(id, directory: directory)
-        out(["ok": true, "record": try object(record), "livenessVerified": false, "observation": schedulerObservation(record)])
+        let (record, archived) = try locatedJournal(id, directory: directory)
+        out(["ok": true, "record": try object(record), "livenessVerified": false,
+             "archived": archived, "observation": schedulerObservation(record)])
+        return 0
+    }
+    if verb == "schedule-cancel" {
+        let record = try withSchedulerControl {
+            var record = try readJournal(id, directory: directory)
+            guard record.phase == "active", record.cancellationEnabled == true else {
+                try fail("Cancellation requires an active batch that supports cancellation.", code: 4)
+            }
+            guard record.cancelRequestedAt != nil || record.tasks.contains(where: { $0.state == "queued" }) else {
+                try fail("No queued tasks remain eligible for cancellation.", code: 4)
+            }
+            if record.cancelRequestedAt == nil {
+                record.cancelRequestedAt = Date()
+                record.updatedAt = Date()
+                try writeJournal(record, path: journalPath(id, directory: directory))
+            }
+            return record
+        }
+        out(["ok": true, "cancelRequested": true, "record": try object(record),
+             "runningTasksCancelled": false, "retrySafe": false])
+        return 0
+    }
+    if verb == "schedule-archive" {
+        let lease = try acquireSchedulerLease()
+        defer { close(lease) }
+        let record = try withSchedulerControl {
+            let record = try readJournal(id, directory: directory)
+            guard record.phase != "active" else { try fail("Recover or finish the active record before archiving.", code: 4) }
+            let archive = try journalDirectory(archive: true)
+            guard try journalNames(archive).count < journalLimit else { try fail("Scheduler archive full; records preserved.", code: 6) }
+            let from = try journalPath(id, directory: directory), to = try journalPath(id, directory: archive)
+            guard renamex_np(from, to, UInt32(RENAME_EXCL)) == 0 else {
+                try fail("Cannot archive scheduler record without overwriting.", code: 6)
+            }
+            return record
+        }
+        out(["ok": true, "archived": true, "record": try object(record), "batchIDReusable": false])
         return 0
     }
     guard verb == "schedule-recover" else { try fail("Unknown scheduler history command.", code: 4) }
     let lease = try acquireSchedulerLease()
     defer { close(lease) }
-    var record = try readJournal(id, directory: directory)
-    record.recover(at: Date())
-    try writeJournal(record, path: journalPath(id, directory: directory))
+    let record = try withSchedulerControl {
+        var record = try readJournal(id, directory: directory)
+        record.recover(at: Date())
+        try writeJournal(record, path: journalPath(id, directory: directory))
+        return record
+    }
     out(["ok": true, "record": try object(record), "replayed": false])
     return 0
 }

@@ -3658,6 +3658,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
   xyzlcu schedule < plan.json  # named-session AX-only tasks, bounded local scheduler
   xyzlcu schedule-status BATCH_ID | schedule-history | schedule-recover BATCH_ID
   xyzlcu schedule-watch BATCH_ID --timeout-ms 1000  # local NDJSON snapshots
+  xyzlcu schedule-cancel BATCH_ID | schedule-archive BATCH_ID | schedule-archive-history
                         Independent named AX-only agent; use unique names per client
   file-panel [App] [--location NAME | --filename NAME | --select-path PATH | --row-select-path PATH | --expand-path PATH | --cancel | --confirm-path PATH]
                         Inspect or operate a proven attached open-file panel in focus mode
@@ -3688,7 +3689,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
             XYZLCU_PNG=imageio 用系统 PNG 编码器；XYZLCU_PNG_LEVEL 压缩级别 1–9（默认 1）
             XYZLCU_CONNECT_WAIT_MS 守护进程正在启动时最多等多久（默认 3000）；XYZLCU_CORE 客户端调用的主程序路径
 """
-let version = "0.14.1-dev.1"
+let version = "0.14.1-dev.2"
 var inBatch = false
 let startedAt = Date()
 
@@ -5949,7 +5950,7 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
     case "xyzlcu":
         argv = (a["args"] as? [String]) ?? []
         if argv.contains("--stdout") { return text("Use the screenshot tool for image output.", true) }
-        if let f = argv.first, f.hasPrefix("__") || ["mcp", "serve", "record", "replay", "batch", "schedule-watch"].contains(f) { return text("`\(f)` is unavailable over MCP", true) }
+        if let f = argv.first, f.hasPrefix("__") || ["mcp", "serve", "record", "replay", "batch", "schedule", "schedule-status", "schedule-history", "schedule-recover", "schedule-watch", "schedule-cancel", "schedule-archive", "schedule-archive-history"].contains(f) { return text("`\(f)` is unavailable over MCP", true) }
     default: return text("unknown tool: \(name)", true)
     }
     var common: [String] = []
@@ -6075,7 +6076,7 @@ if top.first == "serve" {
     do { try serve() } catch let e as XErr { errOut("error: " + e.msg); exit(e.code) } catch { exit(1) }
 }
 if ProcessInfo.processInfo.environment["XYZLCU_SCHEDULED_SESSION"] != nil { signal(SIGPIPE, SIG_IGN) }
-if let verb = top.first, ["schedule", "schedule-status", "schedule-history", "schedule-recover", "schedule-watch"].contains(verb) {
+if let verb = top.first, ["schedule", "schedule-status", "schedule-history", "schedule-recover", "schedule-watch", "schedule-cancel", "schedule-archive", "schedule-archive-history"].contains(verb) {
     do { exit(try verb == "schedule" ? runScheduler(top) : runSchedulerHistory(top)) }
     catch let error as XErr { out(["ok": false, "error": error.msg, "code": error.policyCode.map { $0 as Any } ?? Int(error.code)]); exit(error.code) }
     catch { out(["ok": false, "error": String(describing: error)]); exit(6) }

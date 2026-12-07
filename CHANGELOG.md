@@ -4,7 +4,14 @@ This release targets **0.14.0** for macOS 13 and later. Earlier entries document
 
 If you are returning from 0.8.x to operate one window, start with the ordinary `windows` and `focus` commands in the [user guide](docs/USER_GUIDE.md). The strict identity protocol and the explicitly selected practical screenshot interface have their own requirements.
 
-## Unreleased — 0.14.1-dev.1
+## Unreleased — 0.14.1-dev.2
+
+- Add local schedule-cancel for explicitly journaled batches supporting cancellation. A private control flock serializes the cancellation request with dispatch intent; queued tasks are marked not_started_cancelled, committed intents and active workers are never killed or replayed.
+- Add schedule-archive and schedule-archive-history. Move terminal metadata records atomically without overwriting; 128 current and 128 archived records, no automatic deletion. Status and watch locate archived records. The new scheduler checks both directories for duplicate IDs.
+- Do not mix old/new scheduler writers: older binaries cannot interpret the new cancellation state or protect archived batch IDs. No downgrade migration or unlimited archive retention.
+- Debug: 154 unit, 27 scheduler, 32 named-session (1 external pointer skip), 15 isolated-read, 50 transport/routing, 110 selftest and 68 structured assertions passed. No failures in these runs. No Release build or install.
+
+### Development history — 0.14.1-dev.1
 
 - Add optional scheduler supervisor/worker process-birth metadata with backward-compatible journal decoding. Status reports point-in-time process identity, not responsiveness or outcome proof.
 - Add local read-only schedule-watch BATCH_ID --timeout-ms 100...30000; emits changed NDJSON snapshots and stops on a terminal record or cooperative watch deadline. No automatic recovery or replay. Output backpressure and synchronous filesystem reads are not hard-deadline bounded.

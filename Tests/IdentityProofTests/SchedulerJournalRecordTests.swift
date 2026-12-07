@@ -65,6 +65,25 @@ final class SchedulerJournalRecordTests: XCTestCase {
         }
     }
 
+    func testCancellationRecordValidation() throws {
+        let plan = try XCTUnwrap(SchedulerPlan.parse(JSONSerialization.data(withJSONObject:
+            ["tasks":[["id":"task","session":"agent","argv":["value"]]]])))
+        let now = Date()
+        var record = SchedulerJournalRecord(batchID:"batch-a",supervisorPID:1,plan:plan,pids:[10],windows:[1],now:now,cancellationEnabled:true)
+        XCTAssertTrue(record.isValid)
+        record.tasks[0].state = "not_started_cancelled"
+        XCTAssertFalse(record.isValid)
+        record.cancelRequestedAt = now
+        XCTAssertTrue(record.isValid)
+        record.phase = "finished"
+        XCTAssertTrue(record.isValid)
+        record.tasks[0].workerPID = 100
+        XCTAssertFalse(record.isValid)
+        var legacy = SchedulerJournalRecord(batchID:"batch-a",supervisorPID:1,plan:plan,pids:[10],windows:[1],now:now)
+        legacy.cancelRequestedAt = now
+        XCTAssertFalse(legacy.isValid)
+    }
+
     func testBatchIDValidation() throws {
         let row = ["id":"task","session":"agent","argv":["value"]] as [String:Any]
         func parse(_ id: Any) throws -> SchedulerPlan? {

@@ -18,12 +18,15 @@ public struct SchedulerJournalRecord: Codable {
     public let createdAt: Date
     public var updatedAt: Date
     public var phase: String
+    public let cancellationEnabled: Bool?
+    public var cancelRequestedAt: Date?
     public var tasks: [Task]
 
     public init(batchID: String, supervisorPID: Int32, plan: SchedulerPlan,
-                pids: [Int32], windows: [UInt32], now: Date, supervisorProcessStart: String? = nil) {
+                pids: [Int32], windows: [UInt32], now: Date, supervisorProcessStart: String? = nil, cancellationEnabled: Bool? = nil) {
         self.schema = 1; self.batchID = batchID; self.supervisorPID = supervisorPID
         self.supervisorProcessStart = supervisorProcessStart
+        self.cancellationEnabled = cancellationEnabled
         createdAt = now; updatedAt = now; phase = "active"
         tasks = plan.tasks.enumerated().map { i, task in
             Task(id: task.id, session: task.session, command: task.argv.first ?? "",
@@ -45,13 +48,15 @@ public struct SchedulerJournalRecord: Codable {
         let nonterminal: Set<String> = ["queued", "dispatch_intent", "running"]
         let terminal: Set<String> = ["completed", "failed_or_uncertain", "not_started_deadline",
             "outcome_uncertain_deadline", "not_started_dependency_failed", "not_started_predecessor_failed",
-            "not_started_launch_failed", "not_started_interrupted", "outcome_uncertain_interrupted"]
+            "not_started_launch_failed", "not_started_interrupted", "outcome_uncertain_interrupted", "not_started_cancelled"]
         guard schema == 1, AgentSessionPolicy.validName(batchID), supervisorPID > 0, Self.validBirth(supervisorProcessStart),
               ["active", "finished", "interrupted"].contains(phase),
               (1...SchedulerPlan.taskLimit).contains(tasks.count),
               Set(tasks.map(\.id)).count == tasks.count,
               createdAt.timeIntervalSinceReferenceDate.isFinite,
-              updatedAt.timeIntervalSinceReferenceDate.isFinite else { return false }
+              updatedAt.timeIntervalSinceReferenceDate.isFinite,
+              cancelRequestedAt.map({ $0.timeIntervalSinceReferenceDate.isFinite }) ?? true,
+              cancelRequestedAt == nil || cancellationEnabled == true else { return false }
         return tasks.allSatisfy { task in
             guard AgentSessionPolicy.validName(task.id), AgentSessionPolicy.validName(task.session),
                   ReadIsolationPolicy.commands.contains(task.command) || task.command == "set-text",
@@ -66,6 +71,7 @@ public struct SchedulerJournalRecord: Codable {
             if ["completed", "failed_or_uncertain", "outcome_uncertain_deadline"].contains(task.state) {
                 return task.workerPID != nil
             }
+            if task.state == "not_started_cancelled", cancelRequestedAt == nil { return false }
             if task.state.hasPrefix("not_started_") { return task.workerPID == nil }
             return true
         }

@@ -152,7 +152,16 @@ func runScheduler(_ argv: [String]) throws -> Int32 {
          "targetPID": Int(pids[i]), "windowId": Int(bindings[i].windowId), "state": state,
          "priority": plan.tasks[i].priority, "depends_on": plan.tasks[i].dependsOn]
     }
+    func cancelPending() throws {
+        for i in pending {
+            try journal?.transition(i, state: "not_started_cancelled")
+            results[i] = base(i, "not_started_cancelled")
+            failed.insert(i)
+        }
+        pending.removeAll()
+    }
     while !pending.isEmpty || !running.isEmpty {
+        if !pending.isEmpty, try journal?.cancellationRequested() == true { try cancelPending() }
         let tick = SocketExchangeBudget.monotonicMilliseconds() ?? end
         if tick >= end {
             if let last = lastPressureTick { backpressureMs += max(0, end - last) }
@@ -219,7 +228,10 @@ func runScheduler(_ argv: [String]) throws -> Int32 {
                   running.count < (monitor?.admission(at: current) ?? plan.slots) else { break }
             // Persist intent BEFORE spawn; if persistence fails, stop
             // admission and leave prior intents recoverable as uncertain.
-            try journal?.transition(i, state: "dispatch_intent")
+            if let journal, try !journal.beginDispatch(i) {
+                try cancelPending()
+                break
+            }
             pending.removeAll { $0 == i }
             let child: ScheduledChild
             do {
