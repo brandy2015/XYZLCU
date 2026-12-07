@@ -29,4 +29,6 @@ web_choice requires an already-open exact labelled group and a unique separate o
 
 range_control supports exact native slider IDs and finite paired expected/new values. Read back the value; do not treat it as arbitrary drag-and-drop or retry uncertain operations. See docs/validation/SCOPED_RANGE_CONTROLS.md.
 
+M62 local 0.13.0 follow-up supports a proven ColumnView ancestor chain and explicit file-panel --open-path PATH / MCP open_path. Never force disabled confirmation or replay a possibly dispatched action; sheet closure alone is not receiving-app acceptance. See docs/validation/M62_FILE_PANEL_FOLLOWUP_20261207.md.
+
 0.13.0 includes optional scoped async AX message timeouts, bounded decoded screenshot baselines and synchronized live-frame state. Timeout is not cancellation; preserve uncertain receipts. The 96 MiB limit applies only to retained baseline pixel buffers. Do not claim full-process memory limits or race freedom.
