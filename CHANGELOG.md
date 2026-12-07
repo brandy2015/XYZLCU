@@ -1,10 +1,17 @@
 # Changelog
 
-This release targets **0.13.0** for macOS 13 and later. Earlier entries document behavior and migration history. For installation, checksums and first use, start with the [0.13.0 release notes](docs/RELEASE_NOTES_0.13.0.md) or the [中文入门说明](README.zh-CN.md).
+This release targets **0.14.0** for macOS 13 and later. Earlier entries document behavior and migration history. For installation, checksums and first use, start with the [0.14.0 release notes](docs/RELEASE_NOTES_0.14.0.md) or the [中文入门说明](README.zh-CN.md).
 
 If you are returning from 0.8.x to operate one window, start with the ordinary `windows` and `focus` commands in the [user guide](docs/USER_GUIDE.md). The strict identity protocol and the explicitly selected practical screenshot interface have their own requirements.
 
-## Unreleased — 0.14.0-dev.12
+## 0.14.0 — 2026-12-07
+
+- Release the implemented dev.1–12 bounded discovery, transport/deadline, isolated read and standalone scheduling features.
+- Correct stale selftest version assertions and enforce closed MCP schemas for strictly scoped tools. Correct the native test menu layout to include its application menu; exact path, shortcut, duplicate and wide-menu checks passed on the final Release.
+- Universal arm64/x86_64 pair, ad-hoc signatures, atomic paired installer and rollback. See docs/validation/RELEASE_0.14.0.md for staged acceptance, initial failures and reruns.
+- Resident task service, additional response-aware interaction pacing, general IPC cancellation, Intel hardware runtime and notarized distribution are not included.
+
+### Development history — 0.14.0-dev.12
 
 - Optional batch_id enables a private bounded metadata journal. Existing non-journal plans retain their behavior. Refuse existing batch IDs and a full history before launching any child. Persist dispatch intent before spawn and record subsequent state changes atomically.
 - Add local schedule-status, schedule-history and schedule-recover commands. History contains no argv payload, result values or raw output. Status is a recorded snapshot, not proof of process liveness. Recover only after acquiring the existing scheduler lease; queued tasks become not_started_interrupted, running/intent tasks become outcome_uncertain_interrupted. Never replay or terminate workers.
