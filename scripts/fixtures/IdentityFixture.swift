@@ -353,6 +353,10 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
         case "populate-menu":
             guard fixtureMenu == nil else { break }
             let bar = NSMenu()
+            // AppKit reserves the first main-menu item for the application.
+            let applicationItem = NSMenuItem(title: "XYZLCU Identity Fixture", action: nil, keyEquivalent: "")
+            applicationItem.submenu = NSMenu(title: "XYZLCU Identity Fixture")
+            bar.addItem(applicationItem)
             let top = NSMenuItem(title: "Fixture Menu", action: nil, keyEquivalent: "")
             let menu = NSMenu(title: "Fixture Menu")
             menu.autoenablesItems = false
