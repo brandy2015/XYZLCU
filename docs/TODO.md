@@ -69,3 +69,6 @@
 - [ ] Release 综合验收。正式安装仍为 0.14.0。
 
 - [x] dev.2：批次派发前取消、显式历史归档、归档记录查询及新版去重；[验收报告](validation/SCHEDULER_CANCEL_ARCHIVE.md)。归档上限及旧版迁移仍待完善，不自动删除。
+
+- [x] dev.3：显式本地 schedule-serve、跨批次 FIFO、容量限制和提交时绑定固定；[验收报告](validation/SCHEDULER_STREAM.md)。
+- [ ] 后续：独立服务生命周期与多客户端连接、待执行队列控制、迁移/升级策略及长期压力；当前不是系统常驻服务，队列未持久化。

@@ -4,7 +4,14 @@ This release targets **0.14.0** for macOS 13 and later. Earlier entries document
 
 If you are returning from 0.8.x to operate one window, start with the ordinary `windows` and `focus` commands in the [user guide](docs/USER_GUIDE.md). The strict identity protocol and the explicitly selected practical screenshot interface have their own requirements.
 
-## Unreleased — 0.14.1-dev.2
+## Unreleased — 0.14.1-dev.3
+
+- Add explicit local schedule-serve NDJSON supervisor. One active batch, up to eight waiting batches, 128 accepted IDs per stream and a 120-second cooperative queue-age limit. Existing scheduler handles execution; accepted plans stay in memory and require batch_id.
+- Snapshot each named binding before acceptance, then verify original focus UUID, PID, window and process birth before execution. No silent rebinding. FIFO across batches; existing DAG and resource policy within a batch. Halt pending work on unsuccessful batch/uncertainty; no replay.
+- Reject duplicates within the stream, malformed/oversized frames and queue overflow. Clean EOF drains the accepted queue. Unterminated or oversized input halts pending dispatch. Existing journal deduplication remains authoritative at dispatch.
+- Debug: 156 unit, 30 scheduler, 33 named-session, 15 isolated-read, 50 transport/routing, 110 selftest and 68 structured assertions passed, zero failures/skips. No Release rebuild or installation.
+
+### Development history — 0.14.1-dev.2
 
 - Add local schedule-cancel for explicitly journaled batches supporting cancellation. A private control flock serializes the cancellation request with dispatch intent; queued tasks are marked not_started_cancelled, committed intents and active workers are never killed or replayed.
 - Add schedule-archive and schedule-archive-history. Move terminal metadata records atomically without overwriting; 128 current and 128 archived records, no automatic deletion. Status and watch locate archived records. The new scheduler checks both directories for duplicate IDs.

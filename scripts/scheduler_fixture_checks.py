@@ -321,3 +321,6 @@ def check_scheduler(core, env, work, names, first, second, command, state, refre
     finally:
         for path in owned:
             if path.exists(): path.unlink()
+
+    from scheduler_stream_fixture_checks import check_stream
+    check_stream(core, env, work, names, second, command, state, refresh_second, row)

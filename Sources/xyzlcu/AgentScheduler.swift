@@ -122,6 +122,15 @@ func runScheduler(_ argv: [String]) throws -> Int32 {
         guard data.count <= SchedulerPlan.inputLimit else { try fail("Scheduler input too large.", code: 4) }
     }
     guard let plan = SchedulerPlan.parse(data) else { try fail("Invalid scheduler plan or unsupported command.", code: 4) }
+    let (code, response) = try executeSchedulerPlan(plan)
+    out(response)
+    return code
+}
+
+func executeSchedulerPlan(_ plan: SchedulerPlan, pinned: [SchedulerPinnedBinding]? = nil) throws -> (Int32, [String: Any]) {
+    guard pinned == nil || pinned?.count == plan.tasks.count else {
+        try fail("Invalid queued binding snapshot.", code: 4)
+    }
     let lease = try acquireSchedulerLease()
     defer { close(lease) } // child duplicates hold the same flock until exit
     guard lease != schedulerLeaseFD, let now = SocketExchangeBudget.monotonicMilliseconds(),
@@ -129,8 +138,9 @@ func runScheduler(_ argv: [String]) throws -> Int32 {
     let end = deadline.milliseconds
     // Validate the entire batch and snapshot binding before any child starts.
     var bindings: [LockInfo] = []
-    for task in plan.tasks {
-        guard let binding = try schedulerBinding(task.session), focusWindowInfo(binding) != nil else {
+    for (index, task) in plan.tasks.enumerated() {
+        guard let binding = try schedulerBinding(task.session), focusWindowInfo(binding) != nil,
+              pinned.map({ SchedulerPinnedBinding(binding) == $0[index] }) ?? true else {
             try fail("Scheduler task \(task.id) has no valid existing focus binding; no task launched.", code: 4)
         }
         bindings.append(binding)
@@ -256,6 +266,6 @@ func runScheduler(_ argv: [String]) throws -> Int32 {
     try journal?.finish()
     var response: [String: Any] = ["ok": succeeded, "peakWorkers": peak, "slots": plan.slots, "resource":resource, "results": rows]
     if let id = plan.batchID { response["batch_id"] = id }
-    out(response)
-    return succeeded ? 0 : (rows.contains { ["outcome_uncertain_deadline", "not_started_deadline"].contains($0["state"] as? String ?? "") } ? 75 : 1)
+    let code: Int32 = succeeded ? 0 : (rows.contains { ["outcome_uncertain_deadline", "not_started_deadline"].contains($0["state"] as? String ?? "") } ? 75 : 1)
+    return (code, response)
 }
