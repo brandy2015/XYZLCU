@@ -156,6 +156,10 @@ try:
         from bounded_legacy_menu_fixture_checks import check_bounded_legacy_menu
         check_bounded_legacy_menu(CORE, initial, fixture_command, row, parsed)
         raise SystemExit(0)
+    if sys.argv[2:] == ["--command-deadline"]:
+        from command_deadline_fixture_checks import check_command_deadline
+        check_command_deadline(CORE, ENV, initial, fixture_command, row, parsed, run)
+        raise SystemExit(0)
     if sys.argv[2:] == ["--bounded-legacy-ax"]:
         from bounded_legacy_ax_fixture_checks import check_bounded_legacy_ax
         check_bounded_legacy_ax(CORE, initial, fixture_command, row, parsed, run)
@@ -384,7 +388,7 @@ finally:
               "executor": globals().get("capabilities", {}).get("executor", {}),
               "notes": ["Injected stale expected timestamp is not observed OS PID reuse.", "Fixture generation protocol is isolated test evidence, not shipping content authority."]}
     suite = {"--perf": "perf", "--capture-perf": "capture-perf", "--text-wait-perf": "text-wait-perf", "--focus": "focus",
-             "--focus-reads": "focus-reads", "--diff-retry": "diff-retry", "--lock-capture": "lock-capture", "--agent-sessions": "agent-sessions", "--agent-stress": "agent-stress", "--file-panel": "file-panel", "--table-rows": "table-rows", "--web-controls": "web-controls", "--range-controls": "range-controls", "--bounded-observe": "bounded-observe", "--bounded-async-path": "bounded-async-path", "--bounded-legacy-menu": "bounded-legacy-menu", "--bounded-legacy-ax": "bounded-legacy-ax", "--bounded-scroll-search": "bounded-scroll-search", "--bounded-popup-search": "bounded-popup-search", "--popup-selection": "popup-selection", "--bounded-press-search": "bounded-press-search"}.get(
+             "--focus-reads": "focus-reads", "--diff-retry": "diff-retry", "--lock-capture": "lock-capture", "--agent-sessions": "agent-sessions", "--agent-stress": "agent-stress", "--file-panel": "file-panel", "--table-rows": "table-rows", "--web-controls": "web-controls", "--range-controls": "range-controls", "--bounded-observe": "bounded-observe", "--bounded-async-path": "bounded-async-path", "--bounded-legacy-menu": "bounded-legacy-menu", "--command-deadline": "command-deadline", "--bounded-legacy-ax": "bounded-legacy-ax", "--bounded-scroll-search": "bounded-scroll-search", "--bounded-popup-search": "bounded-popup-search", "--popup-selection": "popup-selection", "--bounded-press-search": "bounded-press-search"}.get(
         next(iter(sys.argv[2:]), None), "identity")
     report_path = Path(os.environ.get("XYZLCU_INTEGRATION_REPORT", str(ROOT / f"build/{suite}-integration-results.json")))
     report_path.parent.mkdir(parents=True, exist_ok=True)

@@ -104,6 +104,28 @@ with tempfile.TemporaryDirectory(prefix="xl8-", dir="/tmp") as tmp:
             code,out,err,bin_data=unpack(recv_all(conn))
             assert code==0 and out==b"ok\n",(code,out,err)
         print("PASS isolated daemon expired request refused, next valid request succeeds",flush=True)
+        def daemon_call(argv, *, wire=None, overrides=None):
+            req={"v":version,"proto":2,"argv":argv,"env":overrides or {}}
+            if wire is not None: req["deadlineMonotonicMs"]=wire
+            with socket.socket(socket.AF_UNIX) as conn:
+                conn.settimeout(5);conn.connect(path)
+                conn.sendall(json.dumps(req).encode())
+                conn.shutdown(socket.SHUT_WR)
+                return unpack(recv_all(conn))
+        def now_ms(): return time.clock_gettime_ns(time.CLOCK_MONOTONIC)//1_000_000
+        code,out,err,_=daemon_call(["__stop"],wire=1)
+        assert code==75 and b"REQUEST_DEADLINE_EXPIRED" in err and daemon.poll() is None,(code,out,err)
+        print("PASS expired stop does not terminate isolated daemon",flush=True)
+        start=time.monotonic()
+        code,out,err,_=daemon_call(["sleep","3000"],wire=now_ms()+250)
+        assert code==75 and b"COMMAND_DEADLINE_EXPIRED" in err and time.monotonic()-start<1.5,(code,out,err)
+        assert daemon_call(["sleep","0"])[0:2]==(0,b"ok\n")
+        print("PASS inherited wire deadline bounds explicit sleep and next request resets",flush=True)
+        start=time.monotonic()
+        code,out,err,_=daemon_call(["sleep","3000"],wire=now_ms()+3000,overrides={"XYZLCU_COMMAND_TIMEOUT_MS":"100"})
+        assert code==75 and b"COMMAND_DEADLINE_EXPIRED" in err and time.monotonic()-start<1.5,(code,out,err)
+        assert daemon_call(["sleep","200"])[0:2]==(0,b"ok\n")
+        print("PASS per-request deadline and environment do not leak into subsequent request",flush=True)
     finally:
         daemon.terminate()
         try: daemon.wait(timeout=5)
@@ -119,4 +141,15 @@ with tempfile.TemporaryDirectory(prefix="xl8-", dir="/tmp") as tmp:
     content="\n".join(x["text"] for x in result["content"])
     assert result["isError"] and "BATCH_DEADLINE_EXPIRED" in content and "batch: 1 steps" in content, result
     print("PASS MCP batch expiry prevents next step",flush=True)
-print("PASS 15 transport and batch checks")
+    command_env=dict(base_env,XYZLCU_DAEMON="0",XYZLCU_COMMAND_TIMEOUT_MS="100")
+    for argv in (["sleep","3000"],["wait","3000"],["run","--continue-on-error","sleep 3000; version"]):
+        start=time.monotonic()
+        r=subprocess.run([str(core),*argv],env=command_env,capture_output=True,timeout=5)
+        assert r.returncode==75 and b"COMMAND_DEADLINE_EXPIRED" in r.stderr and time.monotonic()-start<1.5,r
+        assert b"0.14.0-dev.8.1" not in r.stdout,r
+    print("PASS direct sleep/wait and batch stop on cooperative command expiry",flush=True)
+    for val in ("nan","inf","-1","2147483648"):
+        r=subprocess.run([str(core),"sleep",val],env=command_env,capture_output=True,timeout=5)
+        assert r.returncode==4,r
+    print("PASS malformed sleep durations refuse without crash",flush=True)
+print("PASS 25 transport, command and batch checks")

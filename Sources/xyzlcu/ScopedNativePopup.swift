@@ -49,6 +49,7 @@ private func popupWindowMenus(_ target: BGTarget) throws -> [AXUIElement] {
     }
     var queue = [window], seen = Set<AXUIElement>([window]), head = 0, menus: [AXUIElement] = []
     while head < queue.count {
+        try checkCommandDeadline()
         let node = queue[head]; head += 1
         guard popupPIDMatches(node, target) else { continue }
         let n = try scopedPressNode(node, operation: "Scoped popup")
@@ -164,7 +165,7 @@ func selectScopedNativePopup(context: DeepAXContext, popup: AXUIElement,
             guard axStringValue(popup) == valueBefore else {
                 try refuseFocusScope("Popup value changed during the transaction.")
             }
-            let status = AXUIElementPerformAction(liveItem, kAXPressAction as CFString)
+            let status = try deadlineAXPerform(liveItem, kAXPressAction as CFString)
             guard status == .success else {
                 try fail("Popup AXPress returned \(status.rawValue); check the value before retrying.", code: 5)
             }

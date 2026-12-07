@@ -4,7 +4,14 @@ This release targets **0.13.0** for macOS 13 and later. Earlier entries document
 
 If you are returning from 0.8.x to operate one window, start with the ordinary `windows` and `focus` commands in the [user guide](docs/USER_GUIDE.md). The strict identity protocol and the explicitly selected practical screenshot interface have their own requirements.
 
-## Unreleased — 0.14.0-dev.8
+## Unreleased — 0.14.0-dev.8.1
+
+- Introduce per-command monotonic cooperative deadline scope, constrained by the inherited wire or private worker deadline. Default 120s; XYZLCU_COMMAND_TIMEOUT_MS accepts integer 100...120000.
+- Add immediately-before-dispatch deadline checks to covered AX actions and scoped value writes, worker launch, selected searches and explicit sleep/wait. A previously dispatched operation cannot be cancelled by expiry. Preserve key down/up pairing.
+- Expired stop requests no longer terminate the daemon. Restore daemon request environment, directory and inherited deadline after each request.
+- Debug: 136 unit tests, 25 transport/command/batch checks, and eight owned GUI fixture suites (78 passed, 3 pointer checks skipped, 0 failed). CLI/MCP focus policy passed. Synchronous AX IPC hard cutoff, remaining legacy mutation routes and traditional app menu acceptance are outstanding. See docs/validation/COMMAND_DEADLINE.md.
+
+### Development history — 0.14.0-dev.8
 
 - Bound connected daemon request/reply exchanges with monotonic deadlines and 16 MiB request / 128 MiB reply caps. The server accepts only complete EOF-terminated requests and rejects expired wire deadlines before execution.
 - Return exit 75 TRANSPORT_OUTCOME_UNCERTAIN after incomplete or invalid replies; never silently replay via local execution. Recognize only explicit version mismatch as the existing safe fallback. Strictly validate binary reply length.

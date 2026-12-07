@@ -20,6 +20,7 @@ private struct ScopedTableRows {
         var queue = [root], seen = Set<AXUIElement>(), matches: [AXUIElement] = []
         var head = 0
         while head < queue.count {
+        try checkCommandDeadline()
             guard head < 2000, queue.count <= 4000 else {
                 try refuseFocusScope("Table discovery budget exhausted.")
             }
@@ -195,7 +196,7 @@ private struct ScopedTableRows {
             try refuseFocusScope("Table selection changed before scroll.")
         }
         let activity = try transaction.check()
-        let status = AXUIElementSetAttributeValue(bar, kAXValueAttribute as CFString, NSNumber(value: requested))
+        let status = try deadlineAXSet(bar, kAXValueAttribute as CFString, NSNumber(value: requested))
         guard status == .success else { try fail("Table scrollbar returned AX error; inspect before retrying.", code: 5) }
         for _ in 0..<20 {
             try live()
@@ -241,7 +242,7 @@ private struct ScopedTableRows {
         guard current.count == before.count, zip(current, before).allSatisfy({ CFEqual($0, $1) }),
               axSettable(table, "AXSelectedRows") else { try refuseFocusScope("Table selection changed before write.") }
         let activity = try transaction.check()
-        let status = AXUIElementSetAttributeValue(table, "AXSelectedRows" as CFString, [original] as CFArray)
+        let status = try deadlineAXSet(table, "AXSelectedRows" as CFString, [original] as CFArray)
         guard status == .success else { try fail("Table AXSelectedRows returned \(status.rawValue); inspect before retrying.", code: 5) }
         for _ in 0..<15 {
             try live()

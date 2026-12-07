@@ -142,7 +142,7 @@ func namedAXWrite(_ element: AXUIElement, text: String, replaceAll: Bool,
             try refuseFocusScope("Text selection changed before insertion.")
         }
     }
-    let status = AXUIElementSetAttributeValue(element, kAXValueAttribute as CFString, expected as CFString)
+    let status = try deadlineAXSet(element, kAXValueAttribute as CFString, expected as CFString)
     guard status == .success else { try fail("AXValue write returned \(status.rawValue); inspect before retrying.", code: 5) }
     for _ in 0..<20 {
         try verifyFocusTarget(session)
@@ -150,7 +150,7 @@ func namedAXWrite(_ element: AXUIElement, text: String, replaceAll: Bool,
             if let range {
                 var caret = CFRange(location: range.location + text.utf16.count, length: 0)
                 guard let value = AXValueCreate(.cfRange, &caret),
-                      AXUIElementSetAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, value) == .success,
+                      try deadlineAXSet(element, kAXSelectedTextRangeAttribute as CFString, value) == .success,
                       axSelectionRange(element).map({ $0.location == caret.location && $0.length == 0 }) == true else {
                     try fail("Text written, but insertion caret is unverified; inspect before retrying.", code: 5)
                 }
@@ -201,6 +201,11 @@ func launchScopedPressWorker(executable: String, argv: [String], environment: [S
     let env = workerEnvironment.map { strdup("\($0.key)=\($0.value)") } + [nil]
     defer { for p in arguments { free(p) }; for p in env { free(p) } }
     var pid: pid_t = 0
+    do { try checkCommandDeadline() }
+    catch {
+        try receipt.transition(to: .launchFailed)
+        throw error
+    }
     let rc = posix_spawn(&pid, executable, &actions, &attributes, arguments, env)
     guard rc == 0, pid > 0 else {
         try receipt.transition(to: .launchFailed, status: rc)
