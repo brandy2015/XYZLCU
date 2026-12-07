@@ -16,6 +16,7 @@ func legacyAXPositiveInt(_ raw: String, maximum: Int) throws -> Int {
 // to decide absence, ordinal selection, or a shortcut fallback.
 func boundedLegacyAttribute(_ element: AXUIElement, _ attribute: String, remaining: Int,
                             width: Int, operation: String) throws -> [AXUIElement] {
+    try checkCommandDeadline()
     var count: CFIndex = 0
     let status = AXUIElementGetAttributeValueCount(element, attribute as CFString, &count)
     if status == .attributeUnsupported || status == .noValue { return [] }
@@ -26,6 +27,7 @@ func boundedLegacyAttribute(_ element: AXUIElement, _ attribute: String, remaini
         try fail("\(operation) search budget exhausted; search incomplete.", code: 5)
     }
     guard count > 0 else { return [] }
+    try checkCommandDeadline()
     var raw: CFArray?
     guard AXUIElementCopyAttributeValues(element, attribute as CFString, 0, count, &raw) == .success,
           let nodes = raw as? [AXUIElement], nodes.count == count else {
@@ -82,5 +84,6 @@ func boundedLegacyOptionalElement(_ element: AXUIElement, _ attribute: String,
     guard status == .success, let raw, CFGetTypeID(raw) == AXUIElementGetTypeID() else {
         try fail("\(operation) attribute unavailable; search incomplete.", code: 5)
     }
-    return raw as! AXUIElement
+    let elementValue = raw as! AXUIElement
+    return elementValue
 }

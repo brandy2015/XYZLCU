@@ -9,7 +9,7 @@ XYZLCU lets a terminal or a Model Context Protocol (MCP) client read and operate
 | Channel | Version | Status |
 | --- | --- | --- |
 | [Stable release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.13.0) | 0.13.0 | Published; use this for production and installation instructions below |
-| [Development](https://github.com/brandy2015/XYZLCU/tree/feature/0140-remaining-ax-dispatch) | 0.14.0-dev.8.2 | Debug tests and universal ad-hoc Release build passed; full acceptance, signing/notarization and installation outstanding |
+| [Development](https://github.com/brandy2015/XYZLCU/tree/feature/0140-bounded-deep-observation) | 0.14.0-dev.8.3 | Debug unit and targeted GUI regressions passed; release rebuild and synchronous AX isolation outstanding |
 | Platform | macOS 13+ | Universal arm64/x86_64 build; tested on Apple silicon, not Intel hardware |
 
 ### What XYZLCU can do today (stable 0.13.0)
@@ -88,7 +88,7 @@ The 50-client test is not 50 independent applications or a 24-hour soak. Recipie
 | Transport deadline and no replay | dev.8 first stage | C/Swift monotonic socket budget, reject expired request before execution, no fallback on malformed reply, CLI/MCP between-step budget; 134 unit and 15 targeted checks passed. [Report](https://github.com/brandy2015/XYZLCU/blob/feature/0140-transport-deadline/docs/validation/TRANSPORT_DEADLINE.md) |
 | Cooperative command deadline | dev.8.1 candidate | Inherited monotonic wire deadline; covered scoped AX writes, worker launch and selected searches/waits; 136 unit, 25 transport/command/batch checks, 78 GUI fixture checks passed, 3 skipped. No forced cancellation of synchronous AX IPC. [Report](https://github.com/brandy2015/XYZLCU/blob/feature/0140-command-deadline/docs/validation/COMMAND_DEADLINE.md) |
 | Remaining AX mutation dispatch | dev.8.2 candidate | All direct AX action/value calls in core route through pre-dispatch deadline wrappers; explicit unsupported only for optional fallback, no PID-to-paste replay, paired releases remain policy-checked. 138 unit tests, 25 transport checks on Debug and Release, 20-client stress passed. [Report](https://github.com/brandy2015/XYZLCU/blob/feature/0140-remaining-ax-dispatch/docs/validation/REMAINING_AX_DISPATCH.md) |
-| Remaining observation helper paths | Later | Audit window resolution, hit, fingerprint and deep search separately; local budgets are not a whole-command limit |
+| Deep observation and search budgets | dev.8.3 candidate | Bounded deep search/text presence, window resolution, coordinate fallback and fingerprint sampling; incomplete search cannot prove absence. 138 unit, 25 transport and 76 GUI checks passed. [Report](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-deep-observation/docs/validation/BOUNDED_DEEP_OBSERVATION.md) |
 | End-to-end execution budgets | Planned | Deadline-aware phases, timeout diagnostics and safe recovery; no provider cancellation guarantee |
 | Task scheduler | Planned | Per-agent queue, priority, dependencies, resource limits, cancellation before dispatch and uncertain outcome handling |
 | MCP transport hardening | Planned | Daemon socket framing, slow/incomplete sender handling and schema/connection recovery |
@@ -96,7 +96,7 @@ The 50-client test is not 50 independent applications or a 24-hour soak. Recipie
 | App-specific adapters | Planned | Dynamic web forms, Safari/Finder/Xcode/Chrome compatibility, provider-supported semantic reordering |
 | Resource and release validation | Planned | TSan, Instruments, long-run capture/MCP/AX tests, Intel runtime verification, Developer ID notarization and signed update validation |
 
-dev.8.2 extends cooperative deadline checks to remaining direct AX mutation paths and tightens fallback rules. The universal Release candidate is ad-hoc signed and not installed in the production location. Native traditional menu dispatch, synchronous AX IPC hard cutoff and complete release acceptance remain outstanding. A focus-border failure on the first run and a successful rerun are both recorded. See [validation](https://github.com/brandy2015/XYZLCU/blob/feature/0140-remaining-ax-dispatch/docs/validation/REMAINING_AX_DISPATCH.md) and the development [changelog](https://github.com/brandy2015/XYZLCU/blob/feature/0140-remaining-ax-dispatch/CHANGELOG.md).
+dev.8.3 extends bounded AX searches and treats incomplete text traversal as uncertain rather than absent. The previous dev.8.2 universal build is historical evidence, not a build of this candidate. Synchronous AX IPC isolation, traditional native menu acceptance and complete release validation remain outstanding. See [validation](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-deep-observation/docs/validation/BOUNDED_DEEP_OBSERVATION.md) and the [development changelog](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-deep-observation/CHANGELOG.md).
 
 ### Boundaries and roadmap
 
