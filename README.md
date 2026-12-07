@@ -9,7 +9,7 @@ XYZLCU lets a terminal or a Model Context Protocol (MCP) client read and operate
 | Channel | Version | Status |
 | --- | --- | --- |
 | [Stable release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.13.0) | 0.13.0 | Published; use this for production and installation instructions below |
-| [Development](https://github.com/brandy2015/XYZLCU/tree/feature/0140-bounded-popup-search) | 0.14.0-dev.5 | Debug unit and search-boundary checks passed; real selection blocked by activity safety gate; not released or installed |
+| [Development](https://github.com/brandy2015/XYZLCU/tree/feature/0140-bounded-scroll-search) | 0.14.0-dev.6 | Debug unit, scoped scroll and native popup selection regression passed; not released or installed |
 | Platform | macOS 13+ | Universal arm64/x86_64 build; tested on Apple silicon, not Intel hardware |
 
 ### What XYZLCU can do today (stable 0.13.0)
@@ -83,7 +83,8 @@ The 50-client test is not 50 independent applications or a 24-hour soak. Recipie
 | Async AX path budget | Implemented in dev.3 | 20,000 distinct scheduled nodes, 1,024 children per parent, 64 indices; worker reads one exact child per step. 125 unit tests, 32 agent-session and 4 over-width checks passed, 2 pointer comparisons skipped. [Validation](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-async-path/docs/validation/BOUNDED_ASYNC_AX_PATH.md) |
 | Scoped press search budget | Implemented in dev.4 | 12,000 main nodes, 2,048 children per parent, 100 descendant caption nodes per candidate and 24,000 cumulative caption admissions; refuse incomplete search. 128 unit and 78 integration checks passed, zero failed/skipped; real 2,100-button fixture. [Validation](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-press-search/docs/validation/BOUNDED_SCOPED_PRESS_SEARCH.md) |
 | Scoped native popup search budget | dev.5 candidate | Initial candidate and window-menu discovery: 12,000 nodes per search, 2,048 children per parent; menu-item search: 1,024 node admissions. 129 unit and 6 boundary integration checks passed; actual choice blocked by uncertain input activity. [Validation](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-popup-search/docs/validation/BOUNDED_SCOPED_POPUP_SEARCH.md) |
-| Remaining mutation searches and full AX traversal | Next | Bound scroll/scroll-to, traditional menu bar and other searches and legacy dump without authorizing actions from incomplete results |
+| Scoped scroll search and write protection | Implemented in dev.6 | 12,000 nodes per main search, 2,048 children per parent; coordinate fallback 1,200 nodes/20 levels; both axes planned before dispatch, finite values, live identity check and readback. 132 unit, 8 scroll, 8 press, 6 popup-boundary and 7 native popup checks passed. [Validation](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-scroll-search/docs/validation/BOUNDED_SCOPED_SCROLL_SEARCH.md) |
+| Remaining mutation searches and full AX traversal | Next | Bound traditional menu bar and other searches and legacy dump without authorizing actions from incomplete results |
 | End-to-end execution budgets | Planned | Deadline-aware phases, timeout diagnostics and safe recovery; no provider cancellation guarantee |
 | Task scheduler | Planned | Per-agent queue, priority, dependencies, resource limits, cancellation before dispatch and uncertain outcome handling |
 | MCP transport hardening | Planned | Daemon socket framing, slow/incomplete sender handling and schema/connection recovery |
@@ -91,7 +92,7 @@ The 50-client test is not 50 independent applications or a 24-hour soak. Recipie
 | App-specific adapters | Planned | Dynamic web forms, Safari/Finder/Xcode/Chrome compatibility, provider-supported semantic reordering |
 | Resource and release validation | Planned | TSan, Instruments, long-run capture/MCP/AX tests, Intel runtime verification, Developer ID notarization and signed update validation |
 
-The current development branch has targeted Debug unit and boundary validation. Actual native choice acceptance is outstanding; this is not a new release or complete release regression. See [CHANGELOG](CHANGELOG.md) and the development [changelog](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-popup-search/CHANGELOG.md).
+The current development branch has targeted Debug unit, scroll and native popup choice validation. The dev.5 activity-gate refusal remains historical evidence; a fresh dev.6 owned fixture passed actual choice selection. This is not a new release or complete release regression. See [CHANGELOG](CHANGELOG.md) and the development [changelog](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-scroll-search/CHANGELOG.md).
 
 ### Boundaries and roadmap
 

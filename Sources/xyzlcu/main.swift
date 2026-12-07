@@ -3176,30 +3176,30 @@ func scopedPressChildren(_ element: AXUIElement, remaining: Int, width: Int, ope
     let status = AXUIElementGetAttributeValueCount(element, kAXChildrenAttribute as CFString, &count)
     if status == .attributeUnsupported || status == .noValue { return [] }
     guard status == .success, count >= 0 else {
-        try fail("\(operation) child count unavailable; search incomplete; \(operation == "Scoped press" ? "no press sent." : "no selection sent by this search; menu opening may already have occurred. Inspect before retrying.")", code: 5)
+        try fail("\(operation) child count unavailable; search incomplete; \(operation == "Scoped press" ? "no press sent." : (operation.hasPrefix("Scoped popup") ? "no selection sent by this search; menu opening may already have occurred. Inspect before retrying." : "search refused; earlier scroll steps may have occurred. Inspect before retrying."))", code: 5)
     }
     guard ScopedPressSearchBudget.permitsChildren(count, remaining: remaining, width: width) else {
-        try fail("\(operation) search budget exhausted; \(operation == "Scoped press" ? "no press sent." : "no selection sent by this search; menu opening may already have occurred. Inspect before retrying.")", code: 5)
+        try fail("\(operation) search budget exhausted; \(operation == "Scoped press" ? "no press sent." : (operation.hasPrefix("Scoped popup") ? "no selection sent by this search; menu opening may already have occurred. Inspect before retrying." : "search refused; earlier scroll steps may have occurred. Inspect before retrying."))", code: 5)
     }
     guard count > 0 else { return [] }
     var raw: CFArray?
     guard AXUIElementCopyAttributeValues(element, kAXChildrenAttribute as CFString, 0, count, &raw) == .success,
           let nodes = raw as? [AXUIElement], nodes.count == count else {
-        try fail("\(operation) child slice unavailable; search incomplete; \(operation == "Scoped press" ? "no press sent." : "no selection sent by this search; menu opening may already have occurred. Inspect before retrying.")", code: 5)
+        try fail("\(operation) child slice unavailable; search incomplete; \(operation == "Scoped press" ? "no press sent." : (operation.hasPrefix("Scoped popup") ? "no selection sent by this search; menu opening may already have occurred. Inspect before retrying." : "search refused; earlier scroll steps may have occurred. Inspect before retrying."))", code: 5)
     }
     return nodes
 }
 
 func scopedPressNode(_ element: AXUIElement, operation: String = "Scoped press") throws -> AXNode {
     guard let node = observationNode(element), node.role != "?" else {
-        try fail("\(operation) metadata unavailable; search incomplete; \(operation == "Scoped press" ? "no press sent." : "no selection sent by this search; menu opening may already have occurred. Inspect before retrying.")", code: 5)
+        try fail("\(operation) metadata unavailable; search incomplete; \(operation == "Scoped press" ? "no press sent." : (operation.hasPrefix("Scoped popup") ? "no selection sent by this search; menu opening may already have occurred. Inspect before retrying." : "search refused; earlier scroll steps may have occurred. Inspect before retrying."))", code: 5)
     }
     return node
 }
 
-private func scopedPressChildText(_ element: AXUIElement, target: BGTarget, total: inout Int) throws -> [String] {
+private func scopedPressChildText(_ element: AXUIElement, target: BGTarget, total: inout Int, operation: String = "Scoped press") throws -> [String] {
     let limit = min(ScopedPressSearchBudget.maximumLabelNodes, total)
-    let initial = try scopedPressChildren(element, remaining: limit, width: limit)
+    let initial = try scopedPressChildren(element, remaining: limit, width: limit, operation: operation)
     var seen = Set<AXUIElement>([element]), stack: [(AXUIElement, Int)] = [], result: [String] = []
     var admitted = 0
     for child in initial where seen.insert(child).inserted {
@@ -3208,11 +3208,11 @@ private func scopedPressChildText(_ element: AXUIElement, target: BGTarget, tota
     // Retain legacy reverse-child DFS order for descendant captions.
     while let (child, depth) = stack.popLast() {
         guard sameWindow(child, target) else { continue }
-        let node = try scopedPressNode(child)
+        let node = try scopedPressNode(child, operation: operation)
         if node.role == "AXStaticText" { result += node.texts.prefix(3).compactMap { $0 } }
         if depth < ScopedPressSearchBudget.maximumLabelDepth {
             let remaining = min(limit - admitted, total)
-            let nested = try scopedPressChildren(child, remaining: remaining, width: remaining)
+            let nested = try scopedPressChildren(child, remaining: remaining, width: remaining, operation: operation)
             for item in nested where seen.insert(item).inserted {
                 stack.append((item, depth + 1)); admitted += 1; total -= 1
             }
@@ -3221,24 +3221,26 @@ private func scopedPressChildText(_ element: AXUIElement, target: BGTarget, tota
     return result
 }
 
-private func boundedScopedPressSearch(_ context: DeepAXContext, _ query: DeepAXQuery, list: Bool, allowedRoles: Set<String>? = nil) throws -> (els: [AXUIElement], rows: [[String: Any]], visited: Int) {
+private func boundedScopedPressSearch(_ context: DeepAXContext, _ query: DeepAXQuery, list: Bool, allowedRoles: Set<String>? = nil, pressableOnly: Bool = true, operation: String = "Scoped press", subtree: AXUIElement? = nil) throws -> (els: [AXUIElement], rows: [[String: Any]], visited: Int) {
     guard let target = context.background, let window = target.axWin,
           ScopedPressSearchBudget.validNodeLimit(query.maxNodes),
           list || query.nth <= query.maxNodes else {
-        try fail("Scoped press requires a window and node budget 1...12000; nth must fit the budget.", code: 4)
+        try fail("\(operation) requires a window and node budget 1...12000; nth must fit the budget.", code: 4)
     }
-    var queue = [window], seen = Set<AXUIElement>([window])
+    let root = subtree ?? window
+    guard sameWindow(root, target) else { try refuseFocusScope("Search subtree is outside the selected window.") }
+    var queue = [root], seen = Set<AXUIElement>([root])
     var head = 0, els: [AXUIElement] = [], rows: [[String: Any]] = []
     var labelBudget = ScopedPressSearchBudget.maximumTotalLabelNodes
     while head < queue.count {
         let el = queue[head]; head += 1
         guard sameWindow(el, target) else { continue }
-        let node = try scopedPressNode(el)
+        let node = try scopedPressNode(el, operation: operation)
         let roleOK = query.role.map { node.role.caseInsensitiveCompare($0) == .orderedSame } ?? true
-        if roleOK && (allowedRoles?.contains(node.role) ?? (pressableRoles.contains(node.role) || interactiveRoles.contains(node.role))) {
+        if roleOK && (allowedRoles?.contains(node.role) ?? (!pressableOnly || pressableRoles.contains(node.role) || interactiveRoles.contains(node.role))) {
             var texts = node.texts.compactMap { $0 }
             if !candidateMatches(role: node.role, wantedRole: query.role, texts: texts, title: query.title, contains: true) {
-                texts += try scopedPressChildText(el, target: target, total: &labelBudget)
+                texts += try scopedPressChildText(el, target: target, total: &labelBudget, operation: operation)
             }
             if candidateMatches(role: node.role, wantedRole: query.role, texts: texts, title: query.title, contains: true) {
                 els.append(el)
@@ -3254,7 +3256,7 @@ private func boundedScopedPressSearch(_ context: DeepAXContext, _ query: DeepAXQ
             }
         }
         let children = try scopedPressChildren(el, remaining: query.maxNodes - queue.count,
-                                                width: ScopedPressSearchBudget.maximumChildren)
+                                                width: ScopedPressSearchBudget.maximumChildren, operation: operation)
         for child in children where seen.insert(child).inserted { queue.append(child) }
     }
     return (els, rows, head)
@@ -3326,14 +3328,19 @@ func deepAXPress(_ context: DeepAXContext, _ query: DeepAXQuery, el: AXUIElement
     guard error == .success else { try fail("AXPress failed (\(error.rawValue)); no mouse/keyboard fallback was sent", code: 5) }
     return "ax-press"
 }
-func deepAXScrollAreas(_ context: DeepAXContext) -> [AXUIElement] {
+func deepAXScrollAreas(_ context: DeepAXContext) throws -> [AXUIElement] {
     var q = DeepAXQuery(); q.role = "AXScrollArea"
+    if commandFocusLock != nil {
+        return try boundedScopedPressSearch(context, q, list: true, pressableOnly: false, operation: "Scoped scroll").els
+    }
     return deepAXSearch(context, q).els
 }
 func deepAXNearestScrollArea(_ el: AXUIElement, context: DeepAXContext) -> AXUIElement? {
     var current: AXUIElement? = el
+    var seen = Set<AXUIElement>()
     for _ in 0..<60 {
-        guard let e = current else { break }
+        guard let e = current, seen.insert(e).inserted else { break }
+        if let target = context.background, commandFocusLock != nil, !sameWindow(e, target) { return nil }
         if str(e, kAXRoleAttribute) == "AXScrollArea" { return e }
         if let w = context.window, CFEqual(w, e) { break }
         current = axElement(attr(e, kAXParentAttribute))
@@ -3457,7 +3464,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
             XYZLCU_PNG=imageio 用系统 PNG 编码器；XYZLCU_PNG_LEVEL 压缩级别 1–9（默认 1）
             XYZLCU_CONNECT_WAIT_MS 守护进程正在启动时最多等多久（默认 3000）；XYZLCU_CORE 客户端调用的主程序路径
 """
-let version = "0.14.0-dev.5"
+let version = "0.14.0-dev.6"
 var inBatch = false
 let startedAt = Date()
 
@@ -4009,30 +4016,44 @@ case "scroll":
             if let t = context.background, !sameWindow(element!, t) { try fail("AX reference belongs to another window", code: 4) }
         } else if role != nil || title != nil {
             var q = DeepAXQuery(); q.role = role; q.title = title; q.nth = index
-            let found = deepAXSearch(context, q, matchLimit: index)
+            let found = try commandFocusLock != nil
+                ? boundedScopedPressSearch(context, q, list: false, pressableOnly: false, operation: "Scoped scroll")
+                : deepAXSearch(context, q, matchLimit: index)
             guard found.els.indices.contains(index - 1) else { try fail("Cannot find AX scroll target", code: 4) }
             element = found.els[index - 1]
         } else if let point = at {
             let parts = point.split(separator: ",").compactMap { Double($0) }
             guard parts.count == 2, parts.allSatisfy({ $0.isFinite }) else { try fail("--at must be x,y") }
             let origin = context.background?.frame.origin ?? .zero
-            let global = CGPoint(x: parts[0] + origin.x, y: parts[1] + origin.y)
+            let global: CGPoint
+            if let target = context.background, commandFocusLock != nil {
+                global = try bgGlobal(target, parts[0], parts[1])
+            } else {
+                global = CGPoint(x: parts[0] + origin.x, y: parts[1] + origin.y)
+            }
+            guard Float(global.x).isFinite, Float(global.y).isFinite else { try fail("Invalid scroll point", code: 4) }
             var hit: AXUIElement?
-            AXUIElementCopyElementAtPosition(context.root, Float(global.x), Float(global.y), &hit)
+            if let target = context.background, commandFocusLock != nil {
+                hit = try scopedScrollHit(target, global)
+            } else {
+                AXUIElementCopyElementAtPosition(context.root, Float(global.x), Float(global.y), &hit)
+            }
             guard hit != nil else { try fail("No AX element at the requested scroll point", code: 4) }
             element = hit
             if let t = context.background, let hit = hit, !sameWindow(hit, t) { try fail("AX scroll point belongs to another window", code: 4) }
         }
         let area: AXUIElement?
         if let el = element { area = deepAXNearestScrollArea(el, context: context) }
-        else { area = deepAXScrollAreas(context).max { (frame($0)?["w"] ?? 0) * (frame($0)?["h"] ?? 0) < (frame($1)?["w"] ?? 0) * (frame($1)?["h"] ?? 0) } }
-        if namedAgentSession != nil, let session = commandFocusLock, let area {
+        else { area = try deepAXScrollAreas(context).max { (frame($0)?["w"] ?? 0) * (frame($0)?["h"] ?? 0) < (frame($1)?["w"] ?? 0) * (frame($1)?["h"] ?? 0) } }
+        if let session = commandFocusLock, let area {
             try verifyFocusTarget(session)
             guard let target = context.background, sameWindow(area, target) else {
-                try refuseFocusScope("Scroll area is outside the named window.")
+                try refuseFocusScope("Scroll area is outside the selected window.")
             }
         }
-        guard let target = area, var result = deepAXSetScroll(target, dx: dx, dy: dy) else {
+        guard let target = area, var result = try commandFocusLock != nil
+            ? scopedSetScroll(target, context: context, dx: dx, dy: dy)
+            : deepAXSetScroll(target, dx: dx, dy: dy) else {
             try fail("No settable AX scrollbar for this target; no mouse or scroll event was sent", code: 5)
         }
         result["pid"] = Int(context.app.processIdentifier); result["route"] = "ax-scrollbar"
@@ -4059,6 +4080,23 @@ case "scroll":
         guard sdx.isFinite, sdy.isFinite, sdx >= Double(Int32.min), sdx <= Double(Int32.max),
               sdy >= Double(Int32.min), sdy <= Double(Int32.max) else { try fail("Scroll deltas must be finite 32-bit values") }
         if via != "pid" {
+            if commandFocusLock != nil {
+                let context = try deepAXContext("pid:\(t.pid)")
+                guard let hit = try scopedScrollHit(t, g),
+                      let area = deepAXNearestScrollArea(hit, context: context),
+                      var r = try scopedSetScroll(area, context: context, dx: sdx, dy: sdy) else {
+                    try refuseFocusScope("No settable scoped AX scrollbar at this point; no wheel event sent.")
+                }
+                r["at"] = ["x": Int(lx), "y": Int(ly)]
+                if let axes = r["axes"] as? [String: [String: Any]] {
+                    for (key, legacy) in [("vertical", "v"), ("horizontal", "h")] {
+                        if let axis = axes[key], let before = axis["before"], let requested = axis["requested"], let after = axis["after"] {
+                            r[legacy] = ["from": before, "to": requested, "readBack": after]
+                        }
+                    }
+                }
+                lastInputAt = Date(); bgOut(t, "ax-scrollbar", r); break
+            }
             if var r = bgAXScroll(t, g, dx: sdx, dy: sdy) {
                 r["at"] = ["x": Int(lx), "y": Int(ly)]
                 lastInputAt = Date(); bgOut(t, "ax-scrollbar", r); break
@@ -4637,7 +4675,9 @@ case "scroll-to":
     var step = 0, lastRoute = "ax-scroll-to-visible"
     while true {
         if let expected = commandFocusLock { try verifyFocusTarget(expected) }
-        let result = deepAXSearch(context, query, matchLimit: query.nth)
+        let result = try commandFocusLock != nil
+            ? boundedScopedPressSearch(context, query, list: false, pressableOnly: false, operation: "Scoped scroll-to")
+            : deepAXSearch(context, query, matchLimit: query.nth)
         var nearestArea: AXUIElement? = nil
         var scrollDirection = -1.0
         if result.els.indices.contains(query.nth - 1) {
@@ -4648,9 +4688,45 @@ case "scroll-to":
                 try verifyFocusTarget(session)
                 guard let target = context.background, sameWindow(el, target) else { try refuseFocusScope("Scroll target is outside the selected window.") }
             }
-            let action = AXUIElementPerformAction(el, "AXScrollToVisible" as CFString)
+            if commandFocusLock != nil, deepAXVisible(el, context: context) {
+                var row = result.rows[query.nth - 1]
+                row["pid"] = Int(context.app.processIdentifier); row["route"] = "ax-already-visible"
+                row["visible"] = true; row["verified"] = true; row["steps"] = step
+                if let f = frame(el) { row["frame"] = relFrame(f) }
+                out(row); break
+            }
+            let action: AXError
+            if let session = commandFocusLock {
+                // Avoid dispatching an unadvertised action. Only a successful
+                // capability read can establish its explicit absence.
+                var names: CFArray?
+                let capabilityStatus = AXUIElementCopyActionNames(el, &names)
+                guard capabilityStatus == .success, let supported = names as? [String] else {
+                    try fail("Cannot prove scoped scroll-to action capability; inspect before retrying.", code: 5)
+                }
+                if supported.contains("AXScrollToVisible") {
+                    try verifyFocusTarget(session)
+                    try guardLockFailure()
+                    guard let target = context.background, sameWindow(el, target) else {
+                        try refuseFocusScope("Scroll target left the selected window.")
+                    }
+                    action = AXUIElementPerformAction(el, "AXScrollToVisible" as CFString)
+                } else { action = .actionUnsupported }
+            } else { action = AXUIElementPerformAction(el, "AXScrollToVisible" as CFString) }
+            if commandFocusLock != nil, action != .success, action != .actionUnsupported, action != .notImplemented {
+                try fail("Scoped AXScrollToVisible returned \(action.rawValue); outcome uncertain. Inspect before retrying.", code: 5)
+            }
             lastRoute = action == .success ? "ax-scroll-to-visible" : "ax-focus-scroll"
-            if action != .success && namedAgentSession == nil { _ = AXUIElementSetAttributeValue(el, kAXFocusedAttribute as CFString, kCFBooleanTrue) }
+            if action != .success && namedAgentSession == nil {
+                if let session = commandFocusLock {
+                    try verifyFocusTarget(session)
+                    guard let target = context.background, sameWindow(el, target) else { try refuseFocusScope("Scroll focus target left the window.") }
+                    let status = AXUIElementSetAttributeValue(el, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+                    guard status == .success || status == .attributeUnsupported || status == .notImplemented else {
+                        try fail("Scoped focus-scroll returned \(status.rawValue); inspect before retrying.", code: 5)
+                    }
+                } else { _ = AXUIElementSetAttributeValue(el, kAXFocusedAttribute as CFString, kCFBooleanTrue) }
+            }
             sleepMs(50)
             if deepAXVisible(el, context: context) {
                 var row = result.rows[query.nth - 1]; row["pid"] = Int(context.app.processIdentifier); row["route"] = lastRoute
@@ -4663,15 +4739,28 @@ case "scroll-to":
         // Virtualized web content may not exist yet. Scroll the largest content area
         // downward, then re-read the tree; AX focusing the lowest visible control is
         // a bounded fallback when no settable scrollbar is exposed.
-        let areas = deepAXScrollAreas(context).sorted { (frame($0)?["w"] ?? 0) * (frame($0)?["h"] ?? 0) > (frame($1)?["w"] ?? 0) * (frame($1)?["h"] ?? 0) }
-        if let area = nearestArea ?? areas.first, deepAXSetScroll(area, dx: 0, dy: scrollDirection, fraction: scrollDirection * 0.1) != nil { lastRoute = "ax-scrollbar" }
+        let areas = try deepAXScrollAreas(context).sorted { (frame($0)?["w"] ?? 0) * (frame($0)?["h"] ?? 0) > (frame($1)?["w"] ?? 0) * (frame($1)?["h"] ?? 0) }
+        if let area = nearestArea ?? areas.first, (try commandFocusLock != nil
+            ? scopedSetScroll(area, context: context, dx: 0, dy: scrollDirection, fraction: scrollDirection * 0.1)
+            : deepAXSetScroll(area, dx: 0, dy: scrollDirection, fraction: scrollDirection * 0.1)) != nil { lastRoute = "ax-scrollbar" }
         else {
             if namedAgentSession != nil { try refuseFocusScope("No direct AX scroll route; named agents do not change keyboard focus.") }
             var focusQuery = DeepAXQuery(); focusQuery.maxNodes = 5000
             let focusContext = nearestArea.map { DeepAXContext(root: context.root, app: context.app, roots: [$0], window: context.window, background: context.background) } ?? context
-            let focus = deepAXSearch(focusContext, focusQuery).els.filter { focusableRoles.contains(str($0, kAXRoleAttribute) ?? "") && deepAXVisible($0, context: context) }
+            let focusResults = try commandFocusLock != nil
+                ? boundedScopedPressSearch(context, focusQuery, list: true, allowedRoles: focusableRoles, operation: "Scoped scroll-to", subtree: nearestArea)
+                : deepAXSearch(focusContext, focusQuery)
+            let focus = focusResults.els.filter { focusableRoles.contains(str($0, kAXRoleAttribute) ?? "") && deepAXVisible($0, context: context) }
                 .max { scrollDirection < 0 ? (frame($0)?["y"] ?? 0) < (frame($1)?["y"] ?? 0) : (frame($0)?["y"] ?? 0) > (frame($1)?["y"] ?? 0) }
-            guard let el = focus, AXUIElementSetAttributeValue(el, kAXFocusedAttribute as CFString, kCFBooleanTrue) == .success else { try fail("No AXScrollToVisible, settable scrollbar, or focus-scroll route is available", code: 5) }
+            guard let el = focus else { try fail("No AXScrollToVisible, settable scrollbar, or focus-scroll route is available", code: 5) }
+            if let session = commandFocusLock {
+                try verifyFocusTarget(session)
+                guard let target = context.background, sameWindow(el, target),
+                      nearestArea == nil || deepAXNearestScrollArea(el, context: context).map({ CFEqual($0, nearestArea) }) == true else {
+                    try refuseFocusScope("Scroll focus fallback is outside the selected area.")
+                }
+            }
+            guard AXUIElementSetAttributeValue(el, kAXFocusedAttribute as CFString, kCFBooleanTrue) == .success else { try fail("Focus-scroll failed; inspect before retrying.", code: 5) }
             lastRoute = "ax-focus-scroll"
         }
         step += 1; sleepMs(60)

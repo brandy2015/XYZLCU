@@ -9,7 +9,7 @@ XYZLCU 让终端或支持 MCP 的客户端操作一个 macOS 窗口，同时你�
 | 渠道 | 版本 | 当前状态 |
 | --- | --- | --- |
 | [正式发行](https://github.com/brandy2015/XYZLCU/releases/tag/v0.13.0) | 0.13.0 | 已发布，下面的安装说明对应正式版 |
-| [开发分支](https://github.com/brandy2015/XYZLCU/tree/feature/0140-bounded-popup-search) | 0.14.0-dev.5 | Debug 单元与搜索边界验收通过；真实选项切换受输入活动保护阻断，尚未正式发布或安装 |
+| [开发分支](https://github.com/brandy2015/XYZLCU/tree/feature/0140-bounded-scroll-search) | 0.14.0-dev.6 | Debug 单元、滚动专项及原生菜单切换回归通过；尚未正式发布或安装 |
 | 平台 | macOS 13+ | arm64/x86_64 通用构建；已在 Apple Silicon 验证，未完成 Intel 真机运行验收 |
 
 ### 一、当前项目能力（正式版 0.13.0）
@@ -83,7 +83,8 @@ XYZLCU_SESSION=agent-a xyzlcu focus stop
 | 异步 AX 路径预算 | dev.3 已实现 | 最多 20,000 个去重节点、每父节点 1,024 子项、64 层路径；工作进程逐级读取单个子节点。125 项单元、32 项多会话、4 项超宽视图检查通过，2 项指针检查跳过。[专项报告](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-async-path/docs/validation/BOUNDED_ASYNC_AX_PATH.md) |
 | 专注 AXPress 搜索预算 | dev.4 已实现 | 主搜索 12,000 节点、每父节点 2,048 子项、每候选后代文本 100 节点及累计 24,000；不完整搜索拒绝。128 项单元及 78 项集成检查通过，零失败/跳过，含真实 2,100 按钮视图。[专项报告](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-press-search/docs/validation/BOUNDED_SCOPED_PRESS_SEARCH.md) |
 | 专注原生下拉菜单搜索预算 | dev.5 候选 | 初始候选及窗口菜单搜索每次最多 12,000 节点、每父节点 2,048 子项；菜单项搜索最多 1,024 次节点准入。129 项单元、6 项边界集成检查通过；实际选项切换因输入活动不确定而拒绝，待验收。[专项报告](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-popup-search/docs/validation/BOUNDED_SCOPED_POPUP_SEARCH.md) |
-| 其余 AX 写操作搜索及完整树 | 下一阶段 | scroll/scroll-to、传统菜单栏及其他搜索与完整树有界执行；搜索不完整不得授权动作 |
+| 专注滚动搜索与写入保护 | dev.6 已实现 | 主搜索每次 12,000 节点、每父节点 2,048 子项；坐标备用搜索 1,200 节点/20 层；双轴预检查、有限数值计划、写前身份复核及写后读回；132 项单元、8 项滚动、8 项按压、6 项菜单边界、7 项原生菜单切换检查通过。[专项报告](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-scroll-search/docs/validation/BOUNDED_SCOPED_SCROLL_SEARCH.md) |
+| 其余 AX 写操作搜索及完整树 | 下一阶段 | 传统菜单栏及其他搜索与完整树有界执行；搜索不完整不得授权动作 |
 | 全链路时间预算 | 规划中 | 分阶段截止、超时诊断和安全恢复，不承诺目标业务操作取消 |
 | 多智能体任务调度中心 | 规划中 | 会话队列、优先级、依赖、资源限额、派发前取消及未决结果 |
 | MCP 传输健壮性 | 规划中 | 守护进程 Socket 消息边界、慢速和不完整发送、参数校验及连接恢复 |
@@ -91,7 +92,7 @@ XYZLCU_SESSION=agent-a xyzlcu focus stop
 | 应用专用适配 | 规划中 | 动态网页表单、Safari/Finder/Xcode/Chrome 兼容性及提供方支持的语义重排 |
 | 资源和发行验收 | 规划中 | TSan、Instruments、长时间截图/MCP/AX 测试、Intel 真机、Developer ID 公证及签名更新校验 |
 
-开发分支完成 Debug 单元与搜索边界专项验证，实际原生选项切换尚未通过，未完成正式发行回归。详见[更新记录](CHANGELOG.md)及[开发分支更新记录](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-popup-search/CHANGELOG.md)。
+开发分支完成 Debug 单元、滚动及原生菜单切换专项验证。dev.5 当时的输入活动保护拒绝记录保留，dev.6 在新的隔离测试程序中通过实际选项切换。未完成正式发行回归。详见[更新记录](CHANGELOG.md)及[开发分支更新记录](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-scroll-search/CHANGELOG.md)。
 
 ### 五、限制与长期路线
 
