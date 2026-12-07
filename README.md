@@ -1,6 +1,6 @@
 # XYZLCU
 
-[简体中文](README.zh-CN.md) · [User guide](docs/USER_GUIDE.md) · [Release notes](docs/RELEASE_NOTES_0.13.0.md) · [Security](SECURITY.md)
+[简体中文](README.zh-CN.md) · [User guide](docs/USER_GUIDE.md) · [Release notes](docs/RELEASE_NOTES_0.14.0.md) · [Security](SECURITY.md)
 
 XYZLCU lets a terminal or a Model Context Protocol (MCP) client read and operate one macOS window while you use the mouse in another app. Focus mode uses the selected window's Accessibility controls for background edits, clicks and scrolling. An optional animated border shows which window is selected. Requires macOS 13 or later.
 
@@ -8,11 +8,11 @@ XYZLCU lets a terminal or a Model Context Protocol (MCP) client read and operate
 
 | Channel | Version | Status |
 | --- | --- | --- |
-| [Stable release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.13.0) | 0.13.0 | Published; use this for production and installation instructions below |
-| [Development](https://github.com/brandy2015/XYZLCU/tree/feature/0140-scheduler-journal) | 0.14.0-dev.12 | Batch history, status and interrupted-record recovery passed Debug regressions; persistent scheduler and release acceptance outstanding |
+| [Stable release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.0) | 0.14.0 | Release scope and evidence below; installation instructions target this version |
+| Future development | 0.14.x | Resident scheduler, interaction pacing and broader compatibility remain planned |
 | Platform | macOS 13+ | Universal arm64/x86_64 build; tested on Apple silicon, not Intel hardware |
 
-### What XYZLCU can do today (stable 0.13.0)
+### What XYZLCU can do today (0.14.0)
 
 XYZLCU is a local macOS CLI/MCP accessibility controller, not a general remote desktop simulator. Named focus sessions use semantic AX operations instead of global mouse/keyboard injection. A session owns one exact document window; distinct application processes can execute concurrently, while writes within the same application process are conservatively serialized.
 
@@ -66,6 +66,7 @@ All figures are recorded fixture tests on Apple silicon, not production service 
 | Test | Actual recorded result |
 | --- | --- |
 | [0.13.0 release regression](docs/validation/RELEASE_0.13.0.md) | 222 passed, 2 external desktop/pointer checks skipped, 0 failed (115 Swift unit + 107 passing integration checks); CLI/MCP focus policy passed separately |
+| [0.14.0 release acceptance](docs/validation/RELEASE_0.14.0.md) | 152 unit tests; 22 GUI suites, 264 passing and 17 skipped checks after replacing the menu run; selftest and menu failures corrected/retested, see staged build evidence |
 | [20-client contention](docs/validation/AGENT_TRANSACTION_STRESS.md) | 60 claims, 40 verified writes across two native processes/four windows |
 | [50-client bounded soak](docs/validation/AGENT_SCALE_SOAK.md) | 39/39 checks; 200 claims (8 admitted, 192 refused); 400/400 independently verified writes, 423 typed busy denials, 50/50 namespace cleanup, 45.20 s stress phase |
 | [50-client CLI latency](docs/validation/AGENT_SCALE_SOAK.md) | P95 focus start 731.64 ms, set-text 190.09 ms, status 57.52 ms, stop 14.32 ms; includes command overhead and contention |
@@ -74,7 +75,7 @@ All figures are recorded fixture tests on Apple silicon, not production service 
 
 The 50-client test is not 50 independent applications or a 24-hour soak. Recipient RSS sampling is not controller heap measurement. The 96 MiB budget covers retained decoded baseline pixels only.
 
-### 0.14.0 development progress (not in the stable release)
+### 0.14.0 delivered capabilities and development history
 
 | Milestone | Status | Scope / evidence |
 | --- | --- | --- |
@@ -84,7 +85,7 @@ The 50-client test is not 50 independent applications or a 24-hour soak. Recipie
 | Scoped press search budget | Implemented in dev.4 | 12,000 main nodes, 2,048 children per parent, 100 descendant caption nodes per candidate and 24,000 cumulative caption admissions; refuse incomplete search. 128 unit and 78 integration checks passed, zero failed/skipped; real 2,100-button fixture. [Validation](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-press-search/docs/validation/BOUNDED_SCOPED_PRESS_SEARCH.md) |
 | Scoped native popup search budget | dev.5 candidate | Initial candidate and window-menu discovery: 12,000 nodes per search, 2,048 children per parent; menu-item search: 1,024 node admissions. 129 unit and 6 boundary integration checks passed; actual choice blocked by uncertain input activity. [Validation](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-popup-search/docs/validation/BOUNDED_SCOPED_POPUP_SEARCH.md) |
 | Scoped scroll search and write protection | Implemented in dev.6 | 12,000 nodes per main search, 2,048 children per parent; coordinate fallback 1,200 nodes/20 levels; both axes planned before dispatch, finite values, live identity check and readback. 132 unit, 8 scroll, 8 press, 6 popup-boundary and 7 native popup checks passed. [Validation](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-scroll-search/docs/validation/BOUNDED_SCOPED_SCROLL_SEARCH.md) |
-| Legacy AX find, menu and full dump budgets | dev.7 candidate | Find: 20,000 nodes, 2,048 children per parent; menu: 6,000 nodes, 32 path levels, 8 KiB; dump: 3,000 nodes, depth 64, explicit partial marker. 134 unit tests passed; final legacy AX fixture 7 passed/1 skipped. Native menu dispatch not yet accepted. [Validation](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-legacy-ax/docs/validation/BOUNDED_LEGACY_AX.md) |
+| Legacy AX find, menu and full dump budgets | dev.7 candidate | Find: 20,000 nodes, 2,048 children per parent; menu: 6,000 nodes, 32 path levels, 8 KiB; dump: 3,000 nodes, depth 64, explicit partial marker. 134 unit tests passed; final legacy AX fixture 7 passed/1 skipped. Native menu dispatch later passed the 0.14.0 release rerun. [Validation](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-legacy-ax/docs/validation/BOUNDED_LEGACY_AX.md) |
 | Transport deadline and no replay | dev.8 first stage | C/Swift monotonic socket budget, reject expired request before execution, no fallback on malformed reply, CLI/MCP between-step budget; 134 unit and 15 targeted checks passed. [Report](https://github.com/brandy2015/XYZLCU/blob/feature/0140-transport-deadline/docs/validation/TRANSPORT_DEADLINE.md) |
 | Cooperative command deadline | dev.8.1 candidate | Inherited monotonic wire deadline; covered scoped AX writes, worker launch and selected searches/waits; 136 unit, 25 transport/command/batch checks, 78 GUI fixture checks passed, 3 skipped. No forced cancellation of synchronous AX IPC. [Report](https://github.com/brandy2015/XYZLCU/blob/feature/0140-command-deadline/docs/validation/COMMAND_DEADLINE.md) |
 | Remaining AX mutation dispatch | dev.8.2 candidate | All direct AX action/value calls in core route through pre-dispatch deadline wrappers; explicit unsupported only for optional fallback, no PID-to-paste replay, paired releases remain policy-checked. 138 unit tests, 25 transport checks on Debug and Release, 20-client stress passed. [Report](https://github.com/brandy2015/XYZLCU/blob/feature/0140-remaining-ax-dispatch/docs/validation/REMAINING_AX_DISPATCH.md) |
@@ -96,18 +97,18 @@ The 50-client test is not 50 independent applications or a 24-hour soak. Recipie
 | Adaptive scheduler admission | dev.11 candidate | Opt-in adaptive policy, CPU sampling and memory-pressure notifications, bounded slots with hysteresis, non-preemptive backpressure. 149 unit, 50 transport/routing and 66 GUI checks passed. [Report](https://github.com/brandy2015/XYZLCU/blob/feature/0140-adaptive-scheduler/docs/validation/ADAPTIVE_SCHEDULER.md) |
 | Scheduler metadata journal | dev.12 candidate | Opt-in batch_id, private atomic snapshots, status/history/recover commands, no replay, 128-record cap. 152 unit, 50 transport/routing, 69 GUI checks passed. [Report](https://github.com/brandy2015/XYZLCU/blob/feature/0140-scheduler-journal/docs/validation/SCHEDULER_JOURNAL.md) |
 | End-to-end execution budgets | Planned | Deadline-aware phases, timeout diagnostics and safe recovery; no provider cancellation guarantee |
-| Task scheduler | Planned | Per-agent queue, priority, dependencies, resource limits, cancellation before dispatch and uncertain outcome handling |
+| Resident task scheduler | Planned | Persistent queue, verified liveness and safe cancellation before dispatch; standalone batch scheduler already delivered |
 | MCP transport hardening | Planned | Daemon socket framing, slow/incomplete sender handling and schema/connection recovery |
 | Native control center | Planned | SwiftUI session/task/resource/permission/log management; does not replace CLI/MCP |
 | Human-interaction compatibility | Planned (P1) | Response-aware click pacing, paired events, per-app rate limits and human handoff on restrictions; see [TODO](docs/TODO.md#待开发交互兼容性与操作节奏) |
 | App-specific adapters | Planned | Dynamic web forms, Safari/Finder/Xcode/Chrome compatibility, provider-supported semantic reordering |
 | Resource and release validation | Planned | TSan, Instruments, long-run capture/MCP/AX tests, Intel runtime verification, Developer ID notarization and signed update validation |
 
-dev.8.5 expands opt-in XYZLCU_READ_ISOLATION_MS=100...10000 through a current daemon to focused wait-text, find, value and selector wait. Numeric wait, cached refs, menu queries and scope bypass are refused in isolation mode. Stateful observation snapshots and compact AX references are not isolated. Direct/named sessions and unavailable or older daemons refuse these explicit isolation requests. See [validation](https://github.com/brandy2015/XYZLCU/blob/feature/0140-isolated-read-routes/docs/validation/ISOLATED_READ_ROUTES.md) and [development changelog](https://github.com/brandy2015/XYZLCU/blob/feature/0140-isolated-read-routes/CHANGELOG.md). Stable 0.13.0 is unchanged.
+This release includes the delivered dev.1–12 bounded searches, transport/read isolation, standalone batch scheduler, priority/DAG, adaptive admission and metadata history recovery. Resident scheduling, additional interaction pacing and general IPC cancellation remain unimplemented; see [release acceptance](docs/validation/RELEASE_0.14.0.md).
 
 ### Boundaries and roadmap
 
-Named sessions are cooperative same-account isolation, not a macOS sandbox or universal control over other clients. Providers can activate themselves or continue work after returning an error. Only typed pre-dispatch busy failures may be considered for bounded retry after rechecking identity. A receipt, free lock, elapsed timeout or acknowledgment does not prove business completion or nonexecution. Arbitrary drag/drop, all web widgets, universal cancellation, the disabled Safari upload confirmation, complete race/leak freedom and Intel runtime validation are not delivered. The release is ad-hoc signed, not notarized. Development AX observation caps do not bound mutation searches or overall RSS, and a partial projection cannot prove absence or uniqueness. The compact CLI option/app-hint parsing issue remains recorded.
+Named sessions are cooperative same-account isolation, not a macOS sandbox or universal control over other clients. Providers can activate themselves or continue work after returning an error. Only typed pre-dispatch busy failures may be considered for bounded retry after rechecking identity. A receipt, free lock, elapsed timeout or acknowledgment does not prove business completion or nonexecution. Arbitrary drag/drop, all web widgets, universal cancellation, the disabled Safari upload confirmation, complete race/leak freedom and Intel runtime validation are not delivered. The release is ad-hoc signed, not notarized. AX budgets are route-specific and do not bound overall RSS, and a partial projection cannot prove absence or uniqueness. The compact CLI option/app-hint parsing issue remains recorded.
 
 Proposed longer-term sequence: 0.14.x stability and scheduler foundations → 0.15.x application adapters → 0.16.x recoverable workflows → 1.0 mature management, signed distribution and broader validation. These are engineering targets, not release promises.
 
@@ -121,7 +122,7 @@ If XYZLCU is already connected, you can check its status directly in the chat.
 
 ## Install or upgrade
 
-On the repository’s **Releases** page, open **v0.13.0 → Assets**. Download both `xyzlcu-v0.13.0-macos-universal.zip` and `SHA256SUMS` into the same folder. The ZIP contains Apple silicon and Intel binaries; Intel runtime verification is pending. You need Python 3 for installation.
+On the repository’s **Releases** page, open **v0.14.0 → Assets**. Download both `xyzlcu-v0.14.0-macos-universal.zip` and `SHA256SUMS` into the same folder. The ZIP contains Apple silicon and Intel binaries; Intel runtime verification is pending. You need Python 3 for installation.
 
 Open Terminal in the folder containing both downloads. Check the ZIP before extracting it.
 
@@ -129,17 +130,17 @@ Open Terminal in the folder containing both downloads. Check the ZIP before extr
 shasum -a 256 -c SHA256SUMS
 ```
 
-Continue when you see `xyzlcu-v0.13.0-macos-universal.zip: OK`. If the check fails, download both files from the same release again.
+Continue when you see `xyzlcu-v0.14.0-macos-universal.zip: OK`. If the check fails, download both files from the same release again.
 
 ```sh
-unzip xyzlcu-v0.13.0-macos-universal.zip
-cd xyzlcu-v0.13.0-macos-universal
+unzip xyzlcu-v0.14.0-macos-universal.zip
+cd xyzlcu-v0.14.0-macos-universal
 python3 install_pair.py --from-build .
 export PATH="$HOME/.local/bin:$PATH"
 xyzlcu --version
 ```
 
-The expected output is `xyzlcu 0.13.0`. The installer checks the client and core executables and installs them together. The `export` line applies to this terminal session. To use the short command in future zsh sessions, add that line once to `~/.zshrc`, or use `"$HOME/.local/bin/xyzlcu"` as the command.
+The expected output is `xyzlcu 0.14.0`. The installer checks the client and core executables and installs them together. The `export` line applies to this terminal session. To use the short command in future zsh sessions, add that line once to `~/.zshrc`, or use `"$HOME/.local/bin/xyzlcu"` as the command.
 
 Upgrading uses the same installer. To restore the previous complete installation, run `python3 install_pair.py --rollback` from the extracted folder. Reconnect existing MCP sessions after an upgrade or rollback. A running daemon may also need a restart.
 
