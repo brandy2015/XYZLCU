@@ -234,3 +234,41 @@ func verifyInheritedPressLocks(_ session: LockInfo) throws {
     }
     try verifyFocusTarget(session)
 }
+
+/// Same-account scheduler admission lease. Child duplicates keep the flock
+/// alive after supervisor deadline/exit; never call LOCK_UN on this inode.
+func acquireSchedulerLease() throws -> Int32 {
+    let root = NSHomeDirectory() + "/.xyzlcu"
+    try privateDirectory(root)
+    let fd = open(root + "/scheduler.lock", O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC, 0o600)
+    guard fd >= 0 else { try fail("Cannot open scheduler lease.", code: 6) }
+    var info = stat()
+    guard fstat(fd, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG,
+          info.st_uid == getuid(), info.st_nlink == 1, info.st_mode & 0o077 == 0,
+          flock(fd, LOCK_EX | LOCK_NB) == 0 else {
+        close(fd)
+        throw XErr(msg: "Another scheduler batch or its workers retain the lease; no task sent.",
+                   code: 6, policyCode: "SCHEDULER_BUSY")
+    }
+    return fd
+}
+
+func schedulerBinding(_ name: String) throws -> LockInfo? {
+    guard AgentSessionPolicy.validName(name) else { return nil }
+    let root = NSHomeDirectory() + "/.xyzlcu"
+    let directory = root + "/sessions/" + name
+    // These are existing same-user records, not a security boundary against
+    // a hostile same-account process. Refuse missing or nonprivate records.
+    for path in [root, root + "/sessions", directory] {
+        var info = stat()
+        guard lstat(path, &info) == 0, (info.st_mode & S_IFMT) == S_IFDIR,
+              info.st_uid == getuid(), info.st_mode & 0o077 == 0 else { return nil }
+    }
+    let path = directory + "/lock.json"
+    var info = stat()
+    guard lstat(path, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG,
+          info.st_uid == getuid(), info.st_nlink == 1, info.st_mode & 0o077 == 0,
+          info.st_size > 0, info.st_size <= 65536,
+          let lock = readLock(at: path), lock.focusSession != nil, !lock.unsafe else { return nil }
+    return lock
+}

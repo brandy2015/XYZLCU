@@ -15,7 +15,7 @@ import uuid
 from fixture_process import FixtureProcess
 
 
-def check_agent_sessions(core, env, work, first_app, host, fixture, command, state, row, wait_for, run, stress=False):
+def check_agent_sessions(core, env, work, first_app, host, fixture, command, state, row, wait_for, run, stress=False, scheduler=False):
     work = Path(work)
     other_dir = work / "second"
     other_dir.mkdir()
@@ -97,6 +97,10 @@ def check_agent_sessions(core, env, work, first_app, host, fixture, command, sta
             actual = cli(e, "focus", "status")
             assert actual["session"] == targets[name]["session"] and actual["agentSession"] == name, actual
         row("three independent focus sessions keep their exact window bindings")
+        if scheduler:
+            from scheduler_fixture_checks import check_scheduler
+            check_scheduler(core, env, work, names, fixture, second, command, state, refresh_second, row)
+            return
         for e in (empty, default_env):
             denied = cli(e, "focus", "start", "--window-id", str(fixture["windowIDs"][0]), "--no-border", success=False)
             assert denied["code"] == "WINDOW_ALREADY_RESERVED", denied

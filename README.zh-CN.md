@@ -9,7 +9,7 @@ XYZLCU 让终端或支持 MCP 的客户端操作一个 macOS 窗口，同时你�
 | 渠道 | 版本 | 当前状态 |
 | --- | --- | --- |
 | [正式发行](https://github.com/brandy2015/XYZLCU/releases/tag/v0.13.0) | 0.13.0 | 已发布，下面的安装说明对应正式版 |
-| [开发分支](https://github.com/brandy2015/XYZLCU/tree/feature/0140-isolated-read-routes) | 0.14.0-dev.8.5 | Debug 单元、隔离读取/传输及 GUI 回归通过；Release 重建及完整验收待完成 |
+| [开发分支](https://github.com/brandy2015/XYZLCU/tree/feature/0140-scheduler-foundation) | 0.14.0-dev.9 | 独立 CLI 批次调度及 Debug 专项通过；常驻调度、Release 与完整发行验收待完成 |
 | 平台 | macOS 13+ | arm64/x86_64 通用构建；已在 Apple Silicon 验证，未完成 Intel 真机运行验收 |
 
 ### 一、当前项目能力（正式版 0.13.0）
@@ -91,6 +91,7 @@ XYZLCU_SESSION=agent-a xyzlcu focus stop
 | 深度搜索与观察预算 | dev.8.3 候选 | 深度搜索/文本存在性、窗口解析、坐标备用查找和指纹采样增加边界；不完整搜索不能证明不存在。138 单元、25 传输及 76 GUI 检查通过。[报告](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-deep-observation/docs/validation/BOUNDED_DEEP_OBSERVATION.md) |
 | 专注文本等待独立进程 | dev.8.4 候选 | 显式启用的守护进程单条 wait-text；100～10000 ms 预算，输出合计 1 MiB。600 ms 原生阻塞复测 606.59 ms 返回，下一条查询 53.11 ms。[报告](https://github.com/brandy2015/XYZLCU/blob/feature/0140-isolated-wait-text/docs/validation/ISOLATED_WAIT_TEXT.md) |
 | 其他专注读取隔离 | dev.8.5 候选 | find、value、选择器 wait 复用有界读取进程；禁止缓存引用和菜单范围。141 单元、50 传输/路由、33 GUI 通过，1 项指针检查跳过。[报告](https://github.com/brandy2015/XYZLCU/blob/feature/0140-isolated-read-routes/docs/validation/ISOLATED_READ_ROUTES.md) |
+| 命名智能体批次调度 | dev.9 基础 | 独立 schedule JSON 计划，最多 32 任务、1～4 worker，同 PID FIFO、跨 PID 并行，监督进程超时后子进程保留准入锁。仅指定读取与精确 set-text。144 单元、50 传输/路由、61 GUI 通过。[报告](https://github.com/brandy2015/XYZLCU/blob/feature/0140-scheduler-foundation/docs/validation/SCHEDULER_FOUNDATION.md) |
 | 全链路时间预算 | 规划中 | 分阶段截止、超时诊断和安全恢复，不承诺目标业务操作取消 |
 | 多智能体任务调度中心 | 规划中 | 会话队列、优先级、依赖、资源限额、派发前取消及未决结果 |
 | MCP 传输健壮性 | 规划中 | 守护进程 Socket 消息边界、慢速和不完整发送、参数校验及连接恢复 |

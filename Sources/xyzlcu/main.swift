@@ -2388,8 +2388,9 @@ func writeLockFailure(fromFocus: Bool = false) throws {
     try publishPrivateRecord(data, to: p)
     volatileLockFailure = false // The file is shared with CLI, daemon and MCP.
 }
-func readLock() -> LockInfo? {
-    guard let d = FileManager.default.contents(atPath: lockPath()),
+func readLock() -> LockInfo? { readLock(at: lockPath()) }
+func readLock(at path: String) -> LockInfo? {
+    guard let d = FileManager.default.contents(atPath: path),
           let j = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any],
           let pid = j["pid"] as? Int, pid > 0, pid <= Int(Int32.max),
           let wid = j["windowId"] as? Int, wid > 0, wid <= Int(UInt32.max) else { return nil }
@@ -3642,6 +3643,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
   worker-ack TASK_UUID --accept-uncertainty
                               Acknowledge unresolved receipt only; no retry or cancellation
   XYZLCU_SESSION=agent-name xyzlcu focus start --window-id ID --no-border
+  xyzlcu schedule < plan.json  # named-session AX-only tasks, bounded local scheduler
                         Independent named AX-only agent; use unique names per client
   file-panel [App] [--location NAME | --filename NAME | --select-path PATH | --row-select-path PATH | --expand-path PATH | --cancel | --confirm-path PATH]
                         Inspect or operate a proven attached open-file panel in focus mode
@@ -3672,7 +3674,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
             XYZLCU_PNG=imageio 用系统 PNG 编码器；XYZLCU_PNG_LEVEL 压缩级别 1–9（默认 1）
             XYZLCU_CONNECT_WAIT_MS 守护进程正在启动时最多等多久（默认 3000）；XYZLCU_CORE 客户端调用的主程序路径
 """
-let version = "0.14.0-dev.8.5"
+let version = "0.14.0-dev.9"
 var inBatch = false
 let startedAt = Date()
 
@@ -3724,6 +3726,16 @@ func execute(_ argv: [String]) throws {
     var pendingBaseline: PrevFrame?
     let initialLock = readLock()
     let workerEnv = ProcessInfo.processInfo.environment
+    if let expected = workerEnv["XYZLCU_SCHEDULED_SESSION"] {
+        guard namedAgentSession != nil, SchedulerPlan.permits(argv),
+              let pid = workerEnv["XYZLCU_SCHEDULED_PID"], let window = workerEnv["XYZLCU_SCHEDULED_WINDOW"],
+              let birth = workerEnv["XYZLCU_SCHEDULED_BIRTH"],
+              let deadline = workerEnv["XYZLCU_SCHEDULED_DEADLINE_MS"].flatMap(Int64.init),
+              let now = SocketExchangeBudget.monotonicMilliseconds(), now < deadline,
+              isolatedReadBindingMatches(initialLock, session: expected, pid: pid, window: window, birth: birth) else {
+            throw XErr(msg: "Original scheduled binding or deadline unavailable.", code: 4, policyCode: "SCHEDULED_SCOPE_UNAVAILABLE")
+        }
+    }
     if let expected = workerEnv["XYZLCU_READ_WORKER_SESSION"] {
         guard ReadIsolationPolicy.accepts(argv),
               let pid = workerEnv["XYZLCU_READ_WORKER_PID"],
@@ -6047,6 +6059,12 @@ if top.first == "serve" {
     if rest.contains("--background") || rest.contains("-d") { exit(serveBackground()) }
     if let bad = rest.first { errOut("error: serve 不认识 \(bad)（可用 --background / --status / --stop）"); exit(1) }
     do { try serve() } catch let e as XErr { errOut("error: " + e.msg); exit(e.code) } catch { exit(1) }
+}
+if ProcessInfo.processInfo.environment["XYZLCU_SCHEDULED_SESSION"] != nil { signal(SIGPIPE, SIG_IGN) }
+if top.first == "schedule" {
+    do { exit(try runScheduler(top)) }
+    catch let error as XErr { out(["ok": false, "error": error.msg, "code": error.policyCode.map { $0 as Any } ?? Int(error.code)]); exit(error.code) }
+    catch { out(["ok": false, "error": String(describing: error)]); exit(6) }
 }
 if top.first == "mcp" { mcpServe() }
 let daemonEnv = ProcessInfo.processInfo.environment["XYZLCU_DAEMON"]
