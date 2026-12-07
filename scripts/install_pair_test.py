@@ -189,6 +189,12 @@ def main():
         (archive / "batch.json").write_text("{}")
         expect_failure(lambda: installer.guard_scheduler_downgrade("0.14.0", state), "archived scheduler IDs")
         assert (archive / "batch.json").read_text() == "{}"
+        checkpoint = state / "scheduler-queue-test.json"
+        checkpoint.write_text('{"schema":1,"rows":[]}')
+        expect_failure(lambda: installer.guard_scheduler_downgrade("0.14.1", state), "queue checkpoints")
+        installer.guard_scheduler_downgrade("0.14.2", state)
+        assert checkpoint.read_text() == '{"schema":1,"rows":[]}'
+        print("PASS: checkpoint downgrade refusal preserves state")
 
         real = root / "real bin"
         installer.install(ROOT / "build", real)

@@ -86,3 +86,7 @@
 - [ ] 持久化跨批次队列、完整迁移、更多控件交互、长期压力、Release 及正式升级。
 
 [本轮验收记录](validation/SCHEDULER_LIFECYCLE.md)。
+
+- [x] dev.2/3 基础：显式元数据检查点、原计划重新接入、FIFO 恢复及降级保护；[验收](validation/SCHEDULER_CHECKPOINT.md)。
+- [x] rc.1 通用候选构建、22 组 GUI、50 会话压力和隔离实际升级/回滚。
+- [ ] 完整持久任务载荷与反向迁移、launchd 实际 AX 授权及操作、长期 soak、正式发行安装仍待完成。[候选验收](validation/RELEASE_0.14.2_RC1.md)。

@@ -1,5 +1,6 @@
 """Exercise real same-account service and pacing on disposable named fixtures."""
 import json
+import fcntl
 import os
 import socket
 import subprocess
@@ -47,10 +48,16 @@ def check_service(core, env, work, names, command, state, refresh_second, row):
             if pred():return
             assert time.monotonic()<end, "service fixture timeout"
             time.sleep(.02)
-    def start():
-        p=subprocess.Popen([str(core.with_name("xyzlcu")),"schedule-service"],env=local_env,
+    def start(checkpoint=None):
+        argv=[str(core.with_name("xyzlcu")),"schedule-service"]
+        if checkpoint: argv += ["--checkpoint",checkpoint]
+        p=subprocess.Popen(argv,env=local_env,
                            stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
-        until(lambda:path.exists() and p.poll() is None)
+        def ready():
+            if p.poll() is not None: raise AssertionError(("service exited",p.returncode,p.stderr.read()))
+            try:return path.exists() and request("status").get("servicePID")==p.pid
+            except (OSError,ValueError,AssertionError):return False
+        until(ready)
         assert request("status")["ok"]
         helper=Path(__file__).with_name("scheduler_client.py")
         status=subprocess.run(["python3",str(helper),"status"],env=local_env,
@@ -171,6 +178,69 @@ def check_service(core, env, work, names, command, state, refresh_second, row):
             row("explicit stop discards queued work without terminating active batch")
         finally:
             release.touch();cleanup(service)
+        # Kill only the disposable service supervisor, not its AX child.
+        # A checkpoint must preserve intent uncertainty and pending order.
+        checkpoint=prefix+"-recover"
+        checkpoint_file=root/("scheduler-queue-"+checkpoint+".json")
+        assert not checkpoint_file.exists()
+        first,expected,release=paused("crash")
+        service=start(checkpoint)
+        marker="checkpoint-private-"+prefix
+        p1=write("restore1",marker)
+        p2=write("restore2","restored final")
+        try:
+            assert request("submit",first)["checkpointed"]
+            until(lambda:state()["cardReadCount"]==expected,1.5)
+            assert request("submit",p1)["checkpointed"]
+            assert request("submit",p2)["checkpointed"]
+            service.kill();service.wait(timeout=3)
+            original=json.loads(checkpoint_file.read_text())
+            assert [x["state"] for x in original["rows"]]==["dequeued","queued","queued"],original
+            assert marker not in checkpoint_file.read_text() and checkpoint_file.stat().st_mode & 0o777 == 0o600
+            release.touch()
+            def lease_free():
+                fd=os.open(root/"scheduler.lock",os.O_RDWR)
+                try:
+                    fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                    return True
+                except BlockingIOError:return False
+                finally:os.close(fd)
+            until(lease_free,5)
+            service.stderr.close()
+            service=start(checkpoint)
+            status=request("status")
+            assert status["paused"] and status["awaitingPayload"]==[p1["batch_id"],p2["batch_id"]],status
+            phases={r["batch_id"]:r["state"] for r in status["batches"]}
+            assert phases[first["batch_id"]]=="outcome_uncertain_interrupted",status
+            assert request("resume")["code"]=="PAYLOADS_REQUIRED"
+            assert request("reattach",first)["code"]=="RECOVERY_PLAN_MISMATCH"
+            altered=json.loads(json.dumps(p1));altered["tasks"][0]["argv"][-1]="not the same plan"
+            assert request("reattach",altered)["code"]=="RECOVERY_PLAN_MISMATCH"
+            assert request("reattach",p2)["reattached"]
+            assert request("reattach",p1)["reattached"]
+            assert request("status")["queued"]==[p1["batch_id"],p2["batch_id"]]
+            assert refresh_second()["text"][0]=="resumed write"
+            assert request("resume")["accepting"]
+            until(lambda:request("status")["active"] is None and not request("status")["queued"],5)
+            assert refresh_second()["text"][0]=="restored final"
+            assert request("submit",p1)["code"]=="DUPLICATE_ID"
+            assert request("stop")["ok"] and service.wait(timeout=5)==0
+            row("checkpoint survives actual supervisor crash, preserves uncertain intent, requires exact payload reattachment and explicit FIFO resume")
+        finally:
+            release.touch()
+            cleanup(service)
+            if checkpoint_file.exists():checkpoint_file.unlink()
+        # A corrupt or unsupported file must be refused, not silently reset.
+        for bad in (b'{"schema":99,"rows":[]}',b'{"schema":1,"rows":',b'{"schema":1,"rows":[{"id":"bad","digest":"x","state":"queued"}]}'):
+            assert not checkpoint_file.exists()
+            fd=os.open(checkpoint_file,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
+            with os.fdopen(fd,"wb") as f: f.write(bad)
+            try:
+                r=subprocess.run([str(core),"schedule-service","--checkpoint",checkpoint],
+                                 env=local_env,capture_output=True,timeout=5)
+                assert r.returncode==6 and checkpoint_file.read_bytes()==bad and not path.exists(),r
+            finally:checkpoint_file.unlink()
+        row("invalid checkpoint schema, incomplete JSON and invalid digest refuse startup without replacing the original")
     finally:
         for p in records:
             if p.exists():p.unlink()

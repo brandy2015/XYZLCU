@@ -5,7 +5,7 @@ import IdentityProof
 #endif
 
 /// A local same-account service. One bounded request per connection. A
-/// disconnected client cannot cause automatic retry. No payload persistence.
+/// disconnected client cannot cause automatic retry. Optional metadata-only checkpoint.
 private final class SchedulerServiceQueue {
     struct Entry {
         let plan: SchedulerPlan
@@ -23,11 +23,37 @@ private final class SchedulerServiceQueue {
     private var discarded: [String] = []
     private var last: [String: Any]?
     private var failure = false
+    private let checkpoint: SchedulerCheckpointStore?
     private let accessibilityAtStart: Bool
     private let serviceID = UUID().uuidString
 
-    init(accessibilityAtStart: Bool) {
+    init(accessibilityAtStart: Bool, checkpoint: SchedulerCheckpointStore?) {
         self.accessibilityAtStart = accessibilityAtStart
+        self.checkpoint = checkpoint
+        if let checkpoint {
+            for row in checkpoint.record.rows {
+                ids.insert(row.id); states[row.id] = row.state
+            }
+            paused = !checkpoint.record.rows.isEmpty
+        }
+    }
+
+    // All calls under the condition lock. A failed publication prevents
+    // any further dequeue; do not guess whether a previous intent ran.
+    private func persist(_ edit: (inout SchedulerQueueCheckpoint) -> Void) -> Bool {
+        guard let checkpoint else { return true }
+        var next = checkpoint.record
+        edit(&next)
+        do { try checkpoint.commit(next); return true }
+        catch {
+            stopped = true; failure = true
+            lock.broadcast()
+            return false
+        }
+    }
+
+    private var awaiting: [String] {
+        checkpoint?.record.rows.filter { $0.state == "awaiting_payload" }.map(\.id) ?? []
     }
 
     private func snapshot() -> [String: Any] {
@@ -37,16 +63,15 @@ private final class SchedulerServiceQueue {
          "batches":states.keys.sorted().map { ["batch_id":$0,"state":states[$0] ?? "unknown"] },
          "active":active.map { $0 as Any } ?? NSNull(), "queued":queue.map(\.id),
          "discarded":discarded, "last":last.map { $0 as Any } ?? NSNull(),
-         "durableQueue":false, "retrySafe":false]
+         "durableQueue":false, "checkpointedQueue":checkpoint != nil, "awaitingPayload":awaiting, "retrySafe":false]
     }
 
     /// Called only under the condition lock. IDs remain reserved for this
     /// service lifetime, including cancellation and discard.
     private func discardWaiting() {
-        for item in queue {
-            states[item.id] = "not_started_discarded"
-            discarded.append(item.id)
-        }
+        let ids = queue.map(\.id) + awaiting
+        guard persist({ next in for id in ids { next.transition(id,to:"not_started_discarded") } }) else { return }
+        for id in ids { states[id] = "not_started_discarded"; discarded.append(id) }
         queue.removeAll()
     }
 
@@ -63,6 +88,9 @@ private final class SchedulerServiceQueue {
                 lock.broadcast()
             } else if op == "pause" || op == "resume" {
                 guard !stopped else { _ = reply(["ok":false,"code":"SERVICE_STOPPING"]); return }
+                guard op != "resume" || awaiting.isEmpty else {
+                    _ = reply(["ok":false,"code":"PAYLOADS_REQUIRED","awaitingPayload":awaiting]); return
+                }
                 paused = op == "pause"
                 lock.broadcast()
             }
@@ -75,16 +103,19 @@ private final class SchedulerServiceQueue {
                 _ = reply(["ok":true,"batch_id":id,"state":"not_started_cancelled","retrySafe":false])
                 return
             }
-            guard let index = queue.firstIndex(where: { $0.id == id }) else {
+            guard queue.contains(where: { $0.id == id }) || awaiting.contains(id) else {
                 _ = reply(["ok":false,"code":"NOT_QUEUED","batch_id":id,
                            "state":states[id] ?? "unknown","retrySafe":false]); return
             }
-            queue.remove(at:index)
+            guard persist({ $0.transition(id,to:"not_started_cancelled") }) else {
+                _ = reply(["ok":false,"code":"CHECKPOINT_FAILED"]); return
+            }
+            queue.removeAll { $0.id == id }
             states[id] = "not_started_cancelled"
             _ = reply(["ok":true,"batch_id":id,"state":"not_started_cancelled","retrySafe":false])
             return
         }
-        guard op == "submit", Set(object.keys) == ["op","plan"],
+        guard ["submit","reattach"].contains(op), Set(object.keys) == ["op","plan"],
               let raw = object["plan"], JSONSerialization.isValidJSONObject(raw),
               let planData = try? JSONSerialization.data(withJSONObject:raw),
               let plan = SchedulerPlan.parse(planData), let id = plan.batchID else {
@@ -108,17 +139,46 @@ private final class SchedulerServiceQueue {
             _ = reply(["ok":false,"code":"INVALID_GRAPH_OR_CLOCK"]); return
         }
         lock.lock(); defer { lock.unlock() }
+        if op == "reattach" {
+            guard !stopped, paused, let checkpoint,
+                  let row = checkpoint.record.rows.first(where: { $0.id == id && $0.state == "awaiting_payload" }),
+                  let digest = try? SchedulerCheckpointStore.digest(plan,pins:pins), digest == row.digest else {
+                _ = reply(["ok":false,"code":"RECOVERY_PLAN_MISMATCH","batch_id":id]); return
+            }
+            guard persist({ $0.transition(id,to:"queued") }) else {
+                _ = reply(["ok":false,"code":"CHECKPOINT_FAILED"]); return
+            }
+            states[id] = "queued"
+            queue.append(.init(plan:plan,id:id,pinned:pins,accepted:now))
+            let order = checkpoint.record.rows.map(\.id)
+            queue.sort { (order.firstIndex(of:$0.id) ?? Int.max) < (order.firstIndex(of:$1.id) ?? Int.max) }
+            _ = reply(["ok":true,"reattached":true,"batch_id":id,"retrySafe":false])
+            return
+        }
         guard !stopped, !paused, !ids.contains(id), ids.count < SchedulerStreamPolicy.submissionLimit,
               queue.count < SchedulerStreamPolicy.queueLimit else {
             let code = stopped ? "SERVICE_STOPPING" : paused ? "SERVICE_PAUSED" : ids.contains(id) ? "DUPLICATE_ID" :
                 ids.count >= SchedulerStreamPolicy.submissionLimit ? "SUBMISSION_LIMIT" : "QUEUE_FULL"
             _ = reply(["ok":false,"code":code,"batch_id":id]); return
         }
-        // A failed acknowledgment does not enqueue. A successful write is
-        // not proof the client received it; the client must not auto-retry.
-        guard reply(["ok":true,"accepted":true,"batch_id":id,"durable":false,
-                     "retrySafe":false,"queued":queue.count+1]) else { return }
+        if checkpoint != nil {
+            guard let digest = try? SchedulerCheckpointStore.digest(plan,pins:pins),
+                  persist({ $0.add(id:id,digest:digest) }) else {
+                _ = reply(["ok":false,"code":"CHECKPOINT_FAILED"]); return
+            }
+        }
+        // Checkpoint publication precedes acknowledgement. A lost response
+        // never authorizes resubmission; a checkpointed entry stays admitted.
+        let acknowledged = reply(["ok":true,"accepted":true,"batch_id":id,"durable":false,
+                     "checkpointed":checkpoint != nil,"retrySafe":false,"queued":queue.count+1])
+        guard acknowledged || checkpoint != nil else { return }
         ids.insert(id)
+        if !acknowledged {
+            paused = true
+            guard persist({ $0.transition(id,to:"awaiting_payload") }) else { return }
+            states[id] = "awaiting_payload"
+            return
+        }
         states[id] = "queued"
         queue.append(.init(plan:plan,id:id,pinned:pins,accepted:now))
         lock.signal()
@@ -128,7 +188,9 @@ private final class SchedulerServiceQueue {
         lock.lock(); defer { lock.unlock() }
         while (queue.isEmpty || paused) && !stopped { lock.wait() }
         guard !stopped, !queue.isEmpty else { return nil }
-        let item = queue.removeFirst()
+        let item = queue[0]
+        guard persist({ $0.transition(item.id,to:"dequeued") }) else { return nil }
+        queue.removeFirst()
         active = item.id
         states[item.id] = "dequeued"
         return item
@@ -136,12 +198,15 @@ private final class SchedulerServiceQueue {
 
     func complete(_ id: String, code: Int32, reason: String) {
         lock.lock(); defer { lock.unlock() }
+        guard persist({ $0.transition(id,to:reason) }) else { return }
         active = nil
         states[id] = reason
         last = ["batch_id":id,"exitCode":Int(code),"state":reason,"retrySafe":false]
         if code != 0 {
             failure = true; stopped = true
-            discardWaiting()
+            // Keep checkpointed successors for explicit recovery after failure.
+            // The default volatile service preserves its original discard policy.
+            if checkpoint == nil { discardWaiting() }
         }
         lock.broadcast()
     }
@@ -149,7 +214,7 @@ private final class SchedulerServiceQueue {
     func stop(failed: Bool) {
         lock.lock(); defer { lock.unlock() }
         stopped = true; failure = failure || failed
-        discardWaiting()
+        if !failure { discardWaiting() }
         lock.broadcast()
     }
 
@@ -160,7 +225,12 @@ private final class SchedulerServiceQueue {
 private func serviceSocketPath() -> String { NSHomeDirectory() + "/.xyzlcu/scheduler.sock" }
 
 func runSchedulerService(_ argv: [String]) throws -> Int32 {
-    guard argv == ["schedule-service"], namedAgentSession == nil,
+    let checkpointName: String?
+    if argv == ["schedule-service"] { checkpointName = nil }
+    else if argv.count == 3, argv[0] == "schedule-service", argv[1] == "--checkpoint",
+            AgentSessionPolicy.validName(argv[2]) { checkpointName = argv[2] }
+    else { try fail("Expected schedule-service [--checkpoint NAME].",code:4) }
+    guard namedAgentSession == nil,
           ProcessInfo.processInfo.environment["XYZLCU_SCHEDULED_SESSION"] == nil else {
         try fail("schedule-service requires a local unnamed supervisor.", code:4)
     }
@@ -177,6 +247,13 @@ func runSchedulerService(_ argv: [String]) throws -> Int32 {
           info.st_nlink==1, info.st_mode & 0o077==0, flock(lease,LOCK_EX|LOCK_NB)==0 else {
         try fail("Scheduler service is already active or lease unavailable.",code:6)
     }
+    let checkpoint: SchedulerCheckpointStore?
+    if let checkpointName {
+        // No recovery while an orphan worker still holds the batch lease.
+        let batchLease = try acquireSchedulerLease()
+        defer { close(batchLease) }
+        checkpoint = try SchedulerCheckpointStore(root:root,name:checkpointName)
+    } else { checkpoint = nil }
     // Only remove an owned stale socket while holding the exclusive service lease.
     if lstat(path,&info)==0 {
         guard (info.st_mode & S_IFMT)==S_IFSOCK, info.st_uid==getuid(),
@@ -196,7 +273,7 @@ func runSchedulerService(_ argv: [String]) throws -> Int32 {
     defer { _ = unlink(path) }
     guard chmod(path,0o600)==0, listen(fd,8)==0 else { try fail("Cannot listen on private scheduler service.",code:6) }
     signal(SIGPIPE,SIG_IGN)
-    let queue = SchedulerServiceQueue(accessibilityAtStart: axTrusted())
+    let queue = SchedulerServiceQueue(accessibilityAtStart: axTrusted(), checkpoint:checkpoint)
     let group = DispatchGroup()
     group.enter()
     DispatchQueue.global(qos:.utility).async {

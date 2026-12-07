@@ -91,7 +91,14 @@ def guard_scheduler_downgrade(version, state_root):
     # Do not mutate, delete or migrate the user's history.
     if not re.fullmatch(r"\d+\.\d+\.\d+", version):
         return
-    if tuple(map(int, version.split("."))) >= (0, 14, 1):
+    numeric = tuple(map(int, version.split(".")))
+    if numeric < (0, 14, 2) and state_root.exists():
+        for index, path in enumerate(state_root.iterdir()):
+            if index >= 1024:
+                raise ValueError("scheduler state enumeration exceeds downgrade budget")
+            if path.name.startswith("scheduler-queue-") and path.name.endswith(".json"):
+                raise ValueError("downgrade blocked: queue checkpoints require migration")
+    if numeric >= (0, 14, 1):
         return
     for directory in ("scheduler-history", "scheduler-archive"):
         path = state_root / directory

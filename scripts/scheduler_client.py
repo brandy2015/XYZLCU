@@ -14,6 +14,8 @@ def main():
     commands = parser.add_subparsers(dest="op", required=True)
     submit = commands.add_parser("submit")
     submit.add_argument("plan", type=Path)
+    reattach = commands.add_parser("reattach")
+    reattach.add_argument("plan", type=Path)
     commands.add_parser("status")
     commands.add_parser("stop")
     commands.add_parser("pause")
@@ -26,7 +28,7 @@ def main():
         request["batch_id"] = args.batch_id
     sent = False
     try:
-        if args.op == "submit":
+        if args.op in ("submit", "reattach"):
             with args.plan.open("rb") as stream:
                 data = stream.read(262145)
             if len(data) > 262144:

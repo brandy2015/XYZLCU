@@ -4,7 +4,14 @@ This release targets **0.14.1** for macOS 13 and later. Earlier entries document
 
 If you are returning from 0.8.x to operate one window, start with the ordinary `windows` and `focus` commands in the [user guide](docs/USER_GUIDE.md). The strict identity protocol and the explicitly selected practical screenshot interface have their own requirements.
 
-## Unreleased — 0.14.2-dev.1
+## Unreleased — 0.14.2-rc.1
+
+- Opt-in named queue checkpoint, private atomic metadata snapshots and conservative interrupted-state recovery. Reattach only the exact original plan and pinned binding, restore FIFO, and explicitly resume. No raw payload persistence or replay.
+- Refuse invalid checkpoints without overwriting and incompatible stable downgrade while checkpoint files exist.
+- Universal candidate built; 159 unit, 292 GUI passes (4 skips), 228 protocol/core/transport checks; 50-client stress and isolated actual old/new pair upgrade/rollback passed.
+- Launchd lifecycle passed, AX permission absent in the disposable job. Real launchd AX, full payload persistence/migration and long-duration acceptance outstanding. No stable release or installation.
+
+### Development history — 0.14.2-dev.1
 
 - Add pause, resume, and cancel-queued to the local scheduler service, plus bounded batch-state snapshots. Pausing blocks new admission and dequeue but does not interrupt an already-dequeued batch. Cancelled IDs remain reserved for the service lifetime.
 - Protect the default paired install and rollback with the existing service and inherited batch leases; refuse busy or invalid leases without terminating processes.
