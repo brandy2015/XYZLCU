@@ -2,6 +2,7 @@
 """Publish a signed XYZLCU pair. The active directory has a stable absolute path on macOS."""
 import argparse
 import ctypes
+from contextlib import contextmanager, nullcontext
 import fcntl
 import filecmp
 import json
@@ -124,6 +125,36 @@ def link_snapshot(source, dest):
             os.link(source / name, dest / name)
 
 
+@contextmanager
+def scheduler_install_guard(root):
+    """Block cooperating service/batch admission throughout a default install.
+
+    Both locks are nonblocking, never kill a process, and never unlock
+    another process's inherited worker lease.
+    """
+    root.mkdir(mode=0o700, exist_ok=True)
+    info = root.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+        raise ValueError("scheduler state root must be owned and private")
+    descriptors = []
+    try:
+        for name in ("scheduler.sock.lock", "scheduler.lock"):
+            fd = os.open(root / name, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+            descriptors.append(fd)
+            info = os.fstat(fd)
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
+                    or info.st_nlink != 1 or info.st_mode & 0o077):
+                raise ValueError("invalid scheduler installation lease")
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError as error:
+                raise ValueError("scheduler service or active batch retains its lease; stop normally before installing") from error
+        yield
+    finally:
+        for fd in reversed(descriptors):
+            os.close(fd)
+
+
 def install(source, bin_dir, rollback=False):
     private = bin_dir / PRIVATE_DIR
     if rollback:
@@ -137,7 +168,10 @@ def install(source, bin_dir, rollback=False):
     lock = os.open(private, os.O_RDONLY | os.O_DIRECTORY)
     try:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        return publish(source, bin_dir, private, rollback)
+        guard = (scheduler_install_guard(Path.home() / ".xyzlcu")
+                 if bin_dir == (Path.home() / ".local/bin").resolve() else nullcontext())
+        with guard:
+            return publish(source, bin_dir, private, rollback)
     finally:
         os.close(lock)
 

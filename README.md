@@ -9,7 +9,7 @@ XYZLCU lets a terminal or a Model Context Protocol (MCP) client read and operate
 | Channel | Version | Status |
 | --- | --- | --- |
 | [Stable release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.1) | 0.14.1 | Universal Release and upgrade checks passed; see release acceptance for scope |
-| Future development | 0.14.x | System service registration, persistent cross-batch queue, wider control coverage and long-run validation remain planned |
+| [Development](https://github.com/brandy2015/XYZLCU/tree/feature/0142-queue-control) | 0.14.2-dev.1 | Queue control, install leases and explicit GUI-session launchd lifecycle; Debug partial acceptance, not installed |
 | Platform | macOS 13+ | Universal arm64/x86_64 build; tested on Apple silicon, not Intel hardware |
 
 ### What XYZLCU can do today (0.14.1)

@@ -9,7 +9,7 @@ XYZLCU 让终端或支持 MCP 的客户端操作一个 macOS 窗口，同时你�
 | 渠道 | 版本 | 当前状态 |
 | --- | --- | --- |
 | [正式发行](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.1) | 0.14.1 | 通用 Release 与升级专项已验收；具体范围见发行报告 |
-| 后续开发 | 0.14.x | 系统常驻注册、持久跨批次队列、更多控件交互及长期验收待完善 |
+| [开发分支](https://github.com/brandy2015/XYZLCU/tree/feature/0142-queue-control) | 0.14.2-dev.1 | 队列控制、安装互斥及显式 GUI 会话 launchd 生命周期；Debug 部分验收，未安装 |
 | 平台 | macOS 13+ | arm64/x86_64 通用构建；已在 Apple Silicon 验证，未完成 Intel 真机运行验收 |
 
 ### 一、当前项目能力（正式版 0.14.1）
