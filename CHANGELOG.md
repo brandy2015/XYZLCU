@@ -4,7 +4,14 @@ This release targets **0.13.0** for macOS 13 and later. Earlier entries document
 
 If you are returning from 0.8.x to operate one window, start with the ordinary `windows` and `focus` commands in the [user guide](docs/USER_GUIDE.md). The strict identity protocol and the explicitly selected practical screenshot interface have their own requirements.
 
-## Unreleased — 0.14.0-dev.6
+## Unreleased — 0.14.0-dev.7
+
+- Bound legacy AX find (including window lists, scoped click-el, value and wait selectors), exact child arrays, node admissions and numeric query parameters. Treat required attribute transport errors as incomplete searches; cap result lists without claiming uniqueness.
+- Replace recursive full tree dump with bounded iterative traversal, explicit resourcePartial marker, depth and geometry validation.
+- Bound traditional menu path and shortcut discovery, reject ambiguous explicit menu path labels and foreign-process menu elements, and stop shortcut fallback after uncertain menu press.
+- 134 Debug unit tests passed. Final traditional AX fixture: 7 passed, 1 pointer check skipped, no failure. Earlier complete boundary run: 8 passed. Native traditional menu fixture did not expose the custom menu; actual menu action/shortcut and wide-menu acceptance remain outstanding. Regression failures/skips recorded separately. See docs/validation/BOUNDED_LEGACY_AX.md.
+
+### Development history — 0.14.0-dev.6
 
 - Bound focused scroll/scroll-to target discovery, full area discovery and coordinate hit fallback. Reuse complete child slices and ordinal search budgets; retain legacy unfocused search routes.
 - Preflight requested scrollbar axes, reject nonfinite/invalid value plans, recheck window and live scrollbar before writing, and stop on uncertain provider outcomes or readback. A write already sent cannot be rolled back. Inspect before retrying.
