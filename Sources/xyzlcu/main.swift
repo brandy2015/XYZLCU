@@ -2495,12 +2495,28 @@ func cgBounds(_ w: [String: Any]) -> CGRect {
 }
 /// 应用里和 CGWindowID 对应的 AX 窗口：先用 _AXUIElementGetWindow，读不到再按位置 + 尺寸 + 标题比对
 func axWindowFor(_ axApp: AXUIElement, _ wid: CGWindowID, frame r: CGRect, title: String) -> AXUIElement? {
-    let wins = (attr(axApp, kAXWindowsAttribute) as? [AXUIElement]) ?? []
-    if let w = wins.first(where: { axWindowId($0) == wid }) { return w }
-    return wins.first { w in
-        guard let f = frame(w) else { return false }
-        return abs(Double(f["x"]!) - r.minX) < 2 && abs(Double(f["y"]!) - r.minY) < 2 && abs(Double(f["w"]!) - r.width) < 2 && (title.isEmpty || str(w, kAXTitleAttribute) == title)
+    guard let wins = try? boundedLegacyAttribute(axApp, kAXWindowsAttribute, remaining: LegacyAXBudget.children,
+                                                 width: LegacyAXBudget.children, operation: "AX window resolution"),
+          (try? checkCommandDeadline()) != nil else { return nil }
+    var exact: [AXUIElement] = [], geometric: [AXUIElement] = [], seen = Set<AXUIElement>()
+    var pid: pid_t = 0
+    guard AXUIElementGetPid(axApp, &pid) == .success, pid > 0 else { return nil }
+    for w in wins where seen.insert(w).inserted {
+        guard (try? checkCommandDeadline()) != nil else { return nil }
+        var owner: pid_t = 0
+        guard AXUIElementGetPid(w, &owner) == .success, owner == pid else { return nil }
+        if let id = axWindowId(w) {
+            if id == wid { exact.append(w) }
+            continue
+        }
+        if let f = frame(w), abs(Double(f["x", default: 0]) - r.minX) < 2,
+           abs(Double(f["y", default: 0]) - r.minY) < 2,
+           abs(Double(f["w", default: 0]) - r.width) < 2,
+           abs(Double(f["h", default: 0]) - r.height) < 2,
+           title.isEmpty || str(w, kAXTitleAttribute) == title { geometric.append(w) }
     }
+    if !exact.isEmpty { return exact.count == 1 ? exact[0] : nil }
+    return geometric.count == 1 ? geometric[0] : nil
 }
 /// 选一个应用的窗口（layer 0，可以被挡住，不能是最小化的）
 func pickWindow(_ app: NSRunningApplication, title: String?, id: Int?) throws -> (CGWindowID, CGRect, String) {
@@ -2604,52 +2620,70 @@ func sameWindow(_ el: AXUIElement, _ t: BGTarget) -> Bool {
     return false
 }
 /// 命中测试：全局点上是这个应用的哪个元素（问应用本身，窗口被挡住也能拿到）
-func bgHit(_ t: BGTarget, _ g: CGPoint) -> AXUIElement? {
+func bgHit(_ t: BGTarget, _ g: CGPoint) throws -> AXUIElement? {
+    try checkCommandDeadline()
     var hit: AXUIElement?
     if AXUIElementCopyElementAtPosition(t.axApp, Float(g.x), Float(g.y), &hit) == .success,
-       let hit = hit, sameWindow(hit, t) { return hit }
-    // Some providers return the app's other window for a covered point. Search only
-    // the locked AX subtree, choosing its deepest / smallest containing element.
-    guard let root = t.axWin else { return nil }
-    var queue: [(AXUIElement, Int)] = [(root, 0)], best: (AXUIElement, Int, Int)? = nil, seen = 0
-    while !queue.isEmpty && seen < 1200 {
-        let (el, depth) = queue.removeFirst(); seen += 1
+       let hit, sameWindow(hit, t) { return hit }
+    guard let root = t.axWin else { try fail("AX hit window unavailable; search incomplete.", code: 5) }
+    var queue: [(AXUIElement, Int)] = [(root, 0)], seen = Set<AXUIElement>([root])
+    var best: (AXUIElement, Int, Int)?, head = 0
+    while head < queue.count {
+        try checkCommandDeadline()
+        let (el, depth) = queue[head]; head += 1
+        guard sameWindow(el, t) else { try fail("AX hit ownership unavailable; search incomplete.", code: 5) }
         if let f = frame(el), let x = f["x"], let y = f["y"], let w = f["w"], let h = f["h"],
-           CGRect(x: x, y: y, width: w, height: h).contains(g), sameWindow(el, t) {
+           CGRect(x: x, y: y, width: w, height: h).contains(g) {
             let area = max(0, w * h)
-            if best == nil || depth > best!.1 || (depth == best!.1 && area < best!.2) { best = (el, depth, area) }
+            if let previous = best {
+                if depth > previous.1 || (depth == previous.1 && area < previous.2) { best = (el, depth, area) }
+            } else { best = (el, depth, area) }
         }
-        if depth < 20 { queue += children(el).map { ($0, depth + 1) } }
+        let kids = try boundedLegacyAttribute(el, kAXChildrenAttribute, remaining: depth < 20 ? 1200 - queue.count : 0,
+                                             width: 1200, operation: "AX coordinate hit")
+        for child in kids where seen.insert(child).inserted { queue.append((child, depth + 1)) }
     }
     return best?.0
 }
 private let fingerprintAttrs = [kAXRoleAttribute, kAXTitleAttribute, kAXValueAttribute,
-                                kAXSelectedAttribute, kAXFocusedAttribute, kAXChildrenAttribute] as CFArray
-/// A bounded, read-only AX fingerprint: change proves observable target state changed,
-/// while lack of change cannot establish whether an event was consumed.
+                                kAXSelectedAttribute, kAXFocusedAttribute] as CFArray
+/// Bounded observation sample; never use it to establish absence or authorize retry.
 func bgAXFingerprint(_ t: BGTarget) -> String? {
     guard let root = t.axWin else { return nil }
-    let limit = 120
+    var budget = ObservationNodeBudget<AXUIElement>(limit: 120)
+    _ = budget.admit(root)
     var queue = [root], values: [String] = [], head = 0
     while head < queue.count {
+        guard (try? checkCommandDeadline()) != nil else { return nil }
         let el = queue[head]; head += 1
-        let role: String?, title: String?, value: String?, selected: AnyObject?, focused: AnyObject?, kids: [AXUIElement]
-        if let snapshot = axValues(el, fingerprintAttrs) {
-            role = axs(clean(snapshot[0])); title = axs(clean(snapshot[1])); value = snapshot[2] as? String
-            selected = clean(snapshot[3]); focused = clean(snapshot[4]); kids = (snapshot[5] as? [AXUIElement]) ?? []
-        } else {
-            role = str(el, kAXRoleAttribute); title = str(el, kAXTitleAttribute); value = axStringValue(el)
-            selected = attr(el, kAXSelectedAttribute); focused = attr(el, kAXFocusedAttribute); kids = children(el)
+        guard let snapshot = axValues(el, fingerprintAttrs), legacyAXReadComplete(snapshot) else { return nil }
+        let fields = snapshot.map { axs(clean($0)) ?? "" }
+        // A bounded sample can miss changes; do not retain arbitrary-sized text.
+        values.append(fields.map { String($0.prefix(1024)) }.joined(separator: "\u{1f}"))
+        if budget.remaining > 0 {
+            // A deliberate prefix is allowed here, but an IPC error must
+            // invalidate the sample rather than imitate a state change.
+            guard (try? checkCommandDeadline()) != nil else { return nil }
+            var count: CFIndex = 0
+            let status = AXUIElementGetAttributeValueCount(el, kAXChildrenAttribute as CFString, &count)
+            if status == .attributeUnsupported || status == .noValue || status == .notImplemented { continue }
+            guard status == .success, count >= 0 else { return nil }
+            let take = min(count, budget.remaining)
+            if take > 0 {
+                guard (try? checkCommandDeadline()) != nil else { return nil }
+                var raw: CFArray?
+                guard AXUIElementCopyAttributeValues(el, kAXChildrenAttribute as CFString, 0, take, &raw) == .success,
+                      let kids = raw as? [AXUIElement], kids.count == take else { return nil }
+                for child in kids where budget.admit(child) == .admitted { queue.append(child) }
+            }
         }
-        values.append([role ?? "", title ?? "", value ?? "", String(describing: selected),
-                       String(describing: focused)].joined(separator: "\u{1f}"))
-        queue.append(contentsOf: kids.prefix(limit - queue.count))
     }
     return values.joined(separator: "\u{1e}")
 }
 func bgAXVerification(_ t: BGTarget, before: String?) -> [String: Any] {
     guard let before = before else { return ["verified": false, "reason": "Target AX state is unavailable; PID event delivery has no acknowledgement"] }
     for _ in 0..<12 {
+        guard (try? checkCommandDeadline()) != nil else { break }
         if let after = bgAXFingerprint(t), before != after { return ["verified": true, "verification": "target-ax-state-changed"] }
         sleepMs(10)
     }
@@ -2728,12 +2762,13 @@ func focusClickElement(_ element: AXUIElement, target: BGTarget, session: LockIn
 /// 后台点击：AX（按 / 聚焦 / 选中）→ PostToPid。返回 route 和命中的元素
 /// 后台滚动：找到点下方的 AXScrollArea，直接设它滚动条的 AXValue（0…1）。很多应用（如 Safari 网页）会忽略投递给后台进程的滚轮事件
 func bgAXScroll(_ t: BGTarget, _ g: CGPoint, dx: Double, dy: Double) throws -> [String: Any]? {
-    guard var e = bgHit(t, g), sameWindow(e, t) else { return nil }
+    guard var e = try bgHit(t, g), sameWindow(e, t) else { return nil }
     let pts = 40.0  // 1 "行" ≈ 40pt
     for _ in 0..<40 {
         if str(e, kAXRoleAttribute) == "AXScrollArea" {
             let vis = frame(e) ?? [:]
-            let kids = children(e).filter { str($0, kAXRoleAttribute) != "AXScrollBar" }
+            let kids = try boundedLegacyAttribute(e, kAXChildrenAttribute, remaining: LegacyAXBudget.children,
+                                                 width: LegacyAXBudget.children, operation: "AX scroll geometry").filter { str($0, kAXRoleAttribute) != "AXScrollBar" }
             let content = kids.compactMap { frame($0) }.max { ($0["w"]! * $0["h"]!) < ($1["w"]! * $1["h"]!) } ?? [:]
             var out: [String: Any] = ["scrollArea": describe(e)]
             var moved = false, verified = true
@@ -2771,7 +2806,7 @@ func bgClick(_ t: BGTarget, _ g: CGPoint, right: Bool, double: Bool, via: String
     let before = bgAXFingerprint(t)
     if via == "auto" || via == "ax" {
         if double && via == "auto" { tried.append(["route": "ax", "result": "双击没有对应的 AX 动作"]) }
-        else if let hit = bgHit(t, g) {
+        else if let hit = try bgHit(t, g) {
             info["hit"] = describe(hit)
             if !sameWindow(hit, t) { try fail("这个位置上是 \(t.appName) 的另一个窗口里的元素，已拒绝（锁定的是「\(t.title)」）", code: 4) }
             let stopRoles: Set<String> = ["AXWindow", "AXApplication", "AXWebArea", "AXScrollArea", "AXSplitGroup", "AXToolbar"]
@@ -2805,15 +2840,22 @@ func bgClick(_ t: BGTarget, _ g: CGPoint, right: Bool, double: Bool, via: String
             //    在近处父级的子树里找框住这个点的输入框 / 按钮，面积小的优先
             if !right, let root = toolbar ?? chain.dropFirst().prefix(3).last ?? chain.first {
                 var found: [(AXUIElement, CGFloat)] = [], queue: [(AXUIElement, Int)] = [(root, 0)], n = 0
-                while !queue.isEmpty, n < 300 {
-                    let (e, d) = queue.removeFirst(); n += 1
+                var seen = Set<AXUIElement>([root])
+                while n < queue.count {
+                    try checkCommandDeadline()
+                    let (e, d) = queue[n]; n += 1
+                    guard sameWindow(e, t) else { try fail("AX nearby ownership unavailable; search incomplete.", code: 5) }
                     let role = str(e, kAXRoleAttribute) ?? ""
                     if focusableRoles.contains(role) || (pressableRoles.contains(role) && role != "AXStaticText" && role != "AXImage"),
                        !chain.contains(where: { CFEqual($0, e) }), let f = frame(e) {
                         let r = CGRect(x: f["x"]!, y: f["y"]!, width: f["w"]!, height: f["h"]!)
                         if r.contains(g) { found.append((e, r.width * r.height)) }
                     }
-                    if d < 4 { for c in (attr(e, kAXChildrenAttribute) as? [AXUIElement]) ?? [] { queue.append((c, d + 1)) } }
+                    if d < 4 {
+                        let kids = try boundedLegacyAttribute(e, kAXChildrenAttribute, remaining: 300 - queue.count,
+                                                             width: 300, operation: "AX nearby hit")
+                        for c in kids where seen.insert(c).inserted { queue.append((c, d + 1)) }
+                    }
                 }
                 for (e, _) in found.sorted(by: { $0.1 < $1.1 }) {
                     if let r = try act(e, first: false) { info["element"] = describe(e); info["nearby"] = true; info.merge(bgAXVerification(t, before: before)) { _, b in b }; return (r, info) }
@@ -3216,67 +3258,108 @@ func deepAXContext(_ appName: String?, window: String? = nil) throws -> DeepAXCo
         guard let w = t.axWin else { try fail("Cannot resolve the locked window's AX element", code: 4) }
         wins = [w]; coordOrigin = t.frame.origin
     } else {
-        wins = searchWindows(root, selected: nil)
+        wins = try boundedLegacyWindows(root, selected: nil, remaining: ScopedPressSearchBudget.maximumNodes)
         if let name = window {
-            wins = wins.filter { (str($0, kAXTitleAttribute) ?? "").localizedCaseInsensitiveContains(name) }
+            var matched: [AXUIElement] = []
+            for win in wins {
+                try checkCommandDeadline()
+                guard let values = axValues(win, [kAXTitleAttribute] as CFArray), legacyAXReadComplete(values) else {
+                    try fail("Deep AX window title unavailable; search incomplete.", code: 5)
+                }
+                if axs(clean(values[0]))?.localizedCaseInsensitiveContains(name) == true { matched.append(win) }
+            }
+            wins = matched
             if wins.isEmpty { try fail("Cannot find window: \(name)", code: 4) }
         }
     }
     return DeepAXContext(root: root, app: app, roots: wins.isEmpty ? [root] : wins, window: wins.first, background: bg)
 }
-private let childTextAttrs = [kAXRoleAttribute, kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute, kAXChildrenAttribute] as CFArray
-func deepAXChildText(_ childrenOfNode: [AXUIElement], target: BGTarget?) -> [String] {
-    var stack = childrenOfNode.map { ($0, 0) }, result: [String] = [], count = 0
-    while let (child, depth) = stack.popLast(), count < 100 {
-        count += 1
-        if let target, !sameWindow(child, target) { continue }
-        if let values = axValues(child, childTextAttrs) {
-            if axs(clean(values[0])) == "AXStaticText" {
-                result += values[1...3].compactMap { axs(clean($0)) }
+private func completeDeepAXNode(_ element: AXUIElement, operation: String) throws -> AXNode {
+    try checkCommandDeadline()
+    guard let v = axValues(element, observationAttrs), legacyAXReadComplete(v),
+          let role = axs(clean(v[0])) else {
+        try fail("\(operation) metadata unavailable; search incomplete.", code: 5)
+    }
+    return AXNode(role: role, sub: axs(clean(v[1])),
+                  texts: [v[2], v[3], v[4], v[5]].map { axs(clean($0)) },
+                  frame: axFrame(v[6], v[7]), kids: [],
+                  enabled: v[8] as? Bool, focused: v[9] as? Bool)
+}
+
+private func requireDeepAXOwner(_ element: AXUIElement, context: DeepAXContext) throws {
+    var pid: pid_t = 0
+    guard AXUIElementGetPid(element, &pid) == .success, pid == context.app.processIdentifier else {
+        try fail("Deep AX ownership unavailable; search incomplete.", code: 5)
+    }
+    if let target = context.background, !sameWindow(element, target) {
+        try fail("Deep AX window ownership unavailable; search incomplete.", code: 5)
+    }
+}
+
+func deepAXChildText(_ parent: AXUIElement, context: DeepAXContext, total: inout Int) throws -> [String] {
+    let limit = min(ScopedPressSearchBudget.maximumLabelNodes, total)
+    let initial = try boundedLegacyAttribute(parent, kAXChildrenAttribute, remaining: limit, width: limit, operation: "Deep AX label")
+    var seen = Set<AXUIElement>([parent]), stack: [(AXUIElement, Int)] = [], result: [String] = []
+    var admitted = 0
+    for child in initial where seen.insert(child).inserted {
+        stack.append((child, 0)); admitted += 1; total -= 1
+    }
+    while let (child, depth) = stack.popLast() {
+        try checkCommandDeadline()
+        try requireDeepAXOwner(child, context: context)
+        let node = try completeDeepAXNode(child, operation: "Deep AX label")
+        if node.role == "AXStaticText" { result += node.texts.prefix(3).compactMap { $0 } }
+        if depth < ScopedPressSearchBudget.maximumLabelDepth {
+            let remaining = min(limit - admitted, total)
+            let nested = try boundedLegacyAttribute(child, kAXChildrenAttribute, remaining: remaining, width: remaining, operation: "Deep AX label")
+            for item in nested where seen.insert(item).inserted {
+                stack.append((item, depth + 1)); admitted += 1; total -= 1
             }
-            if depth < 3, let nested = values[4] as? [AXUIElement] { stack += nested.map { ($0, depth + 1) } }
-        } else {
-            if str(child, kAXRoleAttribute) == "AXStaticText" {
-                result += [str(child, kAXTitleAttribute), str(child, kAXDescriptionAttribute), str(child, kAXValueAttribute)].compactMap { $0 }
-            }
-            if depth < 3 { stack += children(child).map { ($0, depth + 1) } }
         }
     }
     return result
 }
+
 func deepAXSearch(_ context: DeepAXContext, _ query: DeepAXQuery, pressableOnly: Bool = false,
-                  popupMenus: Bool = false, matchLimit: Int? = nil) -> (els: [AXUIElement], rows: [[String: Any]], visited: Int) {
-    // Only explicit roots associated with the selected window/popup are traversed.
-    // App-wide sibling menus cannot be safely attributed to this window.
-    var queue = context.roots
+                  popupMenus: Bool = false, matchLimit: Int? = nil) throws -> (els: [AXUIElement], rows: [[String: Any]], visited: Int) {
+    guard ScopedPressSearchBudget.validNodeLimit(query.maxNodes),
+          matchLimit.map({ $0 > 0 && $0 <= query.maxNodes }) ?? true,
+          context.roots.count <= query.maxNodes else {
+        try fail("Deep AX search budget/index must fit 1...12000.", code: 4)
+    }
+    var seen = Set<AXUIElement>(), queue: [AXUIElement] = []
+    for root in context.roots where seen.insert(root).inserted { queue.append(root) }
     var head = 0, els: [AXUIElement] = [], rows: [[String: Any]] = []
-    while head < queue.count && head < query.maxNodes {
+    var labelBudget = ScopedPressSearchBudget.maximumTotalLabelNodes
+    while head < queue.count {
+        try checkCommandDeadline()
         let el = queue[head]; head += 1
-        if let target = context.background, !sameWindow(el, target) { continue }
-        guard let node = axNode(el) else { continue }
+        try requireDeepAXOwner(el, context: context)
+        let node = try completeDeepAXNode(el, operation: "Deep AX search")
         if popupMenus, node.role == "AXMenuBar" { continue }
         if popupMenus, node.role == "AXWindow", let win = context.background?.axWin,
            !CFEqual(el, win), !(node.sub?.contains("Menu") ?? false) { continue }
-        let roleOK = query.role == nil || node.role.caseInsensitiveCompare(query.role!) == .orderedSame
+        let roleOK = query.role.map { node.role.caseInsensitiveCompare($0) == .orderedSame } ?? true
         let actionOK = !pressableOnly || pressableRoles.contains(node.role) || interactiveRoles.contains(node.role)
         if roleOK && actionOK {
             var texts = node.texts.compactMap { $0 }
             if !candidateMatches(role: node.role, wantedRole: query.role, texts: texts, title: query.title, contains: true) {
-                texts += deepAXChildText(node.kids, target: context.background)
+                texts += try deepAXChildText(el, context: context, total: &labelBudget)
             }
             if candidateMatches(role: node.role, wantedRole: query.role, texts: texts, title: query.title, contains: true) {
                 els.append(el)
                 var row: [String: Any] = ["index": els.count, "role": node.role,
                     "title": node.texts[0] ?? node.texts[1] ?? texts.first ?? "",
                     "description": node.texts[1] ?? "", "value": node.texts[2] ?? "",
-                    "enabled": (attr(el, kAXEnabledAttribute) as? NSNumber)?.boolValue ?? true,
-                    "focused": (attr(el, kAXFocusedAttribute) as? NSNumber)?.boolValue ?? false]
+                    "enabled": node.enabled ?? true, "focused": node.focused ?? false]
                 if let f = node.frame { row["frame"] = context.background == nil ? f : relFrame(f) }
                 rows.append(row)
-                if els.count == matchLimit { break }
+                if els.count == matchLimit { return (els, rows, head) }
             }
         }
-        queue += node.kids
+        let children = try boundedLegacyAttribute(el, kAXChildrenAttribute, remaining: query.maxNodes - queue.count,
+                                                  width: ScopedPressSearchBudget.maximumChildren, operation: "Deep AX search")
+        for child in children where seen.insert(child).inserted { queue.append(child) }
     }
     return (els, rows, head)
 }
@@ -3375,29 +3458,32 @@ private func boundedScopedPressSearch(_ context: DeepAXContext, _ query: DeepAXQ
     return (els, rows, head)
 }
 
-private let waitTextAttrs = [kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute,
-                             "AXIdentifier", kAXChildrenAttribute] as CFArray
+private let waitTextAttrs = [kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute, "AXIdentifier"] as CFArray
 
-/// Presence needs only the live text in the tree. Unlike press, it never has
-/// to identify the pressable ancestor whose descendant supplies the label.
-private func deepAXHasText(_ context: DeepAXContext, _ query: DeepAXQuery) -> Bool {
-    guard let needle = query.title?.lowercased() else { return false }
-    var queue = context.roots
-    var head = 0
-    while head < queue.count && head < query.maxNodes {
-        let element = queue[head]
-        head += 1
-        if let target = context.background, !sameWindow(element, target) { continue }
-        guard let values = axValues(element, waitTextAttrs) else { break }
-        if values[..<4].contains(where: { axs(clean($0))?.lowercased().contains(needle) == true }) {
-            return true
-        }
-        if let children = values[4] as? [AXUIElement] { queue.append(contentsOf: children) }
-        if head == queue.count { return false }
+/// Only complete, successful traversal proves absence. A positive match
+/// needs just the complete preceding prefix, not the unvisited remainder.
+private func deepAXHasText(_ context: DeepAXContext, _ query: DeepAXQuery) throws -> Bool {
+    guard let needle = query.title?.lowercased(), !needle.isEmpty,
+          ScopedPressSearchBudget.validNodeLimit(query.maxNodes),
+          context.roots.count <= query.maxNodes else {
+        try fail("Deep AX text search requires nonempty text and valid budget.", code: 4)
     }
-    // Some providers reject a batch, or a wide tree reaches the breadth-first
-    // budget. Preserve the original per-parent static-label lookahead there.
-    return !deepAXSearch(context, query, matchLimit: 1).els.isEmpty
+    var seen = Set<AXUIElement>(), queue: [AXUIElement] = []
+    for root in context.roots where seen.insert(root).inserted { queue.append(root) }
+    var head = 0
+    while head < queue.count {
+        try checkCommandDeadline()
+        let element = queue[head]; head += 1
+        try requireDeepAXOwner(element, context: context)
+        guard let values = axValues(element, waitTextAttrs), legacyAXReadComplete(values) else {
+            try fail("Deep AX text metadata unavailable; search incomplete.", code: 5)
+        }
+        if values.contains(where: { axs(clean($0))?.lowercased().contains(needle) == true }) { return true }
+        let children = try boundedLegacyAttribute(element, kAXChildrenAttribute, remaining: query.maxNodes - queue.count,
+                                                  width: ScopedPressSearchBudget.maximumChildren, operation: "Deep AX text")
+        for child in children where seen.insert(child).inserted { queue.append(child) }
+    }
+    return false
 }
 func deepAXParseQuery() throws -> DeepAXQuery {
     var q = DeepAXQuery()
@@ -3408,7 +3494,7 @@ func deepAXParseQuery() throws -> DeepAXQuery {
         q.nth = n
     }
     if let raw = option("--max-nodes") {
-        guard let n = Int(raw), n > 0 else { try fail("--max-nodes must be a positive integer") }; q.maxNodes = n
+        guard let n = Int(raw), ScopedPressSearchBudget.validNodeLimit(n) else { try fail("--max-nodes budget must be 1...12000") }; q.maxNodes = n
     }
     if q.title == nil, args.count > 1 { q.title = args[1] }
     return q
@@ -3448,7 +3534,7 @@ func deepAXScrollAreas(_ context: DeepAXContext) throws -> [AXUIElement] {
     if commandFocusLock != nil {
         return try boundedScopedPressSearch(context, q, list: true, pressableOnly: false, operation: "Scoped scroll").els
     }
-    return deepAXSearch(context, q).els
+    return try deepAXSearch(context, q).els
 }
 func deepAXNearestScrollArea(_ el: AXUIElement, context: DeepAXContext) -> AXUIElement? {
     var current: AXUIElement? = el
@@ -3471,7 +3557,9 @@ func deepAXSetScroll(_ area: AXUIElement, dx: Double, dy: Double, fraction: Doub
         let hi = (attr(bar, kAXMaxValueAttribute) as? NSNumber)?.doubleValue ?? 1
         guard hi > lo else { continue }
         let visible = frame(area)?[dimension] ?? 0
-        let content = children(area).filter { str($0, kAXRoleAttribute) != "AXScrollBar" }.compactMap { frame($0)?[dimension] }.max() ?? visible
+        let children = try boundedLegacyAttribute(area, kAXChildrenAttribute, remaining: LegacyAXBudget.children,
+                                                 width: LegacyAXBudget.children, operation: "Deep AX scroll geometry")
+        let content = children.filter { str($0, kAXRoleAttribute) != "AXScrollBar" }.compactMap { frame($0)?[dimension] }.max() ?? visible
         let step = fraction.map { $0 * (hi - lo) } ?? (content > visible ? delta * 40 / Double(content - visible) * (hi - lo) : delta * 0.1 * (hi - lo))
         let target = min(hi, max(lo, before - step))
         guard try optionalDeadlineAXSet(bar, kAXValueAttribute as CFString, NSNumber(value: target)) else { continue }
@@ -3579,7 +3667,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
             XYZLCU_PNG=imageio 用系统 PNG 编码器；XYZLCU_PNG_LEVEL 压缩级别 1–9（默认 1）
             XYZLCU_CONNECT_WAIT_MS 守护进程正在启动时最多等多久（默认 3000）；XYZLCU_CORE 客户端调用的主程序路径
 """
-let version = "0.14.0-dev.8.2"
+let version = "0.14.0-dev.8.3"
 var inBatch = false
 let startedAt = Date()
 
@@ -4786,7 +4874,7 @@ case "select":
         let shownMenu = axElement(attr(selected.0, "AXShownMenuUIElement"))
         let popupRoots = [selected.0] + (shownMenu.map { [$0] } ?? [])
         let popupContext = DeepAXContext(root: context.root, app: context.app, roots: popupRoots, window: context.window, background: context.background)
-        let result = deepAXSearch(popupContext, itemQuery, matchLimit: 1)
+        let result = try deepAXSearch(popupContext, itemQuery, matchLimit: 1)
         if let el = result.els.first {
             guard (attr(el, kAXEnabledAttribute) as? NSNumber)?.boolValue != false else { try fail("Popup menu item is disabled: \(item)", code: 5) }
             _ = try deepAXPress(context, itemQuery, el: el, asynchronous: false)
@@ -4922,13 +5010,16 @@ case "wait-text":
         try checkCommandDeadline()
         if findApp(targetName) != nil {
             let context = try deepAXContext(targetName, window: window)
-            let found = deepAXHasText(context, query)
+            let found = try deepAXHasText(context, query)
             try checkCommandDeadline()
             if gone != found {
                 out(["app": context.app.xName ?? "", "pid": Int(context.app.processIdentifier), "text": text, "gone": gone,
                      "found": found, "route": "ax-text", "waitedMs": Int(Date().timeIntervalSince(start) * 1000)]); break
             }
-        } else if gone { out(["text": text, "gone": true, "found": false, "waitedMs": Int(Date().timeIntervalSince(start) * 1000)]); break }
+        } else if gone {
+            if bgMode { try fail("Bound target unavailable; text absence is unproven.", code: 5) }
+            out(["text": text, "gone": true, "found": false, "waitedMs": Int(Date().timeIntervalSince(start) * 1000)]); break
+        }
         if Date().timeIntervalSince(start) >= timeout { try fail("Timed out waiting for text \(gone ? "to disappear" : "to appear"): \(text)", code: 4) }
         sleepMs(100)
     }

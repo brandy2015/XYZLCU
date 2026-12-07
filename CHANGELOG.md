@@ -4,7 +4,14 @@ This release targets **0.13.0** for macOS 13 and later. Earlier entries document
 
 If you are returning from 0.8.x to operate one window, start with the ordinary `windows` and `focus` commands in the [user guide](docs/USER_GUIDE.md). The strict identity protocol and the explicitly selected practical screenshot interface have their own requirements.
 
-## Unreleased — 0.14.0-dev.8.2
+## Unreleased — 0.14.0-dev.8.3
+
+- Bound unfocused deep searches and text presence traversal using complete counted child slices, deduplicated admission, 12,000 main nodes, 2,048 children per parent and existing bounded descendant-label limits. Refuse incomplete search and unknown ownership instead of returning an incomplete ordinal or false gone result.
+- Bound window resolution, reject duplicate exact/geometry matches, and avoid geometry fallback for a known mismatching window ID. Bound legacy coordinate fallback, nearby search and scroll geometry array reads.
+- Fingerprint observation samples at most 120 nodes and 1,024 characters per field; IPC failure invalidates the sample. Add cooperative deadline checks at search and counted child IPC boundaries.
+- Final Debug: 138 unit tests, 25 transport/command checks, 76 owned GUI fixture checks, all passed. CLI/MCP safety policy passed. No release rebuild or production install. Synchronous provider IPC remains non-interruptible by this cooperative budget. See docs/validation/BOUNDED_DEEP_OBSERVATION.md.
+
+### Development history — 0.14.0-dev.8.2
 
 - Route remaining direct core AX actions and attribute writes through cooperative pre-dispatch deadline wrappers. Only operation-matching unsupported/not-implemented results permit optional fallback; ambiguous provider outcomes stop the route. Stop PID input from replaying via clipboard.
 - Check deadline before new key/mouse pairs and drag steps; paired releases retain scope and policy checks but are not blocked solely by expiry. Browser accessibility setup retains the committed binding and reports failure/uncertainty.

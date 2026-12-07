@@ -9,7 +9,7 @@ XYZLCU 让终端或支持 MCP 的客户端操作一个 macOS 窗口，同时你�
 | 渠道 | 版本 | 当前状态 |
 | --- | --- | --- |
 | [正式发行](https://github.com/brandy2015/XYZLCU/releases/tag/v0.13.0) | 0.13.0 | 已发布，下面的安装说明对应正式版 |
-| [开发分支](https://github.com/brandy2015/XYZLCU/tree/feature/0140-remaining-ax-dispatch) | 0.14.0-dev.8.2 | Debug 单元及专项、universal ad-hoc Release 构建通过；完整验收、正式签名公证和安装尚未完成 |
+| [开发分支](https://github.com/brandy2015/XYZLCU/tree/feature/0140-bounded-deep-observation) | 0.14.0-dev.8.3 | Debug 单元及 GUI 专项回归通过；Release 重建、同步 AX 隔离及完整发行验收待完成 |
 | 平台 | macOS 13+ | arm64/x86_64 通用构建；已在 Apple Silicon 验证，未完成 Intel 真机运行验收 |
 
 ### 一、当前项目能力（正式版 0.13.0）
@@ -88,7 +88,7 @@ XYZLCU_SESSION=agent-a xyzlcu focus stop
 | 传输截止时间与防重放 | dev.8 第一阶段 | C/Swift socket 单调时钟预算、过期请求派发前拒绝、损坏回复不回退、CLI/MCP 批处理步间预算；134 单元及 15 专项通过。[报告](https://github.com/brandy2015/XYZLCU/blob/feature/0140-transport-deadline/docs/validation/TRANSPORT_DEADLINE.md) |
 | 命令协作式截止时间 | dev.8.1 候选 | 继承单调时钟 wire deadline，专注 AX 写入、worker 启动和关键搜索/等待检查；136 单元、25 传输与命令/批处理检查、78 GUI fixture 检查通过，3 跳过。未实现同步 AX IPC 强制取消。[报告](https://github.com/brandy2015/XYZLCU/blob/feature/0140-command-deadline/docs/validation/COMMAND_DEADLINE.md) |
 | 其余 AX 写入与派发 | dev.8.2 候选 | Core 直接 AX 动作/属性写入统一经派发前截止检查；仅明确不支持才允许可选回退，禁止 PID 输入后重复粘贴，释放事件仍须通过策略检查。138 单元、Debug/Release 各 25 传输检查及 20 客户端压力通过。[报告](https://github.com/brandy2015/XYZLCU/blob/feature/0140-remaining-ax-dispatch/docs/validation/REMAINING_AX_DISPATCH.md) |
-| 其余观察辅助路径 | 后续 | 分别核查窗口解析、命中、指纹和深度搜索，不将局部预算视作全命令限制 |
+| 深度搜索与观察预算 | dev.8.3 候选 | 深度搜索/文本存在性、窗口解析、坐标备用查找和指纹采样增加边界；不完整搜索不能证明不存在。138 单元、25 传输及 76 GUI 检查通过。[报告](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-deep-observation/docs/validation/BOUNDED_DEEP_OBSERVATION.md) |
 | 全链路时间预算 | 规划中 | 分阶段截止、超时诊断和安全恢复，不承诺目标业务操作取消 |
 | 多智能体任务调度中心 | 规划中 | 会话队列、优先级、依赖、资源限额、派发前取消及未决结果 |
 | MCP 传输健壮性 | 规划中 | 守护进程 Socket 消息边界、慢速和不完整发送、参数校验及连接恢复 |
@@ -96,7 +96,7 @@ XYZLCU_SESSION=agent-a xyzlcu focus stop
 | 应用专用适配 | 规划中 | 动态网页表单、Safari/Finder/Xcode/Chrome 兼容性及提供方支持的语义重排 |
 | 资源和发行验收 | 规划中 | TSan、Instruments、长时间截图/MCP/AX 测试、Intel 真机、Developer ID 公证及签名更新校验 |
 
-dev.8.2 已扩展其余直接 AX 写入与动作的协作式截止检查，并收紧备用路径。Universal Release 候选仅 ad-hoc 签名，未安装至正式位置。传统菜单真实派发、同步 AX IPC 硬截止及完整发行验收仍未完成。首次专注边框失败与复测通过均保留。详见[专项报告](https://github.com/brandy2015/XYZLCU/blob/feature/0140-remaining-ax-dispatch/docs/validation/REMAINING_AX_DISPATCH.md)及[开发分支更新记录](https://github.com/brandy2015/XYZLCU/blob/feature/0140-remaining-ax-dispatch/CHANGELOG.md)。
+dev.8.3 扩展 AX 搜索与观察预算，并禁止不完整搜索报告文本不存在。dev.8.2 universal 构建是历史记录，不是本候选的构建证据。同步 AX IPC 隔离、传统菜单实际派发和完整发行验收仍待完成。详见[专项报告](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-deep-observation/docs/validation/BOUNDED_DEEP_OBSERVATION.md)及[开发记录](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-deep-observation/CHANGELOG.md)。
 
 ### 五、限制与长期路线
 
