@@ -4,12 +4,12 @@ This release targets **0.14.1** for macOS 13 and later. Earlier entries document
 
 If you are returning from 0.8.x to operate one window, start with the ordinary `windows` and `focus` commands in the [user guide](docs/USER_GUIDE.md). The strict identity protocol and the explicitly selected practical screenshot interface have their own requirements.
 
-## Unreleased — 0.14.2-rc.4 (development)
+## 0.14.2-rc.4 (pre-release)
 
 - Add owned-fixture mixed AX service soak and launchd AX acceptance harness. Permission skips are not action passes.
 - Bound per-batch autoreleasepool; emit bounded metadata-only failure diagnostics, no raw task content or retry.
 - Debug: 159 unit, 37 scheduler checks (one skip), 60-second mixed test with 240 AX tasks passed. Prior RC3 mixed read failure retained, exact cause not established. Launchd AX grant still absent in RC3 test; RC4 grant and actual AX not tested.
-- See docs/validation/RELEASE_0.14.2_RC4_MIXED.md. No RC4 Release or install.
+- Final universal Release: 100 mixed batches, 400 AX tasks, 120.05 s, 1895 status queries; 37 scheduler passes (one skip), 228 core/transport checks, isolated signed-pair upgrade/rollback passed. RC4 Debug launchd AX authorization remains absent. See docs/validation/RELEASE_0.14.2_RC4.md. No stable installation.
 
 ### Development history — 0.14.2-rc.3
 
