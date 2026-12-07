@@ -3235,6 +3235,18 @@ func runSelftest() throws {
                       "MCP focus status takes no actions or parameters")
         } else if tool["name"] as? String == "focus" {
             try check(props["action"] != nil && props["allow_foreground"] == nil, "MCP focus session has no foreground override")
+        } else if let name = tool["name"] as? String,
+                  ["worker_status", "file_panel", "range_control", "web_choice", "table_rows"].contains(name) {
+            let schema = tool["inputSchema"] as? [String: Any]
+            let forbidden = ["allow_foreground", "allow_global", "allowGlobal", "unsafe", "no_lock", "pid", "app"]
+            try check(schema?["additionalProperties"] as? Bool == false &&
+                      forbidden.allSatisfy { props[$0] == nil },
+                      "MCP scoped tool has closed schema without scope overrides: \(name)")
+            if name == "worker_status" {
+                try check(Set(props.keys) == ["task_id"] &&
+                          (tool["annotations"] as? [String: Bool])?["readOnlyHint"] == true,
+                          "MCP receipt query is read-only")
+            }
         } else {
             try check(props["assert_no_contention"] != nil && props["allow_foreground"] != nil, "MCP contention/foreground policy exposed")
         }
@@ -3675,7 +3687,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
             XYZLCU_PNG=imageio 用系统 PNG 编码器；XYZLCU_PNG_LEVEL 压缩级别 1–9（默认 1）
             XYZLCU_CONNECT_WAIT_MS 守护进程正在启动时最多等多久（默认 3000）；XYZLCU_CORE 客户端调用的主程序路径
 """
-let version = "0.14.0-dev.12"
+let version = "0.14.0"
 var inBatch = false
 let startedAt = Date()
 

@@ -146,7 +146,7 @@ with tempfile.TemporaryDirectory(prefix="xl8-", dir="/tmp") as tmp:
         start=time.monotonic()
         r=subprocess.run([str(core),*argv],env=command_env,capture_output=True,timeout=5)
         assert r.returncode==75 and b"COMMAND_DEADLINE_EXPIRED" in r.stderr and time.monotonic()-start<1.5,r
-        assert b"0.14.0-dev.12" not in r.stdout,r
+        assert b"0.14.0" not in r.stdout,r
     print("PASS direct sleep/wait and batch stop on cooperative command expiry",flush=True)
     for val in ("nan","inf","-1","2147483648"):
         r=subprocess.run([str(core),"sleep",val],env=command_env,capture_output=True,timeout=5)
