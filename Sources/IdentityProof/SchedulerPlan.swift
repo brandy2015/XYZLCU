@@ -17,6 +17,7 @@ public struct SchedulerPlan {
     public let slots: Int
     public let timeoutMs: Int
     public let adaptive: Bool
+    public let batchID: String?
 
     public static func permits(_ argv: [String]) -> Bool {
         if ReadIsolationPolicy.accepts(argv) { return true }
@@ -42,7 +43,7 @@ public struct SchedulerPlan {
     public static func parse(_ data: Data) -> SchedulerPlan? {
         guard data.count <= inputLimit,
               let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-              Set(object.keys).isSubset(of: ["tasks", "slots", "timeout_ms", "resource_policy"]),
+              Set(object.keys).isSubset(of: ["tasks", "slots", "timeout_ms", "resource_policy", "batch_id"]),
               let rows = object["tasks"] as? [[String: Any]], (1...taskLimit).contains(rows.count) else { return nil }
         func integer(_ key: String, default value: Int, range: ClosedRange<Int>) -> Int? {
             guard let raw = object[key] else { return value }
@@ -52,6 +53,11 @@ public struct SchedulerPlan {
         }
         guard let slots = integer("slots", default: 2, range: 1...4),
               let timeout = integer("timeout_ms", default: 30_000, range: 100...120_000) else { return nil }
+        var batchID: String?
+        if let raw = object["batch_id"] {
+            guard let id = raw as? String, AgentSessionPolicy.validName(id) else { return nil }
+            batchID = id
+        }
         var adaptive = false
         if let raw = object["resource_policy"] {
             guard let value = raw as? String, ["fixed", "adaptive"].contains(value) else { return nil }
@@ -79,7 +85,7 @@ public struct SchedulerPlan {
             }
             tasks.append(.init(id: id, session: session, argv: argv, priority: priority, dependsOn: dependencies))
         }
-        let plan = SchedulerPlan(tasks: tasks, slots: slots, timeoutMs: timeout, adaptive: adaptive)
+        let plan = SchedulerPlan(tasks: tasks, slots: slots, timeoutMs: timeout, adaptive: adaptive, batchID: batchID)
         guard plan.graph() != nil else { return nil }
         return plan
     }

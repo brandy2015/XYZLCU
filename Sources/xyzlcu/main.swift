@@ -3644,6 +3644,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
                               Acknowledge unresolved receipt only; no retry or cancellation
   XYZLCU_SESSION=agent-name xyzlcu focus start --window-id ID --no-border
   xyzlcu schedule < plan.json  # named-session AX-only tasks, bounded local scheduler
+  xyzlcu schedule-status BATCH_ID | schedule-history | schedule-recover BATCH_ID
                         Independent named AX-only agent; use unique names per client
   file-panel [App] [--location NAME | --filename NAME | --select-path PATH | --row-select-path PATH | --expand-path PATH | --cancel | --confirm-path PATH]
                         Inspect or operate a proven attached open-file panel in focus mode
@@ -3674,7 +3675,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
             XYZLCU_PNG=imageio 用系统 PNG 编码器；XYZLCU_PNG_LEVEL 压缩级别 1–9（默认 1）
             XYZLCU_CONNECT_WAIT_MS 守护进程正在启动时最多等多久（默认 3000）；XYZLCU_CORE 客户端调用的主程序路径
 """
-let version = "0.14.0-dev.11"
+let version = "0.14.0-dev.12"
 var inBatch = false
 let startedAt = Date()
 
@@ -6061,8 +6062,8 @@ if top.first == "serve" {
     do { try serve() } catch let e as XErr { errOut("error: " + e.msg); exit(e.code) } catch { exit(1) }
 }
 if ProcessInfo.processInfo.environment["XYZLCU_SCHEDULED_SESSION"] != nil { signal(SIGPIPE, SIG_IGN) }
-if top.first == "schedule" {
-    do { exit(try runScheduler(top)) }
+if let verb = top.first, ["schedule", "schedule-status", "schedule-history", "schedule-recover"].contains(verb) {
+    do { exit(try verb == "schedule" ? runScheduler(top) : runSchedulerHistory(top)) }
     catch let error as XErr { out(["ok": false, "error": error.msg, "code": error.policyCode.map { $0 as Any } ?? Int(error.code)]); exit(error.code) }
     catch { out(["ok": false, "error": String(describing: error)]); exit(6) }
 }

@@ -9,7 +9,7 @@ XYZLCU lets a terminal or a Model Context Protocol (MCP) client read and operate
 | Channel | Version | Status |
 | --- | --- | --- |
 | [Stable release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.13.0) | 0.13.0 | Published; use this for production and installation instructions below |
-| [Development](https://github.com/brandy2015/XYZLCU/tree/feature/0140-adaptive-scheduler) | 0.14.0-dev.11 | Adaptive admission and Debug regressions passed; live memory-pressure, persistent scheduling and release acceptance outstanding |
+| [Development](https://github.com/brandy2015/XYZLCU/tree/feature/0140-scheduler-journal) | 0.14.0-dev.12 | Batch history, status and interrupted-record recovery passed Debug regressions; persistent scheduler and release acceptance outstanding |
 | Platform | macOS 13+ | Universal arm64/x86_64 build; tested on Apple silicon, not Intel hardware |
 
 ### What XYZLCU can do today (stable 0.13.0)
@@ -94,6 +94,7 @@ The 50-client test is not 50 independent applications or a 24-hour soak. Recipie
 | Named-agent batch scheduler | dev.9 foundation | Standalone schedule JSON plan, 32 tasks, 1–4 workers, per-PID FIFO, cross-PID concurrency, inherited lease across supervisor deadline. Read routes and exact set-text only. 144 unit, 50 transport/routing, 61 GUI checks passed. [Report](https://github.com/brandy2015/XYZLCU/blob/feature/0140-scheduler-foundation/docs/validation/SCHEDULER_FOUNDATION.md) |
 | Scheduler priority and dependency graph | dev.10 candidate | Priority 0–9, explicit dependency DAG plus implicit per-PID FIFO, preflight cycle rejection, transitive failure propagation and blockedBy IDs. 146 unit, 50 transport/routing, 63 GUI checks passed, 2 pointer skips. [Report](https://github.com/brandy2015/XYZLCU/blob/feature/0140-scheduler-dag/docs/validation/SCHEDULER_DAG.md) |
 | Adaptive scheduler admission | dev.11 candidate | Opt-in adaptive policy, CPU sampling and memory-pressure notifications, bounded slots with hysteresis, non-preemptive backpressure. 149 unit, 50 transport/routing and 66 GUI checks passed. [Report](https://github.com/brandy2015/XYZLCU/blob/feature/0140-adaptive-scheduler/docs/validation/ADAPTIVE_SCHEDULER.md) |
+| Scheduler metadata journal | dev.12 candidate | Opt-in batch_id, private atomic snapshots, status/history/recover commands, no replay, 128-record cap. 152 unit, 50 transport/routing, 69 GUI checks passed. [Report](https://github.com/brandy2015/XYZLCU/blob/feature/0140-scheduler-journal/docs/validation/SCHEDULER_JOURNAL.md) |
 | End-to-end execution budgets | Planned | Deadline-aware phases, timeout diagnostics and safe recovery; no provider cancellation guarantee |
 | Task scheduler | Planned | Per-agent queue, priority, dependencies, resource limits, cancellation before dispatch and uncertain outcome handling |
 | MCP transport hardening | Planned | Daemon socket framing, slow/incomplete sender handling and schema/connection recovery |
