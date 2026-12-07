@@ -3657,7 +3657,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
   XYZLCU_SESSION=agent-name xyzlcu focus start --window-id ID --no-border
   xyzlcu schedule < plan.json  # named-session AX-only tasks, bounded local scheduler
   xyzlcu schedule-status BATCH_ID | schedule-history | schedule-recover BATCH_ID
-  xyzlcu schedule-service  # local multi-client Unix socket supervisor
+  xyzlcu schedule-service [--checkpoint NAME]  # local multi-client Unix socket supervisor
   xyzlcu schedule-serve  # local multi-batch NDJSON stream
   xyzlcu schedule-watch BATCH_ID --timeout-ms 1000  # local NDJSON snapshots
   xyzlcu schedule-cancel BATCH_ID | schedule-archive BATCH_ID | schedule-archive-history
@@ -3691,7 +3691,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
             XYZLCU_PNG=imageio 用系统 PNG 编码器；XYZLCU_PNG_LEVEL 压缩级别 1–9（默认 1）
             XYZLCU_CONNECT_WAIT_MS 守护进程正在启动时最多等多久（默认 3000）；XYZLCU_CORE 客户端调用的主程序路径
 """
-let version = "0.14.2-dev.1"
+let version = "0.14.2-rc.1"
 var inBatch = false
 let startedAt = Date()
 
