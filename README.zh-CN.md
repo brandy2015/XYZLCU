@@ -100,6 +100,8 @@ XYZLCU_SESSION=agent-a xyzlcu focus stop
 
 dev.8.5 将 XYZLCU_READ_ISOLATION_MS=100～10000 扩展至当前守护进程的专注 wait-text、find、value、选择器 wait。隔离模式拒绝数字等待、缓存引用、菜单查询及范围绕过；有状态快照与 compact AX 引用未隔离。直连、命名会话及不可用/旧版守护进程拒绝这些显式隔离请求。详见[专项报告](https://github.com/brandy2015/XYZLCU/blob/feature/0140-isolated-read-routes/docs/validation/ISOLATED_READ_ROUTES.md)及[开发记录](https://github.com/brandy2015/XYZLCU/blob/feature/0140-isolated-read-routes/CHANGELOG.md)。稳定版 0.13.0 不变。
 
+真人交互兼容性（P1）已列入[待开发清单](docs/TODO.md#待开发交互兼容性与操作节奏)：响应感知点按节奏、事件配对、应用级限速及受限时人工接管。尚未实现，不承诺规避反自动化限制。
+
 ### 五、限制与长期路线
 
 具名会话属于同一 macOS 用户内的协作隔离，而不是系统安全沙箱。目标应用可能自行激活或在 API 返回错误后继续执行。仅明确的派发前忙碌拒绝可在重新核对目标后考虑有限重试；任务记录、空闲锁、超时或确认不确定性都不能证明业务完成或未执行。尚未交付任意拖放、所有网页控件、通用取消、Safari 禁用上传确认问题的修复、无竞争/无泄漏保证、Intel 真机验收；正式包仍为 ad-hoc 签名，未公证。开发版 AX 观察预算不覆盖写操作搜索或整进程 RSS，不完整投影不能证明不存在或唯一性。紧凑 CLI 参数被误识别为应用提示的问题已记录，尚未修复。
