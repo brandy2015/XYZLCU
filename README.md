@@ -9,7 +9,7 @@ XYZLCU lets a terminal or a Model Context Protocol (MCP) client read and operate
 | Channel | Version | Status |
 | --- | --- | --- |
 | [Stable release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.1) | 0.14.1 | Universal Release and upgrade checks passed; see release acceptance for scope |
-| [Development candidate](https://github.com/brandy2015/XYZLCU/tree/feature/0142-mixed-acceptance) | 0.14.2-rc.4 | Debug mixed-task and launchd AX acceptance harness; not released |
+| [Pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.4) | 0.14.2-rc.4 | Universal build and 400 mixed AX tasks passed; launchd AX and extended soak outstanding |
 | Platform | macOS 13+ | Universal arm64/x86_64 build; tested on Apple silicon, not Intel hardware |
 
 ### What XYZLCU can do today (0.14.1)

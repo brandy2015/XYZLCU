@@ -99,3 +99,6 @@
 
 - [x] rc.4 基础：真实混合任务耐久和后台 AX 专项验收工具，60 秒 240 AX 任务 Debug 通过；逐批释放池与失败元数据诊断。
 - [ ] rc.4：正式 Release 重建、后台 AX 授权及实际操作、长时间混合耐久和偶发读取失败根因；[实际报告](validation/RELEASE_0.14.2_RC4_MIXED.md)。
+
+- [x] rc.4：通用 Release 构建、120 秒 400 AX 任务、调度和协议专项、隔离升级回滚；[报告](validation/RELEASE_0.14.2_RC4.md)。
+- [ ] 后台授权及真实 Release AX、数小时混合任务、全量 RC4 GUI、正式安装仍待验收。

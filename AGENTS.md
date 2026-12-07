@@ -93,3 +93,5 @@ For each implemented capability or release milestone, update both README.md and 
 0.14.2-rc.3: normal handled service termination signals preserve checkpointed waiting metadata; explicit stop retains discard semantics. Backup verification independently enumerates metadata and never opens manifest-supplied paths, restores, or grants retry permission. See docs/SCHEDULER_RECOVERY_GUIDE.md and docs/validation/RELEASE_0.14.2_RC3.md.
 
 0.14.2-rc.4 development: mixed acceptance uses only owned fixtures and bounded batch counts; report absent launchd AX grant as skip/blocker, never as action success. Preserve failed journal evidence, log bounded metadata only and never automatically retry uncertain actions. See docs/validation/RELEASE_0.14.2_RC4_MIXED.md.
+
+RC4 final focused Release evidence: 120-second native mixed test is not an hours-long soak. Never count authorization skips as actual AX operation; retain the stable installation until release gates are met. See docs/validation/RELEASE_0.14.2_RC4.md.
