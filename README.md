@@ -9,7 +9,7 @@ XYZLCU lets a terminal or a Model Context Protocol (MCP) client read and operate
 | Channel | Version | Status |
 | --- | --- | --- |
 | [Stable release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.13.0) | 0.13.0 | Published; use this for production and installation instructions below |
-| [Development](https://github.com/brandy2015/XYZLCU/tree/feature/0140-bounded-async-path) | 0.14.0-dev.3 | Debug-compiled and targeted tests passed; not released or installed as the stable binary |
+| [Development](https://github.com/brandy2015/XYZLCU/tree/feature/0140-bounded-press-search) | 0.14.0-dev.4 | Debug-compiled and targeted tests passed; not released or installed as the stable binary |
 | Platform | macOS 13+ | Universal arm64/x86_64 build; tested on Apple silicon, not Intel hardware |
 
 ### What XYZLCU can do today (stable 0.13.0)
@@ -81,7 +81,8 @@ The 50-client test is not 50 independent applications or a 24-hour soak. Recipie
 | MCP stdio input framing | Implemented in dev.1 | 1 MiB per LF-delimited input, 16 KiB reads; discard oversized lines, reject invalid UTF-8 and incomplete EOF, recover next request; 120 unit tests and 1,000 ordered pings passed. [Validation](https://github.com/brandy2015/XYZLCU/blob/e5f3304e73943e39d183e1516196a950a5b18777/docs/validation/BOUNDED_MCP_FRAMING.md) |
 | AX observation budget | Implemented in dev.2 | Up to 256 children per node, 2,500 discovery nodes and 5,000 compact nodes, deduplication before scheduling. `resourcePartial` marks incomplete results and suppresses unchanged snapshot claims. 122 unit tests, 9/9 wide-view checks, 9 focus-read checks passed/1 skipped. [Validation](https://github.com/brandy2015/XYZLCU/blob/e5f3304e73943e39d183e1516196a950a5b18777/docs/validation/BOUNDED_AX_OBSERVATION.md) |
 | Async AX path budget | Implemented in dev.3 | 20,000 distinct scheduled nodes, 1,024 children per parent, 64 indices; worker reads one exact child per step. 125 unit tests, 32 agent-session and 4 over-width checks passed, 2 pointer comparisons skipped. [Validation](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-async-path/docs/validation/BOUNDED_ASYNC_AX_PATH.md) |
-| Remaining mutation searches and full AX traversal | Next | Bound initial target search and legacy dump without authorizing actions from incomplete results |
+| Scoped press search budget | Implemented in dev.4 | 12,000 main nodes, 2,048 children per parent, 100 descendant caption nodes per candidate and 24,000 cumulative caption admissions; refuse incomplete search. 128 unit and 78 integration checks passed, zero failed/skipped; real 2,100-button fixture. [Validation](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-press-search/docs/validation/BOUNDED_SCOPED_PRESS_SEARCH.md) |
+| Remaining mutation searches and full AX traversal | Next | Bound select/scroll/other initial searches and legacy dump without authorizing actions from incomplete results |
 | End-to-end execution budgets | Planned | Deadline-aware phases, timeout diagnostics and safe recovery; no provider cancellation guarantee |
 | Task scheduler | Planned | Per-agent queue, priority, dependencies, resource limits, cancellation before dispatch and uncertain outcome handling |
 | MCP transport hardening | Planned | Daemon socket framing, slow/incomplete sender handling and schema/connection recovery |
@@ -89,7 +90,7 @@ The 50-client test is not 50 independent applications or a 24-hour soak. Recipie
 | App-specific adapters | Planned | Dynamic web forms, Safari/Finder/Xcode/Chrome compatibility, provider-supported semantic reordering |
 | Resource and release validation | Planned | TSan, Instruments, long-run capture/MCP/AX tests, Intel runtime verification, Developer ID notarization and signed update validation |
 
-The current development branch has targeted Debug validation, not a new release or complete release regression. See [CHANGELOG](CHANGELOG.md) and the development [changelog](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-async-path/CHANGELOG.md).
+The current development branch has targeted Debug validation, not a new release or complete release regression. See [CHANGELOG](CHANGELOG.md) and the development [changelog](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-press-search/CHANGELOG.md).
 
 ### Boundaries and roadmap
 

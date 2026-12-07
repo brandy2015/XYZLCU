@@ -152,6 +152,10 @@ try:
         check_agent_sessions(CORE, ENV, WORK, APP, HOST, initial, fixture_command, state, row, wait_for, run,
                              stress=sys.argv[2:] == ["--agent-stress"])
         raise SystemExit(0)
+    if sys.argv[2:] == ["--bounded-press-search"]:
+        from bounded_press_search_fixture_checks import check_bounded_press_search
+        check_bounded_press_search(CORE, initial, fixture_command, row, parsed)
+        raise SystemExit(0)
     if sys.argv[2:] == ["--bounded-async-path"]:
         from bounded_async_path_fixture_checks import check_bounded_async_path
         check_bounded_async_path(CORE, initial, fixture_command, row, parsed)
@@ -363,7 +367,7 @@ finally:
               "executor": globals().get("capabilities", {}).get("executor", {}),
               "notes": ["Injected stale expected timestamp is not observed OS PID reuse.", "Fixture generation protocol is isolated test evidence, not shipping content authority."]}
     suite = {"--perf": "perf", "--capture-perf": "capture-perf", "--text-wait-perf": "text-wait-perf", "--focus": "focus",
-             "--focus-reads": "focus-reads", "--diff-retry": "diff-retry", "--lock-capture": "lock-capture", "--agent-sessions": "agent-sessions", "--agent-stress": "agent-stress", "--file-panel": "file-panel", "--table-rows": "table-rows", "--web-controls": "web-controls", "--range-controls": "range-controls", "--bounded-observe": "bounded-observe", "--bounded-async-path": "bounded-async-path"}.get(
+             "--focus-reads": "focus-reads", "--diff-retry": "diff-retry", "--lock-capture": "lock-capture", "--agent-sessions": "agent-sessions", "--agent-stress": "agent-stress", "--file-panel": "file-panel", "--table-rows": "table-rows", "--web-controls": "web-controls", "--range-controls": "range-controls", "--bounded-observe": "bounded-observe", "--bounded-async-path": "bounded-async-path", "--bounded-press-search": "bounded-press-search"}.get(
         next(iter(sys.argv[2:]), None), "identity")
     report_path = Path(os.environ.get("XYZLCU_INTEGRATION_REPORT", str(ROOT / f"build/{suite}-integration-results.json")))
     report_path.parent.mkdir(parents=True, exist_ok=True)
