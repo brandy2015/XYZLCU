@@ -368,13 +368,42 @@ func runSchedulerService(_ argv: [String]) throws -> Int32 {
             queue.complete(item.id,code:4,reason:"batch_error")
             break
         }
-        do {
-            let (code,_) = try executeSchedulerPlan(item.plan,pinned:item.pinned)
-            queue.complete(item.id,code:code,reason:code==0 ? "completed" : "failed_or_uncertain")
-        } catch let error as XErr {
-            queue.complete(item.id,code:error.code,reason:"batch_error")
-        } catch {
-            queue.complete(item.id,code:6,reason:"batch_error")
+        autoreleasepool {
+            // Keep bounded diagnostics only; never log argv, AX values,
+            // window titles, raw stdout/stderr or arbitrary provider errors.
+            func report(_ tasks: [[String: Any]], code: Int32) {
+                let metadata = tasks.map { task -> [String: Any] in
+                    var row: [String: Any] = [
+                        "id": task["id"] as? String ?? "unknown",
+                        "state": task["state"] as? String ?? "unknown"
+                    ]
+                    if let exit = task["exitCode"] as? Int { row["exitCode"] = exit }
+                    if let raw = (task["result"] as? [String: Any])?["code"] {
+                        if let value = raw as? String, !value.isEmpty, value.utf8.count <= 64,
+                           value.utf8.allSatisfy({ (65...90).contains($0) || (48...57).contains($0) || $0 == 95 }) {
+                            row["policyCode"] = value
+                        } else if let number = raw as? Int { row["policyCode"] = number }
+                    }
+                    return row
+                }
+                let object: [String: Any] = ["batch_id":item.id,"exitCode":Int(code),
+                                             "tasks":metadata,"retrySafe":false]
+                if let bytes = try? JSONSerialization.data(withJSONObject:object,options:[.sortedKeys]),
+                   let line = String(data:bytes,encoding:.utf8), bytes.count <= 8192 {
+                    fputs("scheduler-service failure: " + line + "\n", stderr)
+                }
+            }
+            do {
+                let (code,response) = try executeSchedulerPlan(item.plan,pinned:item.pinned)
+                if code != 0 { report(response["results"] as? [[String:Any]] ?? [],code:code) }
+                queue.complete(item.id,code:code,reason:code==0 ? "completed" : "failed_or_uncertain")
+            } catch let error as XErr {
+                report([],code:error.code)
+                queue.complete(item.id,code:error.code,reason:"batch_error")
+            } catch {
+                report([],code:6)
+                queue.complete(item.id,code:6,reason:"batch_error")
+            }
         }
     }
     queue.stop(failed:false)
