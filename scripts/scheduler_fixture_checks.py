@@ -188,6 +188,13 @@ def check_scheduler(core, env, work, names, first, second, command, state, refre
         assert code==0 and result["batch_id"]==done_id,result
         code,status=inspect("schedule-status",done_id)
         assert code==0 and status["record"]["phase"]=="finished" and status["record"]["tasks"][0]["state"]=="completed",status
+        assert status["record"]["supervisorProcessStart"]
+        assert status["observation"]["supervisor"] in ("notPresentAtProbe","identityChanged"),status
+        assert status["observation"]["retrySafe"] is False and status["livenessVerified"] is False
+        watched=subprocess.run([str(client),"schedule-watch",done_id,"--timeout-ms","1000"],env=supervisor_env,capture_output=True,text=True,timeout=5)
+        frames=[json.loads(line) for line in watched.stdout.splitlines()]
+        assert watched.returncode==0 and len(frames)==1 and frames[0]["stopReason"]=="record_terminal",watched
+        row("completed journal watch emits terminal snapshot without retry permission")
         assert marker not in owned[0].read_text() and (owned[0].stat().st_mode & 0o777)==0o600
         code,history=inspect("schedule-history")
         assert code==0 and any(x["batchID"]==done_id for x in history["records"]),history
@@ -214,10 +221,21 @@ def check_scheduler(core, env, work, names, first, second, command, state, refre
                 assert proc.poll() is None and time.monotonic()<until,("did not reach paused provider",state())
                 time.sleep(.02)
             assert record["phase"]=="active" and record["tasks"][1]["state"]=="queued",record
+            assert status["observation"]["supervisor"]=="identityMatches",status
+            assert status["observation"]["workers"][0]["identity"]=="identityMatches",status
+            watch=subprocess.run([str(client),"schedule-watch",crash_id,"--timeout-ms","100"],env=supervisor_env,capture_output=True,text=True,timeout=5)
+            frames=[json.loads(line) for line in watch.stdout.splitlines()]
+            assert watch.returncode==75 and frames[-1]["stopReason"]=="watch_deadline",watch
+            assert frames[0]["record"]["phase"]=="active" and frames[0]["observation"]["identityOnly"],frames
+            row("active watch observes supervisor and worker birth, then exits on bounded deadline")
             code,busy=inspect("schedule-recover",crash_id)
             assert code==6 and busy["code"]=="SCHEDULER_BUSY",busy
             # Simulate a supervisor crash; NEVER terminate its AX child or target.
             proc.kill(); proc.wait(timeout=3)
+            code,observed=inspect("schedule-status",crash_id)
+            assert code==0 and observed["observation"]["supervisor"] in ("notPresentAtProbe","identityChanged"),observed
+            assert observed["observation"]["workers"][0]["identity"]=="identityMatches",observed
+            row("crashed supervisor distinguished from still-live worker; record stays uncertain")
             code,busy=inspect("schedule-recover",crash_id)
             assert code==6 and busy["code"]=="SCHEDULER_BUSY",busy
             row("live journal state and recovery refusal while supervisor or inherited child holds lease")

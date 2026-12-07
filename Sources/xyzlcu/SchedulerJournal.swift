@@ -6,6 +6,25 @@ import IdentityProof
 
 private let journalLimit = 128
 
+private func schedulerProcessStart(_ pid: Int32) -> String? {
+    guard let (seconds, micros, uid) = try? NativeProcessIdentity.start(pid), uid == getuid() else { return nil }
+    return "\(seconds).\(micros)"
+}
+
+private func schedulerIdentity(_ pid: Int32?, birth: String?) -> String {
+    guard let pid, pid > 1, let birth else { return "notRecorded" }
+    if let current = schedulerProcessStart(pid) { return current == birth ? "identityMatches" : "identityChanged" }
+    if kill(pid, 0) != 0, errno == ESRCH { return "notPresentAtProbe" }
+    return "unverifiable"
+}
+
+private func schedulerObservation(_ record: SchedulerJournalRecord) -> [String: Any] {
+    ["supervisor": schedulerIdentity(record.supervisorPID, birth: record.supervisorProcessStart),
+     "workers": record.tasks.map { ["id": $0.id, "identity": schedulerIdentity($0.workerPID, birth: $0.workerProcessStart)] },
+     "identityOnly": true, "retrySafe": false]
+}
+
+
 private func journalDirectory() throws -> String {
     let root = NSHomeDirectory() + "/.xyzlcu"
     for path in [root, root + "/scheduler-history"] {
@@ -94,13 +113,16 @@ final class SchedulerJournal {
             throw XErr(msg: "Batch ID already exists; no task sent.", code: 6, policyCode: "SCHEDULER_BATCH_EXISTS")
         }
         guard try journalNames(directory).count < journalLimit else { try fail("Scheduler history full; no task sent.", code: 6) }
-        record = .init(batchID: id, supervisorPID: getpid(), plan: plan, pids: pids, windows: windows, now: Date())
+        record = .init(batchID: id, supervisorPID: getpid(), plan: plan, pids: pids, windows: windows, now: Date(), supervisorProcessStart: schedulerProcessStart(getpid()))
         try writeJournal(record, path: path)
     }
 
     func transition(_ index: Int, state: String, workerPID: Int32? = nil) throws {
         record.tasks[index].state = state
-        if let workerPID { record.tasks[index].workerPID = workerPID }
+        if let workerPID, record.tasks[index].workerPID == nil {
+            record.tasks[index].workerPID = workerPID
+            record.tasks[index].workerProcessStart = schedulerProcessStart(workerPID)
+        }
         record.updatedAt = Date()
         try writeJournal(record, path: path)
     }
@@ -125,10 +147,42 @@ func runSchedulerHistory(_ argv: [String]) throws -> Int32 {
         out(["ok": true, "records": try ordered.map { try object($0) }])
         return 0
     }
+    if argv.first == "schedule-watch" {
+        guard argv.count == 4, argv[2] == "--timeout-ms",
+              let ms = Int(argv[3]), (100...30_000).contains(ms),
+              let start = SocketExchangeBudget.monotonicMilliseconds(),
+              let deadline = CommandDeadline.make(now: start, timeout: ms) else {
+            try fail("Expected schedule-watch BATCH_ID --timeout-ms 100...30000.", code: 4)
+        }
+        // NDJSON is a local read-only stream. Stop at terminal record or
+        // monotonic timeout; timeout never authorizes replay or recovery.
+        var previous: Data?
+        while true {
+            let record = try readJournal(argv[1], directory: directory)
+            let observation = schedulerObservation(record)
+            let tick = SocketExchangeBudget.monotonicMilliseconds() ?? deadline.milliseconds
+            let reason: String? = record.phase != "active" ? "record_terminal" :
+                tick >= deadline.milliseconds ? "watch_deadline" : nil
+            var frame: [String: Any] = ["ok": true, "record": try object(record),
+                                       "observation": observation, "livenessVerified": false]
+            if let reason { frame["stopReason"] = reason }
+            let encoded = try JSONSerialization.data(withJSONObject: frame, options: [.sortedKeys])
+            if encoded != previous {
+                var line = encoded
+                line.append(10)
+                try FileHandle.standardOutput.write(contentsOf: line)
+                previous = encoded
+            }
+            if let reason { return reason == "watch_deadline" ? 75 : 0 }
+            let remaining = max(0, deadline.milliseconds - tick)
+            usleep(useconds_t(min(250, remaining) * 1_000))
+        }
+    }
     guard argv.count == 2, let verb = argv.first else { try fail("Expected schedule-status or schedule-recover with batch ID.", code: 4) }
     let id = argv[1]
     if verb == "schedule-status" {
-        out(["ok": true, "record": try object(readJournal(id, directory: directory)), "livenessVerified": false])
+        let record = try readJournal(id, directory: directory)
+        out(["ok": true, "record": try object(record), "livenessVerified": false, "observation": schedulerObservation(record)])
         return 0
     }
     guard verb == "schedule-recover" else { try fail("Unknown scheduler history command.", code: 4) }

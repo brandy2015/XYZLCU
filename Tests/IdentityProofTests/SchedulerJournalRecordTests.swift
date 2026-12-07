@@ -44,6 +44,27 @@ final class SchedulerJournalRecordTests: XCTestCase {
         XCTAssertFalse(record.isValid)
     }
 
+    func testLegacyRecordAndProcessBirthValidation() throws {
+        let plan = try XCTUnwrap(SchedulerPlan.parse(JSONSerialization.data(withJSONObject:
+            ["tasks":[["id":"task","session":"agent","argv":["value"]]]])))
+        var record = SchedulerJournalRecord(batchID:"batch-a",supervisorPID:1,plan:plan,pids:[10],windows:[1],now:Date(),supervisorProcessStart:"1760000000.123")
+        XCTAssertTrue(record.isValid)
+        let legacy = SchedulerJournalRecord(batchID:"batch-a",supervisorPID:1,plan:plan,pids:[10],windows:[1],now:Date())
+        let decoded = try JSONDecoder().decode(SchedulerJournalRecord.self,from:JSONEncoder().encode(legacy))
+        XCTAssertTrue(decoded.isValid)
+        XCTAssertNil(decoded.supervisorProcessStart)
+        XCTAssertNil(decoded.tasks[0].workerProcessStart)
+        record.tasks[0].workerProcessStart = "1760000000.12"
+        XCTAssertFalse(record.isValid)
+        record.tasks[0].state = "running"
+        record.tasks[0].workerPID = 100
+        XCTAssertTrue(record.isValid)
+        for invalid in ["0.0","1.1000000","1.-1","1.","1.2.3","a.1","1.１２"] {
+            record.tasks[0].workerProcessStart = invalid
+            XCTAssertFalse(record.isValid, invalid)
+        }
+    }
+
     func testBatchIDValidation() throws {
         let row = ["id":"task","session":"agent","argv":["value"]] as [String:Any]
         func parse(_ id: Any) throws -> SchedulerPlan? {

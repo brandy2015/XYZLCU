@@ -9,18 +9,21 @@ public struct SchedulerJournalRecord: Codable {
         public let windowID: UInt32
         public var state: String
         public var workerPID: Int32?
+        public var workerProcessStart: String?
     }
     public let schema: Int
     public let batchID: String
     public let supervisorPID: Int32
+    public let supervisorProcessStart: String?
     public let createdAt: Date
     public var updatedAt: Date
     public var phase: String
     public var tasks: [Task]
 
     public init(batchID: String, supervisorPID: Int32, plan: SchedulerPlan,
-                pids: [Int32], windows: [UInt32], now: Date) {
+                pids: [Int32], windows: [UInt32], now: Date, supervisorProcessStart: String? = nil) {
         self.schema = 1; self.batchID = batchID; self.supervisorPID = supervisorPID
+        self.supervisorProcessStart = supervisorProcessStart
         createdAt = now; updatedAt = now; phase = "active"
         tasks = plan.tasks.enumerated().map { i, task in
             Task(id: task.id, session: task.session, command: task.argv.first ?? "",
@@ -28,12 +31,22 @@ public struct SchedulerJournalRecord: Codable {
         }
     }
 
+    public static func validBirth(_ birth: String?) -> Bool {
+        guard let birth else { return true } // old records have no identity proof
+        let parts = birth.split(separator: ".", omittingEmptySubsequences: false)
+        guard birth.utf8.count <= 32, parts.count == 2,
+              parts.allSatisfy({ !$0.isEmpty && $0.utf8.allSatisfy { (48...57).contains($0) } }),
+              let seconds = UInt64(parts[0]), seconds > 0,
+              let micros = UInt64(parts[1]), micros < 1_000_000 else { return false }
+        return true
+    }
+
     public var isValid: Bool {
         let nonterminal: Set<String> = ["queued", "dispatch_intent", "running"]
         let terminal: Set<String> = ["completed", "failed_or_uncertain", "not_started_deadline",
             "outcome_uncertain_deadline", "not_started_dependency_failed", "not_started_predecessor_failed",
             "not_started_launch_failed", "not_started_interrupted", "outcome_uncertain_interrupted"]
-        guard schema == 1, AgentSessionPolicy.validName(batchID), supervisorPID > 0,
+        guard schema == 1, AgentSessionPolicy.validName(batchID), supervisorPID > 0, Self.validBirth(supervisorProcessStart),
               ["active", "finished", "interrupted"].contains(phase),
               (1...SchedulerPlan.taskLimit).contains(tasks.count),
               Set(tasks.map(\.id)).count == tasks.count,
@@ -43,7 +56,9 @@ public struct SchedulerJournalRecord: Codable {
             guard AgentSessionPolicy.validName(task.id), AgentSessionPolicy.validName(task.session),
                   ReadIsolationPolicy.commands.contains(task.command) || task.command == "set-text",
                   task.targetPID > 0, task.windowID > 0,
-                  task.workerPID.map({ $0 > 0 }) ?? true else { return false }
+                  task.workerPID.map({ $0 > 0 }) ?? true,
+                  Self.validBirth(task.workerProcessStart),
+                  task.workerProcessStart == nil || task.workerPID != nil else { return false }
             if nonterminal.contains(task.state) {
                 return phase == "active" && (task.state == "running" ? task.workerPID != nil : task.workerPID == nil)
             }
