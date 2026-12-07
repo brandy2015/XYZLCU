@@ -18,6 +18,7 @@ def main():
     reattach.add_argument("plan", type=Path)
     commands.add_parser("status")
     commands.add_parser("stop")
+    commands.add_parser("suspend")
     commands.add_parser("pause")
     commands.add_parser("resume")
     cancel = commands.add_parser("cancel-queued")

@@ -4,7 +4,15 @@ This release targets **0.14.1** for macOS 13 and later. Earlier entries document
 
 If you are returning from 0.8.x to operate one window, start with the ordinary `windows` and `focus` commands in the [user guide](docs/USER_GUIDE.md). The strict identity protocol and the explicitly selected practical screenshot interface have their own requirements.
 
-## Unreleased — 0.14.2-rc.1
+## Unreleased — 0.14.2-rc.2
+
+- Add checkpoint-preserving suspend, live Accessibility gates, and explicit failure on checkpoint discard errors.
+- Add offline metadata audit and exclusive byte-exact backup with digest manifest and cooperating lock protection.
+- Scope autoreleasepool to each service connection. Final Release status-only 60.09-second soak: 2865 requests, RSS +32 KiB, FD 5 to 5.
+- Final focused checks: 159 unit, 37 scheduler GUI, 228 protocol/core, backup/installer and actual isolated signed-pair upgrade/rollback passed. Launchd lifecycle passed with permission absent; real launchd AX not verified.
+- See docs/validation/RELEASE_0.14.2_RC2.md. No stable release or production install.
+
+### Development history — 0.14.2-rc.1
 
 - Opt-in named queue checkpoint, private atomic metadata snapshots and conservative interrupted-state recovery. Reattach only the exact original plan and pinned binding, restore FIFO, and explicitly resume. No raw payload persistence or replay.
 - Refuse invalid checkpoints without overwriting and incompatible stable downgrade while checkpoint files exist.
