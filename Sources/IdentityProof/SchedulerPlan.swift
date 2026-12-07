@@ -16,6 +16,7 @@ public struct SchedulerPlan {
     public let tasks: [ScheduledCommand]
     public let slots: Int
     public let timeoutMs: Int
+    public let adaptive: Bool
 
     public static func permits(_ argv: [String]) -> Bool {
         if ReadIsolationPolicy.accepts(argv) { return true }
@@ -41,7 +42,7 @@ public struct SchedulerPlan {
     public static func parse(_ data: Data) -> SchedulerPlan? {
         guard data.count <= inputLimit,
               let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-              Set(object.keys).isSubset(of: ["tasks", "slots", "timeout_ms"]),
+              Set(object.keys).isSubset(of: ["tasks", "slots", "timeout_ms", "resource_policy"]),
               let rows = object["tasks"] as? [[String: Any]], (1...taskLimit).contains(rows.count) else { return nil }
         func integer(_ key: String, default value: Int, range: ClosedRange<Int>) -> Int? {
             guard let raw = object[key] else { return value }
@@ -51,6 +52,11 @@ public struct SchedulerPlan {
         }
         guard let slots = integer("slots", default: 2, range: 1...4),
               let timeout = integer("timeout_ms", default: 30_000, range: 100...120_000) else { return nil }
+        var adaptive = false
+        if let raw = object["resource_policy"] {
+            guard let value = raw as? String, ["fixed", "adaptive"].contains(value) else { return nil }
+            adaptive = value == "adaptive"
+        }
         var ids = Set<String>(), tasks: [ScheduledCommand] = []
         for row in rows {
             guard Set(row.keys).isSubset(of: ["id", "session", "argv", "priority", "depends_on"]),
@@ -73,7 +79,7 @@ public struct SchedulerPlan {
             }
             tasks.append(.init(id: id, session: session, argv: argv, priority: priority, dependsOn: dependencies))
         }
-        let plan = SchedulerPlan(tasks: tasks, slots: slots, timeoutMs: timeout)
+        let plan = SchedulerPlan(tasks: tasks, slots: slots, timeoutMs: timeout, adaptive: adaptive)
         guard plan.graph() != nil else { return nil }
         return plan
     }

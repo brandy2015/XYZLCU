@@ -4,7 +4,15 @@ This release targets **0.13.0** for macOS 13 and later. Earlier entries document
 
 If you are returning from 0.8.x to operate one window, start with the ordinary `windows` and `focus` commands in the [user guide](docs/USER_GUIDE.md). The strict identity protocol and the explicitly selected practical screenshot interface have their own requirements.
 
-## Unreleased — 0.14.0-dev.10
+## Unreleased — 0.14.0-dev.11
+
+- Add optional resource_policy adaptive (fixed remains the default). Adaptive mode starts at one slot and cannot exceed the requested 1...4 slot ceiling.
+- Sample host CPU ticks at 250 ms intervals and observe DispatchSource memory-pressure events. High CPU (85% or above) and warning pressure restrict admission to one slot; critical pressure pauses admission. Three consecutive healthy CPU samples (60% or below) grow capacity by one. Missing/invalid CPU samples restrict admission conservatively.
+- Admission changes do not preempt active workers, release locks, reorder per-PID FIFO, bypass dependencies or trigger retries. Report sampled CPU, observed pressure notification, slot range, adjustment count and approximate backpressure duration.
+- Final Debug: 149 unit, 50 transport/routing and 66 GUI checks passed, zero failures/skips. Actual adaptive fixture grew from one to two slots, six CPU samples, 745 ms backpressure, peak two workers. No live OS pressure warning/critical notification observed; those transitions were unit-tested only.
+- No OS-level CPU/memory hard quota, persistent scheduler, Release rebuild or production install. See docs/validation/ADAPTIVE_SCHEDULER.md.
+
+### Development history — 0.14.0-dev.10
 
 - Add optional per-task priority (integer 0...9, default 0) and depends_on task IDs. Existing plans retain their order among equally prioritized ready tasks.
 - Validate explicit dependencies before dispatch, then validate combined DAG including same-PID FIFO edges after binding. Reject missing/duplicate/self dependencies, malformed priorities and cycles. Never allow priority to reverse a same-PID queue.

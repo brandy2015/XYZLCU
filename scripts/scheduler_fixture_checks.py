@@ -14,8 +14,9 @@ def check_scheduler(core, env, work, names, first, second, command, state, refre
         return {"id":id, "session":names[index], "argv":argv}
     def write(id, index, field, text):
         return task(id,index,["set-text","--role","AXTextField","--id",f"xyzlcu-fixture-text-{field}","--",text])
-    def run(tasks, timeout_ms=5000, slots=2, binary=core):
+    def run(tasks, timeout_ms=5000, slots=2, binary=core, resource_policy=None):
         payload = {"tasks":tasks,"timeout_ms":timeout_ms,"slots":slots}
+        if resource_policy is not None: payload["resource_policy"] = resource_policy
         r = subprocess.run([str(binary),"schedule"],env=supervisor_env,input=json.dumps(payload),
                            capture_output=True,text=True,timeout=15)
         return r.returncode,json.loads(r.stdout)
@@ -135,3 +136,34 @@ def check_scheduler(core, env, work, names, first, second, command, state, refre
     assert command("refresh")["text"]==before
     assert refresh_second()["text"][0]=="independent success"
     row("cross-PID dependency failure propagates transitively without replay; independent work completes")
+
+    # Real adaptive sampling with an owned temporarily paused provider.
+    # Do not assert a specific CPU utilization or force OS memory pressure.
+    import threading
+    armed=command("pause-first-read")
+    expected=armed["cardReadCount"]+1
+    release=work/f"release-read-{expected}"
+    timer=threading.Timer(1.35,release.touch)
+    timer.start()
+    try:
+        read=task("adaptive-read",0,["wait-text","Missing adaptive fixture","--gone","--timeout","0"])
+        later=write("adaptive-write",1,1,"adaptive FIFO")
+        other=write("adaptive-other",2,0,"adaptive independent")
+        code,result=run([read,later,other],timeout_ms=6000,slots=2,resource_policy="adaptive")
+        rows={item["id"]:item for item in result["results"]}
+        resource=result["resource"]
+        assert code==0 and all(r["state"]=="completed" for r in rows.values()),result
+        assert resource["mode"]=="adaptive" and resource["samples"]>=3,resource
+        assert 0<=resource["minSlots"]<=resource["maxSlots"]<=2,resource
+        assert resource["perPIDLimit"]==1 and resource["backpressureMs"]>0,resource
+        assert 1<=result["peakWorkers"]<=2,result
+        assert rows["adaptive-write"]["startedMs"]>=rows["adaptive-read"]["finishedMs"],rows
+        assert state()["cardReadCount"]>=expected,state()
+        assert command("refresh")["text"][1]=="adaptive FIFO"
+        assert refresh_second()["text"][0]=="adaptive independent"
+        assert not command("refresh")["everFrontmost"] and not refresh_second()["everFrontmost"]
+        row("adaptive native sampling and backpressure preserve FIFO, exact writes and foreground",
+            reason=json.dumps(resource,sort_keys=True)+f" peakWorkers={result['peakWorkers']}")
+    finally:
+        timer.cancel()
+        release.touch()
