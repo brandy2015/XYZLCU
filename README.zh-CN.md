@@ -9,7 +9,7 @@ XYZLCU 让终端或支持 MCP 的客户端操作一个 macOS 窗口，同时你�
 | 渠道 | 版本 | 当前状态 |
 | --- | --- | --- |
 | [正式发行](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.0) | 0.14.0 | 本次发行范围见验收报告；安装说明对应此版本 |
-| [开发分支](https://github.com/brandy2015/XYZLCU/tree/feature/0141-scheduler-monitor) | 0.14.1-dev.1 | 只读调度状态流及进程身份诊断；Debug 已验收，未安装 |
+| [开发分支](https://github.com/brandy2015/XYZLCU/tree/feature/0141-scheduler-cancel-archive) | 0.14.1-dev.2 | 派发前取消及显式归档；Debug 专项通过，未安装 |
 | 平台 | macOS 13+ | arm64/x86_64 通用构建；已在 Apple Silicon 验证，未完成 Intel 真机运行验收 |
 
 ### 一、当前项目能力（正式版 0.14.0）

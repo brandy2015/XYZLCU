@@ -175,8 +175,10 @@ def check_scheduler(core, env, work, names, first, second, command, state, refre
     prefix="qa-"+uuid.uuid4().hex[:14]
     done_id=prefix+"-done"
     crash_id=prefix+"-crash"
+    cancel_id=prefix+"-stop"
     root=Path.home()/".xyzlcu"/"scheduler-history"
-    owned=[root/(x+".json") for x in (done_id,crash_id)]
+    archive=Path.home()/".xyzlcu"/"scheduler-archive"
+    owned=[root/(x+".json") for x in (done_id,crash_id,cancel_id)]+[archive/(done_id+".json")]
     assert not any(p.exists() for p in owned)
     def inspect(verb, id=None, binary=client):
         args=[str(binary),verb]+([id] if id else [])
@@ -202,6 +204,66 @@ def check_scheduler(core, env, work, names, first, second, command, state, refre
         assert code==6 and result["code"]=="SCHEDULER_BATCH_EXISTS",result
         assert command("refresh")["text"][0]==marker
         row("private metadata history, completed state and duplicate batch refusal without write")
+        original=owned[0].read_bytes()
+        code,archived=inspect("schedule-archive",done_id)
+        assert code==0 and archived["archived"] and archived["batchIDReusable"] is False,archived
+        assert not owned[0].exists() and owned[3].read_bytes()==original
+        code,status=inspect("schedule-status",done_id)
+        assert code==0 and status["archived"] and status["record"]["phase"]=="finished",status
+        code,listed=inspect("schedule-archive-history")
+        assert code==0 and any(x["batchID"]==done_id for x in listed["records"]),listed
+        code,listed=inspect("schedule-history")
+        assert code==0 and not any(x["batchID"]==done_id for x in listed["records"]),listed
+        watched=subprocess.run([str(client),"schedule-watch",done_id,"--timeout-ms","1000"],env=supervisor_env,capture_output=True,text=True,timeout=5)
+        assert watched.returncode==0 and json.loads(watched.stdout)["archived"],watched
+        code,result=run([write("duplicate-archive",0,0,"must not write")],batch_id=done_id)
+        assert code==6 and result["code"]=="SCHEDULER_BATCH_EXISTS",result
+        assert command("refresh")["text"][0]==marker
+        row("archive preserves original private record, releases history slot and retains batch deduplication")
+        armed=command("pause-first-read")
+        expected=armed["cardReadCount"]+1
+        prior=armed["text"]
+        payload={"batch_id":cancel_id,"slots":1,"timeout_ms":10000,
+                 "tasks":[task("active-reader",0,["wait-text","Missing cancel fixture","--gone","--timeout","0"]),
+                          write("pending-write",1,1,"must not dispatch"),
+                          write("other-pending",2,0,"must not dispatch")]}
+        other_prior=refresh_second()["text"]
+        proc=subprocess.Popen([str(core),"schedule"],env=supervisor_env,stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+        try:
+            proc.stdin.write(json.dumps(payload).encode());proc.stdin.close();proc.stdin=None
+            until=time.monotonic()+1.5
+            while True:
+                if owned[2].exists():
+                    code,status=inspect("schedule-status",cancel_id)
+                    if code==0 and status["record"]["tasks"][0]["state"]=="running" and state()["cardReadCount"]==expected: break
+                assert proc.poll() is None and time.monotonic()<until,("cancel fixture not reached",state())
+                time.sleep(.02)
+            code,busy=inspect("schedule-archive",cancel_id)
+            assert code==6 and busy["code"]=="SCHEDULER_BUSY",busy
+            code,cancelled=inspect("schedule-cancel",cancel_id)
+            assert code==0 and cancelled["cancelRequested"] and cancelled["runningTasksCancelled"] is False,cancelled
+            assert cancelled["retrySafe"] is False
+            code,repeated=inspect("schedule-cancel",cancel_id)
+            assert code==0 and repeated["record"]["cancelRequestedAt"]==cancelled["record"]["cancelRequestedAt"],repeated
+            until=time.monotonic()+1.0
+            while True:
+                code,status=inspect("schedule-status",cancel_id)
+                states=[x["state"] for x in status["record"]["tasks"]]
+                if states[1:]==["not_started_cancelled","not_started_cancelled"]: break
+                assert proc.poll() is None and time.monotonic()<until,status
+                time.sleep(.02)
+            assert states[0]=="running",states
+            row("real queued cancellation linearizes before dispatch and leaves active worker running")
+        finally:
+            (work/f"release-read-{expected}").touch()
+            output,errors=proc.communicate(timeout=12)
+        result=json.loads(output)
+        assert proc.returncode==1 and [x["state"] for x in result["results"]]==["completed","not_started_cancelled","not_started_cancelled"],result
+        assert command("refresh")["text"]==prior and refresh_second()["text"]==other_prior
+        code,late=inspect("schedule-cancel",cancel_id)
+        assert code==4,late
+        row("cancelled batch preserves running result and never performs either queued write")
         armed=command("pause-first-read")
         expected=armed["cardReadCount"]+1
         payload={"batch_id":crash_id,"slots":1,"timeout_ms":10000,

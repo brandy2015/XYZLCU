@@ -9,7 +9,7 @@ XYZLCU lets a terminal or a Model Context Protocol (MCP) client read and operate
 | Channel | Version | Status |
 | --- | --- | --- |
 | [Stable release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.0) | 0.14.0 | Release scope and evidence below; installation instructions target this version |
-| [Development](https://github.com/brandy2015/XYZLCU/tree/feature/0141-scheduler-monitor) | 0.14.1-dev.1 | Read-only scheduler status stream and process identity diagnostics; Debug validated, not installed |
+| [Development](https://github.com/brandy2015/XYZLCU/tree/feature/0141-scheduler-cancel-archive) | 0.14.1-dev.2 | Predispatch cancellation and explicit archive; Debug validated, not installed |
 | Platform | macOS 13+ | Universal arm64/x86_64 build; tested on Apple silicon, not Intel hardware |
 
 ### What XYZLCU can do today (0.14.0)
