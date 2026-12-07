@@ -42,3 +42,6 @@ For each implemented capability or release milestone, update both README.md and 
 0.14.0-dev.3 async path discovery refuses over-width or unavailable child arrays before creating a worker; it is not a guarantee that every mutation search is bounded. Never weaken scope or force input on a budget refusal. See docs/validation/BOUNDED_ASYNC_AX_PATH.md.
 
 0.14.0-dev.4 focused press uses bounded complete child slices and ordered-prefix selection. Budget/required-read failure refuses before dispatch. An ordinal match is not proof of uniqueness; other mutation searches remain separate. See docs/validation/BOUNDED_SCOPED_PRESS_SEARCH.md.
+
+
+0.14.0-dev.5 extends bounded complete child reads to focused native popup selection. A budget refusal during menu discovery may follow an already-dispatched open; inspect the popup and its worker receipt before further actions. Do not bypass activity protection. Native selection acceptance remains outstanding; see docs/validation/BOUNDED_SCOPED_POPUP_SEARCH.md.

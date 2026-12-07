@@ -37,7 +37,7 @@ public enum ScopedPopupMenu {
 
     public static func item<Node>(in root: Node, title: String,
                                   equal: (Node, Node) -> Bool,
-                                  read: (Node) -> Entry<Node>?) -> Node? {
+                                  read: (Node) throws -> Entry<Node>?) rethrows -> Node? {
         guard !title.isEmpty else { return nil }
         var queue = [root], visited: [Node] = [], matches: [Node] = []
         var head = 0
@@ -46,7 +46,7 @@ public enum ScopedPopupMenu {
             let node = queue[head]; head += 1
             guard !visited.contains(where: { equal($0, node) }) else { continue }
             visited.append(node)
-            guard let entry = read(node), equal(entry.node, node) else { return nil }
+            guard let entry = try read(node), equal(entry.node, node) else { return nil }
             if head == 1 && entry.role != "AXMenu" { return nil }
             guard ["AXMenu", "AXMenuItem"].contains(entry.role) else { return nil }
             if entry.role == "AXMenuItem", entry.title.caseInsensitiveCompare(title) == .orderedSame {

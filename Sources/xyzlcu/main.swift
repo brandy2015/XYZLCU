@@ -3169,30 +3169,30 @@ func deepAXSearch(_ context: DeepAXContext, _ query: DeepAXQuery, pressableOnly:
     return (els, rows, head)
 }
 
-// Scoped press only: exact child slices, no silently truncated ordered
-// prefix. Other legacy search routes retain their existing behavior.
-private func scopedPressChildren(_ element: AXUIElement, remaining: Int, width: Int) throws -> [AXUIElement] {
+// Focused press and popup searches: exact child slices, no silently truncated
+// ordered prefix. Other legacy search routes retain their existing behavior.
+func scopedPressChildren(_ element: AXUIElement, remaining: Int, width: Int, operation: String = "Scoped press") throws -> [AXUIElement] {
     var count: CFIndex = 0
     let status = AXUIElementGetAttributeValueCount(element, kAXChildrenAttribute as CFString, &count)
     if status == .attributeUnsupported || status == .noValue { return [] }
     guard status == .success, count >= 0 else {
-        try fail("Scoped press child count unavailable; search incomplete; no press sent.", code: 5)
+        try fail("\(operation) child count unavailable; search incomplete; \(operation == "Scoped press" ? "no press sent." : "no selection sent by this search; menu opening may already have occurred. Inspect before retrying.")", code: 5)
     }
     guard ScopedPressSearchBudget.permitsChildren(count, remaining: remaining, width: width) else {
-        try fail("Scoped press search budget exhausted; no press sent.", code: 5)
+        try fail("\(operation) search budget exhausted; \(operation == "Scoped press" ? "no press sent." : "no selection sent by this search; menu opening may already have occurred. Inspect before retrying.")", code: 5)
     }
     guard count > 0 else { return [] }
     var raw: CFArray?
     guard AXUIElementCopyAttributeValues(element, kAXChildrenAttribute as CFString, 0, count, &raw) == .success,
           let nodes = raw as? [AXUIElement], nodes.count == count else {
-        try fail("Scoped press child slice unavailable; search incomplete; no press sent.", code: 5)
+        try fail("\(operation) child slice unavailable; search incomplete; \(operation == "Scoped press" ? "no press sent." : "no selection sent by this search; menu opening may already have occurred. Inspect before retrying.")", code: 5)
     }
     return nodes
 }
 
-private func scopedPressNode(_ element: AXUIElement) throws -> AXNode {
+func scopedPressNode(_ element: AXUIElement, operation: String = "Scoped press") throws -> AXNode {
     guard let node = observationNode(element), node.role != "?" else {
-        try fail("Scoped press metadata unavailable; search incomplete; no press sent.", code: 5)
+        try fail("\(operation) metadata unavailable; search incomplete; \(operation == "Scoped press" ? "no press sent." : "no selection sent by this search; menu opening may already have occurred. Inspect before retrying.")", code: 5)
     }
     return node
 }
@@ -3221,7 +3221,7 @@ private func scopedPressChildText(_ element: AXUIElement, target: BGTarget, tota
     return result
 }
 
-private func boundedScopedPressSearch(_ context: DeepAXContext, _ query: DeepAXQuery, list: Bool) throws -> (els: [AXUIElement], rows: [[String: Any]], visited: Int) {
+private func boundedScopedPressSearch(_ context: DeepAXContext, _ query: DeepAXQuery, list: Bool, allowedRoles: Set<String>? = nil) throws -> (els: [AXUIElement], rows: [[String: Any]], visited: Int) {
     guard let target = context.background, let window = target.axWin,
           ScopedPressSearchBudget.validNodeLimit(query.maxNodes),
           list || query.nth <= query.maxNodes else {
@@ -3235,7 +3235,7 @@ private func boundedScopedPressSearch(_ context: DeepAXContext, _ query: DeepAXQ
         guard sameWindow(el, target) else { continue }
         let node = try scopedPressNode(el)
         let roleOK = query.role.map { node.role.caseInsensitiveCompare($0) == .orderedSame } ?? true
-        if roleOK && (pressableRoles.contains(node.role) || interactiveRoles.contains(node.role)) {
+        if roleOK && (allowedRoles?.contains(node.role) ?? (pressableRoles.contains(node.role) || interactiveRoles.contains(node.role))) {
             var texts = node.texts.compactMap { $0 }
             if !candidateMatches(role: node.role, wantedRole: query.role, texts: texts, title: query.title, contains: true) {
                 texts += try scopedPressChildText(el, target: target, total: &labelBudget)
@@ -3457,7 +3457,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
             XYZLCU_PNG=imageio 用系统 PNG 编码器；XYZLCU_PNG_LEVEL 压缩级别 1–9（默认 1）
             XYZLCU_CONNECT_WAIT_MS 守护进程正在启动时最多等多久（默认 3000）；XYZLCU_CORE 客户端调用的主程序路径
 """
-let version = "0.14.0-dev.4"
+let version = "0.14.0-dev.5"
 var inBatch = false
 let startedAt = Date()
 
@@ -4587,8 +4587,11 @@ case "select":
     try rejectUnknownOptions("select")
     if !bgMode { try need(1, "select \"App\" --popup \"title\" --item \"menu text\" [--nth N] [--timeout 5]") }
     let context = try deepAXContext(args.first, window: query.window)
-    let candidates = deepAXSearch(context, query, pressableOnly: true)
-    let popupCandidates = zip(candidates.els, candidates.rows).filter { ["AXPopUpButton", "AXMenuButton", "AXComboBox"].contains(str($0.0, kAXRoleAttribute) ?? "") }
+    let popupRoles: Set<String> = ["AXPopUpButton", "AXMenuButton", "AXComboBox"]
+    let candidates = try commandFocusLock != nil
+        ? boundedScopedPressSearch(context, query, list: false, allowedRoles: popupRoles)
+        : deepAXSearch(context, query, pressableOnly: true)
+    let popupCandidates = Array(zip(candidates.els, candidates.rows)).filter { popupRoles.contains(str($0.0, kAXRoleAttribute) ?? "") }
     guard popupCandidates.indices.contains(query.nth - 1) else { try fail("Cannot find popup: \(popup)", code: 4) }
     let selected = popupCandidates[query.nth - 1]
     if let session = commandFocusLock, let target = context.background {

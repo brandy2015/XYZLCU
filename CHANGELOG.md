@@ -4,7 +4,12 @@ This release targets **0.13.0** for macOS 13 and later. Earlier entries document
 
 If you are returning from 0.8.x to operate one window, start with the ordinary `windows` and `focus` commands in the [user guide](docs/USER_GUIDE.md). The strict identity protocol and the explicitly selected practical screenshot interface have their own requirements.
 
-## Unreleased — 0.14.0-dev.4
+## Unreleased — 0.14.0-dev.5
+
+- Bound focused native popup candidate discovery, window menu discovery, explicitly associated menu children and exact item enumeration. Required metadata/child reads fail closed; a failure after opening may leave the popup open.
+- 129 unit tests and 6 boundary integration checks passed; actual native option switch refused by existing input activity protection (4 passed, 1 skipped, 1 failed in that separate run). Not a release candidate ready for installation. See docs/validation/BOUNDED_SCOPED_POPUP_SEARCH.md.
+
+### Development history — 0.14.0-dev.4
 
 - Bound focused press search: 12,000 scheduled main nodes, 2,048 children per parent, 100 descendant caption nodes per candidate and 24,000 cumulative caption admissions. Refuse incomplete searches before dispatch; preserve ordered nth semantics without claiming uniqueness.
 - 128 unit tests and 78 integration checks passed, zero failed/skipped, including a 2,100-button owned native view and existing async, WebKit and focus regressions. See docs/validation/BOUNDED_SCOPED_PRESS_SEARCH.md.
