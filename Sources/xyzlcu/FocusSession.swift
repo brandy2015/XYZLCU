@@ -153,7 +153,12 @@ private func enableWebAccessibility(_ target: LockInfo) -> String? {
     let root = AXUIElementCreateApplication(target.pid)
     AXUIElementSetMessagingTimeout(root, 1)
     if (attr(root, attribute) as? Bool) == true { return "already-enabled" }
-    return AXUIElementSetAttributeValue(root, attribute as CFString, kCFBooleanTrue) == .success ? "enabled" : "unavailable"
+    do {
+        let status = try deadlineAXSet(root, attribute as CFString, kCFBooleanTrue)
+        if status == .success { return "enabled" }
+        if status == .attributeUnsupported || status == .notImplemented { return "unavailable" }
+        return "outcome-uncertain"
+    } catch { return "deadline-expired-binding-retained" }
 }
 
 private func startFocusBorder(session: String) throws -> (Process, String) {

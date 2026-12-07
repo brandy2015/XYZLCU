@@ -55,3 +55,14 @@ func deadlineSleep(_ raw: String) throws {
     if duration > 0 { Thread.sleep(forTimeInterval: Double(duration) / 1_000) }
     try checkCommandDeadline()
 }
+
+/// Only explicit non-support permits another mutation route. A failed
+/// transport or provider reply is not proof that the write did not occur.
+func optionalDeadlineAXSet(_ element: AXUIElement, _ attribute: CFString, _ value: CFTypeRef) throws -> Bool {
+    let status = try deadlineAXSet(element, attribute, value)
+    switch AXFallbackDisposition.classify(status, operation: .attributeWrite) {
+    case .accepted: return true
+    case .unsupported: return false
+    case .uncertain: try fail("AX write returned \(status.rawValue); outcome uncertain. Inspect before retrying.", code: 5)
+    }
+}
