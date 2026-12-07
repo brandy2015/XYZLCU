@@ -9,7 +9,7 @@ XYZLCU 让终端或支持 MCP 的客户端操作一个 macOS 窗口，同时你�
 | 渠道 | 版本 | 当前状态 |
 | --- | --- | --- |
 | [正式发行](https://github.com/brandy2015/XYZLCU/releases/tag/v0.13.0) | 0.13.0 | 已发布，下面的安装说明对应正式版 |
-| [开发分支](https://github.com/brandy2015/XYZLCU/tree/feature/0140-bounded-ax-observe) | 0.14.0-dev.2 | Debug 编译及专项验收通过，尚未正式发布或安装为稳定版本 |
+| [开发分支](https://github.com/brandy2015/XYZLCU/tree/feature/0140-bounded-async-path) | 0.14.0-dev.3 | Debug 编译及专项验收通过，尚未正式发布或安装为稳定版本 |
 | 平台 | macOS 13+ | arm64/x86_64 通用构建；已在 Apple Silicon 验证，未完成 Intel 真机运行验收 |
 
 ### 一、当前项目能力（正式版 0.13.0）
@@ -37,25 +37,25 @@ XYZLCU 是本地 macOS CLI/MCP 辅助功能控制器，不是通用远程桌面�
 
 每个智能体使用不同的会话名和实际窗口编号，仅释放自己建立的绑定。以下窗口编号占位符须替换为实际查询结果。
 
-\`\`\`sh
+```sh
 XYZLCU_SESSION=agent-a xyzlcu windows --app com.apple.TextEdit
 XYZLCU_SESSION=agent-a xyzlcu focus start --window-id ACTUAL_WINDOW_ID --no-border
 XYZLCU_SESSION=agent-a xyzlcu observe
 XYZLCU_SESSION=agent-a xyzlcu mcp-config
 XYZLCU_SESSION=agent-a xyzlcu focus stop
-\`\`\`
+```
 
 | CLI | 专用 MCP 工具 | 用途 |
 | --- | --- | --- |
-| \`focus status\` | \`focus_status\` | 查询当前绑定 |
-| \`observe\` | \`observe\` | 读取实时控件 |
-| \`file-panel\` | \`file_panel\` | 检查或操作已验证的附属面板 |
-| \`table-rows\` | \`table_rows\` | 原生表格分页、滚动或选中行 |
-| \`web-choice\` | \`web_choice\` | 组内精确选项及状态回读 |
-| \`range-control\` | \`range_control\` | 原生滑块查询或数值调整 |
-| \`press --async --ax-timeout-ms 250\` | \`press\`（\`async: true\`、\`ax_timeout_ms: 250\`） | 显式专注异步消息超时 |
-| \`worker-status TASK_UUID\` | \`worker_status\` | 查询最近保留的异步结果 |
-| \`worker-ack TASK_UUID --accept-uncertainty\` | CLI | 独立核对目标后确认不确定性；不代表成功或重试授权 |
+| `focus status` | `focus_status` | 查询当前绑定 |
+| `observe` | `observe` | 读取实时控件 |
+| `file-panel` | `file_panel` | 检查或操作已验证的附属面板 |
+| `table-rows` | `table_rows` | 原生表格分页、滚动或选中行 |
+| `web-choice` | `web_choice` | 组内精确选项及状态回读 |
+| `range-control` | `range_control` | 原生滑块查询或数值调整 |
+| `press --async --ax-timeout-ms 250` | `press`（`async: true`、`ax_timeout_ms: 250`） | 显式专注异步消息超时 |
+| `worker-status TASK_UUID` | `worker_status` | 查询最近保留的异步结果 |
+| `worker-ack TASK_UUID --accept-uncertainty` | CLI | 独立核对目标后确认不确定性；不代表成功或重试授权 |
 
 实际操作前应查阅能力表中对应文档和参数约束，不猜测 ID、不强制触发禁用控件、不抢占他人绑定，也不能把超时解释为操作未发生。
 
@@ -79,8 +79,9 @@ XYZLCU_SESSION=agent-a xyzlcu focus stop
 | 阶段 | 状态 | 范围及验收 |
 | --- | --- | --- |
 | MCP stdio 消息边界 | dev.1 已实现 | 每条 LF 消息 1 MiB 上限、16 KiB 分块；整行拒绝超限、非法 UTF-8 及不完整 EOF，恢复后续请求；120 项单元、1,000 条连续 Ping 通过。[专项报告](https://github.com/brandy2015/XYZLCU/blob/e5f3304e73943e39d183e1516196a950a5b18777/docs/validation/BOUNDED_MCP_FRAMING.md) |
-| AX 观察资源治理 | dev.2 已实现 | 单节点子项最多 256、内容发现 2,500、紧凑树 5,000；入队前去重，\`resourcePartial\` 标识不完整，禁止不完整结果报告未变化；122 项单元、宽树 9/9、焦点读取 9 通过/1 跳过。[专项报告](https://github.com/brandy2015/XYZLCU/blob/e5f3304e73943e39d183e1516196a950a5b18777/docs/validation/BOUNDED_AX_OBSERVATION.md) |
-| AX 写操作搜索预算及完整树 | 下一阶段 | 写操作搜索、异步路径解析、传统完整树有界执行；搜索不完整不得授权动作 |
+| AX 观察资源治理 | dev.2 已实现 | 单节点子项最多 256、内容发现 2,500、紧凑树 5,000；入队前去重，`resourcePartial` 标识不完整，禁止不完整结果报告未变化；122 项单元、宽树 9/9、焦点读取 9 通过/1 跳过。[专项报告](https://github.com/brandy2015/XYZLCU/blob/e5f3304e73943e39d183e1516196a950a5b18777/docs/validation/BOUNDED_AX_OBSERVATION.md) |
+| 异步 AX 路径预算 | dev.3 已实现 | 最多 20,000 个去重节点、每父节点 1,024 子项、64 层路径；工作进程逐级读取单个子节点。125 项单元、32 项多会话、4 项超宽视图检查通过，2 项指针检查跳过。[专项报告](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-async-path/docs/validation/BOUNDED_ASYNC_AX_PATH.md) |
+| 其余 AX 写操作搜索及完整树 | 下一阶段 | 初始目标搜索及传统完整树有界执行；搜索不完整不得授权动作 |
 | 全链路时间预算 | 规划中 | 分阶段截止、超时诊断和安全恢复，不承诺目标业务操作取消 |
 | 多智能体任务调度中心 | 规划中 | 会话队列、优先级、依赖、资源限额、派发前取消及未决结果 |
 | MCP 传输健壮性 | 规划中 | 守护进程 Socket 消息边界、慢速和不完整发送、参数校验及连接恢复 |
@@ -88,7 +89,7 @@ XYZLCU_SESSION=agent-a xyzlcu focus stop
 | 应用专用适配 | 规划中 | 动态网页表单、Safari/Finder/Xcode/Chrome 兼容性及提供方支持的语义重排 |
 | 资源和发行验收 | 规划中 | TSan、Instruments、长时间截图/MCP/AX 测试、Intel 真机、Developer ID 公证及签名更新校验 |
 
-开发分支目前只完成 Debug 专项验证，未完成新版本正式发行回归。详见[更新记录](CHANGELOG.md)及[开发分支更新记录](https://github.com/brandy2015/XYZLCU/blob/e5f3304e73943e39d183e1516196a950a5b18777/CHANGELOG.md)。
+开发分支目前只完成 Debug 专项验证，未完成新版本正式发行回归。详见[更新记录](CHANGELOG.md)及[开发分支更新记录](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-async-path/CHANGELOG.md)。
 
 ### 五、限制与长期路线
 
