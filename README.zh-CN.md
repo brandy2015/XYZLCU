@@ -1,6 +1,6 @@
 # XYZLCU
 
-[English](README.md) · [使用手册](docs/USER_GUIDE.zh-CN.md) · [本版说明](docs/RELEASE_NOTES_0.14.0.md) · [安全说明](SECURITY.md)
+[English](README.md) · [使用手册](docs/USER_GUIDE.zh-CN.md) · [本版说明](docs/RELEASE_NOTES_0.14.1.md) · [安全说明](SECURITY.md)
 
 XYZLCU 让终端或支持 MCP 的客户端操作一个 macOS 窗口，同时你可以在别的应用里继续用鼠标。专注模式通过所选窗口的辅助功能控件读取文字、编辑、点击和滚动。可选的紫青色跑边标出当前目标。需要 macOS 13 或更高版本。
 
@@ -8,11 +8,11 @@ XYZLCU 让终端或支持 MCP 的客户端操作一个 macOS 窗口，同时你�
 
 | 渠道 | 版本 | 当前状态 |
 | --- | --- | --- |
-| [正式发行](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.0) | 0.14.0 | 本次发行范围见验收报告；安装说明对应此版本 |
-| [开发分支](https://github.com/brandy2015/XYZLCU/tree/feature/0141-scheduler-stream) | 0.14.1-dev.3 | 本地流式跨批次调度、绑定固定与有限队列；Debug 已验收，未安装 |
+| [正式发行](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.1) | 0.14.1 | 通用 Release 与升级专项已验收；具体范围见发行报告 |
+| 后续开发 | 0.14.x | 系统常驻注册、持久跨批次队列、更多控件交互及长期验收待完善 |
 | 平台 | macOS 13+ | arm64/x86_64 通用构建；已在 Apple Silicon 验证，未完成 Intel 真机运行验收 |
 
-### 一、当前项目能力（正式版 0.14.0）
+### 一、当前项目能力（正式版 0.14.1）
 
 XYZLCU 是本地 macOS CLI/MCP 辅助功能控制器，不是通用远程桌面模拟器。具名专注会话通过语义 AX 控件操作，避免全局鼠标、键盘回退。一个会话绑定一个准确文档窗口；不同应用进程可以并行，同一应用进程的写操作保守串行。
 
@@ -67,6 +67,7 @@ XYZLCU_SESSION=agent-a xyzlcu focus stop
 | --- | --- |
 | [0.13.0 正式版回归](docs/validation/RELEASE_0.13.0.md) | 222 项通过、2 项外部桌面/鼠标活动检查跳过、0 失败（115 项 Swift 单元 + 107 项通过的集成检查）；CLI/MCP 安全回归另行通过 |
 | [0.14.0 发行验收](docs/validation/RELEASE_0.14.0.md) | 152 单元；22 组 GUI 专项最终覆盖 264 通过、17 跳过；自检与菜单失败已修复复测，详见报告（分阶段构建证据） |
+| [0.14.1 发行验收](docs/validation/RELEASE_0.14.1.md) | 157 单元、22 组 GUI 专项 293 通过，0 跳过、0 失败；实际签名旧版升级与回滚通过 |
 | [20 客户端并发](docs/validation/AGENT_TRANSACTION_STRESS.md) | 60 次认领、40 次验证写入，两个原生进程、四个窗口 |
 | [50 客户端压力](docs/validation/AGENT_SCALE_SOAK.md) | 39/39 检查；200 次认领（8 成功、192 拒绝）；400/400 独立回读写入、423 次明确忙碌拒绝、50/50 会话清理，压力阶段 45.20 秒 |
 | [50 客户端 CLI 延迟](docs/validation/AGENT_SCALE_SOAK.md) | P95：窗口认领 731.64 ms、文本写入 190.09 ms、状态查询 57.52 ms、释放 14.32 ms；含命令及竞争开销 |
@@ -103,7 +104,7 @@ XYZLCU_SESSION=agent-a xyzlcu focus stop
 | 应用专用适配 | 规划中 | 动态网页表单、Safari/Finder/Xcode/Chrome 兼容性及提供方支持的语义重排 |
 | 资源和发行验收 | 规划中 | TSan、Instruments、长时间截图/MCP/AX 测试、Intel 真机、Developer ID 公证及签名更新校验 |
 
-本版纳入 dev.1～12 已实现的有界搜索、传输及读取隔离、独立批次调度、优先级、DAG、自适应准入和元数据历史恢复。常驻任务中心、额外交互节奏和一般 IPC 取消仍未实现；见[发行验收](docs/validation/RELEASE_0.14.0.md)。
+0.14.0 纳入 dev.1～12 已实现的有界搜索、传输及读取隔离、独立批次调度、优先级、DAG、自适应准入和元数据历史恢复。常驻任务中心、额外交互节奏和一般 IPC 取消仍未实现；见[发行验收](docs/validation/RELEASE_0.14.0.md)。
 
 真人交互兼容性（P1）已列入[待开发清单](docs/TODO.md#待开发交互兼容性与操作节奏)：响应感知点按节奏、事件配对、应用级限速及受限时人工接管。尚未实现，不承诺规避反自动化限制。
 
@@ -121,9 +122,13 @@ XYZLCU_SESSION=agent-a xyzlcu focus stop
 
 > 请调用 XYZLCU 的 `focus_status` 工具，告诉我现在是否已经选中了一个窗口。
 
+## 0.14.1 本地多客户端调度服务
+
+显式运行 `xyzlcu schedule-service`，再由其他终端调用发行包中的 `python3 scheduler_client.py status`、`submit plan.json` 或 `stop`。提交计划须带唯一 batch_id；可选 interaction_interval_ms（0～5000）控制已验证精确文本写入后的同 PID 间隔。停止服务撤销等待批次，已取出的批次继续按原有规则执行；需要取消当前批次中未派发的任务时使用 schedule-cancel。队列仅在内存，禁止自动重放；详见[发行验收](docs/validation/RELEASE_0.14.1.md)。
+
 ## 安装与升级
 
-在仓库首页打开 **Releases → v0.14.0 → Assets**，将 `xyzlcu-v0.14.0-macos-universal.zip` 和 `SHA256SUMS` 下载到同一文件夹。安装包含 Apple 芯片和 Intel 芯片的通用二进制；Intel 真机运行待验收。安装时需要 Python 3。
+在仓库首页打开 **Releases → v0.14.1 → Assets**，将 `xyzlcu-v0.14.1-macos-universal.zip` 和 `SHA256SUMS` 下载到同一文件夹。安装包含 Apple 芯片和 Intel 芯片的通用二进制；Intel 真机运行待验收。安装时需要 Python 3。
 
 在存放这两个文件的文件夹打开终端，先校验安装包。
 
@@ -131,17 +136,17 @@ XYZLCU_SESSION=agent-a xyzlcu focus stop
 shasum -a 256 -c SHA256SUMS
 ```
 
-看到 `xyzlcu-v0.14.0-macos-universal.zip: OK` 后，再解压并安装。如果校验失败，从同一个版本页重新下载这两个文件。
+看到 `xyzlcu-v0.14.1-macos-universal.zip: OK` 后，再解压并安装。如果校验失败，从同一个版本页重新下载这两个文件。
 
 ```sh
-unzip xyzlcu-v0.14.0-macos-universal.zip
-cd xyzlcu-v0.14.0-macos-universal
+unzip xyzlcu-v0.14.1-macos-universal.zip
+cd xyzlcu-v0.14.1-macos-universal
 python3 install_pair.py --from-build .
 export PATH="$HOME/.local/bin:$PATH"
 xyzlcu --version
 ```
 
-看到 `xyzlcu 0.14.0` 即可开始使用。安装器会校验客户端和核心程序，并一起安装。`export` 在当前终端生效。若希望以后在 zsh 中也能直接输入 `xyzlcu`，把这行加入 `~/.zshrc` 一次即可，也可以用 `"$HOME/.local/bin/xyzlcu"` 运行。
+看到 `xyzlcu 0.14.1` 即可开始使用。安装器会校验客户端和核心程序，并一起安装。`export` 在当前终端生效。若希望以后在 zsh 中也能直接输入 `xyzlcu`，把这行加入 `~/.zshrc` 一次即可，也可以用 `"$HOME/.local/bin/xyzlcu"` 运行。
 
 升级时使用同一个安装器。需要恢复上一次完整安装时，在解压目录运行 `python3 install_pair.py --rollback`。升级或回退后，重新连接已打开的 MCP 会话。已在运行的守护进程也可能需要重启。
 

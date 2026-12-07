@@ -1,6 +1,6 @@
 # XYZLCU
 
-[简体中文](README.zh-CN.md) · [User guide](docs/USER_GUIDE.md) · [Release notes](docs/RELEASE_NOTES_0.14.0.md) · [Security](SECURITY.md)
+[简体中文](README.zh-CN.md) · [User guide](docs/USER_GUIDE.md) · [Release notes](docs/RELEASE_NOTES_0.14.1.md) · [Security](SECURITY.md)
 
 XYZLCU lets a terminal or a Model Context Protocol (MCP) client read and operate one macOS window while you use the mouse in another app. Focus mode uses the selected window's Accessibility controls for background edits, clicks and scrolling. An optional animated border shows which window is selected. Requires macOS 13 or later.
 
@@ -8,11 +8,11 @@ XYZLCU lets a terminal or a Model Context Protocol (MCP) client read and operate
 
 | Channel | Version | Status |
 | --- | --- | --- |
-| [Stable release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.0) | 0.14.0 | Release scope and evidence below; installation instructions target this version |
-| [Development](https://github.com/brandy2015/XYZLCU/tree/feature/0141-scheduler-stream) | 0.14.1-dev.3 | Local multi-batch stream scheduler, pinned binding and bounded queue; Debug validated, not installed |
+| [Stable release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.1) | 0.14.1 | Universal Release and upgrade checks passed; see release acceptance for scope |
+| Future development | 0.14.x | System service registration, persistent cross-batch queue, wider control coverage and long-run validation remain planned |
 | Platform | macOS 13+ | Universal arm64/x86_64 build; tested on Apple silicon, not Intel hardware |
 
-### What XYZLCU can do today (0.14.0)
+### What XYZLCU can do today (0.14.1)
 
 XYZLCU is a local macOS CLI/MCP accessibility controller, not a general remote desktop simulator. Named focus sessions use semantic AX operations instead of global mouse/keyboard injection. A session owns one exact document window; distinct application processes can execute concurrently, while writes within the same application process are conservatively serialized.
 
@@ -67,6 +67,7 @@ All figures are recorded fixture tests on Apple silicon, not production service 
 | --- | --- |
 | [0.13.0 release regression](docs/validation/RELEASE_0.13.0.md) | 222 passed, 2 external desktop/pointer checks skipped, 0 failed (115 Swift unit + 107 passing integration checks); CLI/MCP focus policy passed separately |
 | [0.14.0 release acceptance](docs/validation/RELEASE_0.14.0.md) | 152 unit tests; 22 GUI suites, 264 passing and 17 skipped checks after replacing the menu run; selftest and menu failures corrected/retested, see staged build evidence |
+| [0.14.1 release acceptance](docs/validation/RELEASE_0.14.1.md) | 157 unit tests, 293 GUI checks across 22 suites, zero skipped/failed in final suite runs; actual signed-pair upgrade/rollback passed |
 | [20-client contention](docs/validation/AGENT_TRANSACTION_STRESS.md) | 60 claims, 40 verified writes across two native processes/four windows |
 | [50-client bounded soak](docs/validation/AGENT_SCALE_SOAK.md) | 39/39 checks; 200 claims (8 admitted, 192 refused); 400/400 independently verified writes, 423 typed busy denials, 50/50 namespace cleanup, 45.20 s stress phase |
 | [50-client CLI latency](docs/validation/AGENT_SCALE_SOAK.md) | P95 focus start 731.64 ms, set-text 190.09 ms, status 57.52 ms, stop 14.32 ms; includes command overhead and contention |
@@ -104,7 +105,7 @@ The 50-client test is not 50 independent applications or a 24-hour soak. Recipie
 | App-specific adapters | Planned | Dynamic web forms, Safari/Finder/Xcode/Chrome compatibility, provider-supported semantic reordering |
 | Resource and release validation | Planned | TSan, Instruments, long-run capture/MCP/AX tests, Intel runtime verification, Developer ID notarization and signed update validation |
 
-This release includes the delivered dev.1–12 bounded searches, transport/read isolation, standalone batch scheduler, priority/DAG, adaptive admission and metadata history recovery. Resident scheduling, additional interaction pacing and general IPC cancellation remain unimplemented; see [release acceptance](docs/validation/RELEASE_0.14.0.md).
+0.14.0 included the delivered dev.1–12 bounded searches, transport/read isolation, standalone batch scheduler, priority/DAG, adaptive admission and metadata history recovery. Resident scheduling, additional interaction pacing and general IPC cancellation remain unimplemented; see [release acceptance](docs/validation/RELEASE_0.14.0.md).
 
 ### Boundaries and roadmap
 
@@ -120,9 +121,13 @@ If XYZLCU is already connected, you can check its status directly in the chat.
 
 > Call XYZLCU’s `focus_status` tool and tell me whether a window is already selected.
 
+## 0.14.1 local multi-client scheduler
+
+Explicitly run `xyzlcu schedule-service`; other terminals can use the bundled `python3 scheduler_client.py status`, `submit plan.json`, or `stop`. Plans require a unique batch_id. Optional interaction_interval_ms (0–5000) controls the same-PID delay after verified exact text replacement. Stop discards waiting batches, not the already-dequeued batch; use schedule-cancel for eligible pending tasks inside that batch. In-memory queue, no replay. See [release acceptance](docs/validation/RELEASE_0.14.1.md).
+
 ## Install or upgrade
 
-On the repository’s **Releases** page, open **v0.14.0 → Assets**. Download both `xyzlcu-v0.14.0-macos-universal.zip` and `SHA256SUMS` into the same folder. The ZIP contains Apple silicon and Intel binaries; Intel runtime verification is pending. You need Python 3 for installation.
+On the repository’s **Releases** page, open **v0.14.1 → Assets**. Download both `xyzlcu-v0.14.1-macos-universal.zip` and `SHA256SUMS` into the same folder. The ZIP contains Apple silicon and Intel binaries; Intel runtime verification is pending. You need Python 3 for installation.
 
 Open Terminal in the folder containing both downloads. Check the ZIP before extracting it.
 
@@ -130,17 +135,17 @@ Open Terminal in the folder containing both downloads. Check the ZIP before extr
 shasum -a 256 -c SHA256SUMS
 ```
 
-Continue when you see `xyzlcu-v0.14.0-macos-universal.zip: OK`. If the check fails, download both files from the same release again.
+Continue when you see `xyzlcu-v0.14.1-macos-universal.zip: OK`. If the check fails, download both files from the same release again.
 
 ```sh
-unzip xyzlcu-v0.14.0-macos-universal.zip
-cd xyzlcu-v0.14.0-macos-universal
+unzip xyzlcu-v0.14.1-macos-universal.zip
+cd xyzlcu-v0.14.1-macos-universal
 python3 install_pair.py --from-build .
 export PATH="$HOME/.local/bin:$PATH"
 xyzlcu --version
 ```
 
-The expected output is `xyzlcu 0.14.0`. The installer checks the client and core executables and installs them together. The `export` line applies to this terminal session. To use the short command in future zsh sessions, add that line once to `~/.zshrc`, or use `"$HOME/.local/bin/xyzlcu"` as the command.
+The expected output is `xyzlcu 0.14.1`. The installer checks the client and core executables and installs them together. The `export` line applies to this terminal session. To use the short command in future zsh sessions, add that line once to `~/.zshrc`, or use `"$HOME/.local/bin/xyzlcu"` as the command.
 
 Upgrading uses the same installer. To restore the previous complete installation, run `python3 install_pair.py --rollback` from the extracted folder. Reconnect existing MCP sessions after an upgrade or rollback. A running daemon may also need a restart.
 

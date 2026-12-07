@@ -18,6 +18,7 @@ public struct SchedulerPlan {
     public let timeoutMs: Int
     public let adaptive: Bool
     public let batchID: String?
+    public let interactionIntervalMs: Int
 
     public static func permits(_ argv: [String]) -> Bool {
         if ReadIsolationPolicy.accepts(argv) { return true }
@@ -43,7 +44,7 @@ public struct SchedulerPlan {
     public static func parse(_ data: Data) -> SchedulerPlan? {
         guard data.count <= inputLimit,
               let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-              Set(object.keys).isSubset(of: ["tasks", "slots", "timeout_ms", "resource_policy", "batch_id"]),
+              Set(object.keys).isSubset(of: ["tasks", "slots", "timeout_ms", "resource_policy", "batch_id", "interaction_interval_ms"]),
               let rows = object["tasks"] as? [[String: Any]], (1...taskLimit).contains(rows.count) else { return nil }
         func integer(_ key: String, default value: Int, range: ClosedRange<Int>) -> Int? {
             guard let raw = object[key] else { return value }
@@ -52,7 +53,8 @@ public struct SchedulerPlan {
             return i
         }
         guard let slots = integer("slots", default: 2, range: 1...4),
-              let timeout = integer("timeout_ms", default: 30_000, range: 100...120_000) else { return nil }
+              let timeout = integer("timeout_ms", default: 30_000, range: 100...120_000),
+              let interval = integer("interaction_interval_ms", default: 0, range: 0...5_000) else { return nil }
         var batchID: String?
         if let raw = object["batch_id"] {
             guard let id = raw as? String, AgentSessionPolicy.validName(id) else { return nil }
@@ -85,7 +87,7 @@ public struct SchedulerPlan {
             }
             tasks.append(.init(id: id, session: session, argv: argv, priority: priority, dependsOn: dependencies))
         }
-        let plan = SchedulerPlan(tasks: tasks, slots: slots, timeoutMs: timeout, adaptive: adaptive, batchID: batchID)
+        let plan = SchedulerPlan(tasks: tasks, slots: slots, timeoutMs: timeout, adaptive: adaptive, batchID: batchID, interactionIntervalMs: interval)
         guard plan.graph() != nil else { return nil }
         return plan
     }

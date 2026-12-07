@@ -4,6 +4,7 @@ import argparse
 import ctypes
 import fcntl
 import filecmp
+import json
 import os
 from pathlib import Path
 import re
@@ -56,6 +57,7 @@ def check_versions(staged):
         versions = {v.decode("ascii") for v in re.findall(rb'\{"v":"([\w.+-]+)","proto":2,"argv":\[', client_bytes)}
     if versions != {core_version}:
         raise ValueError(f"release version mismatch: client {sorted(versions)}, core {core_version}")
+    return core_version
 
 
 def verify(staged, installed):
@@ -79,7 +81,40 @@ def verify(staged, installed):
             except ValueError as error:
                 raise ValueError(f"signing identity changed for {name}; rebuild with the installed "
                                  f"XYZLCU_CODESIGN_IDENTITY before upgrading ({error})") from error
-    check_versions(staged)
+    return check_versions(staged)
+
+
+def guard_scheduler_downgrade(version, state_root):
+    # Pre-0.14.1 schedulers cannot recognize archived IDs or cancelled
+    # journal states. Refuse downgrade when incompatible state is present.
+    # Do not mutate, delete or migrate the user's history.
+    if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+        return
+    if tuple(map(int, version.split("."))) >= (0, 14, 1):
+        return
+    for directory in ("scheduler-history", "scheduler-archive"):
+        path = state_root / directory
+        if not path.exists():
+            continue
+        if path.is_symlink() or not path.is_dir():
+            raise ValueError("scheduler state directory cannot be verified for downgrade")
+        for index, record in enumerate(path.iterdir()):
+            if index >= 256:
+                raise ValueError("scheduler history enumeration exceeds downgrade budget")
+            if record.name.endswith(".json"):
+                if directory == "scheduler-archive":
+                    raise ValueError("downgrade blocked: archived scheduler IDs require migration")
+                if record.is_symlink() or not record.is_file() or record.stat().st_size > 65536:
+                    raise ValueError("scheduler history cannot be verified for downgrade")
+                obj = json.loads(record.read_bytes())
+                if not isinstance(obj, dict) or not isinstance(obj.get("tasks"), list) or not all(
+                    isinstance(task, dict) for task in obj["tasks"]
+                ):
+                    raise ValueError("scheduler history cannot be verified for downgrade")
+                if obj.get("cancelRequestedAt") is not None or any(
+                    task.get("state") == "not_started_cancelled" for task in obj["tasks"]
+                ):
+                    raise ValueError("downgrade blocked: cancelled scheduler records require migration")
 
 
 def link_snapshot(source, dest):
@@ -136,7 +171,9 @@ def publish(source, bin_dir, private, rollback):
         candidate.mkdir(mode=0o700)
         for name in NAMES:
             shutil.copy2(source / name, candidate / name)
-        verify(candidate, active if active.exists() else bin_dir)
+        target_version = verify(candidate, active if active.exists() else bin_dir)
+        if bin_dir == (Path.home() / ".local/bin").resolve():
+            guard_scheduler_downgrade(target_version, Path.home() / ".xyzlcu")
 
         if not active.exists():
             # Redirect legacy public entries one at a time to the SAME inodes.

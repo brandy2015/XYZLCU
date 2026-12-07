@@ -47,6 +47,17 @@ final class SchedulerPlanTests: XCTestCase {
         XCTAssertEqual(SchedulerPlan.nextIndex(pids:pids,pending:[1,3,4],active:[10,20],blocked:[]),3)
         XCTAssertNil(SchedulerPlan.nextIndex(pids:pids,pending:[1,4],active:[10],blocked:[20]))
     }
+    func testInteractionIntervalValidation() throws {
+        let tasks = [["id":"a","session":"agent-a","argv":["value"]]] as [[String: Any]]
+        func parse(_ value: Any) throws -> SchedulerPlan? {
+            SchedulerPlan.parse(try JSONSerialization.data(withJSONObject:["tasks":tasks,"interaction_interval_ms":value]))
+        }
+        XCTAssertEqual(try parse(0)?.interactionIntervalMs,0)
+        XCTAssertEqual(try parse(250)?.interactionIntervalMs,250)
+        XCTAssertEqual(try parse(5000)?.interactionIntervalMs,5000)
+        for value: Any in [-1,5001,true,1.5,"250"] { XCTAssertNil(try parse(value)) }
+    }
+
     func testPriorityAndExplicitDependencies() throws {
         let rows: [[String: Any]] = [
             ["id":"a","session":"agent-a","argv":["value"],"priority":0],

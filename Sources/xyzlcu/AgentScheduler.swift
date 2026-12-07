@@ -152,6 +152,7 @@ func executeSchedulerPlan(_ plan: SchedulerPlan, pinned: [SchedulerPinnedBinding
     let journal = try plan.batchID.map { try SchedulerJournal(id: $0, plan: plan, pids: pids, windows: bindings.map(\.windowId)) }
     var pending = Array(plan.tasks.indices), running: [ScheduledChild] = []
     var completed = Set<Int>(), failed = Set<Int>()
+    var nextInteraction: [Int32: Int64] = [:]
     var results = [[String: Any]?](repeating: nil, count: plan.tasks.count)
     let monitor = plan.adaptive ? SchedulerResourceMonitor(ceiling: plan.slots) : nil
     var peak = 0
@@ -203,7 +204,12 @@ func executeSchedulerPlan(_ plan: SchedulerPlan, pinned: [SchedulerPinnedBinding
             row["finishedMs"] = (SocketExchangeBudget.monotonicMilliseconds() ?? end) - now
             if complete { row["exitCode"] = (status >> 8) & 0xff; row["result"] = payload }
             try journal?.transition(i, state: succeeded ? "completed" : "failed_or_uncertain", workerPID: child.pid)
-            if succeeded { completed.insert(i) } else { failed.insert(i) }
+            if succeeded {
+                completed.insert(i)
+                if plan.tasks[i].argv.first == "set-text" {
+                    nextInteraction[pids[i]] = (SocketExchangeBudget.monotonicMilliseconds() ?? end) + Int64(plan.interactionIntervalMs)
+                }
+            } else { failed.insert(i) }
             results[i] = row
         }
         running = remaining
@@ -233,7 +239,10 @@ func executeSchedulerPlan(_ plan: SchedulerPlan, pinned: [SchedulerPinnedBinding
         if let last = lastPressureTick { backpressureMs += max(0, tick - last) }
         lastPressureTick = waiting && running.count >= admission && admission < plan.slots ? tick : nil
         while running.count < admission,
-              let i = graph.nextReady(pending: pending, completed: completed) {
+              let eligibleAt = SocketExchangeBudget.monotonicMilliseconds(),
+              let i = graph.nextReady(pending: pending.filter {
+                  (nextInteraction[pids[$0]] ?? 0) <= eligibleAt
+              }, completed: completed) {
             guard let current = SocketExchangeBudget.monotonicMilliseconds(), current < end,
                   running.count < (monitor?.admission(at: current) ?? plan.slots) else { break }
             // Persist intent BEFORE spawn; if persistence fails, stop
@@ -263,6 +272,7 @@ func executeSchedulerPlan(_ plan: SchedulerPlan, pinned: [SchedulerPinnedBinding
     var resource = monitor?.report() ?? ["mode":"fixed", "minSlots":plan.slots, "maxSlots":plan.slots, "finalSlots":plan.slots]
     resource["backpressureMs"] = backpressureMs
     resource["perPIDLimit"] = 1
+    resource["interactionIntervalMs"] = plan.interactionIntervalMs
     try journal?.finish()
     var response: [String: Any] = ["ok": succeeded, "peakWorkers": peak, "slots": plan.slots, "resource":resource, "results": rows]
     if let id = plan.batchID { response["batch_id"] = id }

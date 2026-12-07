@@ -17,7 +17,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define VERSION "0.14.1-dev.3"
+#define VERSION "0.14.1"
 #define REQUEST_MAX (16U * 1024U * 1024U)
 #define REPLY_MAX (128U * 1024U * 1024U)
 // 和 main.swift 里的 forwardedEnv 保持一致
@@ -198,7 +198,7 @@ int main(int argc, char **argv) {
     const char *daemonSetting = getenv("XYZLCU_DAEMON");
     if (isolate && (getenv("XYZLCU_SESSION") != NULL || (daemonSetting && strcmp(daemonSetting, "0") == 0)))
         return read_isolation_unavailable();
-    if (argc >= 2 && (!strcmp(argv[1], "schedule") || !strcmp(argv[1], "schedule-serve") || !strcmp(argv[1], "schedule-status") || !strcmp(argv[1], "schedule-history") || !strcmp(argv[1], "schedule-recover") || !strcmp(argv[1], "schedule-watch") || !strcmp(argv[1], "schedule-cancel") || !strcmp(argv[1], "schedule-archive") || !strcmp(argv[1], "schedule-archive-history"))) { unsetenv("XYZLCU_CORE"); exec_core(); }
+    if (argc >= 2 && (!strcmp(argv[1], "schedule") || !strcmp(argv[1], "schedule-serve") || !strcmp(argv[1], "schedule-service") || !strcmp(argv[1], "schedule-status") || !strcmp(argv[1], "schedule-history") || !strcmp(argv[1], "schedule-recover") || !strcmp(argv[1], "schedule-watch") || !strcmp(argv[1], "schedule-cancel") || !strcmp(argv[1], "schedule-archive") || !strcmp(argv[1], "schedule-archive-history"))) { unsetenv("XYZLCU_CORE"); exec_core(); }
     // Named agents use the adjacent core and their independent MCP process.
     // Never forward a named request to a shared or old daemon.
     if (getenv("XYZLCU_SESSION") != NULL) { unsetenv("XYZLCU_CORE"); exec_core(); }

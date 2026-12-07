@@ -145,6 +145,20 @@ def main():
         assert not (signed / NAMES[0]).is_symlink()
         assert (signed / NAMES[0]).read_bytes() == Path("/bin/ls").read_bytes()
 
+        state = root / "scheduler state"
+        history = state / "scheduler-history"
+        archive = state / "scheduler-archive"
+        history.mkdir(parents=True); archive.mkdir()
+        installer.guard_scheduler_downgrade("0.14.0", state)
+        record = history / "batch.json"
+        record.write_text('{"tasks":[{"state":"not_started_cancelled"}]}')
+        expect_failure(lambda: installer.guard_scheduler_downgrade("0.14.0", state), "downgrade blocked")
+        installer.guard_scheduler_downgrade("0.14.1", state)
+        record.unlink()
+        (archive / "batch.json").write_text("{}")
+        expect_failure(lambda: installer.guard_scheduler_downgrade("0.14.0", state), "archived scheduler IDs")
+        assert (archive / "batch.json").read_text() == "{}"
+
         real = root / "real bin"
         installer.install(ROOT / "build", real)
         exported = Path(json.loads(run(real / "xyzlcu", "mcp-config"))["mcpServers"]["xyzlcu"]["command"])

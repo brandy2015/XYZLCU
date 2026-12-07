@@ -1,10 +1,19 @@
 # Changelog
 
-This release targets **0.14.0** for macOS 13 and later. Earlier entries document behavior and migration history. For installation, checksums and first use, start with the [0.14.0 release notes](docs/RELEASE_NOTES_0.14.0.md) or the [中文入门说明](README.zh-CN.md).
+This release targets **0.14.1** for macOS 13 and later. Earlier entries document behavior and migration history. For installation, checksums and first use, start with the [0.14.1 release notes](docs/RELEASE_NOTES_0.14.1.md) or the [中文入门说明](README.zh-CN.md).
 
 If you are returning from 0.8.x to operate one window, start with the ordinary `windows` and `focus` commands in the [user guide](docs/USER_GUIDE.md). The strict identity protocol and the explicitly selected practical screenshot interface have their own requirements.
 
-## Unreleased — 0.14.1-dev.3
+## 0.14.1 — 2026-12-07
+
+- Ship dev.1–3 monitoring, cancellation, archive and local stream scheduling features.
+- Add explicit standalone schedule-service on an owned private Unix socket. Same-account clients share a bounded FIFO; one active batch, eight waiting, 128 accepted IDs. Bound each connection's input/output and reject duplicate IDs/overflow. Stop discards waiting batches without forcibly terminating the active batch. No automatic service restart or replay.
+- Optional interaction_interval_ms (0…5000, default 0) delays subsequent same-PID dispatch after verified set-text completion. No new click simulation or platform-restriction bypass.
+- Include a local Python service client and default-install numeric stable downgrade guard for archived IDs/cancelled records. Existing older binaries cannot enforce this guard.
+- Universal ad-hoc signed pair. 157 unit tests, 293 GUI checks across 22 suites with zero skips/failures in final runs, 50 transport/routing, 110 selftest and 68 structured assertions. Actual signed 0.14.0/0.14.1 upgrade/rollback validated in an isolated prefix. Initial test failures retained in the acceptance report.
+- Not a launchd-installed service, persistent cross-batch queue, general click pacing or full downgrade migration. See docs/validation/RELEASE_0.14.1.md.
+
+### Development history — 0.14.1-dev.3
 
 - Add explicit local schedule-serve NDJSON supervisor. One active batch, up to eight waiting batches, 128 accepted IDs per stream and a 120-second cooperative queue-age limit. Existing scheduler handles execution; accepted plans stay in memory and require batch_id.
 - Snapshot each named binding before acceptance, then verify original focus UUID, PID, window and process birth before execution. No silent rebinding. FIFO across batches; existing DAG and resource policy within a batch. Halt pending work on unsuccessful batch/uncertainty; no replay.

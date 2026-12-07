@@ -324,3 +324,6 @@ def check_scheduler(core, env, work, names, first, second, command, state, refre
 
     from scheduler_stream_fixture_checks import check_stream
     check_stream(core, env, work, names, second, command, state, refresh_second, row)
+
+    from scheduler_service_fixture_checks import check_service
+    check_service(core, env, work, names, command, state, refresh_second, row)
