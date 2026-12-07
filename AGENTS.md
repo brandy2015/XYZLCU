@@ -45,3 +45,6 @@ For each implemented capability or release milestone, update both README.md and 
 
 
 0.14.0-dev.5 extends bounded complete child reads to focused native popup selection. A budget refusal during menu discovery may follow an already-dispatched open; inspect the popup and its worker receipt before further actions. Do not bypass activity protection. Native selection acceptance remains outstanding; see docs/validation/BOUNDED_SCOPED_POPUP_SEARCH.md.
+
+
+0.14.0-dev.6 bounds focused scroll and scroll-to target and area discovery. Both requested scrollbar axes must be planned before dispatch; a missing settable axis refuses the plan. Per-axis identity and value readback are checked. A later refusal may follow an earlier successful scroll or axis write; do not retry uncertain work or claim rollback. Scroll-to uses provider-reported visibility, not screenshot evidence; named sessions still do not use keyboard focus fallback. See docs/validation/BOUNDED_SCOPED_SCROLL_SEARCH.md.

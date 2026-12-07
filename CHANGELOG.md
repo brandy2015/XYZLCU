@@ -4,7 +4,14 @@ This release targets **0.13.0** for macOS 13 and later. Earlier entries document
 
 If you are returning from 0.8.x to operate one window, start with the ordinary `windows` and `focus` commands in the [user guide](docs/USER_GUIDE.md). The strict identity protocol and the explicitly selected practical screenshot interface have their own requirements.
 
-## Unreleased — 0.14.0-dev.5
+## Unreleased — 0.14.0-dev.6
+
+- Bound focused scroll/scroll-to target discovery, full area discovery and coordinate hit fallback. Reuse complete child slices and ordinal search budgets; retain legacy unfocused search routes.
+- Preflight requested scrollbar axes, reject nonfinite/invalid value plans, recheck window and live scrollbar before writing, and stop on uncertain provider outcomes or readback. A write already sent cannot be rolled back. Inspect before retrying.
+- Check AXScrollToVisible capability before dispatch, avoid a write when the target is already visible, and retain the existing permitted AX focus fallback for non-named sessions.
+- 132 unit tests and 29 isolated integration checks passed (8 scroll, 8 press, 6 popup-boundary, 7 native popup selection); CLI/MCP focus policy passed separately. The dev.5 native menu selection blocker was not reproduced in the fresh fixture. See docs/validation/BOUNDED_SCOPED_SCROLL_SEARCH.md.
+
+### Development history — 0.14.0-dev.5
 
 - Bound focused native popup candidate discovery, window menu discovery, explicitly associated menu children and exact item enumeration. Required metadata/child reads fail closed; a failure after opening may leave the popup open.
 - 129 unit tests and 6 boundary integration checks passed; actual native option switch refused by existing input activity protection (4 passed, 1 skipped, 1 failed in that separate run). Not a release candidate ready for installation. See docs/validation/BOUNDED_SCOPED_POPUP_SEARCH.md.

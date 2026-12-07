@@ -20,6 +20,7 @@ final class FixtureCard: NSView {
 }
 
 final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, NSTableViewDataSource, NSTableViewDelegate {
+    var fixtureScroll: NSScrollView?
     var fixturePopup: NSPopUpButton?
     var popupCallbacks = 0
     var sliders: [NSSlider] = []
@@ -170,6 +171,7 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
             "interruptedPressCount": interruptedPressCount,
             "tableSelectedIndices": fixtureTable.map { Array($0.selectedRowIndexes) } ?? [],
             "tableCallbacks": tableCallbacks,
+            "scrollOriginY": fixtureScroll?.contentView.bounds.origin.y ?? 0,
             "popupValue": fixturePopup?.titleOfSelectedItem ?? "", "popupCallbacks": popupCallbacks,
             "sliderValues": sliders.map { $0.doubleValue }, "sliderCallbacks": sliderCallbacks,
             "webSelection": webSelection, "webSelectionCount": webSelectionCount, "webToggleCount": webToggleCount,
@@ -358,6 +360,7 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
             }
             scroll.documentView = document
             scroll.hasVerticalScroller = true
+            fixtureScroll = scroll
             windows[0].setContentSize(NSSize(width: 740, height: 320))
             windows[0].contentView?.addSubview(scroll)
         case "open-file-panel":
