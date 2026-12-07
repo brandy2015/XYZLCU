@@ -17,6 +17,24 @@ final class ReadIsolationPolicyTests: XCTestCase {
         }
     }
 
+    func testAdditionalReadGrammars() {
+        for argv in [
+            ["find", "--role", "AXButton", "--all", "--limit", "2"],
+            ["find", "--pid", "42", "--title", "text"],
+            ["value"], ["value", "--role", "AXTextField"], ["value", "--id", "field"],
+            ["wait", "--role", "AXButton", "--gone", "--timeout", "0"]
+        ] { XCTAssertTrue(ReadIsolationPolicy.accepts(argv), "\(argv)") }
+        for argv in [
+            ["find", "--menu", "--title", "File"], ["find"],
+            ["value", "--ref", "1"], ["value", "--title", "x", "--id", "y"],
+            ["wait", "1000"], ["wait", "--gone"],
+            ["find", "--pid", "42", "--app", "x", "--title", "y"],
+            ["find", "--pid", "42", "x", "--role", "AXButton"],
+            ["find", "--title", "x\u{0}--no-lock"],
+            ["wait-text", "x", "--window", "a", "--window-title", "b"]
+        ] { XCTAssertFalse(ReadIsolationPolicy.accepts(argv), "\(argv)") }
+    }
+
     func testBudgetBoundaries() {
         XCTAssertEqual(ReadIsolationPolicy.milliseconds("100"), 100)
         XCTAssertEqual(ReadIsolationPolicy.milliseconds("10000"), 10_000)

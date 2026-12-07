@@ -17,7 +17,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define VERSION "0.14.0-dev.8.4"
+#define VERSION "0.14.0-dev.8.5"
 #define REQUEST_MAX (16U * 1024U * 1024U)
 #define REPLY_MAX (128U * 1024U * 1024U)
 // 和 main.swift 里的 forwardedEnv 保持一致
@@ -190,7 +190,11 @@ int main(int argc, char **argv) {
         printf("xyzlcu-client %s\n", VERSION);
         return 0;
     }
-    const int isolate = argc >= 2 && strcmp(argv[1], "wait-text") == 0 && getenv("XYZLCU_READ_ISOLATION_MS") != NULL;
+    int verb_index = 1;
+    while (verb_index < argc && (!strcmp(argv[verb_index], "--hold") || !strcmp(argv[verb_index], "--delay"))) verb_index += 2;
+    const char *verb = verb_index < argc ? argv[verb_index] : "";
+    const int isolate = getenv("XYZLCU_READ_ISOLATION_MS") != NULL &&
+        (!strcmp(verb, "wait-text") || !strcmp(verb, "find") || !strcmp(verb, "value") || !strcmp(verb, "wait"));
     const char *daemonSetting = getenv("XYZLCU_DAEMON");
     if (isolate && (getenv("XYZLCU_SESSION") != NULL || (daemonSetting && strcmp(daemonSetting, "0") == 0)))
         return read_isolation_unavailable();

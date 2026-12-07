@@ -9,7 +9,7 @@ XYZLCU lets a terminal or a Model Context Protocol (MCP) client read and operate
 | Channel | Version | Status |
 | --- | --- | --- |
 | [Stable release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.13.0) | 0.13.0 | Published; use this for production and installation instructions below |
-| [Development](https://github.com/brandy2015/XYZLCU/tree/feature/0140-isolated-wait-text) | 0.14.0-dev.8.4 | Debug unit, transport and native stalled-reader isolation passed; release rebuild and full acceptance outstanding |
+| [Development](https://github.com/brandy2015/XYZLCU/tree/feature/0140-isolated-read-routes) | 0.14.0-dev.8.5 | Debug unit and isolated read/transport/GUI regression passed; Release rebuild and full acceptance outstanding |
 | Platform | macOS 13+ | Universal arm64/x86_64 build; tested on Apple silicon, not Intel hardware |
 
 ### What XYZLCU can do today (stable 0.13.0)
@@ -90,6 +90,7 @@ The 50-client test is not 50 independent applications or a 24-hour soak. Recipie
 | Remaining AX mutation dispatch | dev.8.2 candidate | All direct AX action/value calls in core route through pre-dispatch deadline wrappers; explicit unsupported only for optional fallback, no PID-to-paste replay, paired releases remain policy-checked. 138 unit tests, 25 transport checks on Debug and Release, 20-client stress passed. [Report](https://github.com/brandy2015/XYZLCU/blob/feature/0140-remaining-ax-dispatch/docs/validation/REMAINING_AX_DISPATCH.md) |
 | Deep observation and search budgets | dev.8.3 candidate | Bounded deep search/text presence, window resolution, coordinate fallback and fingerprint sampling; incomplete search cannot prove absence. 138 unit, 25 transport and 76 GUI checks passed. [Report](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-deep-observation/docs/validation/BOUNDED_DEEP_OBSERVATION.md) |
 | Opt-in isolated focused wait-text | dev.8.4 candidate | Standalone daemon read in a disposable subprocess, 100...10000 ms budget and 1 MiB combined output cap. Actual 600 ms stalled-provider test returned in 606.59 ms; next version query 53.11 ms. [Report](https://github.com/brandy2015/XYZLCU/blob/feature/0140-isolated-wait-text/docs/validation/ISOLATED_WAIT_TEXT.md) |
+| Additional isolated read routes | dev.8.5 candidate | Explicit focused find, value and selector wait use the same bounded read worker. No cached references or menu scope. 141 unit, 50 transport/routing and 33 GUI checks passed, one pointer skip. [Report](https://github.com/brandy2015/XYZLCU/blob/feature/0140-isolated-read-routes/docs/validation/ISOLATED_READ_ROUTES.md) |
 | End-to-end execution budgets | Planned | Deadline-aware phases, timeout diagnostics and safe recovery; no provider cancellation guarantee |
 | Task scheduler | Planned | Per-agent queue, priority, dependencies, resource limits, cancellation before dispatch and uncertain outcome handling |
 | MCP transport hardening | Planned | Daemon socket framing, slow/incomplete sender handling and schema/connection recovery |
@@ -97,7 +98,7 @@ The 50-client test is not 50 independent applications or a 24-hour soak. Recipie
 | App-specific adapters | Planned | Dynamic web forms, Safari/Finder/Xcode/Chrome compatibility, provider-supported semantic reordering |
 | Resource and release validation | Planned | TSan, Instruments, long-run capture/MCP/AX tests, Intel runtime verification, Developer ID notarization and signed update validation |
 
-dev.8.4 adds opt-in focused wait-text process isolation using XYZLCU_READ_ISOLATION_MS=100...10000 with a current daemon. This is not general IPC or write cancellation. Direct/named sessions and unavailable or older daemons refuse this opt-in rather than falling back. See [validation](https://github.com/brandy2015/XYZLCU/blob/feature/0140-isolated-wait-text/docs/validation/ISOLATED_WAIT_TEXT.md) and [development changelog](https://github.com/brandy2015/XYZLCU/blob/feature/0140-isolated-wait-text/CHANGELOG.md). Stable 0.13.0 is unchanged.
+dev.8.5 expands opt-in XYZLCU_READ_ISOLATION_MS=100...10000 through a current daemon to focused wait-text, find, value and selector wait. Numeric wait, cached refs, menu queries and scope bypass are refused in isolation mode. Stateful observation snapshots and compact AX references are not isolated. Direct/named sessions and unavailable or older daemons refuse these explicit isolation requests. See [validation](https://github.com/brandy2015/XYZLCU/blob/feature/0140-isolated-read-routes/docs/validation/ISOLATED_READ_ROUTES.md) and [development changelog](https://github.com/brandy2015/XYZLCU/blob/feature/0140-isolated-read-routes/CHANGELOG.md). Stable 0.13.0 is unchanged.
 
 ### Boundaries and roadmap
 

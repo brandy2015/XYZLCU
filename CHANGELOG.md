@@ -4,7 +4,14 @@ This release targets **0.13.0** for macOS 13 and later. Earlier entries document
 
 If you are returning from 0.8.x to operate one window, start with the ordinary `windows` and `focus` commands in the [user guide](docs/USER_GUIDE.md). The strict identity protocol and the explicitly selected practical screenshot interface have their own requirements.
 
-## Unreleased — 0.14.0-dev.8.4
+## Unreleased — 0.14.0-dev.8.5
+
+- Expand opt-in focused read process isolation to find, value and selector-based wait, alongside wait-text. Reject reference/cache access, menu queries, numeric sleep, ambiguous selectors and embedded NUL arguments in the restricted worker grammar. Carry only the command budget from the request environment.
+- Isolated searches refuse uncertain window ownership, isolated value reads reject incomplete value/selected-text metadata, and isolated waits cannot establish absence from an unavailable target. Direct and incompatible daemon fallback remain prohibited for the four opted-in routes across C/Swift CLI and MCP.
+- Final Debug: 141 unit, 25 transport/command, 25 isolation routing and 33 GUI checks passed, one external pointer check skipped, no failures. Four native blocked-read routes returned around 605–607 ms for a 600 ms budget; subsequent daemon version queries took 3.71–30.97 ms in that sample. The value case exercises its selector lookup, not a separately stalled value getter.
+- Stateful observation snapshots/compact AX references, general IPC, concurrent dispatcher and writes are outside this isolation implementation. No Release rebuild or production installation. See docs/validation/ISOLATED_READ_ROUTES.md.
+
+### Development history — 0.14.0-dev.8.4
 
 - Add opt-in standalone focused wait-text isolation through the current daemon, configured by XYZLCU_READ_ISOLATION_MS (100...10000). Spawn only a restricted read grammar, inherit deadline and original binding, cap combined stdout/stderr at 1 MiB, discard expired or incomplete results.
 - On timeout, signal only the exact unreaped disposable reader; do not signal target apps or write workers. Reject a new reader while the previous child remains unreaped. No global input or mutation fallback.

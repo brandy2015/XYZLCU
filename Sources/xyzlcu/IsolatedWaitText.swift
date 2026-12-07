@@ -29,7 +29,7 @@ func isolatedReadBindingMatches(_ lock: LockInfo?, session: String, pid: String,
 }
 
 /// Opt-in bounded process isolation, only for the standalone focused
-/// wait-text grammar. Never use for a mutation or a command with cached refs.
+/// read grammar. Never use for a mutation or a command with cached refs.
 func isolatedWaitText(_ argv: [String], timeoutRaw: String) -> RunResult {
     reapIsolatedReadWorker()
     guard pendingReadWorker == nil else {
@@ -37,7 +37,7 @@ func isolatedWaitText(_ argv: [String], timeoutRaw: String) -> RunResult {
     }
     guard let timeout = ReadIsolationPolicy.milliseconds(timeoutRaw),
           ReadIsolationPolicy.accepts(argv) else {
-        return readIsolationError("READ_ISOLATION_ARGUMENT", "Isolation requires a standalone wait-text request and integer 100...10000 ms.", code: 4)
+        return readIsolationError("READ_ISOLATION_ARGUMENT", "Isolation requires a supported standalone read request and integer 100...10000 ms.", code: 4)
     }
     guard !volatileLockFailure, let lock = readLock(), let session = lock.focusSession,
           let birth = lock.processStart, !lock.unsafe else {
@@ -82,8 +82,9 @@ func isolatedWaitText(_ argv: [String], timeoutRaw: String) -> RunResult {
     // Preserve the daemon's environment for TCC attribution, but rebuild
     // XYZLCU settings from the request allowlist, not arbitrary wire keys.
     var environment = ProcessInfo.processInfo.environment.filter { !$0.key.hasPrefix("XYZLCU_") }
-    for key in forwardedEnv where key != "XYZLCU_READ_ISOLATION_MS" {
-        environment[key] = envOverlay[key]
+    if let raw = envOverlay["XYZLCU_COMMAND_TIMEOUT_MS"],
+       !raw.utf8.contains(0), raw.utf8.count <= 16 {
+        environment["XYZLCU_COMMAND_TIMEOUT_MS"] = raw
     }
     environment["XYZLCU_SOCKET"] = socketPath()
     environment["XYZLCU_DAEMON"] = "0"
@@ -136,7 +137,7 @@ func isolatedWaitText(_ argv: [String], timeoutRaw: String) -> RunResult {
     }
     while true {
         guard let current = SocketExchangeBudget.monotonicMilliseconds(), current < end else {
-            return abandon("READ_WORKER_DEADLINE_EXPIRED", "Isolated reader exceeded its budget; no text result published. Target application was not terminated.")
+            return abandon("READ_WORKER_DEADLINE_EXPIRED", "Isolated reader exceeded its budget; no read result published. Target application was not terminated.")
         }
         guard drain(outPipe[0], data: &output, eof: &outEOF, remaining: limit - output.count - errors.count),
               drain(errPipe[0], data: &errors, eof: &errEOF, remaining: limit - output.count - errors.count) else {

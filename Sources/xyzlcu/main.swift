@@ -773,7 +773,12 @@ func axFind(_ appName: String?, _ query: Query, in target: BGTarget? = nil,
     while head < queue.count {
         try checkCommandDeadline()
         let el = queue[head]; head += 1; visited += 1
-        if let target, !sameWindow(el, target) { continue }
+        if let target, !sameWindow(el, target) {
+            if ProcessInfo.processInfo.environment["XYZLCU_READ_WORKER_SESSION"] != nil {
+                try fail("Isolated AX search ownership unavailable; result incomplete.", code: 5)
+            }
+            continue
+        }
         guard let vals = axValues(el, findAttrs), let role = axs(clean(vals[0])) else {
             try fail("AX find metadata unavailable; search incomplete.", code: 5)
         }
@@ -3667,7 +3672,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
             XYZLCU_PNG=imageio 用系统 PNG 编码器；XYZLCU_PNG_LEVEL 压缩级别 1–9（默认 1）
             XYZLCU_CONNECT_WAIT_MS 守护进程正在启动时最多等多久（默认 3000）；XYZLCU_CORE 客户端调用的主程序路径
 """
-let version = "0.14.0-dev.8.4"
+let version = "0.14.0-dev.8.5"
 var inBatch = false
 let startedAt = Date()
 
@@ -3708,8 +3713,8 @@ func execute(_ argv: [String]) throws {
     observedContention = false; assertNoContention = false; actionProducesVerification = false
     try checkCommandDeadline()
     let verb = commandVerb(argv)
-    if verb == "wait-text", envv("XYZLCU_READ_ISOLATION_MS") != nil {
-        throw XErr(msg: "Explicit read isolation requires a current daemon and standalone wait-text; no local or batch fallback.",
+    if let verb, ReadIsolationPolicy.commands.contains(verb), envv("XYZLCU_READ_ISOLATION_MS") != nil {
+        throw XErr(msg: "Explicit read isolation requires a current daemon and a supported standalone read; no local or batch fallback.",
                    code: 6, policyCode: "READ_ISOLATION_UNAVAILABLE")
     }
     let changesLock = verb == "unlock" || (verb == "lock" && argv != ["lock", "--status"]) ||
@@ -4422,8 +4427,16 @@ case "value":
     try need(1, "value \"App\" [--role R] [--title T|--id I] [--window 窗口标题]")
     let (el, app) = try inputTarget(args[0], role: role, subrole: subrole, title: title, window: win, index: idx, contains: contains, ref: ref)
     var o: [String: Any] = ["pid": Int(app.processIdentifier), "app": app.xName ?? "", "role": str(el, kAXRoleAttribute) ?? "", "window": windowTitle(of: el) ?? ""]
-    if let v = attr(el, kAXValueAttribute) { o["value"] = (v as? String) ?? (v as? NSNumber)?.stringValue ?? "\(v)" }
-    if let s = attr(el, kAXSelectedTextAttribute) as? String { o["selectedText"] = s }
+    if ProcessInfo.processInfo.environment["XYZLCU_READ_WORKER_SESSION"] != nil {
+        try checkCommandDeadline()
+        guard let values = axValues(el, [kAXValueAttribute, kAXSelectedTextAttribute] as CFArray),
+              legacyAXReadComplete(values) else { try fail("Isolated AX value metadata unavailable; read incomplete.", code: 5) }
+        if let v = clean(values[0]) { o["value"] = (v as? String) ?? (v as? NSNumber)?.stringValue ?? "\(v)" }
+        if let selected = clean(values[1]) as? String { o["selectedText"] = selected }
+    } else {
+        if let v = attr(el, kAXValueAttribute) { o["value"] = (v as? String) ?? (v as? NSNumber)?.stringValue ?? "\(v)" }
+        if let s = attr(el, kAXSelectedTextAttribute) as? String { o["selectedText"] = s }
+    }
     out(o)
 case "menu":
     // 按菜单路径按下菜单项（AXPress），代替 cmd+s / cmd+w 等快捷键；每级可写多个候选：编辑|Edit>粘贴|Paste
@@ -4494,7 +4507,12 @@ case "wait":
                 else { findOutput(r, all: q.all, t0: t0, extra: ["waitedMs": Int(Date().timeIntervalSince(t0) * 1000)]) }
                 break
             }
-        } else if gone { out(["gone": true, "waitedMs": Int(Date().timeIntervalSince(t0) * 1000)]); break }
+        } else if gone {
+            if ProcessInfo.processInfo.environment["XYZLCU_READ_WORKER_SESSION"] != nil {
+                try fail("Isolated AX wait target unavailable; absence unproven.", code: 5)
+            }
+            out(["gone": true, "waitedMs": Int(Date().timeIntervalSince(t0) * 1000)]); break
+        }
         if Date().timeIntervalSince(t0) >= timeout { try fail("等待超时（\(timeout) 秒）", code: 4) }
         if daemonMode { RunLoop.current.run(mode: .default, before: Date(timeIntervalSinceNow: interval)) } else { usleep(useconds_t(interval * 1_000_000)) }
         interval = min(interval * 1.5, 0.25)
@@ -5332,7 +5350,7 @@ func forward(_ top: [String]) -> Int32? {
         stdin = String(data: FileHandle.standardInput.readDataToEndOfFile(), encoding: .utf8) ?? ""
         consumedStdin = stdin
     }
-    let isolated = commandVerb(top) == "wait-text" && ProcessInfo.processInfo.environment["XYZLCU_READ_ISOLATION_MS"] != nil
+    let isolated = commandVerb(top).map(ReadIsolationPolicy.commands.contains) == true && ProcessInfo.processInfo.environment["XYZLCU_READ_ISOLATION_MS"] != nil
     let response = isolated ? daemonRequest(top, stdin: stdin) : requestRestartingStale(top, stdin: stdin)
     guard let r = response else { return nil }
     if !r.out.isEmpty { FileHandle.standardOutput.write(Data(r.out.utf8)) }
@@ -5395,7 +5413,7 @@ func handle(_ data: Data) -> (Data, Bool) {
     if let d = req["delay"] as? Int { stepDelay = d }
     envOverlay = req["env"] as? [String: String] ?? [:]
     let r: RunResult
-    if argv.first == "wait-text", let raw = envOverlay["XYZLCU_READ_ISOLATION_MS"] {
+    if commandVerb(argv).map(ReadIsolationPolicy.commands.contains) == true, let raw = envOverlay["XYZLCU_READ_ISOLATION_MS"] {
         r = isolatedWaitText(argv, timeoutRaw: raw)
     } else {
         r = runCaptured(argv, stdin: req["stdin"] as? String ?? "")
@@ -5548,7 +5566,7 @@ func stopDaemon(quiet: Bool = false) -> Int32 {
 /// 执行一条 xyzlcu 命令并拿回输出：守护进程在就直接发给它（不起新进程），不在就在本进程里执行
 var mcpUseDaemon = true
 func mcpRunSelf(_ argv: [String]) -> RunResult {
-    if commandVerb(argv) == "wait-text", ProcessInfo.processInfo.environment["XYZLCU_READ_ISOLATION_MS"] != nil {
+    if commandVerb(argv).map(ReadIsolationPolicy.commands.contains) == true, ProcessInfo.processInfo.environment["XYZLCU_READ_ISOLATION_MS"] != nil {
         if namedAgentSession == nil, mcpUseDaemon, ProcessInfo.processInfo.environment["XYZLCU_DAEMON"] != "0",
            let result = daemonRequest(argv) { return result }
         return readIsolationError("READ_ISOLATION_UNAVAILABLE", "Explicit isolation requires a current daemon; no local fallback.", code: 6)
