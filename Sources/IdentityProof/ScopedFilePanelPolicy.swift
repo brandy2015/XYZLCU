@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 
 /// Deterministic requirements for an attached file panel and final file path.
 public enum ScopedFilePanelPolicy {
@@ -7,6 +8,56 @@ public enum ScopedFilePanelPolicy {
                                     distinctWindow: Bool, visibleOwnedWindow: Bool) -> Bool {
         count == 1 && correctIdentifier && sameProcess && directParent &&
         distinctWindow && visibleOwnedWindow
+    }
+
+    public enum ContentMode: Equatable {
+        case outline, singleColumn, multipleColumns, unsupported
+    }
+
+    public static func contentMode(listViewCount: Int, columnViewCount: Int,
+                                   columnListCount: Int) -> ContentMode {
+        if listViewCount == 1 && columnViewCount == 0 && columnListCount == 0 { return .outline }
+        if listViewCount == 0 && columnViewCount == 1 && columnListCount == 1 { return .singleColumn }
+        if listViewCount == 0 && columnViewCount == 1 && columnListCount > 1 && columnListCount <= 64 { return .multipleColumns }
+        return .unsupported
+    }
+
+    /// Resolve existing directory aliases (including macOS /var) for ancestor
+    /// proof only. File selection and acceptance still compare the exact
+    /// standardized provider file path and refuse a final symlink.
+    public static func canonicalDirectory(_ path: String) -> String? {
+        guard path.hasPrefix("/"), let resolved = realpath(path, nil) else { return nil }
+        defer { free(resolved) }
+        let canonical = String(cString: resolved)
+        var directory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: canonical, isDirectory: &directory),
+              directory.boolValue else { return nil }
+        return canonical
+    }
+
+    /// Other columns must each select a different existing ancestor directory.
+    /// The deepest must equal the candidate's independently observed parent.
+    public static func ancestorDirectory(selected: [String?], excluding index: Int) -> String? {
+        guard selected.count > 1, selected.count <= 64, selected.indices.contains(index) else { return nil }
+        let others = selected.indices.filter { $0 != index }.compactMap { selected[$0] }
+        guard others.count == selected.count - 1, Set(others).count == others.count,
+              others.allSatisfy({ $0.hasPrefix("/") }) else { return nil }
+        let ordered = others.sorted { $0.count < $1.count }
+        guard zip(ordered, ordered.dropFirst()).allSatisfy({ pair in
+            pair.1.hasPrefix(pair.0 == "/" ? "/" : pair.0 + "/") && pair.0 != pair.1
+        }) else { return nil }
+        return ordered.last
+    }
+
+    /// Resolve a provider file-reference URL through Foundation. Never infer
+    /// a path from a displayed name. Refuse nonlocal or unresolved references.
+    public static func providerFilePath(_ url: URL) -> String? {
+        guard url.isFileURL, url.host == nil || url.host == "" || url.host == "localhost",
+              let pathURL = (url as NSURL).filePathURL,
+              pathURL.isFileURL else { return nil }
+        let path = pathURL.standardizedFileURL.path
+        guard path.hasPrefix("/"), !path.hasPrefix("/.file/id=") else { return nil }
+        return path
     }
 
     /// Inspection status only; confirmation still independently proves the exact
