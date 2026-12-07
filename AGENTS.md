@@ -30,3 +30,5 @@ web_choice requires an already-open exact labelled group and a unique separate o
 range_control supports exact native slider IDs and finite paired expected/new values. Read back the value; do not treat it as arbitrary drag-and-drop or retry uncertain operations. See docs/validation/SCOPED_RANGE_CONTROLS.md.
 
 0.13.0 includes optional scoped async AX message timeouts, bounded decoded screenshot baselines and synchronized live-frame state. Timeout is not cancellation; preserve uncertain receipts. The 96 MiB limit applies only to retained baseline pixel buffers. Do not claim full-process memory limits or race freedom.
+
+The 0.14.0 development MCP stdio input limit is 1,048,576 bytes per LF-delimited request. Split oversized work into distinct complete requests with independent verification; never replay an uncertain operation. See docs/validation/BOUNDED_MCP_FRAMING.md.

@@ -3314,7 +3314,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
             XYZLCU_PNG=imageio 用系统 PNG 编码器；XYZLCU_PNG_LEVEL 压缩级别 1–9（默认 1）
             XYZLCU_CONNECT_WAIT_MS 守护进程正在启动时最多等多久（默认 3000）；XYZLCU_CORE 客户端调用的主程序路径
 """
-let version = "0.13.0"
+let version = "0.14.0-dev.1"
 var inBatch = false
 let startedAt = Date()
 
@@ -5365,9 +5365,12 @@ func mcpServe() -> Never {
     if namedAgentSession != nil || ProcessInfo.processInfo.environment["XYZLCU_DAEMON"] == "0" || connectDaemon(socketPath()).map({ close($0); return true }) != true {
         daemonMode = true; envOverlay = ProcessInfo.processInfo.environment; watchApps()
     }
-    func handleLine(_ line: String) {
-        guard !line.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-        guard let msg = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any] else {
+    func handleLine(_ data: Data) {
+        guard let line = String(data: data, encoding: .utf8) else {
+            send(["jsonrpc": "2.0", "id": NSNull(), "error": ["code": -32700, "message": "invalid UTF-8"]]); return
+        }
+        guard !line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        guard let msg = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
             send(["jsonrpc": "2.0", "id": NSNull(), "error": ["code": -32700, "message": "parse error"]]); return
         }
         let method = msg["method"] as? String ?? ""
@@ -5396,8 +5399,35 @@ func mcpServe() -> Never {
     }
     // 后台线程读标准输入，主线程执行（主 runloop 要转，ScreenCaptureKit 回调和定时器才会到）
     Thread {
-        while let line = readLine(strippingNewline: true) { DispatchQueue.main.sync { handleLine(line) } }
-        DispatchQueue.main.async { exit(0) }
+        var framer = MCPLineFramer()
+        var buffer = [UInt8](repeating: 0, count: 16 * 1024)
+        func deliver(_ event: MCPLineFramer.Event) {
+            DispatchQueue.main.sync {
+                switch event {
+                case .line(let data): handleLine(data)
+                case .oversized:
+                    send(["jsonrpc": "2.0", "id": NSNull(), "error": [
+                        "code": -32000, "message": "MCP request exceeds 1048576 bytes"]])
+                case .unterminated:
+                    send(["jsonrpc": "2.0", "id": NSNull(), "error": [
+                        "code": -32700, "message": "unterminated MCP request"]])
+                }
+            }
+        }
+        while true {
+            let count = buffer.withUnsafeMutableBytes { read(STDIN_FILENO, $0.baseAddress, $0.count) }
+            if count > 0 {
+                framer.consume(Data(buffer.prefix(count)), emit: deliver)
+            } else if count == 0 {
+                framer.finish(emit: deliver)
+                DispatchQueue.main.async { exit(0) }
+                return
+            } else if errno != EINTR {
+                // A failed transport cannot authorize any partial request.
+                DispatchQueue.main.async { exit(1) }
+                return
+            }
+        }
     }.start()
     RunLoop.main.run()
     exit(0)

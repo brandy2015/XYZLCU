@@ -4,6 +4,11 @@ This release targets **0.13.0** for macOS 13 and later. Earlier entries document
 
 If you are returning from 0.8.x to operate one window, start with the ordinary `windows` and `focus` commands in the [user guide](docs/USER_GUIDE.md). The strict identity protocol and the explicitly selected practical screenshot interface have their own requirements.
 
+## Unreleased — 0.14.0-dev.1
+
+- Bound MCP stdio input lines to 1 MiB using chunked framing. Discard oversized requests completely, reject invalid UTF-8 and incomplete EOF messages, and continue with the next LF-delimited request. Screenshot outputs are unchanged.
+- Add unit and real read-only MCP protocol acceptance, including 1,000 ordered pings. See docs/validation/BOUNDED_MCP_FRAMING.md.
+
 ## 0.13.0 — 2026-12-07
 
 - Independent named background AX sessions, cooperative window ownership and per-application transaction gates.
