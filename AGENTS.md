@@ -26,3 +26,5 @@ The bounded stress runner supports 50 test clients; see docs/validation/AGENT_SC
 Native table_rows requires an exact known AXIdentifier, bounded page inspection and an explicit zero-based index with exact first-cell text for visible selection. Scroll then reobserve; never select an ambiguous duplicate record or replay an unverified dispatch. See docs/validation/SCOPED_TABLE_ROWS.md.
 
 web_choice requires an already-open exact labelled group and a unique separate old/new state-button title. Observe the target, never replay an uncertain action, and verify the business effect separately. See docs/validation/SCOPED_WEB_CHOICE.md.
+
+range_control supports exact native slider IDs and finite paired expected/new values. Read back the value; do not treat it as arbitrary drag-and-drop or retry uncertain operations. See docs/validation/SCOPED_RANGE_CONTROLS.md.

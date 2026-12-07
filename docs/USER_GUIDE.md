@@ -117,3 +117,5 @@ worker-status also reports worker birth identity, advisory receipt age and separ
 Use table-rows or MCP table_rows for a proven native table AXIdentifier. Inspect, scroll, and select are separate operations. Selection requires a provider-visible zero-based index and exact first-cell text; see [scope and limits](validation/SCOPED_TABLE_ROWS.md).
 
 Use web-choice / MCP web_choice only for an already-open exact labelled group and a separate button with a verifiable old/new title. See [contract and limits](validation/SCOPED_WEB_CHOICE.md).
+
+Use range-control / MCP range_control for native AXSlider inspection and exact numeric value changes. This is not general drag-and-drop. See [scope and validation](validation/SCOPED_RANGE_CONTROLS.md).

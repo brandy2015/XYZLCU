@@ -146,3 +146,5 @@ The 0.13.0-dev.5 candidate adds [worker exit and gate diagnostics](docs/validati
 The 0.13.0-dev.6 candidate adds [scoped native table rows](docs/validation/SCOPED_TABLE_ROWS.md), including bounded paging, scoped scrolling and verified visible selection.
 
 The 0.13.0-dev.7 candidate adds [scoped custom webpage choices](docs/validation/SCOPED_WEB_CHOICE.md), with real local WKWebView acceptance.
+
+The 0.13.0-dev.8 candidate adds [native slider semantic movement](docs/validation/SCOPED_RANGE_CONTROLS.md) without pointer drag.

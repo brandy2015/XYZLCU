@@ -117,3 +117,5 @@ worker-status 新增工作进程身份、记录年龄及两个事务锁的独立
 使用 table-rows 或 MCP table_rows 操作已绑定窗口中具有准确 AXIdentifier 的原生表格。分页、滚动、选择为互斥操作；选择必须提供可见行的零基索引和准确首单元格文本。详见 [原生表格验收与限制](validation/SCOPED_TABLE_ROWS.md)。
 
 web-choice / MCP web_choice 仅支持已打开且有明确 AX 名称的组、唯一启用按钮和独立状态按钮的新旧标题回读。详见 [专项验收与限制](validation/SCOPED_WEB_CHOICE.md)。
+
+range-control / MCP range_control 支持原生滑块准确标识、旧值及范围校验和新值回读，不支持任意拖放。详见 [专项验收](validation/SCOPED_RANGE_CONTROLS.md)。

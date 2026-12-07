@@ -20,6 +20,8 @@ final class FixtureCard: NSView {
 }
 
 final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, NSTableViewDataSource, NSTableViewDelegate {
+    var sliders: [NSSlider] = []
+    var sliderCallbacks = 0
     var fixtureWeb: WKWebView?
     var webSelection = ""
     var webSelectionCount = 0
@@ -116,6 +118,7 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
         window.orderFront(nil) // Does not activate or make the application frontmost.
         return window
     }
+    @objc func sliderChanged() { sliderCallbacks += 1; publish() }
     @objc func increment() { counter += 1; publish() }
     @objc func slowPress() {
         slowPressStarted = true
@@ -163,6 +166,7 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
             "interruptedPressCount": interruptedPressCount,
             "tableSelectedIndices": fixtureTable.map { Array($0.selectedRowIndexes) } ?? [],
             "tableCallbacks": tableCallbacks,
+            "sliderValues": sliders.map { $0.doubleValue }, "sliderCallbacks": sliderCallbacks,
             "webSelection": webSelection, "webSelectionCount": webSelectionCount, "webToggleCount": webToggleCount,
             "webDecoyCount": webDecoyCount, "webRefreshSerial": webRefreshSerial,
 
@@ -226,6 +230,21 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
             CATransaction.commit()
             windows[0].displayIfNeeded()
             CATransaction.flush()
+        case "populate-range":
+            guard sliders.isEmpty else { break }
+            for (index, window) in windows.enumerated() {
+                let slider = NSSlider(value: 25, minValue: 0, maxValue: 100, target: self, action: #selector(sliderChanged))
+                slider.frame = NSRect(x: 18, y: 130, width: 250, height: 20)
+                slider.setAccessibilityIdentifier("xyzlcu-fixture-slider-\(index)")
+                window.contentView?.addSubview(slider)
+                sliders.append(slider)
+            }
+            let disabled = NSSlider(value: 10, minValue: 0, maxValue: 100, target: self, action: #selector(sliderChanged))
+            disabled.frame = NSRect(x: 275, y: 130, width: 120, height: 20)
+            disabled.setAccessibilityIdentifier("xyzlcu-fixture-disabled-slider")
+            disabled.isEnabled = false
+            windows[0].contentView?.addSubview(disabled)
+            sliders.append(disabled)
         case "populate-web":
             guard fixtureWeb == nil else { break }
             let web = WKWebView(frame: NSRect(x: 425, y: 0, width: 450, height: 320))
