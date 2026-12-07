@@ -45,6 +45,19 @@ final class ScopedPopupMenuTests: XCTestCase {
         XCTAssertNil(select([1: menu([2, 3]), 2: entry(2, "1 年"),
                              3: E(node: 3, role: "AXWindow", title: "", enabled: true, children: [])]))
     }
+    func testRequiredReadFailureAfterMatchingItemPropagates() {
+        enum ReadFailure: Error { case incomplete }
+        XCTAssertThrowsError(try ScopedPopupMenu.item(in: 1, title: "1 年", equal: ==) { node -> E? in
+            switch node {
+            case 1: return menu([2, 3])
+            case 2: return entry(2, "1 年")
+            default: throw ReadFailure.incomplete
+            }
+        }) { error in
+            XCTAssertTrue(error is ReadFailure)
+        }
+    }
+
     func testNestedSubmenuNotAuthorizedAndCyclesBounded() {
         XCTAssertNil(select([1: menu([2]), 2: entry(2, "submenu", children: [3]), 3: entry(3, "1 年")]))
         XCTAssertEqual(select([1: menu([1, 2]), 2: entry(2, "1 年")]), 2)

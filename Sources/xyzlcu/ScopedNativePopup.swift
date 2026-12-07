@@ -28,9 +28,16 @@ private func popupNodeAllowed(_ element: AXUIElement, target: BGTarget) -> Bool 
     return true
 }
 
-private func popupExplicitMenus(_ popup: AXUIElement) -> [AXUIElement] {
+private func popupExplicitMenus(_ popup: AXUIElement) throws -> [AXUIElement] {
     let shown = axElement(attr(popup, "AXShownMenuUIElement")).map { [$0] } ?? []
-    return (shown + children(popup)).filter { str($0, kAXRoleAttribute) == "AXMenu" }
+    let direct = try scopedPressChildren(popup, remaining: ScopedPressSearchBudget.maximumChildren,
+                                        width: ScopedPressSearchBudget.maximumChildren, operation: "Scoped popup")
+    var menus: [AXUIElement] = []
+    for element in shown + direct {
+        let node = try scopedPressNode(element, operation: "Scoped popup")
+        if node.role == "AXMenu" { menus.append(element) }
+    }
+    return menus
 }
 
 /// Enumerate only menu roots reachable via AXChildren from the exact bound
@@ -40,14 +47,11 @@ private func popupWindowMenus(_ target: BGTarget) throws -> [AXUIElement] {
     guard let window = target.axWin, axWindowId(window) == target.windowId else {
         try refuseFocusScope("Cannot prove the popup's original window.")
     }
-    var queue = [window], seen = Set<AXUIElement>(), head = 0, menus: [AXUIElement] = []
+    var queue = [window], seen = Set<AXUIElement>([window]), head = 0, menus: [AXUIElement] = []
     while head < queue.count {
-        guard head < 12000, queue.count <= 24000 else {
-            try refuseFocusScope("Popup window tree exceeded the bounded search budget.")
-        }
         let node = queue[head]; head += 1
-        guard seen.insert(node).inserted, popupPIDMatches(node, target) else { continue }
-        guard let n = axNode(node) else { continue }
+        guard popupPIDMatches(node, target) else { continue }
+        let n = try scopedPressNode(node, operation: "Scoped popup")
         if n.role == "AXMenu" {
             if popupNodeAllowed(node, target: target) { menus.append(node) }
             continue
@@ -55,7 +59,9 @@ private func popupWindowMenus(_ target: BGTarget) throws -> [AXUIElement] {
         if n.role == "AXMenuBar" || n.role == "AXMenuItem" ||
            (n.role == "AXWindow" && !CFEqual(node, window)) { continue }
         guard sameWindow(node, target) else { continue }
-        queue.append(contentsOf: n.kids)
+        let direct = try scopedPressChildren(node, remaining: ScopedPressSearchBudget.maximumNodes - queue.count,
+                                             width: ScopedPressSearchBudget.maximumChildren, operation: "Scoped popup")
+        for child in direct where seen.insert(child).inserted { queue.append(child) }
     }
     return menus
 }
@@ -75,7 +81,7 @@ private func popupAnchored(_ menu: AXUIElement, to popup: AXUIElement) -> Bool {
 private func scopedPopupRoot(_ popup: AXUIElement, target: BGTarget,
                              before: [AXUIElement]) throws -> AXUIElement? {
     guard sameWindow(popup, target) else { try refuseFocusScope("Popup left the selected window.") }
-    let explicit = popupExplicitMenus(popup)
+    let explicit = try popupExplicitMenus(popup)
     guard explicit.allSatisfy({ popupNodeAllowed($0, target: target) }) else {
         try refuseFocusScope("Popup menu refers to another window or process.")
     }
@@ -86,12 +92,17 @@ private func scopedPopupRoot(_ popup: AXUIElement, target: BGTarget,
                                anchored: { popupAnchored($0, to: popup) })
 }
 
-private func scopedPopupItem(_ menu: AXUIElement, item: String, target: BGTarget) -> AXUIElement? {
-    ScopedPopupMenu.item(in: menu, title: item, equal: { CFEqual($0, $1) }) { element in
-        guard popupNodeAllowed(element, target: target), let n = axNode(element) else { return nil }
+private func scopedPopupItem(_ menu: AXUIElement, item: String, target: BGTarget) throws -> AXUIElement? {
+    var remaining = 1023 // root is already admitted
+    return try ScopedPopupMenu.item(in: menu, title: item, equal: { CFEqual($0, $1) }) { element in
+        guard popupNodeAllowed(element, target: target) else { return nil }
+        let n = try scopedPressNode(element, operation: "Scoped popup item")
+        let direct = n.role == "AXMenu"
+            ? try scopedPressChildren(element, remaining: remaining, width: remaining, operation: "Scoped popup item")
+            : []
+        remaining -= direct.count
         return .init(node: element, role: n.role, title: n.texts[0] ?? n.texts[1] ?? "",
-                     enabled: (attr(element, kAXEnabledAttribute) as? NSNumber)?.boolValue == true,
-                     children: n.kids)
+                     enabled: n.enabled == true, children: direct)
     }
 }
 
@@ -117,7 +128,7 @@ func selectScopedNativePopup(context: DeepAXContext, popup: AXUIElement,
                 "action": "none", "reason": "Popup already has the requested value"]
     }
     let before = try popupWindowMenus(target)
-    let explicit = popupExplicitMenus(popup)
+    let explicit = try popupExplicitMenus(popup)
     if explicit.isEmpty && !before.isEmpty {
         try refuseFocusScope("Another menu is already open; close it before selecting this popup.")
     }
@@ -132,12 +143,12 @@ func selectScopedNativePopup(context: DeepAXContext, popup: AXUIElement,
     repeat {
         try verifyFocusTarget(session)
         if let menu = try scopedPopupRoot(popup, target: target, before: before),
-           let selection = scopedPopupItem(menu, item: item, target: target) {
+           let selection = try scopedPopupItem(menu, item: item, target: target) {
             // Re-resolve both ownership and exact item identity. Refuse stale
             // or ambiguous menus instead of replaying an uncertain action.
             guard let liveMenu = try scopedPopupRoot(popup, target: target, before: before),
                   CFEqual(liveMenu, menu),
-                  let liveItem = scopedPopupItem(liveMenu, item: item, target: target),
+                  let liveItem = try scopedPopupItem(liveMenu, item: item, target: target),
                   CFEqual(liveItem, selection) else {
                 try refuseFocusScope("Popup changed before selection; no input sent.")
             }

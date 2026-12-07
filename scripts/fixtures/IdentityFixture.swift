@@ -20,6 +20,8 @@ final class FixtureCard: NSView {
 }
 
 final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, NSTableViewDataSource, NSTableViewDelegate {
+    var fixturePopup: NSPopUpButton?
+    var popupCallbacks = 0
     var sliders: [NSSlider] = []
     var sliderCallbacks = 0
     var fixtureWeb: WKWebView?
@@ -119,6 +121,7 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
         window.orderFront(nil) // Does not activate or make the application frontmost.
         return window
     }
+    @objc func popupChanged() { popupCallbacks += 1; publish() }
     @objc func sliderChanged() { sliderCallbacks += 1; publish() }
     @objc func increment() { counter += 1; publish() }
     @objc func slowPress() {
@@ -167,6 +170,7 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
             "interruptedPressCount": interruptedPressCount,
             "tableSelectedIndices": fixtureTable.map { Array($0.selectedRowIndexes) } ?? [],
             "tableCallbacks": tableCallbacks,
+            "popupValue": fixturePopup?.titleOfSelectedItem ?? "", "popupCallbacks": popupCallbacks,
             "sliderValues": sliders.map { $0.doubleValue }, "sliderCallbacks": sliderCallbacks,
             "webSelection": webSelection, "webSelectionCount": webSelectionCount, "webToggleCount": webToggleCount,
             "webDecoyCount": webDecoyCount, "webRefreshSerial": webRefreshSerial,
@@ -243,6 +247,16 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
                 content.addSubview(button)
                 wideObservationButtons.append(button)
             }
+        case "populate-popup":
+            guard fixturePopup == nil, let content = windows[0].contentView else { break }
+            let popup = NSPopUpButton(frame: NSRect(x: 18, y: 130, width: 250, height: 25), pullsDown: false)
+            popup.addItems(withTitles: ["Monthly", "Annual"])
+            popup.setAccessibilityLabel("Fixture popup")
+            popup.setAccessibilityIdentifier("xyzlcu-fixture-popup")
+            popup.target = self
+            popup.action = #selector(popupChanged)
+            content.addSubview(popup)
+            fixturePopup = popup
         case "populate-range":
             guard sliders.isEmpty else { break }
             for (index, window) in windows.enumerated() {
