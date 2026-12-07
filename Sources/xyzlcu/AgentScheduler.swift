@@ -139,6 +139,7 @@ func runScheduler(_ argv: [String]) throws -> Int32 {
     guard let graph = plan.graph(pids: pids) else {
         try fail("Scheduler dependency cycle conflicts with same-PID FIFO; no task launched.", code: 4)
     }
+    let journal = try plan.batchID.map { try SchedulerJournal(id: $0, plan: plan, pids: pids, windows: bindings.map(\.windowId)) }
     var pending = Array(plan.tasks.indices), running: [ScheduledChild] = []
     var completed = Set<Int>(), failed = Set<Int>()
     var results = [[String: Any]?](repeating: nil, count: plan.tasks.count)
@@ -155,10 +156,14 @@ func runScheduler(_ argv: [String]) throws -> Int32 {
         let tick = SocketExchangeBudget.monotonicMilliseconds() ?? end
         if tick >= end {
             if let last = lastPressureTick { backpressureMs += max(0, end - last) }
-            for i in pending { results[i] = base(i, "not_started_deadline") }
+            for i in pending {
+                try journal?.transition(i, state: "not_started_deadline")
+                results[i] = base(i, "not_started_deadline")
+            }
             for child in running {
                 var row = base(child.index, "outcome_uncertain_deadline")
                 row["workerPID"] = Int(child.pid); row["startedMs"] = child.started - now
+                try journal?.transition(child.index, state: "outcome_uncertain_deadline", workerPID: child.pid)
                 results[child.index] = row
             }
             // Do not kill a read/write worker or release its application lock.
@@ -178,30 +183,32 @@ func runScheduler(_ argv: [String]) throws -> Int32 {
             row["workerPID"] = Int(child.pid); row["startedMs"] = child.started - now
             row["finishedMs"] = (SocketExchangeBudget.monotonicMilliseconds() ?? end) - now
             if complete { row["exitCode"] = (status >> 8) & 0xff; row["result"] = payload }
+            try journal?.transition(i, state: succeeded ? "completed" : "failed_or_uncertain", workerPID: child.pid)
             if succeeded { completed.insert(i) } else { failed.insert(i) }
             results[i] = row
         }
         running = remaining
         // Propagate explicit and implicit failures to a fixed point before
         // considering new launches. Unrelated PID queues continue.
-        func propagateFailures() {
+        func propagateFailures() throws {
             var changed = true
             while changed {
                 changed = false
-                pending.removeAll { i in
+                for i in pending {
                     let parents = graph.failedParents(i, failed: failed)
-                    guard !parents.isEmpty else { return false }
+                    guard !parents.isEmpty else { continue }
                     let explicit = parents.contains { graph.explicit[i].contains($0) }
                     var row = base(i, explicit ? "not_started_dependency_failed" : "not_started_predecessor_failed")
                     row["blockedBy"] = parents.map { plan.tasks[$0].id }
+                    try journal?.transition(i, state: explicit ? "not_started_dependency_failed" : "not_started_predecessor_failed")
                     results[i] = row
                     failed.insert(i)
+                    pending.removeAll { $0 == i }
                     changed = true
-                    return true
                 }
             }
         }
-        propagateFailures()
+        try propagateFailures()
         let admission = monitor?.admission(at: tick) ?? plan.slots
         let waiting = graph.nextReady(pending: pending, completed: completed) != nil
         if let last = lastPressureTick { backpressureMs += max(0, tick - last) }
@@ -210,15 +217,22 @@ func runScheduler(_ argv: [String]) throws -> Int32 {
               let i = graph.nextReady(pending: pending, completed: completed) {
             guard let current = SocketExchangeBudget.monotonicMilliseconds(), current < end,
                   running.count < (monitor?.admission(at: current) ?? plan.slots) else { break }
+            // Persist intent BEFORE spawn; if persistence fails, stop
+            // admission and leave prior intents recoverable as uncertain.
+            try journal?.transition(i, state: "dispatch_intent")
             pending.removeAll { $0 == i }
+            let child: ScheduledChild
             do {
-                let child = try launchScheduled(plan.tasks[i], index: i, lock: bindings[i], lease: lease, end: end)
-                running.append(child); peak = max(peak, running.count)
+                child = try launchScheduled(plan.tasks[i], index: i, lock: bindings[i], lease: lease, end: end)
             } catch {
+                try journal?.transition(i, state: "not_started_launch_failed")
                 results[i] = base(i, "not_started_launch_failed")
                 failed.insert(i)
-                propagateFailures()
+                try propagateFailures()
+                continue
             }
+            running.append(child); peak = max(peak, running.count)
+            try journal?.transition(i, state: "running", workerPID: child.pid)
         }
         if !pending.isEmpty || !running.isEmpty { usleep(5_000) }
     }
@@ -227,6 +241,9 @@ func runScheduler(_ argv: [String]) throws -> Int32 {
     var resource = monitor?.report() ?? ["mode":"fixed", "minSlots":plan.slots, "maxSlots":plan.slots, "finalSlots":plan.slots]
     resource["backpressureMs"] = backpressureMs
     resource["perPIDLimit"] = 1
-    out(["ok": succeeded, "peakWorkers": peak, "slots": plan.slots, "resource":resource, "results": rows])
+    try journal?.finish()
+    var response: [String: Any] = ["ok": succeeded, "peakWorkers": peak, "slots": plan.slots, "resource":resource, "results": rows]
+    if let id = plan.batchID { response["batch_id"] = id }
+    out(response)
     return succeeded ? 0 : (rows.contains { ["outcome_uncertain_deadline", "not_started_deadline"].contains($0["state"] as? String ?? "") } ? 75 : 1)
 }

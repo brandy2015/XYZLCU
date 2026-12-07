@@ -4,7 +4,15 @@ This release targets **0.13.0** for macOS 13 and later. Earlier entries document
 
 If you are returning from 0.8.x to operate one window, start with the ordinary `windows` and `focus` commands in the [user guide](docs/USER_GUIDE.md). The strict identity protocol and the explicitly selected practical screenshot interface have their own requirements.
 
-## Unreleased — 0.14.0-dev.11
+## Unreleased — 0.14.0-dev.12
+
+- Optional batch_id enables a private bounded metadata journal. Existing non-journal plans retain their behavior. Refuse existing batch IDs and a full history before launching any child. Persist dispatch intent before spawn and record subsequent state changes atomically.
+- Add local schedule-status, schedule-history and schedule-recover commands. History contains no argv payload, result values or raw output. Status is a recorded snapshot, not proof of process liveness. Recover only after acquiring the existing scheduler lease; queued tasks become not_started_interrupted, running/intent tasks become outcome_uncertain_interrupted. Never replay or terminate workers.
+- Validate record schema and states; history is capped at 128 records, without automatic deletion. Atomic rename provides process-crash consistency, not guaranteed power-loss durability.
+- Final Debug: 152 unit, 50 transport/routing and 69 GUI checks passed (21 scheduler, 33 named-session, 15 isolated-read), zero failures/skips. Actual disposable supervisor crash retained child lease; recovery refused until child exit, preserved uncertainty, and did not dispatch queued write.
+- No automatic resume, persistent scheduling service, system pressure event acceptance, Release rebuild or production install. See docs/validation/SCHEDULER_JOURNAL.md.
+
+### Development history — 0.14.0-dev.11
 
 - Add optional resource_policy adaptive (fixed remains the default). Adaptive mode starts at one slot and cannot exceed the requested 1...4 slot ceiling.
 - Sample host CPU ticks at 250 ms intervals and observe DispatchSource memory-pressure events. High CPU (85% or above) and warning pressure restrict admission to one slot; critical pressure pauses admission. Three consecutive healthy CPU samples (60% or below) grow capacity by one. Missing/invalid CPU samples restrict admission conservatively.

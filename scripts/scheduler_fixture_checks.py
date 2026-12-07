@@ -14,9 +14,10 @@ def check_scheduler(core, env, work, names, first, second, command, state, refre
         return {"id":id, "session":names[index], "argv":argv}
     def write(id, index, field, text):
         return task(id,index,["set-text","--role","AXTextField","--id",f"xyzlcu-fixture-text-{field}","--",text])
-    def run(tasks, timeout_ms=5000, slots=2, binary=core, resource_policy=None):
+    def run(tasks, timeout_ms=5000, slots=2, binary=core, resource_policy=None, batch_id=None):
         payload = {"tasks":tasks,"timeout_ms":timeout_ms,"slots":slots}
         if resource_policy is not None: payload["resource_policy"] = resource_policy
+        if batch_id is not None: payload["batch_id"] = batch_id
         r = subprocess.run([str(binary),"schedule"],env=supervisor_env,input=json.dumps(payload),
                            capture_output=True,text=True,timeout=15)
         return r.returncode,json.loads(r.stdout)
@@ -167,3 +168,76 @@ def check_scheduler(core, env, work, names, first, second, command, state, refre
     finally:
         timer.cancel()
         release.touch()
+
+    # Journal files belong only to this disposable fixture; never remove
+    # or overwrite records from another batch.
+    import uuid
+    prefix="qa-"+uuid.uuid4().hex[:14]
+    done_id=prefix+"-done"
+    crash_id=prefix+"-crash"
+    root=Path.home()/".xyzlcu"/"scheduler-history"
+    owned=[root/(x+".json") for x in (done_id,crash_id)]
+    assert not any(p.exists() for p in owned)
+    def inspect(verb, id=None, binary=client):
+        args=[str(binary),verb]+([id] if id else [])
+        result=subprocess.run(args,env=supervisor_env,capture_output=True,text=True,timeout=5)
+        return result.returncode,json.loads(result.stdout)
+    try:
+        marker="fixture-private-"+prefix
+        code,result=run([write("journal-write",0,0,marker)],batch_id=done_id)
+        assert code==0 and result["batch_id"]==done_id,result
+        code,status=inspect("schedule-status",done_id)
+        assert code==0 and status["record"]["phase"]=="finished" and status["record"]["tasks"][0]["state"]=="completed",status
+        assert marker not in owned[0].read_text() and (owned[0].stat().st_mode & 0o777)==0o600
+        code,history=inspect("schedule-history")
+        assert code==0 and any(x["batchID"]==done_id for x in history["records"]),history
+        code,result=run([write("duplicate",0,0,"must not write")],batch_id=done_id)
+        assert code==6 and result["code"]=="SCHEDULER_BATCH_EXISTS",result
+        assert command("refresh")["text"][0]==marker
+        row("private metadata history, completed state and duplicate batch refusal without write")
+        armed=command("pause-first-read")
+        expected=armed["cardReadCount"]+1
+        payload={"batch_id":crash_id,"slots":1,"timeout_ms":10000,
+                 "tasks":[task("crash-reader",0,["wait-text","No such crash fixture","--gone","--timeout","10"]),
+                          write("crash-queued",1,1,"must never dispatch")]}
+        previous=armed["text"]
+        proc=subprocess.Popen([str(core),"schedule"],env=supervisor_env,stdin=subprocess.PIPE,
+                              stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        try:
+            proc.stdin.write(json.dumps(payload).encode()); proc.stdin.close()
+            until=time.monotonic()+1.5
+            while True:
+                if owned[1].exists():
+                    code,status=inspect("schedule-status",crash_id)
+                    record=status.get("record",{})
+                    if code==0 and record["tasks"][0]["state"]=="running" and state()["cardReadCount"]==expected: break
+                assert proc.poll() is None and time.monotonic()<until,("did not reach paused provider",state())
+                time.sleep(.02)
+            assert record["phase"]=="active" and record["tasks"][1]["state"]=="queued",record
+            code,busy=inspect("schedule-recover",crash_id)
+            assert code==6 and busy["code"]=="SCHEDULER_BUSY",busy
+            # Simulate a supervisor crash; NEVER terminate its AX child or target.
+            proc.kill(); proc.wait(timeout=3)
+            code,busy=inspect("schedule-recover",crash_id)
+            assert code==6 and busy["code"]=="SCHEDULER_BUSY",busy
+            row("live journal state and recovery refusal while supervisor or inherited child holds lease")
+        finally:
+            if proc.poll() is None: proc.kill(); proc.wait(timeout=3)
+            (work/f"release-read-{expected}").touch()
+        command("refresh")
+        until=time.monotonic()+5
+        while True:
+            code,result=inspect("schedule-recover",crash_id)
+            if code==0: break
+            assert result.get("code")=="SCHEDULER_BUSY" and time.monotonic()<until,result
+            time.sleep(.05)
+        record=result["record"]
+        assert result["replayed"] is False and record["phase"]=="interrupted",result
+        assert [x["state"] for x in record["tasks"]]==["outcome_uncertain_interrupted","not_started_interrupted"],record
+        assert command("refresh")["text"]==previous
+        code,again=inspect("schedule-recover",crash_id)
+        assert code==0 and again["record"]==record,again
+        row("real supervisor crash recovered conservatively after child exit; no replay, idempotent record")
+    finally:
+        for path in owned:
+            if path.exists(): path.unlink()
