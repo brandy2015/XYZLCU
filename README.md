@@ -144,3 +144,5 @@ The 0.13.0-dev.4 candidate adds [queryable scoped async AX receipts](docs/valida
 The 0.13.0-dev.5 candidate adds [worker exit and gate diagnostics](docs/validation/AX_WORKER_EXIT_DIAGNOSTICS.md), with a real disposable-worker interruption test.
 
 The 0.13.0-dev.6 candidate adds [scoped native table rows](docs/validation/SCOPED_TABLE_ROWS.md), including bounded paging, scoped scrolling and verified visible selection.
+
+The 0.13.0-dev.7 candidate adds [scoped custom webpage choices](docs/validation/SCOPED_WEB_CHOICE.md), with real local WKWebView acceptance.
