@@ -51,3 +51,6 @@ For each implemented capability or release milestone, update both README.md and 
 
 
 0.14.0-dev.7 bounds traditional find/selected-window mutation discovery and full dump. A full dump with resourcePartial=true is not exhaustive. find --all resultLimitMayTruncate=true is not a uniqueness proof. Required metadata transport errors or child budget refusals do not establish absence, including wait --gone. Traditional menu path ambiguity is refused; a dispatched menu error cannot authorize a PID fallback. Native traditional menu acceptance remains outstanding. See docs/validation/BOUNDED_LEGACY_AX.md.
+
+
+0.14.0-dev.8 first stage: connected transport timeouts and corrupt responses are uncertain outcomes (exit 75), not target-side cancellation. Do not replay automatically. The wire deadline is checked before daemon execution; a previously dispatched operation may still finish. CLI/MCP batch checks stop the next step, not the current operation. Do not describe this as a whole-command hard deadline. See docs/validation/TRANSPORT_DEADLINE.md.
