@@ -142,7 +142,10 @@ func runScheduler(_ argv: [String]) throws -> Int32 {
     var pending = Array(plan.tasks.indices), running: [ScheduledChild] = []
     var completed = Set<Int>(), failed = Set<Int>()
     var results = [[String: Any]?](repeating: nil, count: plan.tasks.count)
+    let monitor = plan.adaptive ? SchedulerResourceMonitor(ceiling: plan.slots) : nil
     var peak = 0
+    var backpressureMs: Int64 = 0
+    var lastPressureTick: Int64?
     func base(_ i: Int, _ state: String) -> [String: Any] {
         ["id": plan.tasks[i].id, "session": plan.tasks[i].session,
          "targetPID": Int(pids[i]), "windowId": Int(bindings[i].windowId), "state": state,
@@ -151,6 +154,7 @@ func runScheduler(_ argv: [String]) throws -> Int32 {
     while !pending.isEmpty || !running.isEmpty {
         let tick = SocketExchangeBudget.monotonicMilliseconds() ?? end
         if tick >= end {
+            if let last = lastPressureTick { backpressureMs += max(0, end - last) }
             for i in pending { results[i] = base(i, "not_started_deadline") }
             for child in running {
                 var row = base(child.index, "outcome_uncertain_deadline")
@@ -198,9 +202,14 @@ func runScheduler(_ argv: [String]) throws -> Int32 {
             }
         }
         propagateFailures()
-        while running.count < plan.slots,
+        let admission = monitor?.admission(at: tick) ?? plan.slots
+        let waiting = graph.nextReady(pending: pending, completed: completed) != nil
+        if let last = lastPressureTick { backpressureMs += max(0, tick - last) }
+        lastPressureTick = waiting && running.count >= admission && admission < plan.slots ? tick : nil
+        while running.count < admission,
               let i = graph.nextReady(pending: pending, completed: completed) {
-            guard let current = SocketExchangeBudget.monotonicMilliseconds(), current < end else { break }
+            guard let current = SocketExchangeBudget.monotonicMilliseconds(), current < end,
+                  running.count < (monitor?.admission(at: current) ?? plan.slots) else { break }
             pending.removeAll { $0 == i }
             do {
                 let child = try launchScheduled(plan.tasks[i], index: i, lock: bindings[i], lease: lease, end: end)
@@ -215,6 +224,9 @@ func runScheduler(_ argv: [String]) throws -> Int32 {
     }
     let rows = results.enumerated().map { $0.element ?? base($0.offset, "not_started") }
     let succeeded = rows.allSatisfy { $0["state"] as? String == "completed" }
-    out(["ok": succeeded, "peakWorkers": peak, "slots": plan.slots, "results": rows])
+    var resource = monitor?.report() ?? ["mode":"fixed", "minSlots":plan.slots, "maxSlots":plan.slots, "finalSlots":plan.slots]
+    resource["backpressureMs"] = backpressureMs
+    resource["perPIDLimit"] = 1
+    out(["ok": succeeded, "peakWorkers": peak, "slots": plan.slots, "resource":resource, "results": rows])
     return succeeded ? 0 : (rows.contains { ["outcome_uncertain_deadline", "not_started_deadline"].contains($0["state"] as? String ?? "") } ? 75 : 1)
 }

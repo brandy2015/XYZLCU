@@ -22,6 +22,11 @@ final class SchedulerPlanTests: XCTestCase {
             SchedulerPlan.parse(try JSONSerialization.data(withJSONObject: object))
         }
         let plan = try XCTUnwrap(parse(["tasks":[row], "slots":4, "timeout_ms":100]))
+        XCTAssertFalse(plan.adaptive)
+        XCTAssertTrue(try XCTUnwrap(parse(["tasks":[row], "resource_policy":"adaptive"])).adaptive)
+        XCTAssertFalse(try XCTUnwrap(parse(["tasks":[row], "resource_policy":"fixed"])).adaptive)
+        XCTAssertNil(try parse(["tasks":[row], "resource_policy":true]))
+        XCTAssertNil(try parse(["tasks":[row], "resource_policy":"unlimited"]))
         XCTAssertEqual(plan.slots, 4)
         XCTAssertEqual(plan.timeoutMs, 100)
         XCTAssertEqual(plan.tasks.first?.id, "a")
