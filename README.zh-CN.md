@@ -1,6 +1,6 @@
-# XYZLCU 0.12.2
+# XYZLCU 0.13.0
 
-[English](README.md) · [使用手册](docs/USER_GUIDE.zh-CN.md) · [本版说明](docs/RELEASE_NOTES_0.12.2.md) · [安全说明](SECURITY.md)
+[English](README.md) · [使用手册](docs/USER_GUIDE.zh-CN.md) · [本版说明](docs/RELEASE_NOTES_0.13.0.md) · [安全说明](SECURITY.md)
 
 XYZLCU 让终端或支持 MCP 的客户端操作一个 macOS 窗口，同时你可以在别的应用里继续用鼠标。专注模式通过所选窗口的辅助功能控件读取文字、编辑、点击和滚动。可选的紫青色跑边标出当前目标。需要 macOS 13 或更高版本。
 
@@ -14,7 +14,7 @@ XYZLCU 让终端或支持 MCP 的客户端操作一个 macOS 窗口，同时你�
 
 ## 安装与升级
 
-在仓库首页打开 **Releases → v0.12.2 → Assets**，将 `xyzlcu-v0.12.2-macos-universal.zip` 和 `SHA256SUMS` 下载到同一文件夹。安装包同时支持 Apple 芯片和 Intel 芯片，安装时需要 Python 3。
+在仓库首页打开 **Releases → v0.13.0 → Assets**，将 `xyzlcu-v0.13.0-macos-universal.zip` 和 `SHA256SUMS` 下载到同一文件夹。安装包同时支持 Apple 芯片和 Intel 芯片，安装时需要 Python 3。
 
 在存放这两个文件的文件夹打开终端，先校验安装包。
 
@@ -22,17 +22,17 @@ XYZLCU 让终端或支持 MCP 的客户端操作一个 macOS 窗口，同时你�
 shasum -a 256 -c SHA256SUMS
 ```
 
-看到 `xyzlcu-v0.12.2-macos-universal.zip: OK` 后，再解压并安装。如果校验失败，从同一个版本页重新下载这两个文件。
+看到 `xyzlcu-v0.13.0-macos-universal.zip: OK` 后，再解压并安装。如果校验失败，从同一个版本页重新下载这两个文件。
 
 ```sh
-unzip xyzlcu-v0.12.2-macos-universal.zip
-cd xyzlcu-v0.12.2-macos-universal
+unzip xyzlcu-v0.13.0-macos-universal.zip
+cd xyzlcu-v0.13.0-macos-universal
 python3 install_pair.py --from-build .
 export PATH="$HOME/.local/bin:$PATH"
 xyzlcu --version
 ```
 
-看到 `xyzlcu 0.12.2` 即可开始使用。安装器会校验客户端和核心程序，并一起安装。`export` 在当前终端生效。若希望以后在 zsh 中也能直接输入 `xyzlcu`，把这行加入 `~/.zshrc` 一次即可，也可以用 `"$HOME/.local/bin/xyzlcu"` 运行。
+看到 `xyzlcu 0.13.0` 即可开始使用。安装器会校验客户端和核心程序，并一起安装。`export` 在当前终端生效。若希望以后在 zsh 中也能直接输入 `xyzlcu`，把这行加入 `~/.zshrc` 一次即可，也可以用 `"$HOME/.local/bin/xyzlcu"` 运行。
 
 升级时使用同一个安装器。需要恢复上一次完整安装时，在解压目录运行 `python3 install_pair.py --rollback`。升级或回退后，重新连接已打开的 MCP 会话。已在运行的守护进程也可能需要重启。
 
@@ -70,7 +70,7 @@ xyzlcu --version
 
 专注期间，你可以切到别的应用继续用鼠标。要让 XYZLCU 改另一份文稿，在结束专注前运行 `xyzlcu focus switch --window-id N`，其中 `N` 是第二份文稿的实际窗口编号。切换失败会保留原选择。如果使用编号定位控件，切换后重新运行 `xyzlcu ax --compact` 获取新编号。
 
-**0.12.2 的变化。** 终端和 MCP 的 `windows` 都支持按进程号、完整应用名或应用标识筛选。省略筛选条件时会列出不同应用的窗口。跑边跟随窗口移动和缩放，被遮挡的部分会隐藏，系统开启“减少动态效果”时使用静态边框。跑边启动失败时仍可操作已选窗口，`focus status` 会显示 `borderStatus` 为 `unavailable`。如需关闭跑边，启动专注时加上 `--no-border`。
+**自 0.12.2 起。** 终端和 MCP 的 `windows` 都支持按进程号、完整应用名或应用标识筛选。省略筛选条件时会列出不同应用的窗口。跑边跟随窗口移动和缩放，被遮挡的部分会隐藏，系统开启“减少动态效果”时使用静态边框。跑边启动失败时仍可操作已选窗口，`focus status` 会显示 `borderStatus` 为 `unavailable`。如需关闭跑边，启动专注时加上 `--no-border`。
 
 ## 连接 MCP 客户端
 

@@ -2,6 +2,9 @@
 // 零依赖的 macOS 图形界面控制命令行工具
 // MIT License, Copyright (c) 2026 XYZTech
 import Foundation
+#if SWIFT_PACKAGE
+import IdentityProof
+#endif
 import AppKit
 import ApplicationServices
 import CoreGraphics
@@ -49,7 +52,7 @@ func option(_ name: String) -> String? {
 }
 /// Validate before consuming any options: an absent/empty value must never eat the next flag.
 func validateOptionValues(_ argv: [String]) throws {
-    let valued: Set<String> = ["--app", "--at", "--delay", "--depth", "--display", "--duration", "--expect-front", "--focus", "--format", "--h", "--hold", "--id", "--index", "--item", "--label", "--limit", "--max", "--max-nodes", "--max-side", "--nth", "--path", "--permission", "--pid", "--popup", "--quality", "--ref", "--region", "--role", "--scale", "--since", "--speed", "--subrole", "--timeout", "--title", "--via", "--w", "--window", "--window-id", "--window-title", "--worker-window-id", "--location", "--filename", "--select-path", "--row-select-path", "--expand-path", "--confirm-path", "--range-id", "--expected-value", "--set-value", "--web-group", "--before-title", "--after-title", "--table-id", "--row-offset", "--row-limit", "--select-index", "--expected-cell", "--scroll-fraction", "--out", "-o"]
+    let valued: Set<String> = ["--app", "--at", "--delay", "--depth", "--display", "--duration", "--expect-front", "--focus", "--format", "--h", "--hold", "--id", "--index", "--item", "--label", "--limit", "--max", "--max-nodes", "--max-side", "--nth", "--path", "--permission", "--pid", "--popup", "--quality", "--ref", "--region", "--role", "--scale", "--since", "--speed", "--subrole", "--timeout", "--title", "--via", "--w", "--window", "--window-id", "--window-title", "--worker-window-id", "--location", "--filename", "--select-path", "--row-select-path", "--expand-path", "--confirm-path", "--ax-timeout-ms", "--range-id", "--expected-value", "--set-value", "--web-group", "--before-title", "--after-title", "--table-id", "--row-offset", "--row-limit", "--select-index", "--expected-cell", "--scroll-fraction", "--out", "-o"]
     let end = argv.firstIndex(of: "--") ?? argv.endIndex
     var i = 1
     while i < end {
@@ -1572,6 +1575,19 @@ struct PrevFrame {
     let used = DispatchTime.now().uptimeNanoseconds
 }
 var prevFrames: [String: PrevFrame] = [:]
+
+func baselinePixelBytes(_ frame: PrevFrame) -> Int? {
+    ScreenshotBaselineBudget.byteCount(bytesPerRow: frame.px.ctx.bytesPerRow, height: frame.px.h)
+}
+
+func commitBaseline(_ frame: PrevFrame) {
+    prevFrames[frame.key] = frame
+    let entries = prevFrames.values.map {
+        ScreenshotBaselineBudget.Entry(key: $0.key, bytes: baselinePixelBytes($0) ?? Int.max, lastUsed: $0.used)
+    }
+    let retained = ScreenshotBaselineBudget.retainedKeys(entries)
+    prevFrames = prevFrames.filter { retained.contains($0.key) }
+}
 /// 按 32 像素的格子比较，相连（含对角）的变化格子合成一个矩形；矩形太多就合成一个总的外框
 func diffRects(_ a: Pixels, _ b: Pixels, tile: Int = 32) -> (rects: [CGRect], changedTiles: Int, totalTiles: Int) {
     let w = b.w, h = b.h, tw = (w + tile - 1) / tile, th = (h + tile - 1) / tile
@@ -1749,41 +1765,51 @@ final class LiveStream: NSObject, SCStreamOutput, SCStreamDelegate {
     let key: String, rect: CGRect
     var stream: SCStream?
     let queue = DispatchQueue(label: "xyzlcu.stream")
-    let lock = NSLock()
-    var latest: CVPixelBuffer?
-    var latestAt = Date.distantPast
+    // The main command/run-loop owns stream and lastUsed. ScreenCaptureKit
+    // callbacks only access the synchronized, single-use frame state.
+    private let frames = CaptureFrameState<CVPixelBuffer>()
     var lastUsed = Date()
-    var failed = false
+    var failed: Bool { frames.snapshot().phase != .active }
     init(key: String, rect: CGRect) { self.key = key; self.rect = rect }
     func start(_ filter: SCContentFilter, _ cfg: SCStreamConfiguration) {
         let s = SCStream(filter: filter, configuration: cfg, delegate: self)
-        do { try s.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue) } catch { failed = true; return }
+        do { try s.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue) } catch { frames.fail(); return }
         stream = s
-        s.startCapture { [weak self] e in if e != nil { self?.failed = true } }
+        s.startCapture { [weak self] e in if e != nil { self?.frames.fail() } }
     }
-    func stop() { stream?.stopCapture { _ in }; stream = nil }
-    func stream(_ stream: SCStream, didStopWithError error: Error) { failed = true }
+    func stop() {
+        frames.stop()
+        let activeStream = stream
+        stream = nil
+        activeStream?.stopCapture { _ in }
+    }
+    func stream(_ stream: SCStream, didStopWithError error: Error) { frames.fail() }
     func stream(_ stream: SCStream, didOutputSampleBuffer sb: CMSampleBuffer, of type: SCStreamOutputType) {
         guard type == .screen,
               let atts = CMSampleBufferGetSampleAttachmentsArray(sb, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
               let raw = atts.first?[.status] as? Int, SCFrameStatus(rawValue: raw) == .complete,
               let pb = CMSampleBufferGetImageBuffer(sb) else { return }
-        lock.lock(); latest = pb; latestAt = Date(); lock.unlock()
+        frames.publish(pb)
     }
     /// 最新一帧。刚发过鼠标/键盘事件时，最多再等 maxWait 秒看有没有新帧（画面没变就不会有，直接用旧帧）
     func frame(maxWait: Double, scale: Double = 1) -> CGImage? {
-        if failed { return nil }
-        let deadline = Date(timeIntervalSinceNow: maxWait)
+        let deadline = ProcessInfo.processInfo.systemUptime + max(0, maxWait)
         while true {
-            lock.lock(); let pb = latest, at = latestAt; lock.unlock()
-            if pb != nil && (at > lastInputAt || Date() >= deadline) {
+            let snapshot = frames.snapshot()
+            guard snapshot.phase == .active else { return nil }
+            let expired = ProcessInfo.processInfo.systemUptime >= deadline
+            if let pb = snapshot.frame, snapshot.receivedAt > lastInputAt || expired {
                 var img: CGImage?
-                VTCreateCGImageFromCVPixelBuffer(pb!, options: nil, imageOut: &img)
+                VTCreateCGImageFromCVPixelBuffer(pb, options: nil, imageOut: &img)
+                let output: CGImage?
+                if abs(scale - 1) > 0.001, let i = img {
+                    output = vScaled(pb, i, scale) ?? scaled(i, scale)
+                } else { output = img }
+                guard !failed, let output else { return nil }
                 lastUsed = Date()
-                if abs(scale - 1) > 0.001, let i = img { return vScaled(pb!, i, scale) ?? scaled(i, scale) }
-                return img
+                return output
             }
-            if pb == nil && Date() >= deadline { return nil }
+            if expired { return nil }
             usleep(2000)
         }
     }
@@ -1799,8 +1825,11 @@ func vScaled(_ pb: CVPixelBuffer, _ ref: CGImage, _ s: Double) -> CGImage? {
     let out = UnsafeMutableRawPointer.allocate(byteCount: rb * h, alignment: 64)
     var dst = vImage_Buffer(data: out, height: vImagePixelCount(h), width: vImagePixelCount(w), rowBytes: rb)
     guard vImageScale_ARGB8888(&src, &dst, nil, vImage_Flags(kvImageNoFlags)) == kvImageNoError else { out.deallocate(); return nil }
-    guard let prov = CGDataProvider(dataInfo: nil, data: out, size: rb * h, releaseData: { _, p, _ in p.deallocate() }),
-          let img = CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: rb,
+    guard let prov = CGDataProvider(dataInfo: nil, data: out, size: rb * h, releaseData: { _, p, _ in p.deallocate() }) else {
+        out.deallocate()
+        return nil
+    }
+    guard let img = CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: rb,
                             space: ref.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!,
                             bitmapInfo: CGBitmapInfo(rawValue: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.noneSkipFirst.rawValue),
                             provider: prov, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { return nil }
@@ -3120,7 +3149,7 @@ func deepAXParseQuery() throws -> DeepAXQuery {
     if q.title == nil, args.count > 1 { q.title = args[1] }
     return q
 }
-func deepAXPress(_ context: DeepAXContext, _ query: DeepAXQuery, el: AXUIElement, asynchronous: Bool, worker: Bool = false) throws -> String {
+func deepAXPress(_ context: DeepAXContext, _ query: DeepAXQuery, el: AXUIElement, asynchronous: Bool, worker: Bool = false, messageTimeoutMs: Int? = nil) throws -> String {
     if let expected = commandFocusLock { try verifyFocusTarget(expected) }
     if let target = context.background, !sameWindow(el, target) {
         try fail("AX press target cannot be associated with the locked process/window", code: 4)
@@ -3146,7 +3175,7 @@ func deepAXPress(_ context: DeepAXContext, _ query: DeepAXQuery, el: AXUIElement
         process.standardInput = FileHandle.nullDevice; process.standardOutput = FileHandle.nullDevice; process.standardError = FileHandle.nullDevice
         if commandFocusLock != nil {
             guard let executable = process.executableURL?.path else { try fail("Missing AX worker executable.", code: 6) }
-            try launchScopedPressWorker(executable: executable, argv: argv, environment: environment)
+            try launchScopedPressWorker(executable: executable, argv: argv, environment: environment, messageTimeoutMs: messageTimeoutMs)
         } else { try process.run() }
         return "ax-press-async"
     }
@@ -3216,7 +3245,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
   check [--probe | --permission accessibility|screen-recording|input-monitoring]
   request (只查看授权状态) | request --permission accessibility|screen-recording|input-monitoring [--open] | whoami
   set-text "App" [--role R] [--title T] [--contains] [--index N | --ref N] "text"  （settext 的别名；AX 聚焦后写值并核对）
-  press "App" ["title substring"] [--role R] [--nth N] [--list] [--async]  （弹出菜单自动异步）
+  press "App" ["title substring"] [--role R] [--nth N] [--list] [--async] [--ax-timeout-ms N]  （超时仅限显式异步专注操作）
   select "App" --popup "title" --item "menu text" [--nth N] [--timeout 5]
   scroll-to "App" --role R --title T [--contains] | scroll dx dy --ax [--app App] [--role R] [--title T]
   wait-text "App" "substring" [--timeout 5] [--gone]
@@ -3285,7 +3314,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
             XYZLCU_PNG=imageio 用系统 PNG 编码器；XYZLCU_PNG_LEVEL 压缩级别 1–9（默认 1）
             XYZLCU_CONNECT_WAIT_MS 守护进程正在启动时最多等多久（默认 3000）；XYZLCU_CORE 客户端调用的主程序路径
 """
-let version = "0.13.0-dev.8"
+let version = "0.13.0"
 var inBatch = false
 let startedAt = Date()
 
@@ -3337,8 +3366,9 @@ func execute(_ argv: [String]) throws {
     let readOnlyPanel = verb == "file-panel" &&
         Set(options).isDisjoint(with: ["--location", "--filename", "--select-path", "--row-select-path", "--expand-path", "--confirm-path", "--cancel"])
     let readOnlyTable = verb == "table-rows" && !options.contains("--select-index") && !options.contains("--scroll-fraction")
+    let readOnlyRange = verb == "range-control" && !options.contains("--expected-value") && !options.contains("--set-value")
     let needsTransaction = commandFocusLock != nil && verb.map(focusedWrites.contains) == true &&
-        !readOnlyPanel && !readOnlyTable && !changesLock
+        !readOnlyPanel && !readOnlyTable && !readOnlyRange && !changesLock
     let transactionFD = try needsTransaction ? acquireLockMutation() : nil
     defer { if let transactionFD { close(transactionFD) } }
     // Preserve existing stale-target error precedence. The command will still
@@ -3395,10 +3425,7 @@ func execute(_ argv: [String]) throws {
     // A caller can retry a failed export or contention check against the last
     // successful frame, even when the failed command already captured new pixels.
     if let frame = pendingBaseline {
-        prevFrames[frame.key] = frame
-        if prevFrames.count > 4, let oldest = prevFrames.min(by: { $0.value.used < $1.value.used }) {
-            prevFrames.removeValue(forKey: oldest.key)
-        }
+        commitBaseline(frame)
     }
 }
 func executeCommand(_ argv: [String], initialLock: LockInfo?, pendingBaseline: inout PrevFrame?) throws {
@@ -4288,9 +4315,23 @@ case "__ax-press":
           axActions(el).contains(kAXPressAction) else {
         try refuseFocusScope("Asynchronous AX target has no enabled press action.")
     }
+    // Apple applies this setting only to this AX object. Set it on the
+    // actual element used by PerformAction, not an equal app/root object.
+    if let milliseconds = receipt?.messageTimeoutMs {
+        guard let seconds = AXMessageTimeout.seconds(milliseconds) else {
+            try fail("Invalid persisted AX messaging timeout.", code: 4)
+        }
+        let configured = AXUIElementSetMessagingTimeout(el, seconds)
+        guard configured == .success else {
+            try fail("AX messaging timeout configuration failed: \(configured.rawValue). No press sent.", code: 5)
+        }
+    }
+    if let expected = commandFocusLock { try verifyFocusTarget(expected) }
     try receipt?.transition(to: .invoking, pid: getpid())
+    let begin = ProcessInfo.processInfo.systemUptime
     let result = AXUIElementPerformAction(el, kAXPressAction as CFString)
-    try receipt?.transition(to: result == .success ? .axReturned : .providerError, status: result.rawValue)
+    let elapsed = max(0, ProcessInfo.processInfo.systemUptime - begin) * 1000
+    try receipt?.transition(to: result == .success ? .axReturned : .providerError, status: result.rawValue, providerElapsedMs: elapsed)
     guard result == .success else { try fail("AXPress failed: \(result.rawValue)", code: 5) }
     } catch {
         if receipt?.phase == .prepared { try receipt?.transition(to: .refusedBeforeInvocation, pid: getpid()) }
@@ -4299,6 +4340,14 @@ case "__ax-press":
 case "press":
     try guardUnlocked()
     let list = flag("--list"), asynchronous = flag("--async")
+    let rawMessageTimeout = option("--ax-timeout-ms")
+    let messageTimeoutMs = rawMessageTimeout.flatMap(Int.init)
+    if rawMessageTimeout != nil {
+        guard asynchronous, !list, commandFocusLock != nil, let messageTimeoutMs,
+              AXMessageTimeout.valid(messageTimeoutMs) else {
+            try fail("--ax-timeout-ms requires explicit --async, focused window and integer 250...10000; not valid with --list.", code: 4)
+        }
+    }
     let query = try deepAXParseQuery()
     try rejectUnknownOptions("press")
     if !bgMode { try need(1, "press \"App\" [\"title substring\"] [--role R] [--nth N] [--list] [--async]") }
@@ -4315,13 +4364,14 @@ case "press":
               axActions(el).contains(kAXPressAction) else { try refuseFocusScope("No enabled AXPress action is exposed.") }
     }
     let pressBefore = context.background.flatMap(bgAXFingerprint)
-    let route = try deepAXPress(context, query, el: el, asynchronous: asynchronous || ["AXPopUpButton", "AXMenuButton"].contains(role))
+    let route = try deepAXPress(context, query, el: el, asynchronous: asynchronous || ["AXPopUpButton", "AXMenuButton"].contains(role), messageTimeoutMs: messageTimeoutMs)
     var row = result.rows[query.nth - 1]
     row["app"] = context.app.xName ?? ""; row["pid"] = Int(context.app.processIdentifier)
     row["route"] = route; row["action"] = "AXPress"; row["async"] = route == "ax-press-async"; row["verified"] = false; row["reason"] = route == "ax-press-async" ? "Asynchronous AX worker dispatched; completion and later contention are not observed by this result" : "AXPress dispatched; no target state change was verified"
     if route == "ax-press-async", let task = latestDispatchedAXTask {
         row["taskId"] = task.uuidString
         row["completionQuery"] = "worker-status " + task.uuidString
+        if let messageTimeoutMs { row["messageTimeoutMs"] = messageTimeoutMs }
     }
     if let t = context.background {
         if route != "ax-press-async" { row.merge(bgAXVerification(t, before: pressBefore)) { _, new in new } }
@@ -4535,7 +4585,10 @@ case "__status":
          "socket": socketPath(), "accessibility": axTrusted(), "screenRecording": CGPreflightScreenCaptureAccess(), "screenLocked": screenLocked(),
          "responsibleProcess": responsiblePid(getpid()).map { pathOf($0) } ?? "unknown",
          "liveStreams": liveStreams.keys.sorted(), "streamsEnabled": streamsEnabled, "prewarm": prewarmKeys.sorted(),
-         "diffBaselines": prevFrames.keys.sorted(), "protocol": 2])
+         "diffBaselines": prevFrames.keys.sorted(),
+         "diffBaselinePixelBytes": prevFrames.values.compactMap(baselinePixelBytes).reduce(0, +),
+         "diffBaselinePixelBudgetBytes": ScreenshotBaselineBudget.maximumBytes,
+         "protocol": 2])
 case "batch", "run":
     try fail("batch/run 不能嵌套")
 case "serve":
@@ -4997,7 +5050,7 @@ func mcpTools() -> [[String: Any]] {
          "inputSchema": ["type": "object", "additionalProperties": false, "properties": ["task_id": s]],
          "annotations": ["readOnlyHint": true, "destructiveHint": false]],
         t("press", "Deep AXPress by role and text substring, including child labels. nth is 1-based; list inspects; popups auto-async.",
-          ["role": s, "title": s, "nth": integer, "list": b, "async": b, "window": s]),
+          ["role": s, "title": s, "nth": integer, "list": b, "async": b, "window": s, "ax_timeout_ms": integer]),
         t("select_popup_item", "Open a native popup asynchronously, then AXPress its menu item.", ["popup": s, "item": s, "timeout": n, "nth": integer], ["popup", "item"]),
         ["name": "file_panel",
          "description": "Inspect or operate the exact attached open-file panel in the active focus session. At most one action. Confirmation requires an enabled confirmation control and explicit provider file-path evidence.",
@@ -5202,6 +5255,14 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
         argv = ["press"] + target()
         for k in ["role", "title", "nth", "window"] { if let v = str(k) { argv += ["--\(k)", v] } }
         for k in ["list", "async"] where on(k) { argv.append("--\(k)") }
+        if let raw = a["ax_timeout_ms"] {
+            guard let n = raw as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID(),
+                  n.doubleValue.isFinite, n.doubleValue.rounded(.towardZero) == n.doubleValue,
+                  (250.0...10000.0).contains(n.doubleValue),
+                  let async = a["async"] as? NSNumber, CFGetTypeID(async) == CFBooleanGetTypeID(), async.boolValue,
+                  !on("list") else { return text("ax_timeout_ms requires async=true and integer 250...10000.", true) }
+            argv += ["--ax-timeout-ms", String(n.intValue)]
+        }
     case "range_control":
         guard Set(a.keys).isSubset(of: ["range_id", "expected_value", "set_value"]),
               let id = a["range_id"] as? String,

@@ -1,6 +1,6 @@
 # XYZLCU 用户手册
 
-[English](USER_GUIDE.md) · [安装、校验和首次试用](../README.zh-CN.md) · [0.12.2 更新说明](RELEASE_NOTES_0.12.2.md)
+[English](USER_GUIDE.md) · [安装、校验和首次试用](../README.zh-CN.md) · [0.13.0 更新说明](RELEASE_NOTES_0.13.0.md)
 
 如果你想让助手操作一份文稿，自己在另一款应用里继续用鼠标，请使用 **专注模式**。只需取一张窗口截图时，可以单独使用窗口锁。两种方式都应先选定窗口，并在任务结束时释放它。
 
@@ -8,7 +8,7 @@
 
 第一次使用 Codex、Claude 或 Cursor 时，可按客户端选择接入步骤，再复制聊天示例，在一份空白文稿里试用。[智能体入门指南](AGENT_QUICKSTART.zh-CN.md)
 
-先按首页安装，在终端运行 `xyzlcu --version`，确认显示 `xyzlcu 0.12.2`。
+先按首页安装，在终端运行 `xyzlcu --version`，确认显示 `xyzlcu 0.13.0`。
 
 **已安装 Codex CLI** 的用户可以用下面两行注册并查看本地工具。这里使用安装器的默认路径。如果你选过其他安装目录，请换成那个目录中的 `xyzlcu-core` 绝对路径。
 
@@ -55,7 +55,7 @@ xyzlcu value --role AXTextArea
 xyzlcu select --popup "周期" --item "1 年" --timeout 8
 ```
 
-仅当原生临时菜单能够证明属于选定窗口内的下拉框时才执行。结果须为 `verified: true`，并用 `observe` 再次核对当前值。归属不明的已打开菜单、重名项、禁用项、其他窗口及输入竞争仍会拒绝；先关闭无关菜单，再重新观察。若 AXPress 已发出但读回失败，不代表没有发生操作，不应盲目重试。此次不覆盖非原生 AX 菜单的自定义网页弹层。正式发行的 0.12.2 尚不包含本修复。
+仅当原生临时菜单能够证明属于选定窗口内的下拉框时才执行。结果须为 `verified: true`，并用 `observe` 再次核对当前值。归属不明的已打开菜单、重名项、禁用项、其他窗口及输入竞争仍会拒绝；先关闭无关菜单，再重新观察。若 AXPress 已发出但读回失败，不代表没有发生操作，不应盲目重试。此次不覆盖非原生 AX 菜单的自定义网页弹层。0.13.0 已包含本修复。
 
 ## 只截取指定窗口
 
@@ -84,7 +84,7 @@ xyzlcu lock --pid 1234 --window-id 123 && \
 | 收到 `FOCUS_SCOPE_REFUSED`，或某个按钮操作失败 | 用 `observe` 查窗口内是否有可操作的控件。专注模式支持目标应用提供的辅助功能动作；自绘按钮、拖动和应用级菜单可能需要手动操作。 | 查看控件值或可见状态；有些应用响应动作时可能自行来到前台。 |
 | 选窗后收到 `LOCK_FAILED` | 用 `focus status` 和 `lock --status` 查看状态。若启动专注失败，用正确的窗口编号重新启动或运行 `focus stop`。若普通锁失败，重新锁定目标或运行 `unlock`。 | 执行下一条操作前，先确认状态符合预期。 |
 | `--ref` 失效，或第二次调用找不到编号 | 在同一终端后台服务或同一 MCP 连接重新运行 `ax --compact`，然后用新编号，或改用角色和标题。 | 先读回控件或核对名称，再执行写入。 |
-| 升级后仍显示旧版本 | 运行 `command -v xyzlcu` 和 `xyzlcu --client-version` 核对安装位置与客户端版本，重新连接 MCP。使用终端服务时，在空闲时执行 `xyzlcu serve --stop`，再执行 `xyzlcu serve --background`。 | `xyzlcu --version` 显示 `xyzlcu 0.12.2`。若要回退，在解压目录运行 `python3 install_pair.py --rollback`，这需要曾经安装过一整套旧版。 |
+| 升级后仍显示旧版本 | 运行 `command -v xyzlcu` 和 `xyzlcu --client-version` 核对安装位置与客户端版本，重新连接 MCP。使用终端服务时，在空闲时执行 `xyzlcu serve --stop`，再执行 `xyzlcu serve --background`。 | `xyzlcu --version` 显示 `xyzlcu 0.13.0`。若要回退，在解压目录运行 `python3 install_pair.py --rollback`，这需要曾经安装过一整套旧版。 |
 
 ## 停用或卸载
 

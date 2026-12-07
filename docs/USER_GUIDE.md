@@ -1,6 +1,6 @@
 # XYZLCU user guide
 
-[简体中文](USER_GUIDE.zh-CN.md) · [Install, verify and try XYZLCU](../README.md) · [0.12.2 release notes](RELEASE_NOTES_0.12.2.md)
+[简体中文](USER_GUIDE.zh-CN.md) · [Install, verify and try XYZLCU](../README.md) · [0.13.0 release notes](RELEASE_NOTES_0.13.0.md)
 
 Use **focus mode** to let an assistant edit one document while you use the mouse in another app. To save just a picture of a window, you can use an ordinary window lock with Screen Recording permission. Both workflows start by identifying the window and end by releasing it.
 
@@ -8,7 +8,7 @@ Use **focus mode** to let an assistant edit one document while you use the mouse
 
 For a first session with Codex, Claude or Cursor, follow the setup steps for your app and copy the chat prompts to try them on a blank document. [Agent quickstart](AGENT_QUICKSTART.md)
 
-Install XYZLCU using the README and run `xyzlcu --version` in Terminal. The expected output is `xyzlcu 0.12.2`.
+Install XYZLCU using the README and run `xyzlcu --version` in Terminal. The expected output is `xyzlcu 0.13.0`.
 
 **With the Codex CLI installed**, register the local server and inspect its configuration. These commands use the installer's default location. If you installed elsewhere, use the absolute path to your installed `xyzlcu-core`.
 
@@ -55,7 +55,7 @@ In the candidate build, use the exact popup title and item label observed in the
 xyzlcu select --popup "Duration" --item "1 year" --timeout 8
 ```
 
-Native menus that appear as a temporary child of the selected window are supported only when their ownership can be proved. The result must report `verified: true`; reread the control with `observe`. A menu already open without a proven popup relationship, an ambiguous label, a disabled item, a different window or input contention is refused. Close unrelated menus, then observe again. A failed readback after AXPress does not establish that the action had no effect; inspect the current value before retrying. Custom web popovers that are not native AX menus are not covered by this change. The published 0.12.2 package does not include this fix.
+Native menus that appear as a temporary child of the selected window are supported only when their ownership can be proved. The result must report `verified: true`; reread the control with `observe`. A menu already open without a proven popup relationship, an ambiguous label, a disabled item, a different window or input contention is refused. Close unrelated menus, then observe again. A failed readback after AXPress does not establish that the action had no effect; inspect the current value before retrying. Custom web popovers that are not native AX menus are not covered by this change. This fix is included in 0.13.0.
 
 ## Capture one window
 
@@ -84,7 +84,7 @@ Run diagnostics in **the client where the operation failed**. macOS may attribut
 | `FOCUS_SCOPE_REFUSED` or a button does not respond | Use `observe` to look for a control inside the window. Focus supports accessibility actions offered by the app. Custom controls, dragging, and app-wide menus can require manual interaction. | Check the resulting value or visible state. Some apps bring themselves forward in response to an action. |
 | `LOCK_FAILED` after choosing a window | Inspect `focus status` and `lock --status`. After a failed focus start, start again with the correct window or run `focus stop`. After a failed ordinary lock, lock the intended window again or run `unlock`. | Verify the expected state before performing the next action. |
 | A numbered reference fails | Run `ax --compact` again in the same Terminal service or MCP connection and use the new number, or select by role and title. | Read the control or check its name before writing. |
-| An upgrade still reports an old version | Run `command -v xyzlcu` and `xyzlcu --client-version` to check the installed path and client version. Reconnect MCP. If you use the Terminal service, run `xyzlcu serve --stop` when it is idle, then `xyzlcu serve --background`. | `xyzlcu --version` should return `xyzlcu 0.12.2`. To roll back, run `python3 install_pair.py --rollback` from the extracted folder. This requires a previous complete installation. |
+| An upgrade still reports an old version | Run `command -v xyzlcu` and `xyzlcu --client-version` to check the installed path and client version. Reconnect MCP. If you use the Terminal service, run `xyzlcu serve --stop` when it is idle, then `xyzlcu serve --background`. | `xyzlcu --version` should return `xyzlcu 0.13.0`. To roll back, run `python3 install_pair.py --rollback` from the extracted folder. This requires a previous complete installation. |
 
 ## Disconnect or uninstall
 
