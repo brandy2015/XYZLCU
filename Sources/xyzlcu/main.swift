@@ -49,7 +49,7 @@ func option(_ name: String) -> String? {
 }
 /// Validate before consuming any options: an absent/empty value must never eat the next flag.
 func validateOptionValues(_ argv: [String]) throws {
-    let valued: Set<String> = ["--app", "--at", "--delay", "--depth", "--display", "--duration", "--expect-front", "--focus", "--format", "--h", "--hold", "--id", "--index", "--item", "--label", "--limit", "--max", "--max-nodes", "--max-side", "--nth", "--path", "--permission", "--pid", "--popup", "--quality", "--ref", "--region", "--role", "--scale", "--since", "--speed", "--subrole", "--timeout", "--title", "--via", "--w", "--window", "--window-id", "--window-title", "--worker-window-id", "--location", "--filename", "--select-path", "--row-select-path", "--expand-path", "--confirm-path", "--web-group", "--before-title", "--after-title", "--table-id", "--row-offset", "--row-limit", "--select-index", "--expected-cell", "--scroll-fraction", "--out", "-o"]
+    let valued: Set<String> = ["--app", "--at", "--delay", "--depth", "--display", "--duration", "--expect-front", "--focus", "--format", "--h", "--hold", "--id", "--index", "--item", "--label", "--limit", "--max", "--max-nodes", "--max-side", "--nth", "--path", "--permission", "--pid", "--popup", "--quality", "--ref", "--region", "--role", "--scale", "--since", "--speed", "--subrole", "--timeout", "--title", "--via", "--w", "--window", "--window-id", "--window-title", "--worker-window-id", "--location", "--filename", "--select-path", "--row-select-path", "--expand-path", "--confirm-path", "--range-id", "--expected-value", "--set-value", "--web-group", "--before-title", "--after-title", "--table-id", "--row-offset", "--row-limit", "--select-index", "--expected-cell", "--scroll-fraction", "--out", "-o"]
     let end = argv.firstIndex(of: "--") ?? argv.endIndex
     var i = 1
     while i < end {
@@ -3246,6 +3246,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
   click-el "App" --role AXButton --title 保存 [--click] [--right] [--double]
   click-el --ref N ["App"]   按上一次 ax --compact 的编号点（需要守护进程）
   wait "App" --title X [--role R] [--timeout 5] [--gone]   |   wait 毫秒 | sleep 毫秒
+  range-control --range-id ID [--expected-value OLD --set-value NEW]
   web-choice --web-group NAME --item ITEM --before-title OLD --after-title NEW
   table-rows --table-id ID [--row-offset N --row-limit N]
   table-rows --table-id ID --select-index N --expected-cell TEXT
@@ -3284,7 +3285,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
             XYZLCU_PNG=imageio 用系统 PNG 编码器；XYZLCU_PNG_LEVEL 压缩级别 1–9（默认 1）
             XYZLCU_CONNECT_WAIT_MS 守护进程正在启动时最多等多久（默认 3000）；XYZLCU_CORE 客户端调用的主程序路径
 """
-let version = "0.13.0-dev.7"
+let version = "0.13.0-dev.8"
 var inBatch = false
 let startedAt = Date()
 
@@ -3331,7 +3332,7 @@ func execute(_ argv: [String]) throws {
     defer { commandFocusLock = nil }
     try enforceNamedSession(argv, focus: commandFocusLock)
     let focusedWrites: Set<String> = ["click", "click-el", "scroll", "type", "key",
-        "set-text", "settext", "insert", "press", "select", "scroll-to", "file-panel", "table-rows", "web-choice"]
+        "set-text", "settext", "insert", "press", "select", "scroll-to", "file-panel", "table-rows", "web-choice", "range-control"]
     let options = argv.prefix { $0 != "--" }
     let readOnlyPanel = verb == "file-panel" &&
         Set(options).isDisjoint(with: ["--location", "--filename", "--select-path", "--row-select-path", "--expand-path", "--confirm-path", "--cancel"])
@@ -4326,6 +4327,21 @@ case "press":
         if route != "ax-press-async" { row.merge(bgAXVerification(t, before: pressBefore)) { _, new in new } }
         bgOut(t, route, row)
     } else { out(row) }
+case "range-control":
+    guard let session = commandFocusLock, let id = option("--range-id") else {
+        try refuseFocusScope("range-control requires focused window and exact --range-id.")
+    }
+    let old = option("--expected-value"), new = option("--set-value")
+    guard (old == nil) == (new == nil),
+          old == nil || Double(old ?? "").map({ $0.isFinite }) == true,
+          new == nil || Double(new ?? "").map({ $0.isFinite }) == true else {
+        try fail("Range mutation requires two finite numeric expected/set values.", code: 4)
+    }
+    try rejectUnknownOptions("range-control")
+    guard args.isEmpty else { try fail("range-control accepts no positional arguments.", code: 4) }
+    let target = try bgTarget()
+    bgOut(target, "ax-scoped-range", try scopedRangeControl(target: target, session: session, identifier: id,
+        expected: old.flatMap(Double.init), desired: new.flatMap(Double.init)))
 case "web-choice":
     guard let session = commandFocusLock, let group = option("--web-group"), let item = option("--item"),
           let before = option("--before-title"), let after = option("--after-title") else {
@@ -4989,6 +5005,11 @@ func mcpTools() -> [[String: Any]] {
             "location": s, "filename": s, "select_path": s, "row_select_path": s, "expand_path": s, "confirm_path": s,
             "cancel": b, "assert_no_contention": b
          ]], "annotations": ["readOnlyHint": false, "destructiveHint": true]],
+        ["name": "range_control",
+         "description": "Inspect or set an exact native slider by AXIdentifier and expected old value. No drag or global input.",
+         "inputSchema": ["type": "object", "additionalProperties": false, "required": ["range_id"],
+            "properties": ["range_id": s, "expected_value": ["type": "number"], "set_value": ["type": "number"]]],
+         "annotations": ["readOnlyHint": false, "destructiveHint": true]],
         ["name": "web_choice",
          "description": "Choose an exact enabled button in an already-open labelled group of a single webpage. Require unique separate state button title change and group closure. No global input.",
          "inputSchema": ["type": "object", "additionalProperties": false, "required": ["group", "item", "before_title", "after_title"],
@@ -5181,6 +5202,21 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
         argv = ["press"] + target()
         for k in ["role", "title", "nth", "window"] { if let v = str(k) { argv += ["--\(k)", v] } }
         for k in ["list", "async"] where on(k) { argv.append("--\(k)") }
+    case "range_control":
+        guard Set(a.keys).isSubset(of: ["range_id", "expected_value", "set_value"]),
+              let id = a["range_id"] as? String,
+              (a["expected_value"] == nil) == (a["set_value"] == nil) else {
+            return text("range_control requires exact range_id and paired expected_value/set_value.", true)
+        }
+        argv = ["range-control", "--range-id", id]
+        if let old = a["expected_value"], let new = a["set_value"] {
+            guard let x = old as? NSNumber, let y = new as? NSNumber,
+                  CFGetTypeID(x) != CFBooleanGetTypeID(), CFGetTypeID(y) != CFBooleanGetTypeID(),
+                  x.doubleValue.isFinite, y.doubleValue.isFinite else {
+                return text("Range values must be finite numbers, not booleans.", true)
+            }
+            argv += ["--expected-value", String(x.doubleValue), "--set-value", String(y.doubleValue)]
+        }
     case "web_choice":
         guard Set(a.keys) == ["group", "item", "before_title", "after_title"],
               let group = a["group"] as? String, let item = a["item"] as? String,
@@ -5288,7 +5324,7 @@ func mcpServe() -> Never {
         case "tools/list":
             let tools = mcpTools()
             let allowed: Set<String> = ["focus", "focus_status", "check", "screenshot", "observe", "apps", "windows", "cursor",
-                "ax", "find", "click_element", "set_text", "press", "worker_status", "select_popup_item", "file_panel", "table_rows", "web_choice", "scroll_to", "wait_text", "xyzlcu"]
+                "ax", "find", "click_element", "set_text", "press", "worker_status", "select_popup_item", "file_panel", "table_rows", "web_choice", "range_control", "scroll_to", "wait_text", "xyzlcu"]
             send(["jsonrpc": "2.0", "id": id, "result": ["tools": namedAgentSession == nil ? tools : tools.filter { allowed.contains($0["name"] as? String ?? "") }]])
         case "tools/call":
             let name = params["name"] as? String ?? ""

@@ -4,7 +4,13 @@ The public download is **0.12.2** for macOS 13 and later. Earlier entries docume
 
 If you are returning from 0.8.x to operate one window, start with the ordinary `windows` and `focus` commands in the [user guide](docs/USER_GUIDE.md). The strict identity protocol and the explicitly selected practical screenshot interface have their own requirements.
 
-## Unreleased — 0.13.0-dev.7
+## Unreleased — 0.13.0-dev.8
+
+- Add range-control CLI and range_control MCP for scoped native AXSlider inspection and semantic value setting by exact AXIdentifier, with paired expected old and desired new values.
+- Require finite numeric range/value, enabled and writable state, reciprocal window ancestry, unchanged identity/state before dispatch and existing transaction checks. No-op equal values; verify exact value and range after dispatch.
+- Native AppKit acceptance checks actual NSSlider values/callbacks, disabled controls, malformed/out-of-range/stale inputs, another window and named MCP. No arbitrary drag, simulated mouse, activation or forced input fallback.
+
+## Previous development candidate — 0.13.0-dev.7
 
 - Add web-choice CLI and web_choice MCP for an exact enabled button in an already-open labelled group in one document AXWebArea, including named sessions.
 - Bound discovery to the original window, require reciprocal ancestry for the actual group/item/state marker, exact unique labels and unchanged identities before dispatch; do not mistake unrelated flattened WebKit wrapper nodes for actionable ancestry.

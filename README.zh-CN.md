@@ -144,3 +144,5 @@ XYZLCU 受 [LCU](https://github.com/amontlabs/lcu) 启发并独立实现。参�
 0.13.0-dev.6 新增 [原生表格定向控制](docs/validation/SCOPED_TABLE_ROWS.md)，支持分页、独立滚动和可见行精确选择。相同文本的重复业务记录不能仅靠行索引确定身份。
 
 0.13.0-dev.7 新增 [自定义网页菜单定向选择](docs/validation/SCOPED_WEB_CHOICE.md)，限定已打开的有名组、准确按钮及独立状态回读，不注入网页脚本。
+
+0.13.0-dev.8 新增 [原生滑块语义控制](docs/validation/SCOPED_RANGE_CONTROLS.md)，以准确标识、旧值及范围校验执行 AXValue 修改，不模拟拖拽。
