@@ -213,6 +213,35 @@ def check_service(core, env, work, names, command, state, refresh_second, row):
         finally:
             release.touch();cleanup(service)
             if checkpoint_file.exists():checkpoint_file.unlink()
+        # Normal lifecycle signals preserve checkpointed waiting metadata.
+        checkpoint=prefix+"-signal"
+        checkpoint_file=root/("scheduler-queue-"+checkpoint+".json")
+        assert not checkpoint_file.exists()
+        first,expected,release=paused("sig-read")
+        pending=write("sig-write","must remain queued after signal")
+        service=start(checkpoint)
+        try:
+            assert request("submit",first)["checkpointed"]
+            until(lambda:state()["cardReadCount"]==expected,1.5)
+            assert request("submit",pending)["checkpointed"]
+            assert request("pause")["paused"]
+            release.touch()
+            until(lambda:request("status")["active"] is None,5)
+            assert request("status")["queued"]==[pending["batch_id"]]
+            service.terminate()
+            assert service.wait(timeout=6)==0
+            saved=json.loads(checkpoint_file.read_text())
+            assert [x["state"] for x in saved["rows"]]==["completed","queued"],saved
+            assert refresh_second()["text"][0]=="resumed write"
+            service.stderr.close()
+            service=start(checkpoint)
+            assert request("status")["awaitingPayload"]==[pending["batch_id"]]
+            assert request("cancel-queued",batch_id=pending["batch_id"])["ok"]
+            assert request("stop")["ok"] and service.wait(timeout=5)==0
+            row("SIGTERM preserves checkpointed waiting metadata; no queued action executes")
+        finally:
+            release.touch();cleanup(service)
+            if checkpoint_file.exists():checkpoint_file.unlink()
         # Kill only the disposable service supervisor, not its AX child.
         # A checkpoint must preserve intent uncertainty and pending order.
         checkpoint=prefix+"-recover"

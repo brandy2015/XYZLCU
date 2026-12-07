@@ -31,15 +31,15 @@ def unique_object(pairs):
     return out
 
 
-def read_record(path):
+def read_record(path, limit=LIMIT):
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
     try:
         info = os.fstat(fd)
         if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
-                or info.st_nlink != 1 or info.st_mode & 0o077 or not 0 < info.st_size <= LIMIT):
+                or info.st_nlink != 1 or info.st_mode & 0o077 or not 0 < info.st_size <= limit):
             raise ValueError("invalid private metadata record: " + path.name)
         with os.fdopen(os.dup(fd), "rb") as stream:
-            data = stream.read(LIMIT + 1)
+            data = stream.read(limit + 1)
         if len(data) != info.st_size:
             raise ValueError("metadata size changed: " + path.name)
         obj = json.loads(data, object_pairs_hook=unique_object,
@@ -173,12 +173,50 @@ def audit(root, destination=None):
             os.close(fd)
 
 
+def verify_backup(directory):
+    # This is deliberately read-only; it never restores into a live store.
+    # The manifest is a consistency check, not an authenticated signature.
+    bounded_entries(directory, 1024)
+    _, manifest = read_record(directory / "manifest.json", 512 * 1024)
+    rows = manifest.get("records")
+    if (type(manifest.get("schema")) is not int or manifest["schema"] != 1
+            or manifest.get("ok") is not True or not isinstance(rows, list)
+            or len(rows) > 1280 or type(manifest.get("recordCount")) is not int
+            or manifest["recordCount"] != len(rows)):
+        raise ValueError("invalid or unsupported backup manifest")
+    files, checkpoints = collect(directory)
+    expected = {}
+    for row in rows:
+        if (not isinstance(row, dict) or set(row) != {"path", "bytes", "sha256"}
+                or not isinstance(row["path"], str) or row["path"] in expected
+                or type(row["bytes"]) is not int or not 0 < row["bytes"] <= LIMIT
+                or not isinstance(row["sha256"], str)
+                or not re.fullmatch(r"[a-f0-9]{64}", row["sha256"])):
+            raise ValueError("invalid backup manifest record")
+        expected[row["path"]] = (row["bytes"], row["sha256"])
+    # No manifest-supplied path is ever opened; enumerate supported private
+    # records independently, then compare exact sets and contents.
+    if set(expected) != set(files):
+        raise ValueError("backup metadata record set mismatch")
+    for name, data in files.items():
+        if expected[name] != (len(data), hashlib.sha256(data).hexdigest()):
+            raise ValueError("backup metadata checksum mismatch: " + name)
+    if manifest.get("checkpointStates") != checkpoints:
+        raise ValueError("backup checkpoint state summary mismatch")
+    return {"ok": True, "verifiedRecords": len(files),
+            "sourceRecordsModified": False, "restorePerformed": False,
+            "authenticated": False, "retrySafe": False}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--backup", type=Path, help="new directory outside live state; must not exist")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--backup", type=Path, help="new directory outside live state; must not exist")
+    mode.add_argument("--verify", type=Path, help="verify an existing private backup without restoring")
     args = parser.parse_args()
     try:
-        print(json.dumps(audit(Path.home() / ".xyzlcu", args.backup), indent=2))
+        result = verify_backup(args.verify) if args.verify is not None else audit(Path.home() / ".xyzlcu", args.backup)
+        print(json.dumps(result, indent=2))
         return 0
     except (OSError, ValueError) as exc:
         print(json.dumps({"ok": False, "error": str(exc), "retrySafe": False}), file=sys.stderr)
