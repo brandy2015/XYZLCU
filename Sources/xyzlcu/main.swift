@@ -383,40 +383,86 @@ func relFrame(_ f: [String: Int]) -> [String: Int] {
 }
 /// 窗口里的内容区：网页（AXWebArea）优先；没有网页时取占窗口面积 30% 以上的最大滚动区。
 /// ax --compact 先列这些，再列工具栏、标签栏，免得 --max 被 Safari 的标签栏用完
-private let layoutAttrs = [kAXRoleAttribute, kAXPositionAttribute, kAXSizeAttribute, kAXChildrenAttribute] as CFArray
-func contentRoots(_ win: AXUIElement, webOnly: Bool = false) -> [AXUIElement] {
+// Observation-only bounded child slices. Do not reuse this truncated
+// projection for mutation identity or exhaustive uniqueness checks.
+private let observationChildLimit = 256
+private let observationAttrs = (Array(nodeAttributeNames.prefix(8)) + [kAXEnabledAttribute, kAXFocusedAttribute]) as CFArray
+private let layoutAttrs = [kAXRoleAttribute, kAXPositionAttribute, kAXSizeAttribute] as CFArray
+
+private func observationNode(_ el: AXUIElement) -> AXNode? {
+    guard let v = axValues(el, observationAttrs) else { return nil }
+    return AXNode(role: axs(clean(v[0])) ?? "?", sub: axs(clean(v[1])),
+                  texts: [v[2], v[3], v[4], v[5]].map { axs(clean($0)) },
+                  frame: axFrame(v[6], v[7]), kids: [],
+                  enabled: v[8] as? Bool, focused: v[9] as? Bool)
+}
+
+private func observationChildren(_ el: AXUIElement, remaining: Int) -> (nodes: [AXUIElement], partial: Bool) {
+    var count: CFIndex = 0
+    let status = AXUIElementGetAttributeValueCount(el, kAXChildrenAttribute as CFString, &count)
+    if status == .attributeUnsupported || status == .noValue { return ([], false) }
+    guard status == .success, count >= 0 else { return ([], true) }
+    let take = min(count, max(0, remaining), observationChildLimit)
+    guard take > 0 else { return ([], count > 0) }
+    var raw: CFArray?
+    guard AXUIElementCopyAttributeValues(el, kAXChildrenAttribute as CFString, 0, take, &raw) == .success,
+          let nodes = raw as? [AXUIElement], nodes.count == take else { return ([], true) }
+    return (nodes, count > take)
+}
+func contentRoots(_ win: AXUIElement, webOnly: Bool = false) -> (roots: [AXUIElement], partial: Bool) {
+    var budget = ObservationNodeBudget<AXUIElement>(limit: 2500)
+    _ = budget.admit(win)
     var queue: [(AXUIElement, Int)] = [(win, 0)], head = 0
-    var webs: [AXUIElement] = [], scrolls: [(AXUIElement, Int)] = []
-    var windowArea = 0
-    while head < queue.count && head < 2500 {
+    var partial = false
+    var webs: [AXUIElement] = [], scrolls: [(AXUIElement, Double)] = []
+    var windowArea = 0.0
+    while head < queue.count {
         let (el, d) = queue[head]; head += 1
-        guard let layout = axValues(el, layoutAttrs) else { continue }
+        guard let layout = axValues(el, layoutAttrs) else { partial = true; continue }
         let role = axs(clean(layout[0]))
         if d == 0 || role == "AXWebArea" || role == "AXScrollArea" {
             let bounds = axFrame(layout[1], layout[2])
-            let area = (bounds?["w"] ?? 0) * (bounds?["h"] ?? 0)
+            let area = Double(max(0, bounds?["w"] ?? 0)) * Double(max(0, bounds?["h"] ?? 0))
             if d == 0 { windowArea = area }
             if role == "AXWebArea" { if area > 0 { webs.append(el) }; continue }
             if role == "AXScrollArea" && area > 0 { scrolls.append((el, area)) }
         }
-        if d < 12, let kids = layout[3] as? [AXUIElement] {
-            queue.append(contentsOf: kids.map { ($0, d + 1) })
+        if d < 12 {
+            let children = observationChildren(el, remaining: budget.remaining)
+            partial = partial || children.partial
+            for child in children.nodes {
+                switch budget.admit(child) {
+                case .admitted: queue.append((child, d + 1))
+                case .duplicate: break
+                case .exhausted: partial = true
+                }
+            }
         }
     }
-    if !webs.isEmpty || webOnly { return webs }
-    if let big = scrolls.max(by: { $0.1 < $1.1 }), windowArea > 0, Double(big.1) >= 0.3 * Double(windowArea) { return [big.0] }
-    return []
+    if !webs.isEmpty || webOnly { return (webs, partial) }
+    if let big = scrolls.max(by: { $0.1 < $1.1 }), windowArea > 0, big.1 >= 0.3 * windowArea { return ([big.0], partial) }
+    return ([], partial)
 }
-func compactDump(_ roots: [AXUIElement], maxDepth: Int, maxItems: Int, withText: Bool = false, skip: [AXUIElement] = []) -> (lines: [String], visited: Int) {
+func compactDump(_ roots: [AXUIElement], maxDepth: Int, maxItems: Int, withText: Bool = false, skip: [AXUIElement] = []) -> (lines: [String], visited: Int, partial: Bool, truncated: Bool) {
     var lines: [String] = [], visited = 0
+    var partial = false
+    var budget = ObservationNodeBudget<AXUIElement>(limit: 5000)
     // 第三项是可见区域（窗口 / 滚动区的交集）：滚出可视范围的控件不列，也不往下走
-    var stack: [(AXUIElement, Int, CGRect)] = roots.reversed().map { ($0, 0, CGRect.infinite) }
+    var stack: [(AXUIElement, Int, CGRect)] = []
+    for root in roots {
+        switch budget.admit(root) {
+        case .admitted: stack.append((root, 0, .infinite))
+        case .duplicate: break
+        case .exhausted: partial = true
+        }
+    }
+    stack.reverse()
     let skipCount = skip.count
-    while let (el, d, clip0) = stack.popLast(), visited < 5000, lines.count < maxItems {
+    while lines.count < maxItems, let (el, d, clip0) = stack.popLast() {
         visited += 1
         // 已经先列过的内容区，第二遍（整个窗口）时跳过整棵子树
         if skipCount > 0 && d > 0 && skip.contains(where: { CFEqual($0, el) }) { continue }
-        guard let n = axNode(el, includeState: true) else { continue }
+        guard let n = observationNode(el) else { partial = true; continue }
         // 隐藏 / 零尺寸的控件不列（看不见也点不到）
         let fr = n.frame.map { CGRect(x: $0["x"]!, y: $0["y"]!, width: $0["w"]!, height: $0["h"]!) }
         var clip = clip0
@@ -438,9 +484,21 @@ func compactDump(_ roots: [AXUIElement], maxDepth: Int, maxItems: Int, withText:
         } else if withText && visible && n.role == "AXStaticText", let t = n.texts[2] ?? n.texts[0] {
             lines.append("  \"\(short(t, 80))\"")
         }
-        if d < maxDepth && !(n.role == "AXMenuBarItem" || n.role == "AXMenuItem") { for c in n.kids.reversed() { stack.append((c, d + 1, clip)) } }
+        if d < maxDepth && !(n.role == "AXMenuBarItem" || n.role == "AXMenuItem") {
+            let children = observationChildren(el, remaining: budget.remaining)
+            partial = partial || children.partial
+            var admitted: [AXUIElement] = []
+            for child in children.nodes {
+                switch budget.admit(child) {
+                case .admitted: admitted.append(child)
+                case .duplicate: break
+                case .exhausted: partial = true
+                }
+            }
+            for child in admitted.reversed() { stack.append((child, d + 1, clip)) }
+        }
     }
-    return (lines, visited)
+    return (lines, visited, partial, partial || !stack.isEmpty || lines.count >= maxItems)
 }
 func axRoot(_ appName: String?) throws -> (AXUIElement, NSRunningApplication) {
     try requirePermission(.accessibility)
@@ -3314,7 +3372,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
             XYZLCU_PNG=imageio 用系统 PNG 编码器；XYZLCU_PNG_LEVEL 压缩级别 1–9（默认 1）
             XYZLCU_CONNECT_WAIT_MS 守护进程正在启动时最多等多久（默认 3000）；XYZLCU_CORE 客户端调用的主程序路径
 """
-let version = "0.14.0-dev.1"
+let version = "0.14.0-dev.2"
 var inBatch = false
 let startedAt = Date()
 
@@ -3587,10 +3645,10 @@ case "observe":
     let title = win.flatMap { str($0, kAXTitleAttribute) } ?? ""
     let contents = summary.lines.joined(separator: "\n")
     var observation: [String: Any] = ["frontmost": frontmostInfo(), "app": app.xName ?? "", "pid": Int(app.processIdentifier),
-        "window": title, "summary": contents, "visited": summary.visited, "truncated": summary.lines.count >= limit, "route": "ax-observe"]
+        "window": title, "summary": contents,  "visited": summary.visited, "truncated": summary.truncated, "resourcePartial": summary.partial, "route": "ax-observe"]
     if snapshot {
         observation["unchanged"] = false
-        if let birth, let id = win.flatMap(axWindowId),
+        if !summary.partial, let birth, let id = win.flatMap(axWindowId),
            let now = try? NativeProcessIdentity.start(app.processIdentifier), now == birth {
             // Scope the digest to the observed projection and current window.
             // Keep no AX trees, tokens or window contents between calls.
@@ -4249,8 +4307,12 @@ case "ax":
         axRefs = []; axRefsPid = app.processIdentifier
         let maxItems = Int(option("--max") ?? "") ?? 300
         let w0 = win ?? root
-        let content = (focus == "window" || win == nil) ? [] : contentRoots(w0, webOnly: focus == "web")
-        if focus == "web" && content.isEmpty { try fail("这个窗口里没有网页区域（AXWebArea）", code: 4) }
+        let discovery: (roots: [AXUIElement], partial: Bool) = (focus == "window" || win == nil)
+            ? ([], false) : contentRoots(w0, webOnly: focus == "web")
+        let content = discovery.roots
+        if focus == "web" && content.isEmpty {
+            try fail(discovery.partial ? "网页区域搜索不完整，不能确认是否存在 AXWebArea" : "这个窗口里没有网页区域（AXWebArea）", code: 4)
+        }
         var roots = content + (focus == "web" ? [] : [w0])
         if withMenu && bgT == nil, let mb = axElement(attr(root, kAXMenuBarAttribute)) { roots.append(mb) }
         let r = compactDump(roots, maxDepth: depth, maxItems: maxItems, withText: flag("--text"), skip: content)
@@ -4259,6 +4321,7 @@ case "ax":
         let bdesc = bgT.map { " route=ax background coords=window origin=\(Int($0.frame.minX)),\(Int($0.frame.minY))" } ?? ""
         emit("# \(app.xName ?? "?") pid=\(app.processIdentifier) window=\"\(wt)\" \(r.lines.count) controls (click-el --ref N)\(cdesc)\(bdesc)")
         r.lines.forEach { emit($0) }
+        if discovery.partial || r.partial { emit("# AX observation resourcePartial=true; bounded or unavailable children; not exhaustive") }
         if r.lines.count >= maxItems { emit("# 只列了前 \(maxItems) 个（--max 调整）") }
         if !daemonMode { emit("# 注意：没有守护进程，编号不会保留，--ref 用不了") }
         break

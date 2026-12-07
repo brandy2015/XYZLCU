@@ -45,6 +45,7 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
     }
 
     var windows: [NSWindow] = []
+    var wideObservationButtons: [NSButton] = []
     var filePanel: NSOpenPanel?
     var slowPressStarted = false
     var slowPressFinished = false
@@ -230,6 +231,16 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
             CATransaction.commit()
             windows[0].displayIfNeeded()
             CATransaction.flush()
+        case "populate-wide-observation":
+            guard wideObservationButtons.isEmpty, let content = windows[0].contentView else { break }
+            windows[0].setContentSize(NSSize(width: 900, height: 650))
+            for index in 0..<300 {
+                let button = NSButton(title: "Wide fixture \(index)", target: self, action: #selector(increment))
+                button.frame = NSRect(x: (index % 15) * 60, y: 220 + (index / 15) * 20, width: 58, height: 20)
+                button.setAccessibilityIdentifier("xyzlcu-wide-\(index)")
+                content.addSubview(button)
+                wideObservationButtons.append(button)
+            }
         case "populate-range":
             guard sliders.isEmpty else { break }
             for (index, window) in windows.enumerated() {
