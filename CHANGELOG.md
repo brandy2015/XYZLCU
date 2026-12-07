@@ -4,7 +4,16 @@ This release targets **0.13.0** for macOS 13 and later. Earlier entries document
 
 If you are returning from 0.8.x to operate one window, start with the ordinary `windows` and `focus` commands in the [user guide](docs/USER_GUIDE.md). The strict identity protocol and the explicitly selected practical screenshot interface have their own requirements.
 
-## Unreleased — 0.14.0-dev.9
+## Unreleased — 0.14.0-dev.10
+
+- Add optional per-task priority (integer 0...9, default 0) and depends_on task IDs. Existing plans retain their order among equally prioritized ready tasks.
+- Validate explicit dependencies before dispatch, then validate combined DAG including same-PID FIFO edges after binding. Reject missing/duplicate/self dependencies, malformed priorities and cycles. Never allow priority to reverse a same-PID queue.
+- Dispatch only tasks with completed prerequisites. Propagate explicit and implicit failures transitively; include blockedBy IDs. Require verified=true for successful scheduled set-text before releasing downstream tasks. Independent queues may continue.
+- Deadline and inherited admission lease semantics unchanged; no replay or forced child termination. A deadline with only pending work returns 75.
+- Debug: 146 unit, 50 transport/routing and 63 GUI checks passed (17 scheduler, 32 named-session, 14 isolated-read), 2 external pointer checks skipped, zero failures. Native stalled scheduler case returned at 825.27 ms for an 800 ms budget.
+- No persistent scheduler, adaptive slots, durable journal or Release rebuild. See docs/validation/SCHEDULER_DAG.md.
+
+### Development history — 0.14.0-dev.9
 
 - Add standalone local `xyzlcu schedule` consuming a bounded JSON plan on stdin (up to 256 KiB, 32 tasks, 1–4 slots, 100...120000 ms execution budget).
 - Validate all existing named focus bindings before launching any task. Pin binding identity and absolute deadline in independent core children, retaining named-session policy and existing session/application transaction gates. FIFO per PID, cross-PID parallel dispatch, conservative blocking of later same-PID tasks after a failed/uncertain result.

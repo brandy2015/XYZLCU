@@ -42,4 +42,45 @@ final class SchedulerPlanTests: XCTestCase {
         XCTAssertEqual(SchedulerPlan.nextIndex(pids:pids,pending:[1,3,4],active:[10,20],blocked:[]),3)
         XCTAssertNil(SchedulerPlan.nextIndex(pids:pids,pending:[1,4],active:[10],blocked:[20]))
     }
+    func testPriorityAndExplicitDependencies() throws {
+        let rows: [[String: Any]] = [
+            ["id":"a","session":"agent-a","argv":["value"],"priority":0],
+            ["id":"b","session":"agent-b","argv":["value"],"priority":9,"depends_on":["a"]],
+            ["id":"c","session":"agent-c","argv":["value"],"priority":5],
+            ["id":"d","session":"agent-d","argv":["value"],"priority":5]
+        ]
+        let plan = try XCTUnwrap(SchedulerPlan.parse(JSONSerialization.data(withJSONObject:["tasks":rows])))
+        let graph = try XCTUnwrap(plan.graph(pids:[10,20,10,30]))
+        XCTAssertEqual(graph.nextReady(pending:[0,1,2,3],completed:[]),3)
+        XCTAssertEqual(graph.nextReady(pending:[0,1,2],completed:[3]),0)
+        XCTAssertEqual(graph.nextReady(pending:[1,2],completed:[0,3]),1)
+        XCTAssertEqual(graph.failedParents(1,failed:[0]),[0])
+        XCTAssertEqual(graph.failedParents(2,failed:[0]),[0])
+        XCTAssertEqual(graph.nextReady(pending:[2,3],completed:[0]),2)
+    }
+
+    func testDependencyValidationAndCombinedCycle() throws {
+        func row(_ id: String, _ deps: [String] = [], priority: Any = 0) -> [String: Any] {
+            ["id":id,"session":"agent-\(id)","argv":["value"],"depends_on":deps,"priority":priority]
+        }
+        func parse(_ rows: [[String: Any]]) throws -> SchedulerPlan? {
+            SchedulerPlan.parse(try JSONSerialization.data(withJSONObject:["tasks":rows]))
+        }
+        for invalid in [
+            [row("a",["missing"])], [row("a",["a"])],
+            [row("a",["b","b"]),row("b")], [row("a",["b"]),row("b",["a"])],
+            [row("a",["b"]),row("b",["c"]),row("c",["a"])],
+            [row("a",priority:10)], [row("a",priority:-1)], [row("a",priority:true)],
+            [row("a",priority:1.5)], [row("a",priority:"9")]
+        ] { XCTAssertNil(try parse(invalid)) }
+        let forward = try XCTUnwrap(parse([row("a",["b"]),row("b")]))
+        XCTAssertNotNil(forward.graph(pids:[10,20]))
+        XCTAssertNil(forward.graph(pids:[10,10]))
+        XCTAssertNil(forward.graph(pids:[10]))
+        XCTAssertNil(forward.graph(pids:[0,20]))
+        // a -> c (explicit), c -> b (explicit), b -> a (FIFO)
+        let mixed = try XCTUnwrap(parse([row("a",["c"]),row("b"),row("c",["b"])]))
+        XCTAssertNil(mixed.graph(pids:[10,10,20]))
+    }
+
 }

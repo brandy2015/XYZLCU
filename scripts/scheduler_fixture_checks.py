@@ -86,3 +86,52 @@ def check_scheduler(core, env, work, names, first, second, command, state, refre
     assert command("refresh")["text"] == ["scheduler first","scheduler second"]
     assert not command("refresh")["everFrontmost"] and not refresh_second()["everFrontmost"]
     row("scheduler lease recovers after actual child exit; no queued write or foreground change")
+
+    # Priority can select ready tasks across apps, but never reorder an
+    # application's own queue. Old plans still use priority zero.
+    low=write("low",0,0,"priority low")
+    high=write("high",1,1,"priority high"); high["priority"]=9
+    medium=write("medium",2,0,"priority medium"); medium["priority"]=5
+    code,result=run([low,high,medium],slots=1)
+    rows={item["id"]:item for item in result["results"]}
+    assert code==0 and result["peakWorkers"]==1,rows
+    assert rows["medium"]["finishedMs"]<=rows["low"]["startedMs"],rows
+    assert rows["low"]["finishedMs"]<=rows["high"]["startedMs"],rows
+    assert command("refresh")["text"]==["priority low","priority high"]
+    row("ready-task priority wins across PIDs but cannot bypass same-PID FIFO")
+    # Cross-PID forward reference is legal; the dependency is dispatched first.
+    dependent=write("dependent",0,0,"after dependency"); dependent.update(priority=9,depends_on=["parent"])
+    parent=write("parent",2,0,"dependency parent")
+    code,result=run([dependent,parent])
+    rows={item["id"]:item for item in result["results"]}
+    assert code==0 and rows["parent"]["finishedMs"]<=rows["dependent"]["startedMs"],rows
+    assert rows["dependent"]["depends_on"]==["parent"],rows
+    assert command("refresh")["text"][0]=="after dependency"
+    row("explicit cross-PID forward dependency waits for verified completion")
+    # A graph with no explicit cycle may become cyclic once same-PID FIFO
+    # is applied. Reject before any write. Also verify explicit cycles.
+    a=write("cycle-a",0,0,"must not write"); a["depends_on"]=["cycle-b"]
+    b=write("cycle-b",1,1,"must not write")
+    before=command("refresh")["text"]
+    code,result=run([a,b])
+    assert code==4 and "cycle" in result["error"].lower(),result
+    b["depends_on"]=["cycle-a"]
+    code,result=run([a,b])
+    assert code==4,result
+    assert command("refresh")["text"]==before
+    row("explicit and combined FIFO dependency cycles reject entire plan before dispatch")
+    # A failed parent blocks dependent tasks across applications and
+    # propagates through implicit same-PID edges. Unrelated ready work succeeds.
+    independent=write("independent",2,0,"independent success")
+    fail=task("fail",0,["find","--title","No such DAG fixture"])
+    dependent=write("cross-blocked",2,0,"must not write");dependent["depends_on"]=["fail"]
+    chained=write("chain-blocked",1,1,"must not write");chained["depends_on"]=["cross-blocked"]
+    code,result=run([independent,fail,dependent,chained])
+    rows={item["id"]:item for item in result["results"]}
+    assert code!=0 and rows["independent"]["state"]=="completed",rows
+    assert rows["fail"]["state"]=="failed_or_uncertain",rows
+    assert rows["cross-blocked"]["state"]=="not_started_dependency_failed" and "fail" in rows["cross-blocked"]["blockedBy"],rows
+    assert rows["chain-blocked"]["state"]=="not_started_dependency_failed" and "cross-blocked" in rows["chain-blocked"]["blockedBy"],rows
+    assert command("refresh")["text"]==before
+    assert refresh_second()["text"][0]=="independent success"
+    row("cross-PID dependency failure propagates transitively without replay; independent work completes")
