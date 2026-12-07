@@ -32,3 +32,5 @@ range_control supports exact native slider IDs and finite paired expected/new va
 0.13.0 includes optional scoped async AX message timeouts, bounded decoded screenshot baselines and synchronized live-frame state. Timeout is not cancellation; preserve uncertain receipts. The 96 MiB limit applies only to retained baseline pixel buffers. Do not claim full-process memory limits or race freedom.
 
 The 0.14.0 development MCP stdio input limit is 1,048,576 bytes per LF-delimited request. Split oversized work into distinct complete requests with independent verification; never replay an uncertain operation. See docs/validation/BOUNDED_MCP_FRAMING.md.
+
+The 0.14.0 development observe/compact paths use bounded child prefixes. resourcePartial=true means do not conclude absence, uniqueness, or unchanged application state. Do not use a truncated projection to authorize a mutation. See docs/validation/BOUNDED_AX_OBSERVATION.md.
