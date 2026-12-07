@@ -18,7 +18,23 @@ final class FixtureCard: NSView {
     }
 }
 
-final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate {
+final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, NSTableViewDataSource, NSTableViewDelegate {
+    var fixtureTable: NSTableView?
+    var tableCallbacks = 0
+    var tableReversed = false
+    func numberOfRows(in tableView: NSTableView) -> Int { 512 }
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        let id = NSUserInterfaceItemIdentifier("row-view")
+        let field = (tableView.makeView(withIdentifier: id, owner: self) as? NSTextField) ?? NSTextField(labelWithString: "")
+        field.identifier = id
+        field.stringValue = String(format: "Fixture item %04d", tableReversed ? 511 - row : row)
+        return field
+    }
+    func tableViewSelectionDidChange(_ notification: Notification) {
+        tableCallbacks += 1
+        publish()
+    }
+
     var windows: [NSWindow] = []
     var filePanel: NSOpenPanel?
     var slowPressStarted = false
@@ -138,6 +154,8 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate {
             "slowPressStarted": slowPressStarted, "slowPressFinished": slowPressFinished,
             "interruptedPressStarted": interruptedPressStarted, "interruptedPressFinished": interruptedPressFinished,
             "interruptedPressCount": interruptedPressCount,
+            "tableSelectedIndices": fixtureTable.map { Array($0.selectedRowIndexes) } ?? [],
+            "tableCallbacks": tableCallbacks,
             "filePanelVisible": filePanel?.isVisible ?? false,
             "filePanelURLs": filePanel?.urls.map { $0.standardizedFileURL.path } ?? [],
             "filePanelSelectionCallbacks": filePanelSelectionCallbacks,
@@ -198,6 +216,28 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate {
             CATransaction.commit()
             windows[0].displayIfNeeded()
             CATransaction.flush()
+        case "populate-table":
+            guard fixtureTable == nil else { break }
+            let scroll = NSScrollView(frame: NSRect(x: 425, y: 0, width: 300, height: 300))
+            let table = NSTableView(frame: NSRect(x: 0, y: 0, width: 280, height: 300))
+            let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("fixture-name"))
+            column.title = "Name"
+            column.width = 270
+            table.addTableColumn(column)
+            table.setAccessibilityIdentifier("xyzlcu-fixture-table")
+            table.dataSource = self
+            table.delegate = self
+            table.rowHeight = 24
+            table.allowsMultipleSelection = false
+            scroll.documentView = table
+            scroll.hasVerticalScroller = true
+            fixtureTable = table
+            windows[0].setContentSize(NSSize(width: 740, height: 320))
+            windows[0].contentView?.addSubview(scroll)
+            table.reloadData()
+        case "reverse-table":
+            tableReversed.toggle()
+            fixtureTable?.reloadData()
         case "populate-list":
             // A second, longer AX workload, independent of the ordinary fixture.
             let scroll = NSScrollView(frame: NSRect(x: 425, y: 0, width: 300, height: 300))

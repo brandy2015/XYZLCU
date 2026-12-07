@@ -140,3 +140,5 @@ XYZLCU 受 [LCU](https://github.com/amontlabs/lcu) 启发并独立实现。参�
 0.13.0-dev.4 新增 [异步 AX 任务状态查询](docs/validation/AX_WORKER_RECEIPTS.md)。API 错误不等于操作未发生；显式确认不确定记录不是取消、成功或重试授权。
 
 0.13.0-dev.5 增加 [工作进程异常退出与锁诊断](docs/validation/AX_WORKER_EXIT_DIAGNOSTICS.md)，真实测试表明工作进程退出后目标仍可能完成原操作，不能自动重试。
+
+0.13.0-dev.6 新增 [原生表格定向控制](docs/validation/SCOPED_TABLE_ROWS.md)，支持分页、独立滚动和可见行精确选择。相同文本的重复业务记录不能仅靠行索引确定身份。

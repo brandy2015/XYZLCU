@@ -84,6 +84,8 @@ def run_test(directory):
         for args in [
             ("file-panel", "--location", "Desktop"),
             ("file-panel", "--cancel"),
+            ("table-rows", "--table-id", "fixture", "--select-index", "0", "--expected-cell", "fixture"),
+            ("table-rows", "--table-id", "fixture", "--scroll-fraction", "1"),
             ("file-panel", "--row-select-path", "/tmp/review.png"),
             ("file-panel", "--confirm-path", "/tmp/review.png"),
             ("select", "--popup", "Duration", "--item", "1 year"),
