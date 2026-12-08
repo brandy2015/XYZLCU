@@ -31,3 +31,7 @@ python3 -B scripts/mcp_doctor_test.py
 `./scripts/unit_test.sh` includes `MCPDoctorTests`. `./scripts/selftest.sh` runs `scripts/mcp_doctor_test.py` after the existing CLI and MCP checks. The Python script uses a temporary home, does not edit the real Codex config, and expects `focus_status` to complete without a focus change.
 
 For an installed copy, run `xyzlcu doctor --mcp` in Terminal on the Mac where the client runs. Exit 1 means the binary or the stdio server failed. Exit 0 with `registration.status` of `warn` means the server answered and the client entry is missing or disabled.
+
+## Main integration — 2026-12-08
+
+On M62 with Xcode 27.2 / Swift 6.4.2, fixed the missing depth argument label and corrected two test fixtures that confused requests (including a notification) with response indices. Full 175-test XCTest run passed; the actual universal core/client pair passed the doctor integration script, including binary, handshake, focus_status, registration, client routing and mcp-config. No registration or focus change. This is unreleased RC5 candidate evidence, not a change to the stable release.

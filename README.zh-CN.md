@@ -6,8 +6,11 @@ XYZLCU 让终端或支持 MCP 的客户端操作一个 macOS 窗口，同时你�
 
 ## 项目状态 · 2026-12-07
 
+2026-12-08 更新：main 整合本轮核对的全部开发分支提交。源码候选为 0.14.2-rc.5，未打发行标签、未发布或安装。详见 [主分支整合验收](docs/validation/MAIN_INTEGRATION_20261208.md)。
+
 | 渠道 | 版本 | 当前状态 |
 | --- | --- | --- |
+| main 整合候选 | 0.14.2-rc.5 | 双架构构建、175 项 XCTest、CLI/MCP 及专项夹具通过；整合版多列面板、真实 Safari 与完整发行门禁待验收 |
 | [正式发行](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.1) | 0.14.1 | 通用 Release 与升级专项已验收；具体范围见发行报告 |
 | [预发行版](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.4) | 0.14.2-rc.4 | 通用构建与 400 个混合 AX 任务通过；后台授权及长时验收仍待完成 |
 | 平台 | macOS 13+ | arm64/x86_64 通用构建；已在 Apple Silicon 验证，未完成 Intel 真机运行验收 |
@@ -77,27 +80,37 @@ XYZLCU_SESSION=agent-a xyzlcu focus stop
 
 50 客户端测试不是 50 个独立应用同时运行，也不是 24 小时耐久性测试。测试宿主 RSS 采样不是控制器堆内存检测。96 MiB 仅限定保留的差分像素缓冲区，不是整个进程的内存上限。
 
+### 文件面板修复候选（尚未进入正式发行包）
+
+| 能力 | 实际验收 |
+| --- | --- |
+| 多列 ColumnView | 通过已选祖先目录链证明唯一活动文件列和准确提供方路径，原生测试面板验收通过。 |
+| 显式原生文件项打开 | `file-panel --open-path PATH` / MCP `open_path`；不强制确认禁用按钮，不使用全局输入。真实测试文件接收回调及文件类型拒绝已验证。 |
+| Safari 上传 | Safari 已在前台时，一张 8-bit JPEG 经 App Store Connect 接收，刷新后截图仍存在；原 16-bit PNG 尝试失败。完全后台上传和差异的唯一根因仍待验证。 |
+
+详见 [M62 实测记录](docs/validation/M62_FILE_PANEL_FOLLOWUP_20261207.md)。公开发行的 v0.13.0 安装包保持不变。
+
 ### 四、0.14.0 已交付能力与开发历史
 
 | 阶段 | 状态 | 范围及验收 |
 | --- | --- | --- |
 | MCP stdio 消息边界 | dev.1 已实现 | 每条 LF 消息 1 MiB 上限、16 KiB 分块；整行拒绝超限、非法 UTF-8 及不完整 EOF，恢复后续请求；120 项单元、1,000 条连续 Ping 通过。[专项报告](https://github.com/brandy2015/XYZLCU/blob/e5f3304e73943e39d183e1516196a950a5b18777/docs/validation/BOUNDED_MCP_FRAMING.md) |
 | AX 观察资源治理 | dev.2 已实现 | 单节点子项最多 256、内容发现 2,500、紧凑树 5,000；入队前去重，`resourcePartial` 标识不完整，禁止不完整结果报告未变化；122 项单元、宽树 9/9、焦点读取 9 通过/1 跳过。[专项报告](https://github.com/brandy2015/XYZLCU/blob/e5f3304e73943e39d183e1516196a950a5b18777/docs/validation/BOUNDED_AX_OBSERVATION.md) |
-| 异步 AX 路径预算 | dev.3 已实现 | 最多 20,000 个去重节点、每父节点 1,024 子项、64 层路径；工作进程逐级读取单个子节点。125 项单元、32 项多会话、4 项超宽视图检查通过，2 项指针检查跳过。[专项报告](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-async-path/docs/validation/BOUNDED_ASYNC_AX_PATH.md) |
-| 专注 AXPress 搜索预算 | dev.4 已实现 | 主搜索 12,000 节点、每父节点 2,048 子项、每候选后代文本 100 节点及累计 24,000；不完整搜索拒绝。128 项单元及 78 项集成检查通过，零失败/跳过，含真实 2,100 按钮视图。[专项报告](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-press-search/docs/validation/BOUNDED_SCOPED_PRESS_SEARCH.md) |
-| 专注原生下拉菜单搜索预算 | dev.5 候选 | 初始候选及窗口菜单搜索每次最多 12,000 节点、每父节点 2,048 子项；菜单项搜索最多 1,024 次节点准入。129 项单元、6 项边界集成检查通过；实际选项切换因输入活动不确定而拒绝，待验收。[专项报告](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-popup-search/docs/validation/BOUNDED_SCOPED_POPUP_SEARCH.md) |
-| 专注滚动搜索与写入保护 | dev.6 已实现 | 主搜索每次 12,000 节点、每父节点 2,048 子项；坐标备用搜索 1,200 节点/20 层；双轴预检查、有限数值计划、写前身份复核及写后读回；132 项单元、8 项滚动、8 项按压、6 项菜单边界、7 项原生菜单切换检查通过。[专项报告](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-scroll-search/docs/validation/BOUNDED_SCOPED_SCROLL_SEARCH.md) |
-| 传统 AX 查找、菜单及完整树预算 | dev.7 候选 | 查找 20,000 节点/每父节点 2,048；菜单 6,000 节点、32 层路径、8 KiB；完整树 3,000 节点/64 层、部分结果标记。134 项单元通过，传统 AX 最终专项 7 通过/1 跳过；真实传统菜单尚未验收。[专项报告](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-legacy-ax/docs/validation/BOUNDED_LEGACY_AX.md) |
-| 传输截止时间与防重放 | dev.8 第一阶段 | C/Swift socket 单调时钟预算、过期请求派发前拒绝、损坏回复不回退、CLI/MCP 批处理步间预算；134 单元及 15 专项通过。[报告](https://github.com/brandy2015/XYZLCU/blob/feature/0140-transport-deadline/docs/validation/TRANSPORT_DEADLINE.md) |
-| 命令协作式截止时间 | dev.8.1 候选 | 继承单调时钟 wire deadline，专注 AX 写入、worker 启动和关键搜索/等待检查；136 单元、25 传输与命令/批处理检查、78 GUI fixture 检查通过，3 跳过。未实现同步 AX IPC 强制取消。[报告](https://github.com/brandy2015/XYZLCU/blob/feature/0140-command-deadline/docs/validation/COMMAND_DEADLINE.md) |
-| 其余 AX 写入与派发 | dev.8.2 候选 | Core 直接 AX 动作/属性写入统一经派发前截止检查；仅明确不支持才允许可选回退，禁止 PID 输入后重复粘贴，释放事件仍须通过策略检查。138 单元、Debug/Release 各 25 传输检查及 20 客户端压力通过。[报告](https://github.com/brandy2015/XYZLCU/blob/feature/0140-remaining-ax-dispatch/docs/validation/REMAINING_AX_DISPATCH.md) |
-| 深度搜索与观察预算 | dev.8.3 候选 | 深度搜索/文本存在性、窗口解析、坐标备用查找和指纹采样增加边界；不完整搜索不能证明不存在。138 单元、25 传输及 76 GUI 检查通过。[报告](https://github.com/brandy2015/XYZLCU/blob/feature/0140-bounded-deep-observation/docs/validation/BOUNDED_DEEP_OBSERVATION.md) |
-| 专注文本等待独立进程 | dev.8.4 候选 | 显式启用的守护进程单条 wait-text；100～10000 ms 预算，输出合计 1 MiB。600 ms 原生阻塞复测 606.59 ms 返回，下一条查询 53.11 ms。[报告](https://github.com/brandy2015/XYZLCU/blob/feature/0140-isolated-wait-text/docs/validation/ISOLATED_WAIT_TEXT.md) |
-| 其他专注读取隔离 | dev.8.5 候选 | find、value、选择器 wait 复用有界读取进程；禁止缓存引用和菜单范围。141 单元、50 传输/路由、33 GUI 通过，1 项指针检查跳过。[报告](https://github.com/brandy2015/XYZLCU/blob/feature/0140-isolated-read-routes/docs/validation/ISOLATED_READ_ROUTES.md) |
-| 命名智能体批次调度 | dev.9 基础 | 独立 schedule JSON 计划，最多 32 任务、1～4 worker，同 PID FIFO、跨 PID 并行，监督进程超时后子进程保留准入锁。仅指定读取与精确 set-text。144 单元、50 传输/路由、61 GUI 通过。[报告](https://github.com/brandy2015/XYZLCU/blob/feature/0140-scheduler-foundation/docs/validation/SCHEDULER_FOUNDATION.md) |
-| 调度优先级与依赖图 | dev.10 候选 | 优先级 0～9、显式 DAG 与隐式同 PID FIFO、派发前环路检测、传递失败传播及 blockedBy。146 单元、50 传输/路由、63 GUI 通过，2 项指针跳过。[报告](https://github.com/brandy2015/XYZLCU/blob/feature/0140-scheduler-dag/docs/validation/SCHEDULER_DAG.md) |
-| 自适应调度准入 | dev.11 候选 | 显式启用 adaptive，CPU 采样与内存压力通知、有限槽位及恢复滞回、非抢占背压。149 单元、50 传输/路由、66 GUI 通过。[报告](https://github.com/brandy2015/XYZLCU/blob/feature/0140-adaptive-scheduler/docs/validation/ADAPTIVE_SCHEDULER.md) |
-| 调度元数据历史与恢复 | dev.12 候选 | 显式 batch_id、私有原子快照、状态/历史/恢复命令，不重放，最多 128 条记录。152 单元、50 传输/路由、69 GUI 通过。[报告](https://github.com/brandy2015/XYZLCU/blob/feature/0140-scheduler-journal/docs/validation/SCHEDULER_JOURNAL.md) |
+| 异步 AX 路径预算 | dev.3 已实现 | 最多 20,000 个去重节点、每父节点 1,024 子项、64 层路径；工作进程逐级读取单个子节点。125 项单元、32 项多会话、4 项超宽视图检查通过，2 项指针检查跳过。[专项报告](https://github.com/brandy2015/XYZLCU/blob/26759418c9060914daba0382785176b54bff6abb/docs/validation/BOUNDED_ASYNC_AX_PATH.md) |
+| 专注 AXPress 搜索预算 | dev.4 已实现 | 主搜索 12,000 节点、每父节点 2,048 子项、每候选后代文本 100 节点及累计 24,000；不完整搜索拒绝。128 项单元及 78 项集成检查通过，零失败/跳过，含真实 2,100 按钮视图。[专项报告](https://github.com/brandy2015/XYZLCU/blob/d7a270e8d3b796645439d6b2845a25d90bbd1d75/docs/validation/BOUNDED_SCOPED_PRESS_SEARCH.md) |
+| 专注原生下拉菜单搜索预算 | dev.5 候选 | 初始候选及窗口菜单搜索每次最多 12,000 节点、每父节点 2,048 子项；菜单项搜索最多 1,024 次节点准入。129 项单元、6 项边界集成检查通过；实际选项切换因输入活动不确定而拒绝，待验收。[专项报告](https://github.com/brandy2015/XYZLCU/blob/c2d10b0ca0b77589b16fcb543303deb138621d1e/docs/validation/BOUNDED_SCOPED_POPUP_SEARCH.md) |
+| 专注滚动搜索与写入保护 | dev.6 已实现 | 主搜索每次 12,000 节点、每父节点 2,048 子项；坐标备用搜索 1,200 节点/20 层；双轴预检查、有限数值计划、写前身份复核及写后读回；132 项单元、8 项滚动、8 项按压、6 项菜单边界、7 项原生菜单切换检查通过。[专项报告](https://github.com/brandy2015/XYZLCU/blob/a94490f89a1d2a27cca36f157a1e062268f951d8/docs/validation/BOUNDED_SCOPED_SCROLL_SEARCH.md) |
+| 传统 AX 查找、菜单及完整树预算 | dev.7 候选 | 查找 20,000 节点/每父节点 2,048；菜单 6,000 节点、32 层路径、8 KiB；完整树 3,000 节点/64 层、部分结果标记。134 项单元通过，传统 AX 最终专项 7 通过/1 跳过；真实传统菜单尚未验收。[专项报告](https://github.com/brandy2015/XYZLCU/blob/c718ab2f96e26a8e80c57c1e7fe26742d8ae5e8d/docs/validation/BOUNDED_LEGACY_AX.md) |
+| 传输截止时间与防重放 | dev.8 第一阶段 | C/Swift socket 单调时钟预算、过期请求派发前拒绝、损坏回复不回退、CLI/MCP 批处理步间预算；134 单元及 15 专项通过。[报告](https://github.com/brandy2015/XYZLCU/blob/9644312fae3c2ad9e3fad45cac34a00c4d365a89/docs/validation/TRANSPORT_DEADLINE.md) |
+| 命令协作式截止时间 | dev.8.1 候选 | 继承单调时钟 wire deadline，专注 AX 写入、worker 启动和关键搜索/等待检查；136 单元、25 传输与命令/批处理检查、78 GUI fixture 检查通过，3 跳过。未实现同步 AX IPC 强制取消。[报告](https://github.com/brandy2015/XYZLCU/blob/bc252f65db6f14efd261597683f7cb4ce685b6df/docs/validation/COMMAND_DEADLINE.md) |
+| 其余 AX 写入与派发 | dev.8.2 候选 | Core 直接 AX 动作/属性写入统一经派发前截止检查；仅明确不支持才允许可选回退，禁止 PID 输入后重复粘贴，释放事件仍须通过策略检查。138 单元、Debug/Release 各 25 传输检查及 20 客户端压力通过。[报告](https://github.com/brandy2015/XYZLCU/blob/a204022f8505572d45c222293a121e7515a6b93a/docs/validation/REMAINING_AX_DISPATCH.md) |
+| 深度搜索与观察预算 | dev.8.3 候选 | 深度搜索/文本存在性、窗口解析、坐标备用查找和指纹采样增加边界；不完整搜索不能证明不存在。138 单元、25 传输及 76 GUI 检查通过。[报告](https://github.com/brandy2015/XYZLCU/blob/2cbef089747d0ed109486ad152264fe6c236a9f8/docs/validation/BOUNDED_DEEP_OBSERVATION.md) |
+| 专注文本等待独立进程 | dev.8.4 候选 | 显式启用的守护进程单条 wait-text；100～10000 ms 预算，输出合计 1 MiB。600 ms 原生阻塞复测 606.59 ms 返回，下一条查询 53.11 ms。[报告](https://github.com/brandy2015/XYZLCU/blob/71789da709bf4440ea440bf931a6b2cdeee4644c/docs/validation/ISOLATED_WAIT_TEXT.md) |
+| 其他专注读取隔离 | dev.8.5 候选 | find、value、选择器 wait 复用有界读取进程；禁止缓存引用和菜单范围。141 单元、50 传输/路由、33 GUI 通过，1 项指针检查跳过。[报告](https://github.com/brandy2015/XYZLCU/blob/0e957d6e86e9fab025ff2b687976e0b661039bf3/docs/validation/ISOLATED_READ_ROUTES.md) |
+| 命名智能体批次调度 | dev.9 基础 | 独立 schedule JSON 计划，最多 32 任务、1～4 worker，同 PID FIFO、跨 PID 并行，监督进程超时后子进程保留准入锁。仅指定读取与精确 set-text。144 单元、50 传输/路由、61 GUI 通过。[报告](https://github.com/brandy2015/XYZLCU/blob/1e63f2045c121698340899a73a72dd7ae3fa3919/docs/validation/SCHEDULER_FOUNDATION.md) |
+| 调度优先级与依赖图 | dev.10 候选 | 优先级 0～9、显式 DAG 与隐式同 PID FIFO、派发前环路检测、传递失败传播及 blockedBy。146 单元、50 传输/路由、63 GUI 通过，2 项指针跳过。[报告](https://github.com/brandy2015/XYZLCU/blob/2984f68e0c8404f27d28b3cd26631f284727eae6/docs/validation/SCHEDULER_DAG.md) |
+| 自适应调度准入 | dev.11 候选 | 显式启用 adaptive，CPU 采样与内存压力通知、有限槽位及恢复滞回、非抢占背压。149 单元、50 传输/路由、66 GUI 通过。[报告](https://github.com/brandy2015/XYZLCU/blob/79a9378cbdc422a9bad57f122908ff84cb566372/docs/validation/ADAPTIVE_SCHEDULER.md) |
+| 调度元数据历史与恢复 | dev.12 候选 | 显式 batch_id、私有原子快照、状态/历史/恢复命令，不重放，最多 128 条记录。152 单元、50 传输/路由、69 GUI 通过。[报告](https://github.com/brandy2015/XYZLCU/blob/aee7286bfb9c19a306f3ccd892b88d45b1bd5d5d/docs/validation/SCHEDULER_JOURNAL.md) |
 | 全链路时间预算 | 规划中 | 分阶段截止、超时诊断和安全恢复，不承诺目标业务操作取消 |
 | 多智能体任务调度中心 | 规划中 | 会话队列、优先级、依赖、资源限额、派发前取消及未决结果 |
 | MCP 传输健壮性 | 规划中 | 守护进程 Socket 消息边界、慢速和不完整发送、参数校验及连接恢复 |
@@ -111,7 +124,7 @@ XYZLCU_SESSION=agent-a xyzlcu focus stop
 
 ### 五、限制与长期路线
 
-具名会话属于同一 macOS 用户内的协作隔离，而不是系统安全沙箱。目标应用可能自行激活或在 API 返回错误后继续执行。仅明确的派发前忙碌拒绝可在重新核对目标后考虑有限重试；任务记录、空闲锁、超时或确认不确定性都不能证明业务完成或未执行。尚未交付任意拖放、所有网页控件、通用取消、Safari 禁用上传确认问题的修复、无竞争/无泄漏保证、Intel 真机验收；正式包仍为 ad-hoc 签名，未公证。开发版 AX 观察预算不覆盖写操作搜索或整进程 RSS，不完整投影不能证明不存在或唯一性。紧凑 CLI 参数被误识别为应用提示的问题已记录，尚未修复。
+具名会话属于同一 macOS 用户内的协作隔离，而不是系统安全沙箱。目标应用可能自行激活或在 API 返回错误后继续执行。仅明确的派发前忙碌拒绝可在重新核对目标后考虑有限重试；任务记录、空闲锁、超时或确认不确定性都不能证明业务完成或未执行。尚未交付任意拖放、所有网页控件、通用取消、正式发行版中的 Safari 禁用上传确认通用修复、无竞争/无泄漏保证、Intel 真机验收；正式包仍为 ad-hoc 签名，未公证。开发版 AX 观察预算不覆盖写操作搜索或整进程 RSS，不完整投影不能证明不存在或唯一性。紧凑 CLI 参数被误识别为应用提示的问题已记录，尚未修复。
 
 长期建议路线：0.14.x 稳定性与调度基础 → 0.15.x 应用适配 → 0.16.x 可恢复工作流 → 1.0 成熟管理、签名发行与广泛验收。以上均为工程目标，不是已完成能力或发布日期承诺。
 
@@ -278,3 +291,12 @@ M6 签名检查点：独立实验版已通过 Apple Development 签名、沙盒�
 签名实验版新增 --xyzlcu-lab-open-settings 一次性设置入口，M6 Safari 扩展设置已实际显示该实验版。仍需用户勾选启用；不自动授予权限。
 
 M6 已签名 Safari 实验版采用用户确认的透明玻璃窗口图标；实际扩展设置列表、详情显示及启用状态均已核验。当前 Git 资源为小尺寸检查点，完整高清母图仍待传入。见[品牌资源说明](Assets/Brand/README.md)。
+
+### main 整合能力与验收边界
+
+| 开发能力 | 本次实际验收 |
+| --- | --- |
+| 调度生命周期及检查点恢复 | 38 项独立夹具检查通过；未注册生产服务或迁移真实状态 |
+| MCP 就绪诊断 Doctor | 单元测试及隔离 CLI/MCP 诊断通过；未改变专注会话或真实客户端配置 |
+| 文件面板 | 14 项原生 ListView 夹具通过；旧分支 ColumnView 与显式文件项打开验收仍是历史证据，整合版需独立验证 |
+| Safari Web Engine Lab | Node 模拟路由通过；此前签名及隐藏 WebKit 证据保留。本次没有真实 Safari 网页编辑或权限变更 |

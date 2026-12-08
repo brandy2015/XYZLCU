@@ -36,7 +36,7 @@ final class MCPDoctorTests: XCTestCase {
 
     func testPingFailureDoesNotFailACompleteHandshake() throws {
         var lines = try readyLines(active: false)
-        lines[4] = #"{"error":{"code":-32601,"message":"method not found"},"id":4,"jsonrpc":"2.0"}"#
+        lines[3] = #"{"error":{"code":-32601,"message":"method not found"},"id":4,"jsonrpc":"2.0"}"#
         let exchange = MCPDoctor.assessExchange(stdout: lines.joined(separator: "\n"), timedOut: false, childExit: 0, transportError: nil)
         XCTAssertFalse(exchange.mcp.ping)
         XCTAssertFalse(exchange.mcp.hardFailure)
@@ -54,7 +54,7 @@ final class MCPDoctorTests: XCTestCase {
 
     func testToolErrorFailsTheReadOnlyLayer() throws {
         var lines = try readyLines(active: false)
-        lines[6] = #"{"id":6,"jsonrpc":"2.0","result":{"content":[{"text":"focus failed","type":"text"}],"isError":true}}"#
+        lines[5] = #"{"id":6,"jsonrpc":"2.0","result":{"content":[{"text":"focus failed","type":"text"}],"isError":true}}"#
         let exchange = MCPDoctor.assessExchange(stdout: lines.joined(separator: "\n"), timedOut: false, childExit: 0, transportError: nil)
         XCTAssertTrue(exchange.tool.hardFailure)
         XCTAssertTrue(exchange.tool.detail.contains("focus failed"))

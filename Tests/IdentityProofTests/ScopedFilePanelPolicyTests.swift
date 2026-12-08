@@ -19,6 +19,45 @@ final class ScopedFilePanelPolicyTests: XCTestCase {
         XCTAssertFalse(allowed(1, true, true, true, true, false))
     }
 
+    func testContentsModeRejectsAmbiguousOrUnfamiliarProviders() {
+        func mode(_ outlines: Int, _ browsers: Int, _ columns: Int) -> ScopedFilePanelPolicy.ContentMode {
+            ScopedFilePanelPolicy.contentMode(listViewCount: outlines, columnViewCount: browsers, columnListCount: columns)
+        }
+        XCTAssertEqual(mode(1, 0, 0), .outline)
+        XCTAssertEqual(mode(0, 1, 1), .singleColumn)
+        XCTAssertEqual(mode(0, 1, 9), .multipleColumns)
+        XCTAssertEqual(mode(0, 1, 65), .unsupported)
+        for counts in [(0,0,0), (2,0,0), (1,1,1), (0,2,1), (0,1,0), (0,0,1)] {
+            XCTAssertEqual(mode(counts.0, counts.1, counts.2), .unsupported)
+        }
+    }
+
+    func testAncestorChainRejectsAmbiguityAndUnrelatedDirectories() {
+        let paths: [String?] = ["/private", "/private/var", "/private/var/folders", nil]
+        XCTAssertEqual(ScopedFilePanelPolicy.ancestorDirectory(selected: paths, excluding: 3), "/private/var/folders")
+        XCTAssertEqual(ScopedFilePanelPolicy.ancestorDirectory(selected: [nil, "/private/var/folders", "/private", "/private/var"], excluding: 0), "/private/var/folders")
+        XCTAssertNil(ScopedFilePanelPolicy.ancestorDirectory(selected: paths, excluding: 0))
+        XCTAssertNil(ScopedFilePanelPolicy.ancestorDirectory(selected: ["/private", "/private", nil], excluding: 2))
+        XCTAssertNil(ScopedFilePanelPolicy.ancestorDirectory(selected: ["/tmp/test", "/tmp/test-other", nil], excluding: 2))
+        XCTAssertNil(ScopedFilePanelPolicy.ancestorDirectory(selected: ["/private", nil, nil], excluding: 2))
+        XCTAssertEqual(ScopedFilePanelPolicy.canonicalDirectory("/var"), ScopedFilePanelPolicy.canonicalDirectory("/private/var"))
+        XCTAssertNil(ScopedFilePanelPolicy.canonicalDirectory("/nonexistent-xyzlcu-policy-fixture"))
+    }
+
+    func testProviderFileReferenceAndLocalPath() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("fixture.png")
+        try Data([1, 2, 3]).write(to: file)
+        let reference = try XCTUnwrap((file as NSURL).fileReferenceURL())
+        let expected = (file as NSURL).filePathURL?.standardizedFileURL.path
+        XCTAssertEqual(ScopedFilePanelPolicy.providerFilePath(file), expected)
+        XCTAssertEqual(ScopedFilePanelPolicy.providerFilePath(reference), expected)
+        XCTAssertNil(ScopedFilePanelPolicy.providerFilePath(try XCTUnwrap(URL(string: "https://example.com/fixture.png"))))
+        XCTAssertNil(ScopedFilePanelPolicy.providerFilePath(try XCTUnwrap(URL(string: "file:///.file/id=0.0/"))))
+    }
+
     func testSelectionReadbackDoesNotImplyConfirmation() {
         XCTAssertEqual(ScopedFilePanelPolicy.selectionState(selectedCount: 0, pathCount: 0, confirmEnabled: false), "empty")
         XCTAssertEqual(ScopedFilePanelPolicy.selectionState(selectedCount: 1, pathCount: 1, confirmEnabled: false), "singlePathButConfirmationDisabled")

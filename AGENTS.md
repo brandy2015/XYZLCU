@@ -29,6 +29,8 @@ web_choice requires an already-open exact labelled group and a unique separate o
 
 range_control supports exact native slider IDs and finite paired expected/new values. Read back the value; do not treat it as arbitrary drag-and-drop or retry uncertain operations. See docs/validation/SCOPED_RANGE_CONTROLS.md.
 
+M62 local 0.13.0 follow-up supports a proven ColumnView ancestor chain and explicit file-panel --open-path PATH / MCP open_path. Never force disabled confirmation or replay a possibly dispatched action; sheet closure alone is not receiving-app acceptance. See docs/validation/M62_FILE_PANEL_FOLLOWUP_20261207.md.
+
 0.13.0 includes optional scoped async AX message timeouts, bounded decoded screenshot baselines and synchronized live-frame state. Timeout is not cancellation; preserve uncertain receipts. The 96 MiB limit applies only to retained baseline pixel buffers. Do not claim full-process memory limits or race freedom.
 
 The 0.14.0 development MCP stdio input limit is 1,048,576 bytes per LF-delimited request. Split oversized work into distinct complete requests with independent verification; never replay an uncertain operation. See docs/validation/BOUNDED_MCP_FRAMING.md.
@@ -105,3 +107,5 @@ Signed lab checkpoint: optional --sign-team uses only an existing local Apple De
 The lab --xyzlcu-lab-open-settings command is an explicit one-time setup UI action only. A completed callback is not an authorization or mutation receipt; use separate official state readback. Never auto-enable or grant site permission.
 
 Use the approved transparent XYZLCU artwork in shared Assets/Brand and the lab host/extension. The current M6 checkpoint contains only the verified 64px source and smaller derivatives; do not upscale and mislabel it as a full-resolution source. Import the exact full archive using the read-only validation then explicit apply route. Do not alter stable CLI executable signatures, extension IDs, or website permissions for icon changes.
+
+0.14.2-rc.5 main integration (unreleased): retain the current command deadline wrappers and bounded complete array reads when using the M62 active ColumnView implementation. Canonical directory aliases are only used for existing ancestor-directory proof, not to infer an expected file or authorize a different path. Explicit item open must retain exact provider URL, native enabled field/action, ownership and transaction checks; no forcing disabled confirmation, replay, global input or claiming a closed sheet is upload acceptance. The integrated candidate passed native ListView fixture tests; previous ColumnView and Safari evidence is historical and requires separate merged-build verification. MCP doctor is local read-only readiness diagnosis; it does not register tools or alter focus. Stable release tags and installation instructions remain unchanged. See docs/validation/MAIN_INTEGRATION_20261208.md.

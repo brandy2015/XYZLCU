@@ -302,7 +302,7 @@ public enum MCPDoctor {
                 walk(child, depth: depth + 1)
             }
         }
-        walk(value, 0)
+        walk(value, depth: 0)
         if overflow {
             return MCPDoctorJSONMatch(registered: false, enabledState: "false", matchedName: nil, error: "JSON exceeds the doctor scan budget")
         }
