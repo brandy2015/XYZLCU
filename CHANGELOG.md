@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.14.2-dev.1 (unreleased development branch)
+
+- Add explicit attached ColumnView inspection and exact-path selection with independent readback after AX provider errors.
+- Avoid repeated fixed-control discovery through file-row trees; keep scope, transaction and confirmation protections.
+- Experimental explicit named AX selection-based whole-field replacement, with independent local WebKit test.
+- Validation: 158 Swift tests and 11 native column panel checks passed. WebKit multiline write failed (6 passed, 1 failed); real Safari selected the exact screenshot but left confirmation disabled, and no upload was performed. No stable release or installed upgrade.
+
+
 This release targets **0.14.1** for macOS 13 and later. Earlier entries document behavior and migration history. For installation, checksums and first use, start with the [0.14.1 release notes](docs/RELEASE_NOTES_0.14.1.md) or the [中文入门说明](README.zh-CN.md).
 
 If you are returning from 0.8.x to operate one window, start with the ordinary `windows` and `focus` commands in the [user guide](docs/USER_GUIDE.md). The strict identity protocol and the explicitly selected practical screenshot interface have their own requirements.

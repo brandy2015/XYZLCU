@@ -244,3 +244,7 @@ python3 -B scripts/identity_integration_test.py build/xyzlcu-core --lock-capture
 选择窗口、常用操作和错误处理请见[中文使用手册](docs/USER_GUIDE.zh-CN.md)。
 
 XYZLCU 受 [LCU](https://github.com/amontlabs/lcu) 启发并独立实现。参见[许可证](LICENSE)。
+
+## 开发分支：Safari 后台控件（0.14.2-dev.1）
+
+识别附着式分栏文件选择器，严格验证文件绝对路径；当 AX 返回错误时独立回读选择结果，不重试。158 项 Swift 测试及 11 项原生分栏面板测试通过。真实 Safari 已准确选中文件，但确认按钮仍禁用，已取消上传。显式 AX 选区文本替换实验未通过真实 WebKit 多行回读（6 通过、1 失败）。不是稳定版，也不是通用后台上传或填写能力，未替换已安装版本。见[实际验收记录](docs/validation/BACKGROUND_SAFARI_CONTROLS.md)。

@@ -26,6 +26,16 @@ def check_file_panel(core, env, work, fixture, command, state, row, wait_for, pa
                 row("fixture open panel ownership", "FAIL", str(before))
                 return
             assert before["verified"], before
+            row("native file view inspection", reason=str({k: before.get(k) for k in
+                ("viewMode", "columns", "selectedNames", "selectedPaths", "selectionState", "confirmEnabled")}))
+            if before.get("viewMode") == "column" and route == "--row-select-path":
+                denied, refusal = parsed([core, "file-panel", route, str(image)], allow_failure=True)
+                assert denied.returncode != 0 and refusal.get("ok") is False, refusal
+                assert command("refresh")["filePanelOutcome"] == "open"
+                row("column-specific unsupported row setter refuses before acceptance")
+                _, cancelled = parsed([core, "file-panel", "--cancel"])
+                assert cancelled["panelClosed"] and cancelled["cancelled"], cancelled
+                continue
             result, selected = parsed([core, "file-panel", route, str(image)], allow_failure=True)
             observed = command("refresh")
             evidence = {
