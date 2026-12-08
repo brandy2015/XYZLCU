@@ -1,0 +1,34 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+dest="${1:?provide a new absolute output directory}"
+[[ "$dest" = /* && ! -e "$dest" ]]
+mkdir -m 700 "$dest"
+xcrun safari-web-extension-packager "$PWD/Extension" --project-location "$dest" --app-name XYZLCUWebLab --bundle-identifier com.xyztech.xyzlcu.weblab --swift --macos-only --no-open --no-prompt
+project="$dest/XYZLCUWebLab"
+cp Native/AppDelegate.swift "$project/XYZLCUWebLab/AppDelegate.swift"
+cp Native/SafariWebExtensionHandler.swift "$project/XYZLCUWebLab Extension/SafariWebExtensionHandler.swift"
+cp Native/ViewController.swift "$project/XYZLCUWebLab/ViewController.swift"
+# Xcode 27.2's packager generates a different host identifier despite the
+# requested bundle identifier. Correct only that known generated target.
+python3 - "$project" <<'PYFIX'
+import sys
+from pathlib import Path
+root = Path(sys.argv[1])
+p = root / "XYZLCUWebLab.xcodeproj/project.xcproj"
+if not p.exists():
+    raise SystemExit("Unsupported generated project format; inspect manually.")
+s = p.read_text()
+old = '"PRODUCT_BUNDLE_IDENTIFIER": "com.xyztech.xyzlcu.XYZLCUWebLab"'
+new = '"PRODUCT_BUNDLE_IDENTIFIER": "com.xyztech.xyzlcu.weblab"'
+ext = '"PRODUCT_BUNDLE_IDENTIFIER": "com.xyztech.xyzlcu.weblab.Extension"'
+if s.count(ext) != 1:
+    raise SystemExit("Unexpected extension target bundle identifier")
+if s.count(old) == 1:
+    s = s.replace(old, new, 1)
+elif s.count(new) != 1:
+    raise SystemExit("Unexpected host target bundle identifier")
+p.write_text(s)
+PYFIX
+# A compile-only lab package; deliberately not registered, enabled, or installed.
+xcodebuild -project "$project/XYZLCUWebLab.xcodeproj" -scheme XYZLCUWebLab -configuration Debug -destination 'platform=macOS,arch=arm64' -derivedDataPath "$dest/DerivedData" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO REGISTER_APP_GROUPS=NO MACOSX_DEPLOYMENT_TARGET=13.0 SWIFT_VERSION=6.0 build
