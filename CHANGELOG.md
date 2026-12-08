@@ -1,5 +1,12 @@
 # Changelog
 
+## Safari Web Engine Lab 0.1.0 (unreleased, separate development integration)
+
+- Add loopback-only Safari Web Extension prototype, explicit document binding, text replacement with stale-value and exact readback checks, and native containing-app command dispatch.
+- Add real hidden WKWebView tests (18/18), mocked background routing tests (14/14), and reproducible unsigned Swift 6 arm64 Xcode build.
+- Live Safari transport, signed installation, user permission, real inactive-tab behavior and production site integration remain unverified. No stable upgrade or actual store upload.
+
+
 ## 0.14.2-dev.1 (unreleased development branch)
 
 - Add explicit attached ColumnView inspection and exact-path selection with independent readback after AX provider errors.
