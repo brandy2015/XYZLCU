@@ -107,7 +107,9 @@ func enforceNamedSession(_ argv: [String], focus: LockInfo?) throws {
     guard focus != nil else { try refuseFocusScope("Start a named focus session before inspecting or modifying a window.") }
     if let i = options.firstIndex(of: "--via") {
         let next = options.index(after: i)
-        guard next < options.endIndex, ["auto", "ax"].contains(options[next]) else {
+        guard next < options.endIndex,
+              ["auto", "ax"].contains(options[next]) ||
+                (["set-text", "settext"].contains(verb) && options[next] == "ax-selection") else {
             try refuseFocusScope("Named agent route must be AX-only.")
         }
     }

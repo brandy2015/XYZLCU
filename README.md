@@ -243,3 +243,7 @@ Earlier paired measurements used a 144-button window and 16 timed MCP requests p
 For window selection, everyday commands, and help interpreting errors, see the [user guide](docs/USER_GUIDE.md).
 
 XYZLCU is an independent implementation inspired by [LCU](https://github.com/amontlabs/lcu). See the [license](LICENSE).
+
+## Development: background Safari controls (0.14.2-dev.1)
+
+This separate development branch recognizes attached ColumnView file panels, verifies exact provider file URLs and independently checks selection when AX returns an error. Native AppKit column-mode acceptance passed 11 checks and 158 Swift tests passed. Real Safari selected the intended file, but the confirmation button remained disabled; the attempted upload was cancelled. Experimental explicit AX selection text replacement failed real WebKit multiline readback (6 passed, 1 failed). Not a stable release or a general background Safari upload/typing solution. No installed upgrade. See [actual validation](docs/validation/BACKGROUND_SAFARI_CONTROLS.md).

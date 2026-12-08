@@ -31,4 +31,26 @@ public enum ScopedFilePanelPolicy {
         let selected = URL(fileURLWithPath: selectedPath).standardizedFileURL
         return expected.path == selected.path && name == expected.lastPathComponent
     }
+    /// Other column selections must be distinct, strict ancestor directories
+    /// of the exact expected file; never infer from displayed names.
+    public static func permitsColumnAncestors(expectedPath: String, selectedPaths: [String]) -> Bool {
+        guard expectedPath.hasPrefix("/"), Set(selectedPaths).count == selectedPaths.count else { return false }
+        let expected = URL(fileURLWithPath: expectedPath).standardizedFileURL.pathComponents
+        return selectedPaths.allSatisfy { path in
+            guard path.hasPrefix("/") else { return false }
+            let url = URL(fileURLWithPath: path).standardizedFileURL
+            let components = url.pathComponents
+            guard components.count < expected.count,
+                  Array(expected.prefix(components.count)) == components,
+                  let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
+                  values.isDirectory == true, values.isSymbolicLink != true else { return false }
+            return true
+        }
+    }
+
+    public static func permitsColumnSelection(expectedPath: String, selectedPaths: [String]) -> Bool {
+        guard expectedPath.hasPrefix("/"), selectedPaths.filter({ $0 == expectedPath }).count == 1 else { return false }
+        return permitsColumnAncestors(expectedPath: expectedPath,
+                                     selectedPaths: selectedPaths.filter { $0 != expectedPath })
+    }
 }
