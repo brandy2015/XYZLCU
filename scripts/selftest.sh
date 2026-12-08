@@ -18,7 +18,7 @@ import sys
 import tempfile
 core = sys.argv[1]
 help_text = subprocess.check_output([core, '--help'], text=True)
-for command in ('--assert-no-contention', '--unsafe', 'set-text', 'press', 'select', 'scroll-to', 'wait-text', 'observe', 'selftest', '--pid', '--allow-global', '--hold'):
+for command in ('--assert-no-contention', '--unsafe', 'set-text', 'press', 'select', 'scroll-to', 'wait-text', 'observe', 'selftest', 'doctor --mcp', '--pid', '--allow-global', '--hold'):
     assert command in help_text, command
 requests = [
     {'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {'protocolVersion': '2025-06-18'}},
@@ -400,3 +400,4 @@ with tempfile.TemporaryDirectory(prefix='xyzlcu-structured-regression-') as work
                 checked(result.returncode == 0, (daemon_mode, args, body))
 print(f'PASS: {count} structured identity and consumer transport assertions.')
 PYCODE
+python3 -B scripts/mcp_doctor_test.py

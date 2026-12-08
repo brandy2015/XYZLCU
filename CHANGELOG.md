@@ -4,6 +4,10 @@ This release targets **0.14.1** for macOS 13 and later. Earlier entries document
 
 If you are returning from 0.8.x to operate one window, start with the ordinary `windows` and `focus` commands in the [user guide](docs/USER_GUIDE.md). The strict identity protocol and the explicitly selected practical screenshot interface have their own requirements.
 
+## Unreleased
+
+- Add `xyzlcu doctor --mcp`. The report has four layers: the core binary, version, and signature; an MCP stdio child running initialize, ping, and tools/list; one read-only `focus_status` call; and Codex or plugin registration. Exit 1 when the binary, handshake, or read-only call fails. A missing or disabled registration stays visible and still exits 0. The report says that ChatGPT Instant and High chats do not execute local MCP. See [MCP doctor](docs/validation/MCP_DOCTOR.md).
+
 ## 0.14.2-rc.4 (pre-release)
 
 - Add owned-fixture mixed AX service soak and launchd AX acceptance harness. Permission skips are not action passes.

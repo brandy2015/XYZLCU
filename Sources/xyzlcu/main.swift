@@ -3681,6 +3681,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
   focus start [--app App | --pid PID] [--window-id ID] [--no-border] | focus switch --window-id ID | focus status | focus stop
                              绑定当前或指定窗口，默认显示动态边框。
   mcp-config                 输出 MCP 客户端 JSON 配置，不修改任何配置文件
+  doctor --mcp               检查 MCP 四层就绪：二进制与签名、stdio 握手、只读 focus_status、Codex 或插件注册。二进制或握手失败时退出码为 1；未注册或被停用只警告，退出码仍为 0
   通用选项: --delay N  事件间隔毫秒（默认 2，也可用环境变量 XYZLCU_DELAY）
   环境变量: XYZLCU_DAEMON=0 不用守护进程；=1 必须用守护进程
             XYZLCU_EVENTS_HEALTH=bad 模拟事件流卡住（测试备用路径）；XYZLCU_TAP_THRESHOLD_MS 卡住阈值（默认 1000）
@@ -3834,6 +3835,9 @@ func execute(_ argv: [String]) throws {
     }
 }
 func executeCommand(_ argv: [String], initialLock: LockInfo?, pendingBaseline: inout PrevFrame?) throws {
+if argv.first == "doctor" {
+    try fail("doctor 只能直接运行：xyzlcu doctor --mcp。守护进程不提供这项诊断。", code: 1)
+}
 let statusRequest = argv == ["request"]
 if initialLock == nil, let verb = commandVerb(argv),
    ["ax", "observe", "screenshot", "find", "value", "wait", "wait-text", "record", "lock", "unlock"].contains(verb),
@@ -5171,7 +5175,7 @@ func batchOptions(_ rest: [String]) throws -> (rest: [String], delay: Int?, coe:
 /// 执行一次完整的命令行（单条命令或 batch/run），返回退出码。CLI 和守护进程共用
 /// 会改变界面的命令执行完记一下时间：之后的截图若取常驻流的帧，会等到这之后的新帧
 let readOnlyCommands: Set<String> = ["help", "-h", "--help", "version", "--version", "-v", "check", "whoami", "screenshot", "value", "cursor",
-                                     "selftest", "observe", "wait-text", "sleep", "wait", "find", "apps", "displays", "windows", "ax", "taps", "__status", "serve"]
+                                     "selftest", "doctor", "observe", "wait-text", "sleep", "wait", "find", "apps", "displays", "windows", "ax", "taps", "__status", "serve"]
 func markIfMutating(_ argv: [String]) { if let c = argv.first, !readOnlyCommands.contains(c), argv != ["request"], argv != ["focus", "status"] { lastInputAt = Date() } }
 func runMain(_ top: [String], stdinText: () -> String, err: (String) -> Void) -> Int32 {
     func inputError(_ message: String, _ code: Int32, hint: String? = nil, policyCode: String? = nil) {
@@ -5952,7 +5956,7 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
     case "xyzlcu":
         argv = (a["args"] as? [String]) ?? []
         if argv.contains("--stdout") { return text("Use the screenshot tool for image output.", true) }
-        if let f = argv.first, f.hasPrefix("__") || ["mcp", "serve", "record", "replay", "batch", "schedule", "schedule-serve", "schedule-service", "schedule-status", "schedule-history", "schedule-recover", "schedule-watch", "schedule-cancel", "schedule-archive", "schedule-archive-history"].contains(f) { return text("`\(f)` is unavailable over MCP", true) }
+        if let f = argv.first, f.hasPrefix("__") || ["mcp", "serve", "record", "replay", "batch", "doctor", "schedule", "schedule-serve", "schedule-service", "schedule-status", "schedule-history", "schedule-recover", "schedule-watch", "schedule-cancel", "schedule-archive", "schedule-archive-history"].contains(f) { return text("`\(f)` is unavailable over MCP", true) }
     default: return text("unknown tool: \(name)", true)
     }
     var common: [String] = []
@@ -6083,12 +6087,13 @@ if let verb = top.first, ["schedule", "schedule-serve", "schedule-service", "sch
     catch let error as XErr { out(["ok": false, "error": error.msg, "code": error.policyCode.map { $0 as Any } ?? Int(error.code)]); exit(error.code) }
     catch { out(["ok": false, "error": String(describing: error)]); exit(6) }
 }
+if top.first == "doctor" { exit(runMCPDoctor(Array(top.dropFirst()))) }
 if top.first == "mcp" { mcpServe() }
 let daemonEnv = ProcessInfo.processInfo.environment["XYZLCU_DAEMON"]
 // record / replay 运行时间长，总在当前进程里执行，不占用守护进程
 let localIdentityCommands: Set<String> = ["capabilities", "identity-observe", "identity-check", "open-app", "bind-window"]
 if namedAgentSession == nil, daemonEnv != "0", let verb = top.first,
-   !["help", "-h", "--help", "record", "replay", "mcp-config", "selftest"].contains(verb),
+   !["help", "-h", "--help", "record", "replay", "mcp-config", "selftest", "doctor"].contains(verb),
    !localIdentityCommands.contains(verb),
    !top.contains(where: { ["--assurance", "--consumer", "--request-fd", "--proof-protocol", "--hmac-key-fd", "--thumbnails", "--show-all"].contains($0) }) {
     if let code = forward(top) { exit(code) }
