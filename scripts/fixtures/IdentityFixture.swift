@@ -32,6 +32,9 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
     var webToggleCount = 0
     var webDecoyCount = 0
     var webRefreshSerial = 0
+    var webNotes = ""
+    var webNotesInputCount = 0
+    var webNotesDecoy = ""
     var fixtureTable: NSTableView?
     var tableCallbacks = 0
     var tableReversed = false
@@ -177,6 +180,7 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
             "sliderValues": sliders.map { $0.doubleValue }, "sliderCallbacks": sliderCallbacks,
             "webSelection": webSelection, "webSelectionCount": webSelectionCount, "webToggleCount": webToggleCount,
             "webDecoyCount": webDecoyCount, "webRefreshSerial": webRefreshSerial,
+            "webNotes": webNotes, "webNotesInputCount": webNotesInputCount, "webNotesDecoy": webNotesDecoy,
 
             "filePanelVisible": filePanel?.isVisible ?? false,
             "filePanelURLs": filePanel?.urls.map { $0.standardizedFileURL.path } ?? [],
@@ -293,8 +297,11 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
             </div>
             <button id="fixture-other">Annual</button>
             <p id="fixture-result" role="status">Monthly</p>
+            <textarea id="fixture-notes" aria-label="Fixture notes">Initial fixture note</textarea>
+            <textarea id="fixture-notes-decoy" aria-label="Fixture readonly notes" readonly>Preserve this text</textarea>
             <script>
-            window.fixtureState = { selection: "Monthly", count: 0, toggles: 0, decoy: 0 };
+            window.fixtureState = { selection: "Monthly", count: 0, toggles: 0, decoy: 0, notesInput: 0 };
+            document.getElementById("fixture-notes").addEventListener("input", () => fixtureState.notesInput++);
             document.getElementById("fixture-other").onclick = () => { fixtureState.decoy++; };
             const trigger = document.getElementById("fixture-plan");
             const options = document.getElementById("fixture-options");
@@ -316,7 +323,7 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
             """, baseURL: nil)
         case "refresh-web":
             if let web = fixtureWeb {
-                web.evaluateJavaScript("JSON.stringify(window.fixtureState)") { [weak self] value, error in
+                web.evaluateJavaScript("JSON.stringify({...window.fixtureState, notes: document.getElementById('fixture-notes').value, notesDecoy: document.getElementById('fixture-notes-decoy').value})") { [weak self] value, error in
                     guard let self, error == nil, let raw = value as? String,
                           let data = raw.data(using: .utf8),
                           let state = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return }
@@ -324,6 +331,9 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
                     self.webSelectionCount = state["count"] as? Int ?? 0
                     self.webToggleCount = state["toggles"] as? Int ?? 0
                     self.webDecoyCount = state["decoy"] as? Int ?? 0
+                    self.webNotes = state["notes"] as? String ?? ""
+                    self.webNotesInputCount = state["notesInput"] as? Int ?? 0
+                    self.webNotesDecoy = state["notesDecoy"] as? String ?? ""
                     self.webRefreshSerial += 1
                     self.publish()
                 }

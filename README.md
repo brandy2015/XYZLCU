@@ -263,3 +263,17 @@ Earlier paired measurements used a 144-button window and 16 timed MCP requests p
 For window selection, everyday commands, and help interpreting errors, see the [user guide](docs/USER_GUIDE.md).
 
 XYZLCU is an independent implementation inspired by [LCU](https://github.com/amontlabs/lcu). See the [license](LICENSE).
+
+## Development: background Safari controls (0.14.2-dev.1)
+
+This separate development branch recognizes attached ColumnView file panels, verifies exact provider file URLs and independently checks selection when AX returns an error. Native AppKit column-mode acceptance passed 11 checks and 158 Swift tests passed. Real Safari selected the intended file, but the confirmation button remained disabled; the attempted upload was cancelled. Experimental explicit AX selection text replacement failed real WebKit multiline readback (6 passed, 1 failed). Not a stable release or a general background Safari upload/typing solution. No installed upgrade. See [actual validation](docs/validation/BACKGROUND_SAFARI_CONTROLS.md).
+
+## Development: Safari Web Engine Lab (separate 0.1.0 integration)
+
+The isolated loopback-only lab adds a documented Safari Web Extension/native messaging prototype and verified WebKit text replacement. Hidden real WKWebView tests: 18/18; mocked background routing: 14/14; unsigned arm64 Swift 6 host/extension compilation succeeded. Live Safari extension signing, enablement, native delivery and inactive-tab acceptance remain unverified. No production website or file-upload access. See [lab instructions](Integrations/SafariWebEngine/README.md) and [validation](docs/validation/SAFARI_WEB_ENGINE_LAB.md).
+
+Signed M6 lab checkpoint: optional local Apple Development signing, sandboxed hardened host and extension, registration and official disabled-state readback verified. Fixed the Swift 6 callback executor crash with the official async state API. User enablement and real Safari background delivery remain pending. Stable XYZLCU 0.14.1 is unchanged.
+
+The signed lab now supports --xyzlcu-lab-open-settings for explicit one-time setup. Actual M6 Safari Extensions UI showed the lab entry; it remains disabled until the user enables it.
+
+The signed M6 Safari lab now uses the approved transparent XYZLCU glass-window icon; actual Safari Settings list/detail appearance and preserved enabled state were verified. Current checked-in resources are the small-icon checkpoint, not the full-resolution master. See [brand resources](Assets/Brand/README.md).

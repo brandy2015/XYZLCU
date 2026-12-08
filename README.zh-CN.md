@@ -264,3 +264,17 @@ python3 -B scripts/identity_integration_test.py build/xyzlcu-core --lock-capture
 选择窗口、常用操作和错误处理请见[中文使用手册](docs/USER_GUIDE.zh-CN.md)。
 
 XYZLCU 受 [LCU](https://github.com/amontlabs/lcu) 启发并独立实现。参见[许可证](LICENSE)。
+
+## 开发分支：Safari 后台控件（0.14.2-dev.1）
+
+识别附着式分栏文件选择器，严格验证文件绝对路径；当 AX 返回错误时独立回读选择结果，不重试。158 项 Swift 测试及 11 项原生分栏面板测试通过。真实 Safari 已准确选中文件，但确认按钮仍禁用，已取消上传。显式 AX 选区文本替换实验未通过真实 WebKit 多行回读（6 通过、1 失败）。不是稳定版，也不是通用后台上传或填写能力，未替换已安装版本。见[实际验收记录](docs/validation/BACKGROUND_SAFARI_CONTROLS.md)。
+
+## 开发分支：Safari 网页引擎实验版（独立 0.1.0）
+
+仅本地回环测试页面，采用 Safari 官方扩展与原生消息接口。真实隐藏 WebKit 网页测试 18/18，模拟后台路由测试 14/14，无签名 arm64、Swift 6 宿主及扩展编译通过。真实 Safari 签名、启用、授权、消息投递和非活动标签页验收尚未完成；不控制正式网站或上传文件。稳定版 0.14.1 保持不变。参见[实验说明](Integrations/SafariWebEngine/README.md)及[实际验证](docs/validation/SAFARI_WEB_ENGINE_LAB.md)。
+
+M6 签名检查点：独立实验版已通过 Apple Development 签名、沙盒、Hardened Runtime、系统扩展注册与 Safari 官方禁用状态回读。使用官方异步接口修复 Swift 6 回调执行器崩溃。仍需用户显式启用扩展及真实 Safari 后台投递验收；稳定版 0.14.1 不变。
+
+签名实验版新增 --xyzlcu-lab-open-settings 一次性设置入口，M6 Safari 扩展设置已实际显示该实验版。仍需用户勾选启用；不自动授予权限。
+
+M6 已签名 Safari 实验版采用用户确认的透明玻璃窗口图标；实际扩展设置列表、详情显示及启用状态均已核验。当前 Git 资源为小尺寸检查点，完整高清母图仍待传入。见[品牌资源说明](Assets/Brand/README.md)。
