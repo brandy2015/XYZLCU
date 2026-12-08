@@ -42,7 +42,8 @@ If the file is missing, follow the [installation and version check](../README.md
 
 | What happened | What to do |
 | --- | --- |
-| The agent describes the feature without calling it | Ask “Call XYZLCU's `focus_status` now and report the result.” If `xyzlcu` is missing from its tools, check the executable path and separate `mcp` argument, then reconnect the local session. |
+| The agent describes the feature without calling it | Ask “Call XYZLCU's `focus_status` now and report the result.” If `xyzlcu` is missing from its tools, check the executable path and separate `mcp` argument, then reconnect the local session. On the Mac, run `xyzlcu doctor --mcp`. Exit 1 means the binary or handshake failed. Exit 0 with a registration warning means the server answered and the client entry is missing or disabled. |
+| The assistant never shows an xyzlcu tool | Run `xyzlcu doctor --mcp` and read `registration`. ChatGPT Instant and High chats do not execute local MCP. Use Codex, local Work, or a Secure MCP Tunnel. |
 | The tool connects, but reading or editing a window needs permission | In **the chat that failed**, ask “Use XYZLCU's `check` tool for `accessibility` only. Which app needs access?” Enable the named host under **System Settings → Privacy & Security → Accessibility** and recheck in that chat. This text exercise needs only Accessibility. |
 | A confirmation appears before each tool call | Look at which app owns the prompt. The agent client manages per-call approvals. Use the permission check above to inspect macOS access separately. |
 | Another task has a window bound, or several documents look alike | Leave the other task's target in place or tell the assistant which document you intend to continue in. List windows again after reopening a document. |

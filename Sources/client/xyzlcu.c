@@ -229,7 +229,7 @@ int main(int argc, char **argv) {
     if (argc < 2 || (d && strcmp(d, "0") == 0)) exec_core();
     const char *cmd = argv[1];
     // 帮助、长时间运行的录制 / 回放、守护进程本身和 MCP 服务器总是由主程序执行
-    static const char *local[] = {"help", "-h", "--help", "record", "replay", "serve", "mcp", "mcp-config", "selftest", NULL};
+    static const char *local[] = {"help", "-h", "--help", "record", "replay", "serve", "mcp", "mcp-config", "selftest", "doctor", NULL};
     for (int i = 0; local[i]; i++) if (strcmp(cmd, local[i]) == 0) exec_core();
 
     char path[PATH_MAX];

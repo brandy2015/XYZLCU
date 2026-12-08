@@ -19,6 +19,8 @@ codex mcp get xyzlcu
 
 **For clients that accept JSON**, run `xyzlcu mcp-config` and merge the `xyzlcu` entry under `mcpServers` into the client's existing settings. Keep any other servers. Reconnect the client or open a new session and call `focus_status`. The `active` field tells you whether a focus window is already selected. If another task is using it, let that task finish before selecting a new window.
 
+To separate a broken install from a missing client entry, run `xyzlcu doctor --mcp` on the Mac. Exit 1 means the binary or the MCP handshake failed. Exit 0 with a registration warning means the server answered. ChatGPT Instant and High chats do not execute local MCP; use Codex, local Work, or a Secure MCP Tunnel. See [Check MCP readiness](../README.md#check-mcp-readiness).
+
 | Task | MCP tool | Example arguments |
 | --- | --- | --- |
 | List TextEdit windows | `windows` | `{"app":"com.apple.TextEdit"}` |
