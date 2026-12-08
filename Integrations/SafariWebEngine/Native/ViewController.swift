@@ -21,6 +21,7 @@ final class ViewController: NSViewController, WKNavigationDelegate {
         super.viewDidLoad()
         guard !ProcessInfo.processInfo.arguments.contains("--xyzlcu-lab-command"),
               !ProcessInfo.processInfo.arguments.contains("--xyzlcu-lab-status"),
+              !ProcessInfo.processInfo.arguments.contains("--xyzlcu-lab-open-settings"),
               let view = webView,
               let page = Bundle.main.url(forResource: "Main", withExtension: "html"),
               let root = Bundle.main.resourceURL else { return }

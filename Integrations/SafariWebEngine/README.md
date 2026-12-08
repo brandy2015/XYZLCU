@@ -53,7 +53,7 @@ subprocess.run([str(app / "Contents/MacOS/XYZLCUWebLab"),
 PY
 ```
 
-Only synthetic content may be passed on the command line; process arguments are not a production secret transport. The native callback reports delivery attempt only (verified:false), not application success. Read the same request UUID in the extension popup and independently inspect the owned fixture value. If receipt is missing, expired, changed, or uncertain, do not replay. A live Safari port envelope, delivery, actual tab mutation, foreground/pointer behavior, lifecycle, signing and permission workflow all remain unverified. The current lab must not be used for third-party sites, store metadata or file uploads.
+Only synthetic content may be passed on the command line; process arguments are not a production secret transport. The native callback reports delivery attempt only (verified:false), not application success. Read the same request UUID in the extension popup and independently inspect the owned fixture value. If receipt is missing, expired, changed, or uncertain, do not replay. Live Safari port envelope, delivery, actual tab mutation, foreground/pointer behavior and user permission workflow remain unverified. The current lab must not be used for third-party sites, store metadata or file uploads.
 
 ## Current evidence
 
@@ -78,3 +78,9 @@ Read only the registered extension state from its containing executable:
 A successful state readback has code EXTENSION_STATE, stateReadback:true and enabled:true or false. verified:false deliberately means no webpage mutation is proven. If disabled, the user must enable the lab extension in Safari Settings > Extensions. No automated activation. After that, grant access only to the disposable loopback page and bind it in the popup before testing native delivery.
 
 On M6 the signed lab is registered, and disabled-state regression passed (three real state queries, invalid arguments, malformed request, disabled command guard and bundle checks). The first state query exited without a receipt; the explicit command entry point then exposed a Swift 6 runtime executor assertion in SafariServices' callback. The official async state API fixed the observed crash. No actor-check relaxation. See the signed-state validation section for the remaining live acceptance boundary.
+
+## One-time explicit Safari settings presentation
+
+The signed containing application supports `--xyzlcu-lab-open-settings` to request Apple's public async extension-preferences presentation API. It takes no extra arguments, does not enable the extension, does not grant any website access and does not change other Safari settings. This command may present UI and is for initial setup only, never the background editing route.
+
+The successful receipt is SETTINGS_OPEN_REQUEST_COMPLETED with verified:false. This reports the API callback, not an enabled extension or even a visible window; inspect the actual settings or query --xyzlcu-lab-status separately. On M6 the actual Safari Extensions settings window and the exact XYZLCU Web Engine Lab entry were read back, and the extension remained disabled. User must select the checkbox. No automated consent or browser scope expansion. Invalid settings arguments were rejected before presentation.

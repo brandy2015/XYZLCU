@@ -1,5 +1,11 @@
 # Changelog
 
+## Safari Web Engine Lab — explicit setup entry (unreleased)
+
+- Add a one-time public SafariServices settings-presentation command, with argument guard and separate state readback.
+- Signed M6 build and disabled-state regression passed. Safari settings displayed the exact lab extension; it remained disabled. No automatic permission change or actual web edit.
+
+
 ## Safari Web Engine Lab — signed development checkpoint (unreleased)
 
 - Add optional local Apple Development signing and official read-only extension state command.

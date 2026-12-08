@@ -7,7 +7,7 @@ struct LabMain {
     static func main() {
         let args = CommandLine.arguments
         guard args.count > 1,
-              ["--xyzlcu-lab-command", "--xyzlcu-lab-status"].contains(args[1]) else {
+              ["--xyzlcu-lab-command", "--xyzlcu-lab-status", "--xyzlcu-lab-open-settings"].contains(args[1]) else {
             _ = NSApplicationMain(CommandLine.argc, CommandLine.unsafeArgv)
             return
         }
@@ -35,6 +35,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func runCommand(_ args: [String]) {
         commandMode = true
+        if args[1] == "--xyzlcu-lab-open-settings" {
+            guard args.count == 2 else {
+                finish("INVALID_SETTINGS_ARGUMENTS")
+                return
+            }
+            // Explicit, one-time UI setup only; no grant or setting mutation.
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                do {
+                    try await SFSafariApplication.showPreferencesForExtension(withIdentifier: self.extensionID)
+                    self.finish("SETTINGS_OPEN_REQUEST_COMPLETED", success: true)
+                } catch {
+                    self.finish("SETTINGS_OPEN_UNAVAILABLE")
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
+                self?.finish("SETTINGS_OPEN_OUTCOME_UNCERTAIN")
+            }
+            return
+        }
         if args[1] == "--xyzlcu-lab-status" {
             guard args.count == 2 else {
                 finish("INVALID_STATUS_ARGUMENTS")
@@ -104,12 +124,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         exit(available ? 0 : 1)
     }
 
-    private func finish(_ code: String) {
+    private func finish(_ code: String, success: Bool = false) {
         guard !finished else { return }
         finished = true
         print("{\"code\":\"\(code)\",\"verified\":false}")
         fflush(stdout)
-        exit(code == "DELIVERY_CALLBACK_ONLY" ? 0 : 1)
+        exit(success || code == "DELIVERY_CALLBACK_ONLY" ? 0 : 1)
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !commandMode }

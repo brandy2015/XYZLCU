@@ -73,6 +73,9 @@ def main():
     code, receipt = run(executable, "--xyzlcu-lab-status", "unexpected")
     assert code != 0 and receipt["code"] == "INVALID_STATUS_ARGUMENTS"
     print("PASS invalid status arguments rejected")
+    code, receipt = run(executable, "--xyzlcu-lab-open-settings", "unexpected")
+    assert code != 0 and receipt["code"] == "INVALID_SETTINGS_ARGUMENTS"
+    print("PASS invalid settings arguments rejected without opening UI")
     code, receipt = run(executable, "--xyzlcu-lab-command", "not-base64")
     assert code != 0 and receipt["code"] == "INVALID_LAB_REQUEST"
     print("PASS malformed command rejected")
