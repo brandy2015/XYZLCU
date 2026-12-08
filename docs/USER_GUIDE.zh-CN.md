@@ -19,6 +19,8 @@ codex mcp get xyzlcu
 
 **接受 JSON 配置的客户端**可以运行 `xyzlcu mcp-config`，把输出中 `mcpServers` 下面的 `xyzlcu` 条目合并到现有设置，保留其他工具。重新连接客户端或打开新会话，用 `focus_status` 查看状态。返回结果中的 `active` 表示是否已选定专注窗口。如果另一项任务正在使用它，等那项任务结束后再选新窗口。
 
+若要区分安装损坏和客户端未注册，在 Mac 上运行 `xyzlcu doctor --mcp`。退出码 1 表示二进制或 MCP 握手失败。退出码 0 且注册状态为警告，表示服务本身有响应。ChatGPT 的 Instant 和 High 对话不会执行本地 MCP；请使用 Codex、本地 Work，或 Secure MCP Tunnel。见[检查 MCP 是否就绪](../README.zh-CN.md#检查-mcp-是否就绪)。
+
 | 你想做什么 | MCP 工具 | 参数示例 |
 | --- | --- | --- |
 | 列出文本编辑的窗口 | `windows` | `{"app":"com.apple.TextEdit"}` |

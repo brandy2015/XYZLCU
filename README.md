@@ -32,6 +32,7 @@ XYZLCU is a local macOS CLI/MCP accessibility controller, not a general remote d
 | AX messaging timeout | Explicit scoped async press accepts 250–10,000 ms; records configured timeout and monotonic provider-call duration; not cancellation or a command deadline | [Release validation](docs/validation/RELEASE_0.13.0.md) |
 | Capture and resource management | On-demand window screenshots, full/thumbnail diff baselines committed after successful output; maximum four retained pixel baselines and 96 MiB per process; synchronized frame publication/stop/fail, late-frame rejection, allocation failure cleanup | [Release notes](docs/RELEASE_NOTES_0.13.0.md), [validation](docs/validation/RELEASE_0.13.0.md) |
 | Packaging | Paired client/core installer, checksum, upgrade/rollback and reconnect guidance; ad-hoc signed universal binary | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.13.0) |
+| MCP readiness | Development command `xyzlcu doctor --mcp`. Reports the core binary and signature, the stdio handshake, one read-only `focus_status` call, and Codex or plugin registration. Exit 1 when the binary or handshake fails. A missing registration exits 0 with a warning. macOS execution of this command is not recorded yet. | [MCP doctor](docs/validation/MCP_DOCTOR.md) |
 
 ### Multi-agent quick start
 
@@ -207,6 +208,25 @@ This prints the configuration for a local stdio MCP server. For clients that acc
 
 Use `{"action":"start"}` with `focus` to select the frontmost app's frontmost normal window, or `{"action":"switch","window_id":456}` to switch to another visible window. For repeated reads, pass the previous token in `observe` as `{"since":"TOKEN"}`. XYZLCU reads the live tree each time and can omit the repeated summary. Some Chrome and Electron apps expose web controls on demand. The focus response reports the result in `webAccessibility` when applicable.
 
+## Check MCP readiness
+
+On the Mac where the client runs, after `xyzlcu --version` succeeds:
+
+```sh
+xyzlcu doctor --mcp
+```
+
+The command prints one JSON report and the same summary on standard error. The layers are `binary`, `mcp`, `tool`, and `registration`.
+
+| Layer | What it tells you |
+| --- | --- |
+| `binary` | The core it will probe. When `.xyzlcu-install/active/xyzlcu-core` is next to the running binary, that file is used. The report includes the version and an ad-hoc signature when `codesign` reports one. |
+| `mcp` | A stdio child accepted `initialize` for `2024-11-05`, `2025-03-26`, and `2025-06-18`, answered `ping`, and returned `tools/list`. |
+| `tool` | Read-only `focus_status` completed. The probe does not start, switch, or stop focus, and it does not use the shared daemon. |
+| `registration` | Whether `xyzlcu` is present and enabled in `~/.codex/config.toml`, `~/.agents/plugins/marketplace.json`, or `~/.codex/plugins/`. |
+
+Exit 1 means the binary could not be run, the handshake failed, or `focus_status` failed. Exit 0 with `registration.status` of `warn` means the server answered and the client entry is missing or disabled. `sessionTypeDetected` is false: ChatGPT Instant and High chats do not execute local MCP. Use Codex, local Work, or a Secure MCP Tunnel when the chat must call xyzlcu. Build and test steps are in the [MCP doctor note](docs/validation/MCP_DOCTOR.md).
+
 ## Permissions
 
 Check the permission from the client that will perform the operation. macOS can attribute access to a terminal, an MCP client or the host that launched a daemon. The `responsibleProcessInfo` field identifies which app to look for in **System Settings → Privacy & Security**.
@@ -231,7 +251,7 @@ The separate practical capture interface requires macOS 14.2 or later, a Screen 
 
 ## Verification and history
 
-Run `./scripts/unit_test.sh` for the deterministic tests. After building, run `./scripts/selftest.sh` for CLI and MCP checks. The following integration checks use temporary test windows. Run them from the host whose permissions you intend to verify.
+Run `./scripts/unit_test.sh` for the deterministic tests. After building, run `./scripts/selftest.sh` for CLI and MCP checks, including `xyzlcu doctor --mcp`. The following integration checks use temporary test windows. Run them from the host whose permissions you intend to verify.
 
 ```sh
 python3 -B scripts/identity_integration_test.py build/xyzlcu-core --focus

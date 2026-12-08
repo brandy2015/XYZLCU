@@ -32,6 +32,7 @@ XYZLCU 是本地 macOS CLI/MCP 辅助功能控制器，不是通用远程桌面�
 | AX 消息超时 | 显式专注异步 press 支持 250～10,000 ms，记录配置及单调时钟测量的 AX 调用耗时；不等于取消或全命令截止 | [正式版验收](docs/validation/RELEASE_0.13.0.md) |
 | 截图及资源治理 | 按需窗口截图、原图/缩略图差分、成功导出才提交基准；每进程最多四份差分像素基准且 96 MiB 预算；帧发布/停止/失败状态同步、拒绝迟到帧及分配失败清理 | [发行说明](docs/RELEASE_NOTES_0.13.0.md)、[验收](docs/validation/RELEASE_0.13.0.md) |
 | 安装与回滚 | 客户端和核心配对安装、SHA256、升级与回滚、重连指引；ad-hoc 签名通用包 | [正式发行](https://github.com/brandy2015/XYZLCU/releases/tag/v0.13.0) |
+| MCP 就绪检查 | 开发命令 `xyzlcu doctor --mcp`。报告核心二进制与签名、stdio 握手、一次只读 `focus_status`，以及 Codex 或插件注册。二进制或握手失败时退出码为 1。未注册时退出码为 0 并给出警告。这项命令尚未在 macOS 上记录运行结果。 | [MCP doctor](docs/validation/MCP_DOCTOR.md) |
 
 ### 二、多智能体独立控制
 
@@ -208,6 +209,25 @@ xyzlcu mcp-config
 
 向 `focus` 传入 `{"action":"start"}` 会选中当前前台应用最靠前的普通窗口。传入 `{"action":"switch","window_id":456}` 可以切换目标。反复观察同一窗口时，可以把上一次的快照标识传给 `observe`，格式为 `{"since":"TOKEN"}`。每次都会重新读取控件，摘要相同时可省略重复文本。部分 Chrome 和 Electron 应用按需提供网页控件，适用时可在专注响应的 `webAccessibility` 字段查看结果。
 
+## 检查 MCP 是否就绪
+
+在客户端所在的 Mac 上，确认 `xyzlcu --version` 能输出版本后运行：
+
+```sh
+xyzlcu doctor --mcp
+```
+
+命令向标准输出打印一份 JSON，并在标准错误输出同一段摘要。报告分四层：`binary`、`mcp`、`tool`、`registration`。
+
+| 层 | 能区分的情况 |
+| --- | --- |
+| `binary` | 将要检查的核心程序。若运行中的二进制旁边有 `.xyzlcu-install/active/xyzlcu-core`，就检查那个文件。报告包含版本；`codesign` 显示 ad-hoc 时会注明。 |
+| `mcp` | stdio 子进程接受了 `2024-11-05`、`2025-03-26` 和 `2025-06-18` 的 `initialize`，并完成 `ping` 与 `tools/list`。 |
+| `tool` | 只读 `focus_status` 已返回。这次探测不会启动、切换或结束专注，也不使用共享守护进程。 |
+| `registration` | `~/.codex/config.toml`、`~/.agents/plugins/marketplace.json` 或 `~/.codex/plugins/` 里是否有已启用的 `xyzlcu`。 |
+
+退出码 1 表示二进制无法运行、握手失败，或 `focus_status` 失败。退出码 0 且 `registration.status` 为 `warn` 表示服务本身有响应，但客户端尚未注册或已停用。`sessionTypeDetected` 为 false：ChatGPT 的 Instant 和 High 对话不会执行本地 MCP。需要调用 xyzlcu 时，请使用 Codex、本地 Work，或 Secure MCP Tunnel。报告正文是英文。构建和测试步骤见 [MCP doctor 说明](docs/validation/MCP_DOCTOR.md)。
+
 ## 按功能检查权限
 
 从实际执行操作的客户端检查授权。macOS 认定的授权宿主可能是终端、MCP 客户端，或者启动守护进程的应用。`responsibleProcessInfo` 会显示应在 **系统设置 → 隐私与安全性** 中查找哪个应用。
@@ -232,7 +252,7 @@ xyzlcu mcp-config
 
 ## 验证与历史版本
 
-运行 `./scripts/unit_test.sh` 可执行不操作桌面的单元测试。构建后运行 `./scripts/selftest.sh` 可检查命令行和 MCP。以下两组实测会创建临时测试窗口，建议从需要验证授权的宿主中执行。
+运行 `./scripts/unit_test.sh` 可执行不操作桌面的单元测试。构建后运行 `./scripts/selftest.sh` 可检查命令行、MCP 和 `xyzlcu doctor --mcp`。以下两组实测会创建临时测试窗口，建议从需要验证授权的宿主中执行。
 
 ```sh
 python3 -B scripts/identity_integration_test.py build/xyzlcu-core --focus
