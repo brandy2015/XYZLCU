@@ -4431,7 +4431,10 @@ case "insert", "settext", "set-text":
     try guardUnlocked()
     let replaceAll = cmd != "insert"
     let via = (option("--via") ?? "auto").lowercased()
-    guard ["auto", "ax", "paste", "pid"].contains(via) else { try fail("--via requires auto, ax, pid, paste") }
+    guard ["auto", "ax", "paste", "pid", "ax-selection"].contains(via) else { try fail("--via requires auto, ax, pid, paste, ax-selection") }
+    if via == "ax-selection", namedAgentSession == nil || commandFocusLock == nil || !replaceAll {
+        try refuseFocusScope("ax-selection requires a named background session and whole-field replacement.")
+    }
     if via == "paste" && inputPolicy.strict && !inputPolicy.permitsGlobal { try refuseGlobal("Shared pasteboard requires --allow-global in locked mode") }
     let role = option("--role"), subrole = option("--subrole"), title = option("--title") ?? option("--id"), win = option("--window")
     let idx = try legacyAXPositiveInt(option("--index") ?? "1", maximum: LegacyAXBudget.findNodes)
@@ -4444,7 +4447,14 @@ case "insert", "settext", "set-text":
     let (el, app) = try inputTarget(appName, role: role, subrole: subrole, title: title, window: win, index: idx, contains: contains, ref: ref)
     var r: [String: Any]
     if namedAgentSession != nil, let session = commandFocusLock {
-        r = try namedAXWrite(el, text: text, replaceAll: replaceAll, target: bgTarget(appHint: appName), session: session)
+        if via == "ax-selection" {
+            guard title != nil || ref != nil else {
+                try refuseFocusScope("ax-selection requires an explicit field selector.")
+            }
+            r = try namedAXSelectionReplace(el, text: text, target: bgTarget(appHint: appName), session: session)
+        } else {
+            r = try namedAXWrite(el, text: text, replaceAll: replaceAll, target: bgTarget(appHint: appName), session: session)
+        }
     } else { r = try writeText("pid:\(app.processIdentifier)", el, text, replaceAll: replaceAll, via: via) }
     r["pid"] = Int(app.processIdentifier); r["app"] = app.xName ?? ""; r["role"] = str(el, kAXRoleAttribute) ?? ""; r["window"] = windowTitle(of: el) ?? ""
     r["ms"] = Int(Date().timeIntervalSince(t0) * 1000)
@@ -5654,7 +5664,7 @@ func mcpTools() -> [[String: Any]] {
           ["depth": integer, "compact": b, "menu": b, "text": b, "max": integer, "focus": ["type": "string", "enum": ["content", "window", "web"]]], readOnly: true),
         t("find", "Find by role/title. Returns frame, enabled and focused.", selectors.filter { $0.key != "ref" }, readOnly: true),
         t("click_element", "AXPress a control by ref or selector; fallback click stays in target process when locked.", selectors),
-        t("set_text", "Focus a text field via AX, replace its value and verify readback. No activation.", selectors.merging(["text": s]) { _, b in b }, ["text"]),
+        t("set_text", "Replace a text field via AX and verify readback. Named background sessions may explicitly select the AX selection replacement route. No activation.", selectors.merging(["text": s, "via": ["type": "string", "enum": ["auto", "ax", "ax-selection"]]]) { _, b in b }, ["text"]),
         ["name": "worker_status",
          "description": "Read the latest retained scoped AX worker receipt in this namespace. AX success is not business verification. No target action.",
          "inputSchema": ["type": "object", "additionalProperties": false, "properties": ["task_id": s]],
@@ -5862,7 +5872,10 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
         argv = [cmd] + target()
         for k in ["role", "title", "window", "index", "ref"] where k != "ref" || ["click_element", "set_text"].contains(name) { if let v = str(k) { argv += ["--\(k)", v] } }
         if on("contains") { argv.append("--contains") }
-        if name == "set_text" { argv += ["--", str("text") ?? ""] }
+        if name == "set_text" {
+            if let via = str("via") { argv += ["--via", via] }
+            argv += ["--", str("text") ?? ""]
+        }
     case "worker_status":
         guard Set(a.keys).isSubset(of: ["task_id"]) else { return text("worker_status only accepts task_id.", true) }
         argv = ["worker-status"]

@@ -8,3 +8,6 @@ xcuserdata/
 !docs/*.png
 __pycache__/
 *.pyc
+# Approved XYZLCU brand assets (not diagnostic screenshots).
+!Assets/Brand/**/*.png
+!Integrations/SafariWebEngine/Extension/icon-*.png

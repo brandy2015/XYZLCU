@@ -1,5 +1,39 @@
 # Changelog
 
+## Safari Web Engine Lab — approved brand icon checkpoint (unreleased)
+
+- Add verified 64px transparent approved source, smaller extension icons, native host icon catalog and host page artwork. Actual signed Safari Settings list and detail appearance verified, enabled state unchanged. Full-resolution master transfer remains pending; stable CLI unchanged.
+
+
+## Safari Web Engine Lab — explicit setup entry (unreleased)
+
+- Add a one-time public SafariServices settings-presentation command, with argument guard and separate state readback.
+- Signed M6 build and disabled-state regression passed. Safari settings displayed the exact lab extension; it remained disabled. No automatic permission change or actual web edit.
+
+
+## Safari Web Engine Lab — signed development checkpoint (unreleased)
+
+- Add optional local Apple Development signing and official read-only extension state command.
+- Fix Storyboard-dependent command launch and observed Swift 6 callback executor assertion using the official async state API.
+- Signed hardened sandboxed M6 build and disabled-state checks passed; 18/18 real WebKit and 14/14 mocked routing checks repeated successfully.
+- User enablement and live Safari acceptance still pending. No stable XYZLCU upgrade.
+
+
+## Safari Web Engine Lab 0.1.0 (unreleased, separate development integration)
+
+- Add loopback-only Safari Web Extension prototype, explicit document binding, text replacement with stale-value and exact readback checks, and native containing-app command dispatch.
+- Add real hidden WKWebView tests (18/18), mocked background routing tests (14/14), and reproducible unsigned Swift 6 arm64 Xcode build.
+- Live Safari transport, signed installation, user permission, real inactive-tab behavior and production site integration remain unverified. No stable upgrade or actual store upload.
+
+
+## 0.14.2-dev.1 (unreleased development branch)
+
+- Add explicit attached ColumnView inspection and exact-path selection with independent readback after AX provider errors.
+- Avoid repeated fixed-control discovery through file-row trees; keep scope, transaction and confirmation protections.
+- Experimental explicit named AX selection-based whole-field replacement, with independent local WebKit test.
+- Validation: 158 Swift tests and 11 native column panel checks passed. WebKit multiline write failed (6 passed, 1 failed); real Safari selected the exact screenshot but left confirmation disabled, and no upload was performed. No stable release or installed upgrade.
+
+
 This release targets **0.14.1** for macOS 13 and later. Earlier entries document behavior and migration history. For installation, checksums and first use, start with the [0.14.1 release notes](docs/RELEASE_NOTES_0.14.1.md) or the [中文入门说明](README.zh-CN.md).
 
 If you are returning from 0.8.x to operate one window, start with the ordinary `windows` and `focus` commands in the [user guide](docs/USER_GUIDE.md). The strict identity protocol and the explicitly selected practical screenshot interface have their own requirements.

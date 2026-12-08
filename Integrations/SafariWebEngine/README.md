@@ -1,0 +1,97 @@
+# XYZLCU Safari Web Engine Lab 0.1.0
+
+Independent, opt-in research integration. It does not replace XYZLCU 0.14.1 or the existing AX transaction engine. It is not a stable release or a production Safari integration. A signed local development build is registered on M6; official state readback confirms it is disabled. It does not control App Store Connect.
+
+## Scope and architecture
+
+Safari containing application -> official SafariServices native dispatch -> authorized extension native port -> exact bound tab/window/document -> bounded local form edit -> independent value readback. The popup must explicitly bind the current owned lab document. A binding lasts at most five minutes; the native port, tab ID, window ID, full URL and a document-specific random token are rechecked. Navigation, removal, revocation or disconnect invalidates the route. A document session admits at most 128 unique request IDs, with no automatic replay or persistence. Unknown results are not success.
+
+The manifest requests only nativeMessaging and loopback host access. The content protocol further limits the full URL to the exact /xyzlcu-lab/<32 hex>/index.html route, with the owned-page marker. It refuses nonlab origins, file/password inputs, hidden/read-only/disabled elements, duplicate IDs, stale expected values, mismatched identities and unsupported operations. It only replaces text in existing textarea or text inputs. Ordinary untrusted DOM input/change notifications are used to notify the owned test page. No trusted event emulation, automatic permission grant, browser focus, arbitrary script command, file attachment, form submit, browser session access, cookie access or private API. The test does not establish support for third-party websites.
+
+## Reproduce the completed tests
+
+From the repository root, on macOS with Xcode and Node.js:
+
+```sh
+python3 Integrations/SafariWebEngine/Tests/run-webkit-fixture.py
+node Integrations/SafariWebEngine/Tests/background-routing.test.cjs
+Integrations/SafariWebEngine/build-lab.sh "$PWD/build/safari-web-lab-new"
+```
+
+The destination must be new. The build uses Apple's Safari Web Extension Packager, a narrowly scoped fix for Xcode 27.2's generated host bundle identifier, explicit Swift 6 mode, macOS 13 deployment target and unsigned arm64 compilation. No signing settings or production apps are changed. The generated build remains under ignored build/. A signed local development build can be generated with the optional --sign-team argument using an existing local Apple Development identity. Safari enablement and website access still require an explicit user permission step.
+
+## Manual acceptance after a legitimately signed lab build
+
+1. Verify host ID com.xyztech.xyzlcu.weblab and extension ID com.xyztech.xyzlcu.weblab.Extension. Sign only the isolated lab using the normal Apple development workflow; do not change the existing XYZLCU installation or any production application. Launch the containing app and explicitly enable the lab extension in Safari Settings. Grant access only to the owned loopback fixture. Do not automate consent or disable platform protection.
+2. Start a disposable loopback fixture in a terminal you control:
+
+```sh
+python3 Integrations/SafariWebEngine/Tests/run-webkit-fixture.py --serve-only
+```
+
+3. Open the emitted exact URL in Safari. Click the lab extension popup, then Bind this lab tab. Save the displayed target JSON (not the wrapper) to a local test file named target.json. Make another app frontmost. Binding is an explicit, temporary authorization, not a general control grant.
+4. The containing app's executable accepts a single base64-encoded synthetic JSON request after --xyzlcu-lab-command. Use the exact target object and a fresh request UUID. Example invocation for a locally signed lab build, with a synthetic fixture only:
+
+```sh
+python3 - "/absolute/path/to/signed/XYZLCUWebLab.app" target.json <<'PY'
+import base64, json, pathlib, subprocess, sys, uuid
+app = pathlib.Path(sys.argv[1])
+target = json.loads(pathlib.Path(sys.argv[2]).read_text())
+request = {
+    "version": 1,
+    "requestId": str(uuid.uuid4()),
+    "operation": "replaceText",
+    "target": target,
+    "fieldId": "notes",
+    "expected": "Initial fixture note",
+    "value": "Line one\nLine two\nLine three",
+}
+payload = base64.b64encode(json.dumps(request).encode()).decode()
+print("requestId:", request["requestId"], flush=True)
+subprocess.run([str(app / "Contents/MacOS/XYZLCUWebLab"),
+                "--xyzlcu-lab-command", payload], check=True)
+PY
+```
+
+Only synthetic content may be passed on the command line; process arguments are not a production secret transport. The native callback reports delivery attempt only (verified:false), not application success. Read the same request UUID in the extension popup and independently inspect the owned fixture value. If receipt is missing, expired, changed, or uncertain, do not replay. Live Safari port envelope, delivery, actual tab mutation, foreground/pointer behavior and user permission workflow remain unverified. The current lab must not be used for third-party sites, store metadata or file uploads.
+
+## Current evidence
+
+See [actual validation](../../docs/validation/SAFARI_WEB_ENGINE_LAB.md). The hidden real WebKit fixture passed 18/18 checks, the mocked background routing suite passed 14/14, and the unsigned Xcode host/extension build succeeded. Resource hashes and identifiers were checked. These distinct checks do not constitute live Safari extension acceptance.
+
+## Signed development build and state checks
+
+Build with an existing local development identity only, without provisioning updates:
+
+```sh
+Integrations/SafariWebEngine/build-lab.sh "$PWD/build/safari-web-lab-signed-new" --sign-team YOURTEAMID
+```
+
+Replace YOURTEAMID with the actual ten-character developer team ID. Use a new output directory. The script does not register App IDs, install, enable or grant website access. Xcode may register its newly built development extension with macOS. Both targets retain sandbox and Hardened Runtime. The test application requests neither user-selected file access nor native network privileges; the extension manifest remains loopback-only.
+
+Read only the registered extension state from its containing executable:
+
+```sh
+"/path/to/XYZLCUWebLab.app/Contents/MacOS/XYZLCUWebLab" --xyzlcu-lab-status
+```
+
+A successful state readback has code EXTENSION_STATE, stateReadback:true and enabled:true or false. verified:false deliberately means no webpage mutation is proven. If disabled, the user must enable the lab extension in Safari Settings > Extensions. No automated activation. After that, grant access only to the disposable loopback page and bind it in the popup before testing native delivery.
+
+On M6 the signed lab is registered, and disabled-state regression passed (three real state queries, invalid arguments, malformed request, disabled command guard and bundle checks). The first state query exited without a receipt; the explicit command entry point then exposed a Swift 6 runtime executor assertion in SafariServices' callback. The official async state API fixed the observed crash. No actor-check relaxation. See the signed-state validation section for the remaining live acceptance boundary.
+
+## One-time explicit Safari settings presentation
+
+The signed containing application supports `--xyzlcu-lab-open-settings` to request Apple's public async extension-preferences presentation API. It takes no extra arguments, does not enable the extension, does not grant any website access and does not change other Safari settings. This command may present UI and is for initial setup only, never the background editing route.
+
+The successful receipt is SETTINGS_OPEN_REQUEST_COMPLETED with verified:false. This reports the API callback, not an enabled extension or even a visible window; inspect the actual settings or query --xyzlcu-lab-status separately. On M6 the actual Safari Extensions settings window and the exact XYZLCU Web Engine Lab entry were read back, and the extension remained disabled. User must select the checkbox. No automated consent or browser scope expansion. Invalid settings arguments were rejected before presentation.
+
+## Approved brand icon checkpoint
+
+The signed M6 lab uses the approved glass-window X artwork in its native AppIcon, host page, and Safari manifest icons. The actual Safari Extensions list and details show it; the user-authorized enabled state was preserved. Shared source resources are documented in [Assets/Brand](../../Assets/Brand/README.md). The current source contains the verified 64px PNG and its native small-size derivatives, not the full master. To import the exact full-resolution archive when available on the development Mac:
+
+```sh
+python3 Integrations/SafariWebEngine/import-full-brand-assets.py /absolute/path/XYZLCU-IconAssets.zip
+python3 Integrations/SafariWebEngine/import-full-brand-assets.py /absolute/path/XYZLCU-IconAssets.zip --apply
+```
+
+The first command validates the exact archive and all dimensions, paths and hashes without writing. The second requires a clean working tree and preserves backups. It changes source resources only. Build a new verified lab using build-lab.sh, or refresh the existing generated Xcode project's icon resource references before a signed in-place rebuild. Verify actual Safari enabled state and icon display after rebuilding. No additional browser permissions, stable CLI upgrade or full-resolution build is implied by this import command.

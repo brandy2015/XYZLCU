@@ -44,4 +44,24 @@ final class ScopedFilePanelPolicyTests: XCTestCase {
         XCTAssertFalse(allowed([expected], regular: false))
         XCTAssertFalse(allowed([expected], link: true))
     }
+    func testColumnSelectionRequiresUniqueExactFileAndOnlyRealAncestors() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let dir = root.appendingPathComponent("fixtures")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)
+        let file = dir.appendingPathComponent("review.png")
+        try Data([1]).write(to: file)
+        let other = root.appendingPathComponent("other.png")
+        try Data([2]).write(to: other)
+        let link = root.appendingPathComponent("link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: dir)
+        XCTAssertTrue(ScopedFilePanelPolicy.permitsColumnSelection(expectedPath: file.path, selectedPaths: [dir.path, file.path]))
+        XCTAssertTrue(ScopedFilePanelPolicy.permitsColumnSelection(expectedPath: file.path, selectedPaths: [file.path]))
+        XCTAssertFalse(ScopedFilePanelPolicy.permitsColumnSelection(expectedPath: file.path, selectedPaths: []))
+        XCTAssertFalse(ScopedFilePanelPolicy.permitsColumnSelection(expectedPath: file.path, selectedPaths: [file.path, file.path]))
+        XCTAssertFalse(ScopedFilePanelPolicy.permitsColumnSelection(expectedPath: file.path, selectedPaths: [file.path, other.path]))
+        XCTAssertFalse(ScopedFilePanelPolicy.permitsColumnSelection(expectedPath: file.path, selectedPaths: [file.path, dir.path, dir.path]))
+        XCTAssertFalse(ScopedFilePanelPolicy.permitsColumnSelection(expectedPath: file.path, selectedPaths: [file.path, link.path]))
+    }
 }
