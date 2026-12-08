@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.2-rc.5 main integration (unreleased)
+
+- Merge scheduler RC4, MCP doctor, Safari lab, and M62 file-panel histories. Preserve bounded traversal, cooperative deadlines, native ownership and separate destination verification.
+- Fix MCP doctor Swift argument label and response-fixture indices; 175 XCTest passed, universal build and targeted protocol/native fixtures passed.
+- Preserve stable release 0.14.1 and tagged RC4. Integrated ColumnView, real Safari and complete release acceptance remain outstanding. See docs/validation/MAIN_INTEGRATION_20261208.md.
+
 ## Safari Web Engine Lab — approved brand icon checkpoint (unreleased)
 
 - Add verified 64px transparent approved source, smaller extension icons, native host icon catalog and host page artwork. Actual signed Safari Settings list and detail appearance verified, enabled state unchanged. Full-resolution master transfer remains pending; stable CLI unchanged.

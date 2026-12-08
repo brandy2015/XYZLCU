@@ -102,6 +102,8 @@ To report a problem, include the version, the command or tool name, the relevant
 
 Bind the original document window, open its file picker with the intended upload control, then use the scoped file-panel commands. See [commands and safety limits](validation/SCOPED_FILE_PANEL.md). Confirm only an exact absolute path that was independently read back. A closed native panel does not prove the website saved the file. Explicit strict input checking remains available; the default scoped AX route tolerates only proven unrelated passive activity and still refuses uncertain discrete input.
 
+Local M62 follow-up: proven ColumnView ancestor-chain selection and explicit --open-path PATH are supported. Do not force a disabled confirmation button; native item action closure requires independent acceptance verification. See [M62 validation and limits](validation/M62_FILE_PANEL_FOLLOWUP_20261207.md).
+
 For an attached file panel, --row-select-path PATH explicitly uses the row's writable AXSelected attribute rather than the outline setter. It refuses replacement of a different selected file. --cancel dismisses the proven attached panel. A verified path with selectionState singlePathButConfirmationDisabled is not ready for confirmation; never treat it as a completed upload.
 
 ### Independent named agents (0.13.0-dev.1)

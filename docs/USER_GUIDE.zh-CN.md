@@ -104,6 +104,8 @@ xyzlcu lock --pid 1234 --window-id 123 && \
 
 文件面板新增 --row-select-path PATH：通过文件行公开的可写 AXSelected 属性选中明确路径，不会替换已选中的其他文件。--cancel 安全取消已绑定面板。selectionState 为 singlePathButConfirmationDisabled 时只代表已验证选中路径，不能确认上传，更不代表上传成功。
 
+M62 本地修复版支持可证明祖先目录链的多列分栏视图，以及显式 --open-path PATH（MCP open_path）原生文件项动作。拒绝歧义和强制点击禁用确认按钮；面板关闭仍需独立核验接收方结果。详见 [M62 实测记录](validation/M62_FILE_PANEL_FOLLOWUP_20261207.md)。
+
 ### 多智能体独立会话（0.13.0-dev.1）
 
 为每个智能体设置不同的 XYZLCU_SESSION，例如 asc-agent、xcode-agent。通过 windows 查询实际窗口编号，再运行 focus start --window-id 实际编号 --no-border。使用相同环境变量运行 observe、set-text、click-el、file-panel 等，或通过 mcp-config 导出独立 MCP。不同应用进程可并行，同一应用写入保守互斥；前台目标、未知归属和不支持 AX 的控件拒绝，不回退到全局键鼠。详见 [实现与验收边界](validation/INDEPENDENT_AGENT_SESSIONS.md)。
