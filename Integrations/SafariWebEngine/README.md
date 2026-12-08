@@ -84,3 +84,14 @@ On M6 the signed lab is registered, and disabled-state regression passed (three 
 The signed containing application supports `--xyzlcu-lab-open-settings` to request Apple's public async extension-preferences presentation API. It takes no extra arguments, does not enable the extension, does not grant any website access and does not change other Safari settings. This command may present UI and is for initial setup only, never the background editing route.
 
 The successful receipt is SETTINGS_OPEN_REQUEST_COMPLETED with verified:false. This reports the API callback, not an enabled extension or even a visible window; inspect the actual settings or query --xyzlcu-lab-status separately. On M6 the actual Safari Extensions settings window and the exact XYZLCU Web Engine Lab entry were read back, and the extension remained disabled. User must select the checkbox. No automated consent or browser scope expansion. Invalid settings arguments were rejected before presentation.
+
+## Approved brand icon checkpoint
+
+The signed M6 lab uses the approved glass-window X artwork in its native AppIcon, host page, and Safari manifest icons. The actual Safari Extensions list and details show it; the user-authorized enabled state was preserved. Shared source resources are documented in [Assets/Brand](../../Assets/Brand/README.md). The current source contains the verified 64px PNG and its native small-size derivatives, not the full master. To import the exact full-resolution archive when available on the development Mac:
+
+```sh
+python3 Integrations/SafariWebEngine/import-full-brand-assets.py /absolute/path/XYZLCU-IconAssets.zip
+python3 Integrations/SafariWebEngine/import-full-brand-assets.py /absolute/path/XYZLCU-IconAssets.zip --apply
+```
+
+The first command validates the exact archive and all dimensions, paths and hashes without writing. The second requires a clean working tree and preserves backups. It changes source resources only. Build a new verified lab using build-lab.sh, or refresh the existing generated Xcode project's icon resource references before a signed in-place rebuild. Verify actual Safari enabled state and icon display after rebuilding. No additional browser permissions, stable CLI upgrade or full-resolution build is implied by this import command.

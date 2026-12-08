@@ -256,3 +256,5 @@ XYZLCU 受 [LCU](https://github.com/amontlabs/lcu) 启发并独立实现。参�
 M6 签名检查点：独立实验版已通过 Apple Development 签名、沙盒、Hardened Runtime、系统扩展注册与 Safari 官方禁用状态回读。使用官方异步接口修复 Swift 6 回调执行器崩溃。仍需用户显式启用扩展及真实 Safari 后台投递验收；稳定版 0.14.1 不变。
 
 签名实验版新增 --xyzlcu-lab-open-settings 一次性设置入口，M6 Safari 扩展设置已实际显示该实验版。仍需用户勾选启用；不自动授予权限。
+
+M6 已签名 Safari 实验版采用用户确认的透明玻璃窗口图标；实际扩展设置列表、详情显示及启用状态均已核验。当前 Git 资源为小尺寸检查点，完整高清母图仍待传入。见[品牌资源说明](Assets/Brand/README.md)。
