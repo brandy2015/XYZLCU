@@ -1,5 +1,10 @@
 # Changelog
 
+## Safari Web Engine Lab — approved brand icon checkpoint (unreleased)
+
+- Add verified 64px transparent approved source, smaller extension icons, native host icon catalog and host page artwork. Actual signed Safari Settings list and detail appearance verified, enabled state unchanged. Full-resolution master transfer remains pending; stable CLI unchanged.
+
+
 ## Safari Web Engine Lab — explicit setup entry (unreleased)
 
 - Add a one-time public SafariServices settings-presentation command, with argument guard and separate state readback.

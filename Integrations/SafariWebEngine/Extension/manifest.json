@@ -30,6 +30,18 @@
   ],
   "action": {
     "default_popup": "popup.html",
-    "default_title": "XYZLCU Lab"
+    "default_title": "XYZLCU Lab",
+    "default_icon": {
+      "16": "icon-16.png",
+      "32": "icon-32.png",
+      "48": "icon-48.png",
+      "64": "icon-64.png"
+    }
+  },
+  "icons": {
+    "16": "icon-16.png",
+    "32": "icon-32.png",
+    "48": "icon-48.png",
+    "64": "icon-64.png"
   }
 }

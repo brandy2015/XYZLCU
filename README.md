@@ -255,3 +255,5 @@ The isolated loopback-only lab adds a documented Safari Web Extension/native mes
 Signed M6 lab checkpoint: optional local Apple Development signing, sandboxed hardened host and extension, registration and official disabled-state readback verified. Fixed the Swift 6 callback executor crash with the official async state API. User enablement and real Safari background delivery remain pending. Stable XYZLCU 0.14.1 is unchanged.
 
 The signed lab now supports --xyzlcu-lab-open-settings for explicit one-time setup. Actual M6 Safari Extensions UI showed the lab entry; it remains disabled until the user enables it.
+
+The signed M6 Safari lab now uses the approved transparent XYZLCU glass-window icon; actual Safari Settings list/detail appearance and preserved enabled state were verified. Current checked-in resources are the small-icon checkpoint, not the full-resolution master. See [brand resources](Assets/Brand/README.md).
