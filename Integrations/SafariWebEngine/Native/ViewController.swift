@@ -20,6 +20,7 @@ final class ViewController: NSViewController, WKNavigationDelegate {
     override func viewDidLoad() {
         super.viewDidLoad()
         guard !ProcessInfo.processInfo.arguments.contains("--xyzlcu-lab-command"),
+              !ProcessInfo.processInfo.arguments.contains("--xyzlcu-lab-status"),
               let view = webView,
               let page = Bundle.main.url(forResource: "Main", withExtension: "html"),
               let root = Bundle.main.resourceURL else { return }
@@ -30,11 +31,14 @@ final class ViewController: NSViewController, WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        SFSafariExtensionManager.getStateOfSafariExtension(withIdentifier: extensionID) { state, error in
-            guard let state, error == nil else { return }
-            let enabled = state.isEnabled
-            DispatchQueue.main.async {
-                webView.evaluateJavaScript("show(\(enabled), true)", completionHandler: nil)
+        Task { @MainActor [weak self, weak webView] in
+            guard let self, let webView else { return }
+            do {
+                let state = try await SFSafariExtensionManager.stateOfSafariExtension(withIdentifier: self.extensionID)
+                guard webView.url?.standardizedFileURL == self.page else { return }
+                webView.evaluateJavaScript("show(\(state.isEnabled), true)", completionHandler: nil)
+            } catch {
+                // State unavailable; do not imply that the extension is enabled.
             }
         }
     }
@@ -44,6 +48,6 @@ final class ViewController: NSViewController, WKNavigationDelegate {
               message.frameInfo.request.url?.standardizedFileURL == page, page != nil,
               message.body as? String == "open-preferences" else { return }
         // Explicit user action; never enable the extension programmatically.
-        SFSafariApplication.showPreferencesForExtension(withIdentifier: extensionID) { _ in }
+        SFSafariApplication.showPreferencesForExtension(withIdentifier: extensionID) { @Sendable _ in }
     }
 }

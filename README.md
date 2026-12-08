@@ -251,3 +251,5 @@ This separate development branch recognizes attached ColumnView file panels, ver
 ## Development: Safari Web Engine Lab (separate 0.1.0 integration)
 
 The isolated loopback-only lab adds a documented Safari Web Extension/native messaging prototype and verified WebKit text replacement. Hidden real WKWebView tests: 18/18; mocked background routing: 14/14; unsigned arm64 Swift 6 host/extension compilation succeeded. Live Safari extension signing, enablement, native delivery and inactive-tab acceptance remain unverified. No production website or file-upload access. See [lab instructions](Integrations/SafariWebEngine/README.md) and [validation](docs/validation/SAFARI_WEB_ENGINE_LAB.md).
+
+Signed M6 lab checkpoint: optional local Apple Development signing, sandboxed hardened host and extension, registration and official disabled-state readback verified. Fixed the Swift 6 callback executor crash with the official async state API. User enablement and real Safari background delivery remain pending. Stable XYZLCU 0.14.1 is unchanged.

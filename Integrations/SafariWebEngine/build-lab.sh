@@ -2,6 +2,16 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 dest="${1:?provide a new absolute output directory}"
+shift
+sign_args=(CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO)
+if [[ $# -ne 0 ]]; then
+    [[ $# -eq 2 && "$1" == "--sign-team" && "$2" =~ ^[A-Z0-9]{10}$ ]] || {
+        echo "Usage: $0 /absolute/new-directory [--sign-team TEAMID]" >&2; exit 2;
+    }
+    # Existing local development identity only. No provisioning updates,
+    # account changes, app-group registration, or automatic permission grant.
+    sign_args=(CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES CODE_SIGN_STYLE=Manual "CODE_SIGN_IDENTITY=Apple Development" "DEVELOPMENT_TEAM=$2" PROVISIONING_PROFILE_SPECIFIER= ENABLE_HARDENED_RUNTIME=YES)
+fi
 [[ "$dest" = /* && ! -e "$dest" ]]
 mkdir -m 700 "$dest"
 xcrun safari-web-extension-packager "$PWD/Extension" --project-location "$dest" --app-name XYZLCUWebLab --bundle-identifier com.xyztech.xyzlcu.weblab --swift --macos-only --no-open --no-prompt
@@ -30,5 +40,5 @@ elif s.count(new) != 1:
     raise SystemExit("Unexpected host target bundle identifier")
 p.write_text(s)
 PYFIX
-# A compile-only lab package; deliberately not registered, enabled, or installed.
-xcodebuild -project "$project/XYZLCUWebLab.xcodeproj" -scheme XYZLCUWebLab -configuration Debug -destination 'platform=macOS,arch=arm64' -derivedDataPath "$dest/DerivedData" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO REGISTER_APP_GROUPS=NO MACOSX_DEPLOYMENT_TARGET=13.0 SWIFT_VERSION=6.0 build
+# Build only; never register, enable or install as a side effect.
+xcodebuild -project "$project/XYZLCUWebLab.xcodeproj" -scheme XYZLCUWebLab -configuration Debug -destination 'platform=macOS,arch=arm64' -derivedDataPath "$dest/DerivedData" "${sign_args[@]}" REGISTER_APP_GROUPS=NO ENABLE_USER_SELECTED_FILES=none ENABLE_OUTGOING_NETWORK_CONNECTIONS=NO MACOSX_DEPLOYMENT_TARGET=13.0 SWIFT_VERSION=6.0 build
