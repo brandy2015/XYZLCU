@@ -1,5 +1,13 @@
 # Changelog
 
+## Safari Web Engine Lab — signed development checkpoint (unreleased)
+
+- Add optional local Apple Development signing and official read-only extension state command.
+- Fix Storyboard-dependent command launch and observed Swift 6 callback executor assertion using the official async state API.
+- Signed hardened sandboxed M6 build and disabled-state checks passed; 18/18 real WebKit and 14/14 mocked routing checks repeated successfully.
+- User enablement and live Safari acceptance still pending. No stable XYZLCU upgrade.
+
+
 ## Safari Web Engine Lab 0.1.0 (unreleased, separate development integration)
 
 - Add loopback-only Safari Web Extension prototype, explicit document binding, text replacement with stale-value and exact readback checks, and native containing-app command dispatch.

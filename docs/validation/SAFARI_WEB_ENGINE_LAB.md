@@ -1,6 +1,6 @@
 # Safari Web Engine Lab — 2026-12-08
 
-Status: development branch, isolated experimental integration 0.1.0. Previous 0.14.2-dev.1 AX changes are the branch baseline; installed 0.14.1 remains unchanged. No stable release, signature, installation, Safari enablement or production data mutation.
+Initial checkpoint: development branch, isolated experimental integration 0.1.0. Previous 0.14.2-dev.1 AX changes are the branch baseline; installed 0.14.1 remains unchanged. Initial unsigned validation is recorded below. The later signed-build checkpoint is at the end of this document.
 
 Environment: Apple silicon M6-1, Xcode 27.2 (27B52), Swift 6.4.2 toolchain, Swift 6 language mode for the new host/extension, macOS 13 deployment target. Compile target arm64; Intel execution and older deployment systems are untested.
 
@@ -15,7 +15,7 @@ The local logs are retained in ignored build/. No local document tokens, browser
 
 ## Remaining acceptance blockers
 
-A legitimately signed containing app and extension must be enabled by the user with the appropriate Safari website permission. No automatic grant or bypass. The native port envelope and real Safari delivery are unverified. A live test must establish exact target and independent business readback, including inactive tab and foreground/pointer observations, before any production scope proposal. The containing-app command line carries synthetic test data only. This branch does not implement an App Store Connect API client or upload files. A separate official API integration is the preferred route for store assets/metadata when explicitly authorized credentials are available.
+The signed containing app and extension must be enabled by the user with the appropriate Safari website permission. No automatic grant or bypass. The native port envelope and real Safari delivery are unverified. A live test must establish exact target and independent business readback, including inactive tab and foreground/pointer observations, before any production scope proposal. The containing-app command line carries synthetic test data only. This branch does not implement an App Store Connect API client or upload files. A separate official API integration is the preferred route for store assets/metadata when explicitly authorized credentials are available.
 
 ## Official references
 
@@ -24,3 +24,13 @@ A legitimately signed containing app and extension must be enabled by the user w
 - https://developer.apple.com/documentation/appstoreconnectapi/uploading-assets-to-app-store-connect
 
 See [lab reproduction and permission workflow](../../Integrations/SafariWebEngine/README.md).
+
+## Signed development checkpoint — M6, 2026-12-08
+
+Added optional manual signing with an existing Apple Development identity. No provisioning updates or signing account changes. The actual arm64 build used Xcode 27.2 / Swift 6 language mode / macOS 13 deployment target. Host and extension identifiers verified, same development team, codesign --verify --deep --strict passed, both retained Hardened Runtime and App Sandbox. Actual entitlements were sandbox and debug get-task-allow only; no app groups, user-selected files, network client/server or library-validation exception. All six embedded web resources were matched to source. Xcode's local development build registered the lab extension with macOS; read-only pluginkit inspection confirmed the exact lab path. The generated bundle version is 1.0, distinct from the web manifest 0.1.0. This is not a distribution archive.
+
+Runtime findings: the initial Storyboard-dependent command entry exited without JSON. A separate command entry point eliminated that lifecycle dependency, exposing a SafariServices state callback on an XPC queue that triggered a MainActor executor assertion (SIGTRAP). Explicit Sendable closure annotation alone did not fix the imported UI-actor callback. The actual SDK exposes stateOfSafariExtension(withIdentifier:) async throws; a Swift 6 typecheck and subsequent signed rebuild succeeded. The async path returned real stateReadback:true, enabled:false. The UI controller also uses this async path, and the native delivery callback copies the error result before crossing to the main queue. No unsafe Sendable conformance, disabled isolation checks or security changes.
+
+Reproduced signed state checks with Tests/signed-status-checks.py: signed bundle/scope check, three independent official state queries, malformed status arguments, malformed command, disabled extension guard all passed. Native delivery was not attempted in the disabled state. Repeated existing real hidden WebKit test 18/18 and mocked background routing 14/14, both passed. The local stable xyzlcu still reports 0.14.1. No other website access, screenshot upload, live native message, Safari permission change or review submission.
+
+Current user action: enable only XYZLCU Web Engine Lab in Safari Settings > Extensions on M6. After explicit enablement, test the disposable loopback page, grant that site access, bind a document and verify the native-to-browser message and actual DOM value with an inactive tab. Registration and a disabled state readback are not evidence of live Safari editing.

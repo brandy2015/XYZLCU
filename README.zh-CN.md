@@ -252,3 +252,5 @@ XYZLCU 受 [LCU](https://github.com/amontlabs/lcu) 启发并独立实现。参�
 ## 开发分支：Safari 网页引擎实验版（独立 0.1.0）
 
 仅本地回环测试页面，采用 Safari 官方扩展与原生消息接口。真实隐藏 WebKit 网页测试 18/18，模拟后台路由测试 14/14，无签名 arm64、Swift 6 宿主及扩展编译通过。真实 Safari 签名、启用、授权、消息投递和非活动标签页验收尚未完成；不控制正式网站或上传文件。稳定版 0.14.1 保持不变。参见[实验说明](Integrations/SafariWebEngine/README.md)及[实际验证](docs/validation/SAFARI_WEB_ENGINE_LAB.md)。
+
+M6 签名检查点：独立实验版已通过 Apple Development 签名、沙盒、Hardened Runtime、系统扩展注册与 Safari 官方禁用状态回读。使用官方异步接口修复 Swift 6 回调执行器崩溃。仍需用户显式启用扩展及真实 Safari 后台投递验收；稳定版 0.14.1 不变。

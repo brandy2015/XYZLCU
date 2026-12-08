@@ -1,6 +1,6 @@
 # XYZLCU Safari Web Engine Lab 0.1.0
 
-Independent, opt-in research integration. It does not replace XYZLCU 0.14.1 or the existing AX transaction engine. It is not a released or installed Safari extension, and it does not control App Store Connect.
+Independent, opt-in research integration. It does not replace XYZLCU 0.14.1 or the existing AX transaction engine. It is not a stable release or a production Safari integration. A signed local development build is registered on M6; official state readback confirms it is disabled. It does not control App Store Connect.
 
 ## Scope and architecture
 
@@ -18,7 +18,7 @@ node Integrations/SafariWebEngine/Tests/background-routing.test.cjs
 Integrations/SafariWebEngine/build-lab.sh "$PWD/build/safari-web-lab-new"
 ```
 
-The destination must be new. The build uses Apple's Safari Web Extension Packager, a narrowly scoped fix for Xcode 27.2's generated host bundle identifier, explicit Swift 6 mode, macOS 13 deployment target and unsigned arm64 compilation. No signing settings or production apps are changed. The generated build remains under ignored build/. An actual signed and enabled Safari test requires a separate developer signing and explicit user permission step.
+The destination must be new. The build uses Apple's Safari Web Extension Packager, a narrowly scoped fix for Xcode 27.2's generated host bundle identifier, explicit Swift 6 mode, macOS 13 deployment target and unsigned arm64 compilation. No signing settings or production apps are changed. The generated build remains under ignored build/. A signed local development build can be generated with the optional --sign-team argument using an existing local Apple Development identity. Safari enablement and website access still require an explicit user permission step.
 
 ## Manual acceptance after a legitimately signed lab build
 
@@ -58,3 +58,23 @@ Only synthetic content may be passed on the command line; process arguments are 
 ## Current evidence
 
 See [actual validation](../../docs/validation/SAFARI_WEB_ENGINE_LAB.md). The hidden real WebKit fixture passed 18/18 checks, the mocked background routing suite passed 14/14, and the unsigned Xcode host/extension build succeeded. Resource hashes and identifiers were checked. These distinct checks do not constitute live Safari extension acceptance.
+
+## Signed development build and state checks
+
+Build with an existing local development identity only, without provisioning updates:
+
+```sh
+Integrations/SafariWebEngine/build-lab.sh "$PWD/build/safari-web-lab-signed-new" --sign-team YOURTEAMID
+```
+
+Replace YOURTEAMID with the actual ten-character developer team ID. Use a new output directory. The script does not register App IDs, install, enable or grant website access. Xcode may register its newly built development extension with macOS. Both targets retain sandbox and Hardened Runtime. The test application requests neither user-selected file access nor native network privileges; the extension manifest remains loopback-only.
+
+Read only the registered extension state from its containing executable:
+
+```sh
+"/path/to/XYZLCUWebLab.app/Contents/MacOS/XYZLCUWebLab" --xyzlcu-lab-status
+```
+
+A successful state readback has code EXTENSION_STATE, stateReadback:true and enabled:true or false. verified:false deliberately means no webpage mutation is proven. If disabled, the user must enable the lab extension in Safari Settings > Extensions. No automated activation. After that, grant access only to the disposable loopback page and bind it in the popup before testing native delivery.
+
+On M6 the signed lab is registered, and disabled-state regression passed (three real state queries, invalid arguments, malformed request, disabled command guard and bundle checks). The first state query exited without a receipt; the explicit command entry point then exposed a Swift 6 runtime executor assertion in SafariServices' callback. The official async state API fixed the observed crash. No actor-check relaxation. See the signed-state validation section for the remaining live acceptance boundary.
