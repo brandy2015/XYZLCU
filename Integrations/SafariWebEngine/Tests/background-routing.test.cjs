@@ -19,6 +19,7 @@ let rejectWrite = false;
 let pausedIdentity = null;
 let ports = [], writes = [], reads = [], queryCount=0, identityCalls=0, identityMode="match";
 let journalMode="normal", malformedReceipt=false, pausedPrepare=null;
+let mirrorOptIn=false, mirrorMode="stored", mirrors=[], pausedMirror=null;
 const persisted = new Map();
 const copy = value=>JSON.parse(JSON.stringify(value));
 async function journalTransaction(mode, edit) {
@@ -36,17 +37,30 @@ async function journalTransaction(mode, edit) {
 const browser = {
   runtime: {
     id:identity,onMessage:popupMessage,getURL:()=>popup,
-    getManifest:()=>({version:"0.1.8"}),
+    getManifest:()=>({version:"0.1.9"}),
     async sendNativeMessage(name,request){
       assert.equal(name,"com.xyztech.xyzlcu.weblab");
+      if(request.kind==="lab-receipt-publish"){
+        assert.equal(request.version,1);
+        assert.equal(request.manifestVersion,"0.1.9");
+        assert.deepEqual(Object.keys(request).sort(),["kind","manifestVersion","record","version"]);
+        assert.deepEqual(copy(request.record),persisted.get(request.record.requestId));
+        assert.ok(request.record.receipt && request.record.completedAt!==null);
+        mirrors.push(copy(request));
+        if(pausedMirror)await pausedMirror;
+        if(mirrorMode==="error")throw new Error("native publication uncertain");
+        return {code:mirrorMode==="denial"?"MIRROR_CONFLICT":"MIRROR_STORED",
+          version:1,requestId:mirrorMode==="stale"?randomUUID():request.record.requestId,
+          contextId:request.record.contextId,stored:mirrorMode!=="denial",verified:false};
+      }
       assert.equal(request.kind,"lab-identify");assert.equal(request.version,1);
       identityCalls++;
       if(pausedIdentity)await pausedIdentity;
       if(identityMode==="unavailable")throw new Error("native unavailable");
       return {code:"LAB_NATIVE_IDENTITY",version:1,requestId:identityMode==="stale"?randomUUID():request.requestId,
         extensionId:"com.xyztech.xyzlcu.weblab.Extension",
-        manifestVersion:identityMode==="mismatch"?"0.1.0":"0.1.8",
-        nativeMarketingVersion:"1.1.8",nativeBuildVersion:"1.1.8",verified:false};
+        manifestVersion:identityMode==="mismatch"?"0.1.0":"0.1.9",
+        nativeMarketingVersion:"1.1.9",nativeBuildVersion:"1.1.9",receiptMirrorConfigured:mirrorOptIn,verified:false};
     },
     connectNative(name){
       assert.equal(name,"com.xyztech.xyzlcu.weblab");
@@ -79,7 +93,7 @@ const browser = {
 function loadBackground(){
   // Speed up only the explicit transport timeout in the owned mock.
   const context=vm.createContext({browser,URL,console,crypto:{randomUUID},performance:require("node:perf_hooks").performance,
-    setTimeout:(fn,ms,...args)=>setTimeout(fn,ms===15000?80:ms,...args),clearTimeout});
+    setTimeout:(fn,ms,...args)=>setTimeout(fn,ms===15000||ms===2000?80:ms,...args),clearTimeout});
   for(const file of ["protocol.js","receipt-journal.js"])
     vm.runInContext(fs.readFileSync(path.join(root,file),"utf8"),context,{filename:file});
   const actual=context.XYZLCUReceiptJournal;
@@ -343,5 +357,80 @@ function check(name){count++;console.log("PASS",name);}
   assert.equal(writes.length,preparedBefore+4);
   check("bounded content timeout records uncertainty; late reply cannot upgrade or replay it");
   assert.equal(count,40);
-  console.log("BACKGROUND_ROUTING_RESULT",count+"/40");
+  assert.equal(mirrors.length,0);
+  check("default native identity never publishes metadata to a disabled mirror");
+
+  mirrorOptIn=true;
+  assert.equal((await send("lab-bind")).nativeIdentity.receiptMirrorConfigured,true);
+  const published=request({expected:"PRIVATE_MIRROR_BEFORE",value:"PRIVATE_MIRROR_AFTER"});
+  await native(published);
+  let status=await send("lab-status");
+  assert.equal(mirrors.length,1);
+  assert.deepEqual(status.receiptMirror,{code:"MIRROR_STORED",requestId:published.requestId,
+      contextId:status.contextId,stored:true});
+  assert.equal(status.receipt.verified,true);
+  const exportJSON=JSON.stringify(mirrors[0]);
+  for(const forbidden of ["PRIVATE_MIRROR_BEFORE","PRIVATE_MIRROR_AFTER",target.documentToken,url,"fieldId","tabId","windowId","expected","value"])
+      assert.equal(exportJSON.includes(forbidden),false,forbidden);
+  check("only committed terminal metadata is published and acknowledgement is correlated");
+  await native(published);
+  assert.equal((await receipt()).code,"REPLAY_REFUSED");
+  assert.equal(mirrors.length,1);
+  check("replayed UUID cannot publish again or dispatch again");
+
+  mirrorMode="denial";
+  const conflict=request();
+  await native(conflict);
+  status=await send("lab-status");
+  assert.equal(status.receipt.verified,true);
+  assert.equal(status.receiptMirror.code,"MIRROR_CONFLICT");
+  assert.equal(status.receiptMirror.stored,false);
+  check("native mirror conflict cannot overwrite or downgrade committed DOM receipt");
+
+  mirrorMode="stale";
+  await native(request());
+  status=await send("lab-status");
+  assert.equal(status.receiptMirror.code,"MIRROR_ACK_INVALID");
+  assert.equal(status.receiptMirror.stored,null);
+  assert.equal(status.receipt.verified,true);
+  check("stale acknowledgement remains unknown rather than proof of non-storage");
+
+  mirrorMode="stored";
+  let releaseMirror;
+  pausedMirror=new Promise(resolve=>{releaseMirror=resolve;});
+  const mirrorTimeout=request();
+  const pendingMirror=native(mirrorTimeout);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal((await send("lab-status")).activeRequest.phase,"mirroring");
+  await pendingMirror;
+  status=await send("lab-status");
+  assert.equal(status.receiptMirror.code,"MIRROR_ACK_UNAVAILABLE");
+  assert.equal(status.receiptMirror.stored,null);
+  assert.equal(status.receipt.verified,true);
+  const timedMirror=copy(status.receiptMirror), publishCount=mirrors.length;
+  releaseMirror();pausedMirror=null;
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual((await send("lab-status")).receiptMirror,timedMirror);
+  assert.equal(mirrors.length,publishCount);
+  check("bounded mirror timeout never replays or upgrades on late acknowledgement");
+
+  journalMode="complete-failure";
+  const fail=request();
+  await native(fail);
+  journalMode="normal";
+  status=await send("lab-status");
+  assert.equal(status.receipt.code,"OUTCOME_UNCERTAIN");
+  assert.equal(status.receiptMirror,null);
+  assert.equal(mirrors.length,publishCount);
+  check("failed browser transaction cannot publish a terminal native receipt");
+
+  loadBackground();
+  status=await send("lab-status");
+  assert.equal(status.target,null);
+  assert.equal(status.receiptMirror,null);
+  assert.equal(mirrors.length,publishCount);
+  assert.ok(status.journal.records.some(r=>r.requestId===mirrorTimeout.requestId && r.phase==="completed"));
+  check("new background context retains journal but never restores authority or auto-exports");
+  assert.equal(count,48);
+  console.log("BACKGROUND_ROUTING_RESULT",count+"/48");
 })().catch(error=>{console.error(error);process.exitCode=1;});

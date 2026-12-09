@@ -98,7 +98,7 @@ globalThis.XYZLCUReceiptJournal = (() => {
                     throw new Error("Receipt transition refused");
                 const row = {...old,completedAt:now(),receipt:safeReceipt};
                 if (!valid(row)) throw new Error("Invalid terminal metadata");
-                return {value:safeReceipt,put:row};
+                return {value:row,put:row};
             });
         }
         function read() {

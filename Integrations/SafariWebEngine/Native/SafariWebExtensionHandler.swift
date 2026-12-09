@@ -2,16 +2,32 @@ import SafariServices
 
 final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
     func beginRequest(with context: NSExtensionContext) {
-        // This browser-to-native path is a read-only identity challenge.
-        // It does not handle editing, filesystem commands or website data.
+        // Identity challenge or opt-in terminal receipt metadata publication.
+        // No editing commands, arbitrary paths or website text are accepted.
         let bundle = Bundle(for: SafariWebExtensionHandler.self)
         let input = context.inputItems.count == 1
             ? (context.inputItems.first as? NSExtensionItem)?.userInfo?[SFExtensionMessageKey]
             : nil
-        let reply = Self.identityReply(input: input, bundle: bundle)
+        let reply: [String: Any]
+        if (input as? [String: Any])?["kind"] as? String == "lab-receipt-publish" {
+            reply = LabReceiptMirror.publication(input, bundle: bundle,
+                                                 manifestVersion: Self.manifestVersion(bundle))
+        } else {
+            reply = Self.identityReply(input: input, bundle: bundle)
+        }
         let item = NSExtensionItem()
         item.userInfo = [SFExtensionMessageKey: reply]
         context.completeRequest(returningItems: [item], completionHandler: nil)
+    }
+
+    private static func manifestVersion(_ bundle: Bundle) -> String? {
+        guard bundle.bundleIdentifier == "com.xyztech.xyzlcu.weblab.Extension",
+              let url = bundle.url(forResource: "manifest", withExtension: "json"),
+              let data = try? Data(contentsOf: url), data.count <= 16_384,
+              let manifest = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return nil
+        }
+        return manifest["version"] as? String
     }
 
     private static func identityReply(input: Any?, bundle: Bundle) -> [String: Any] {
@@ -25,10 +41,7 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
         }
         guard let identifier = bundle.bundleIdentifier,
               identifier == "com.xyztech.xyzlcu.weblab.Extension",
-              let url = bundle.url(forResource: "manifest", withExtension: "json"),
-              let data = try? Data(contentsOf: url), data.count <= 16_384,
-              let manifest = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let manifestVersion = manifest["version"] as? String,
+              let manifestVersion = Self.manifestVersion(bundle),
               let marketing = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
               let build = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String else {
             return ["code": "NATIVE_IDENTITY_UNAVAILABLE", "requestId": requestId, "verified": false]
@@ -36,6 +49,7 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
         return ["code": "LAB_NATIVE_IDENTITY", "version": 1, "requestId": requestId,
                 "extensionId": identifier, "manifestVersion": manifestVersion,
                 "nativeMarketingVersion": marketing, "nativeBuildVersion": build,
+                "receiptMirrorConfigured": LabReceiptMirror.configuredGroup(bundle: bundle) != nil,
                 "verified": false]
     }
 }
