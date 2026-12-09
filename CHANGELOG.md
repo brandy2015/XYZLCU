@@ -1,5 +1,9 @@
 # Changelog
 
+## Safari Lab 0.1.9 — M4 signed mirror validation follow-up
+
+- Isolated Apple Development signed Debug build passed both signatures, exact shared group entitlements, loopback scope, and actual signed host missing-UUID lookup. Xcode registered 1.1.9 alongside 1.1.7; official identifier-only state recovered from unknown to enabled. Live browser identity/binding and publication remain open. No stable release or core replacement. [Evidence](docs/validation/SAFARI_WEB_ENGINE_0.1.9_M4_SIGNED_MIRROR_20261209.md).
+
 ## Safari Lab 0.1.9 — optional native receipt mirror (unpublished)
 
 - Mirror only committed terminal journal metadata to an explicitly configured dedicated app group; immutable retained UUID receipts, bounded atomic store and no-dispatch native historical query.
