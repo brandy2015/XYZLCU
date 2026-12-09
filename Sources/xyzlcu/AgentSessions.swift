@@ -119,11 +119,22 @@ func enforceNamedSession(_ argv: [String], focus: LockInfo?) throws {
 /// app activation or shared clipboard. Never retry with a different input path.
 func namedAXWrite(_ element: AXUIElement, text: String, replaceAll: Bool,
                   target: BGTarget, session: LockInfo) throws -> [String: Any] {
-    try verifyFocusTarget(session)
-    guard sameWindow(element, target),
-          (attr(element, kAXEnabledAttribute) as? NSNumber)?.boolValue == true,
-          axSettable(element, kAXValueAttribute), let original = axStringValue(element) else {
-        try refuseFocusScope("The named field does not expose a readable, writable AXValue.")
+    func checkedValue(afterDispatch: Bool) throws -> String {
+        try verifyFocusTarget(session)
+        guard sameWindow(element, target),
+              (attr(element, kAXEnabledAttribute) as? NSNumber)?.boolValue == true,
+              let value = axStringValue(element),
+              sameWindow(element, target) else {
+            try refuseFocusScope(afterDispatch
+                ? "Named field identity, enabled state or value unavailable after dispatch; outcome uncertain."
+                : "Named field identity, enabled state or value unavailable before dispatch.")
+        }
+        try verifyFocusTarget(session)
+        return value
+    }
+    let original = try checkedValue(afterDispatch: false)
+    guard axSettable(element, kAXValueAttribute) else {
+        try refuseFocusScope("The named field does not expose a writable AXValue.")
     }
     let range = replaceAll ? nil : axSelectionRange(element)
     let expected: String
@@ -134,34 +145,55 @@ func namedAXWrite(_ element: AXUIElement, text: String, replaceAll: Bool,
         }
         expected = inserted
     }
-    try verifyFocusTarget(session)
-    guard sameWindow(element, target), axStringValue(element) == original,
-          (attr(element, kAXEnabledAttribute) as? NSNumber)?.boolValue == true else {
+    guard AXTextReadback.exact(try checkedValue(afterDispatch: false), original),
+          axSettable(element, kAXValueAttribute) else {
         try refuseFocusScope("Named text field changed before the write.")
     }
     if let range {
-        guard axSelectionRange(element).map({ $0.location == range.location && $0.length == range.length }) == true else {
-            try refuseFocusScope("Text selection changed before insertion.")
+        guard axSettable(element, kAXSelectedTextRangeAttribute),
+              axSelectionRange(element).map({ $0.location == range.location && $0.length == range.length }) == true else {
+            try refuseFocusScope("Text selection changed or is not writable before insertion.")
         }
+    }
+    if replaceAll, AXTextReadback.exact(original, expected) {
+        return ["method": "ax-value", "route": "ax-direct-value", "verified": true,
+                "changed": false, "length": expected.count]
+    }
+    try verifyFocusTarget(session)
+    guard sameWindow(element, target) else {
+        try refuseFocusScope("Named field changed immediately before dispatch.")
     }
     let status = try deadlineAXSet(element, kAXValueAttribute as CFString, expected as CFString)
     guard status == .success else { try fail("AXValue write returned \(status.rawValue); inspect before retrying.", code: 5) }
+    var readback = AXTextReadback(expected: expected)
     for _ in 0..<20 {
-        try verifyFocusTarget(session)
-        if axStringValue(element) == expected {
+        switch readback.observe(try checkedValue(afterDispatch: true)) {
+        case .pending:
+            sleepMs(25)
+        case .unstable, .unavailable:
+            try fail("Named AX write readback became unstable or unavailable; outcome uncertain; no fallback sent.", code: 5)
+        case .verified:
             if let range {
                 var caret = CFRange(location: range.location + text.utf16.count, length: 0)
-                guard let value = AXValueCreate(.cfRange, &caret),
+                guard AXTextReadback.exact(try checkedValue(afterDispatch: true), expected),
+                      axSettable(element, kAXSelectedTextRangeAttribute),
+                      let value = AXValueCreate(.cfRange, &caret) else {
+                    try fail("Text written, but insertion caret cannot be proven before dispatch; inspect before retrying.", code: 5)
+                }
+                try verifyFocusTarget(session)
+                guard sameWindow(element, target),
                       try deadlineAXSet(element, kAXSelectedTextRangeAttribute as CFString, value) == .success,
+                      AXTextReadback.exact(try checkedValue(afterDispatch: true), expected),
                       axSelectionRange(element).map({ $0.location == caret.location && $0.length == 0 }) == true else {
                     try fail("Text written, but insertion caret is unverified; inspect before retrying.", code: 5)
                 }
+                try verifyFocusTarget(session)
             }
-            return ["method": "ax-value", "route": "ax-direct-value", "verified": true, "length": expected.count]
+            return ["method": "ax-value", "route": "ax-direct-value", "verified": true,
+                    "changed": !AXTextReadback.exact(original, expected), "length": expected.count]
         }
-        sleepMs(25)
     }
-    try fail("Named AX write was dispatched, but exact value readback did not match; no fallback sent.", code: 5)
+    try fail("Named AX write was dispatched, but stable exact value readback did not match; no fallback sent.", code: 5)
 }
 
 /// Inherited open-file descriptions keep both transaction flocks held through

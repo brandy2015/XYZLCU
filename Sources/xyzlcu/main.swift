@@ -3313,12 +3313,25 @@ private func completeDeepAXNode(_ element: AXUIElement, operation: String) throw
 
 private func requireDeepAXOwner(_ element: AXUIElement, context: DeepAXContext) throws {
     var pid: pid_t = 0
-    guard AXUIElementGetPid(element, &pid) == .success, pid == context.app.processIdentifier else {
-        try fail("Deep AX ownership unavailable; search incomplete.", code: 5)
+    let status = AXUIElementGetPid(element, &pid)
+    let owner = AXOwnerPID.classify(status: status, observed: pid, expected: context.app.processIdentifier)
+    let reason: String
+    switch owner {
+    case .owned:
+        if let target = context.background, !sameWindow(element, target) {
+            throw XErr(msg: "Deep AX window ownership unavailable; search incomplete.", code: 5,
+                       hint: "The provider PID matches, but the selected window relationship is not proven. Inspect the target; do not retry or substitute another input route.")
+        }
+        return
+    case .unavailable(let code):
+        reason = "AXUIElementGetPid failed (AXError \(code))."
+    case .invalid:
+        reason = "The provider did not return a valid positive PID."
+    case .differentProcess:
+        reason = "The element belongs to a different process than the requested application."
     }
-    if let target = context.background, !sameWindow(element, target) {
-        try fail("Deep AX window ownership unavailable; search incomplete.", code: 5)
-    }
+    throw XErr(msg: "Deep AX ownership unavailable; search incomplete.", code: 5,
+               hint: "\(reason) No action is authorized by this search. Inspect the target; do not substitute another input route.")
 }
 
 func deepAXChildText(_ parent: AXUIElement, context: DeepAXContext, total: inout Int) throws -> [String] {
