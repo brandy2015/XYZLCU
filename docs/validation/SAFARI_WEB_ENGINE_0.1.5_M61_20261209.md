@@ -61,3 +61,15 @@ An initial official state query after the removal returned unknown with SFErrorD
 Conclusion: duplicate registration removal alone does not eliminate intermittent SafariServices state failure. Safari's currently running UI may retain stale data; a normal Safari quit and reopen is a reasonable next diagnostic, not an established fix. Do not quit Safari without the owner's approval while its App Store Connect draft and other tabs are open. Re-read exact extension detail and repeat official state checks after a normal restart, then request explicit permission for the owned loopback fixture if needed. Actual 0.1.5 identity/transport, session-storage recovery and hidden-tab readback remain unverified. Core/client RC7 unchanged. No XYZShare metadata or production page was edited. All observations and file operations were on M6-1.
 
 Apple Foundation reference: https://developer.apple.com/documentation/foundation/filemanager/trashitem(at:resultingitemurl:)
+
+
+## Post-restart settings verification (M6-1, 2026-12-09)
+
+On reconnect, Safari was already running as PID 94915 (started 19:17:45 local time), replacing the prior PID 2684. Only a Start Page document window was initially observed; the old App Store Connect window ID was no longer available. No additional quit, forced restart, tab restoration, or production page edit was performed by this verification.
+
+- PluginKit independently reported exactly one registration, native 1.1.5. Signed bundle verification and exact manifest/native versions 0.1.5/1.1.5 passed.
+- Six read-only official state commands yielded five first-attempt authoritative disabled receipts and one unknown SFErrorDomain 1 after four attempts. No enabled receipt was observed. Raw structured observations are retained in the ignored build/qa-015-m61/status-after-safari-restart.json. The intermittent query error therefore remains; a successful state query does not mean the extension is enabled.
+- The public settings-presentation command returned SETTINGS_OPEN_REQUEST_COMPLETED (delivery/presentation only). Subsequent actual AX readback of Settings > Extensions (window 856) showed one XYZLCU Web Engine Lab checkbox, value 0, and detail explicitly version 0.1.5. Unlike the pre-restart Settings observation, the old 0.1.0 duplicate row and detail were absent in this observation. The old package remains recoverable from Trash and the verified backup.
+- The current extension must be explicitly enabled by the owner, followed by official enabled-state and native identity verification. If needed, the owner grants access only to the disposable owned loopback fixture and explicitly binds that document. Do not automate consent or widen scope. Actual 0.1.5 browser-session receipt recovery and hidden-tab acceptance have not yet run.
+
+Conclusion: duplicate registered paths and the previously observed stale Settings display are resolved in the current observation. Extension enablement and one intermittent state-query failure remain open; RC7 AX multiline failure is not repaired. Core/client remain RC7, no new formal release and no XYZShare metadata modification or review submission.

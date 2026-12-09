@@ -7,6 +7,8 @@
 
 - Follow-up: obsolete signed 0.1.0 development app moved to Trash after backup and identity checks. PluginKit now lists one registration; live Safari Settings still stale, and six official state checks yielded 4 enabled / 2 unknown. No forced permission changes or Safari restart; live acceptance remains pending.
 
+- Post-restart M6-1 observation: one registered Lab and one unchecked version 0.1.5 Settings row; 5/6 official reads disabled, 1/6 unknown. Owner enablement and real loopback acceptance pending.
+
 ## Stable release readiness review — 2026-12-09 (documentation and verification; no new release)
 
 - Re-downloaded published RC7, matched GitHub asset digests, verified manifest, exact source files, both architectures and strict ad-hoc signatures; all ten malformed archive cases rejected. Main CLI sources still match the RC7 tag.
