@@ -20,6 +20,8 @@ RC5 was published at 2026-12-09T04:55:57Z. The audited main baseline 41da2a8f99d
 
 M4 local development branch `codex/m4-ax-verification-20261209` extends the unpublished RC8 source without publishing or installing a candidate. The named text and ownership diagnostics are verified in owned native fixtures, but both WebKit multiline gates fail. [Local evidence](validation/M4_AX_VERIFICATION_20261209.md).
 
+M4 local scoped press capability patch: 192 XCTest, native Debug/Release 9/9 each, bounded press/deep 8/8 and 9/9. Actual Safari toolbar read-only capability proves no advertised AXPress in that sample; not a Safari press fix or core release. [Evidence](validation/M4_AX_PRESS_CAPABILITY_20261209.md).
+
 ## Independent Safari Web Engine Lab
 
 | Manifest version | State | Evidence |

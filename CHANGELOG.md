@@ -1,5 +1,12 @@
 # Changelog
 
+
+## Local M4 scoped AXPress capability candidate — 2026-12-09
+
+- Preserve successful absence, provider failure and malformed action/enabled samples separately; add point-in-time capability evidence without changing scoped press ordinals. Require explicitly enabled advertised AXPress for named dispatch and revalidate named workers.
+- 192 XCTest; Debug/Release capability fixture 9/9 each, bounded press 8/8 and deep search 9/9, arm64 Release and selftest passed.
+- Actual Safari toolbar read-only sample advertises customization actions but no AXPress. Separate signed Lab 0.1.7 is registered and user-enabled; live hidden-page acceptance remains open. No new core install or capability bypass. [Evidence](docs/validation/M4_AX_PRESS_CAPABILITY_20261209.md).
+
 ## Safari Lab 0.1.7 — local M4 binding lifecycle candidate (unpublished)
 
 - Reproduced stalled binding; add monotonic overall deadline, strict target schema and exact-token bounded revocation. Late replies cannot publish a stale local route or revoke a newer token.

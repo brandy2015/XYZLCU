@@ -254,6 +254,13 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
                 content.addSubview(button)
                 wideObservationButtons.append(button)
             }
+        case "populate-press-capability":
+            guard let content = windows[0].contentView else { break }
+            let disabled = NSButton(title: "Fixture disabled action", target: self, action: #selector(increment))
+            disabled.frame = NSRect(x: 18, y: 126, width: 190, height: 28)
+            disabled.isEnabled = false
+            disabled.setAccessibilityIdentifier("xyzlcu-fixture-disabled-action")
+            content.addSubview(disabled)
         case "populate-popup":
             guard fixturePopup == nil, let content = windows[0].contentView else { break }
             let popup = NSPopUpButton(frame: NSRect(x: 18, y: 130, width: 250, height: 25), pullsDown: false)
