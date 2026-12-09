@@ -10,7 +10,7 @@ Updated 2026-12-09: main integrates the core release candidates and independent 
 
 | Channel | Version | Status |
 | --- | --- | --- |
-| Main integration baseline | 0.14.2-rc.6 | Core matches the published tag; 177 XCTest, both ListView checks 15/15; ColumnView and live Safari outstanding |
+| Main integration baseline | 0.14.2-rc.7 | Scheduler checkpoint hardening; 181 XCTest, Debug/Release native scheduler each 38/38; stable gates outstanding |
 | [Stable release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.1) | 0.14.1 | Universal Release and upgrade checks passed; see release acceptance for scope |
 | [Current pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.6) | 0.14.2-rc.6 | Published 2026-12-09; downloaded universal package, signatures and isolated installer regression verified |
 | [Historical pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.5) | 0.14.2-rc.5 | Published 2026-12-09; universal archive checksum and signatures verified; Safari multiline acceptance failed |
@@ -29,6 +29,8 @@ Updated 2026-12-09: main integrates the core release candidates and independent 
 2026-12-09 main integration: both diagnostic and Safari Lab branches merged; 175 core XCTest, native Release build, state policy 8/8, mocked routing 21/21, owned WebKit 27/27 and unsigned Lab 0.1.3 build passed on M6-2. No release or installation; live Safari acceptance remains outstanding. See [integration evidence](docs/validation/MAIN_INTEGRATION_20261209.md).
 
 2026-12-09 RC6 source candidate: require complete AX array observations for panel detachment, compare selection count and identity in one sample, and revalidate the exact file and enabled action before confirmation. The actual destination remains unverified by a sheet-closure receipt. 177 XCTest, both native ListView builds (15/15 each), 110 core checks and 25 transport checks passed. Required ColumnView coverage correctly failed before dispatch because the provider exposed ListView. Source acceptance preceded publication; no installed upgrade was performed. See [RC6 evidence](docs/validation/RELEASE_0.14.2_RC6.md). The pre-release was subsequently published and independently downloaded and verified, with 10/10 malformed-archive checks and isolated installer regression passing. See [distribution verification](docs/validation/RELEASE_0.14.2_RC6_DISTRIBUTION.md).
+
+2026-12-09 RC7: checkpoint admission and state transitions validate the previous and proposed snapshots; reject missing IDs, terminal/uncertain requeue and row identity/digest changes before publication. Existing schema and explicit reattachment remain unchanged. 181 XCTest, both native scheduler fixtures 38/38, universal Release, 110 core checks, 68 protocol assertions and 25 transport checks passed. See [RC7 acceptance](docs/validation/RELEASE_0.14.2_RC7.md).
 
 ### What XYZLCU can do today (0.14.1)
 

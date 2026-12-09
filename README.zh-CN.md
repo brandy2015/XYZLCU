@@ -10,7 +10,7 @@ XYZLCU 让终端或支持 MCP 的客户端操作一个 macOS 窗口，同时你�
 
 | 渠道 | 版本 | 当前状态 |
 | --- | --- | --- |
-| main 整合基线 | 0.14.2-rc.6 | 核心与已发布标签一致；177 项 XCTest、两种构建的 ListView 各 15/15；ColumnView 和真实 Safari 待验收 |
+| main 整合基线 | 0.14.2-rc.7 | 调度检查点状态迁移加固；181 项 XCTest、Debug/Release 原生调度各 38/38；正式发行门禁待完成 |
 | [正式发行](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.1) | 0.14.1 | 通用 Release 与升级专项已验收；具体范围见发行报告 |
 | [当前预发行版](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.6) | 0.14.2-rc.6 | 2026-12-09 已发布；重新下载的通用发行包、签名和隔离安装回归已验证 |
 | [历史预发行版](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.5) | 0.14.2-rc.5 | 2026-12-09 已发布；通用发行包校验值和签名已验证；Safari 多行文本验收失败 |
@@ -29,6 +29,8 @@ XYZLCU 让终端或支持 MCP 的客户端操作一个 macOS 窗口，同时你�
 2026-12-09 main 整合：诊断与 Safari Lab 分支已合并；M6-2 实测核心 175 项 XCTest、原生 Release 构建、状态策略 8/8、路由模拟 21/21、自有 WebKit 夹具 27/27 和 Lab 0.1.3 未签名构建通过。未发布或安装，真实 Safari 链路仍待验收。详见 [本次整合验收](docs/validation/MAIN_INTEGRATION_20261209.md)。
 
 2026-12-09 RC6 源码候选：面板关闭必须有完整 AX 数组证据；单次完整选择样本校验数量与身份；确认前重新检查精确文件和启用动作。关闭面板不代表接收端已接受。177 项 XCTest、Debug/Release 原生 ListView 各 15/15、110 项核心自检、25 项传输检查通过。指定 ColumnView 的验收因实际为 ListView 在派发选择前明确失败。源码验收先于发布，未替换已安装程序。详见 [RC6 验收报告](docs/validation/RELEASE_0.14.2_RC6.md)。后续预发行包已发布并重新下载核验，10/10 损坏包反例正确拒绝，隔离安装器回归通过。详见 [发行包验收](docs/validation/RELEASE_0.14.2_RC6_DISTRIBUTION.md)。
+
+2026-12-09 RC7：调度检查点在写入前校验前后快照，拒绝未知 ID、终态或不确定任务重新排队、记录身份和摘要变化。保留 schema 1 及原有显式恢复流程。181 项 XCTest、Debug/Release 原生调度各 38/38、通用 Release、110 项核心自检、68 项协议断言及25项传输检查通过。详见 [RC7 验收](docs/validation/RELEASE_0.14.2_RC7.md)。
 
 ### 一、当前项目能力（正式版 0.14.1）
 

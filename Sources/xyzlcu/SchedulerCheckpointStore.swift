@@ -41,12 +41,15 @@ final class SchedulerCheckpointStore {
     }
 
     func commit(_ next: SchedulerQueueCheckpoint) throws {
-        guard next.isValid else { try fail("Invalid checkpoint transition.",code:6) }
+        guard record.permitsSuccessor(next) else { try fail("Invalid checkpoint transition.",code:6) }
         try publishPrivateRecord(JSONEncoder().encode(next),to:path)
         record=next
     }
 
     static func digest(_ plan: SchedulerPlan, pins: [SchedulerPinnedBinding]) throws -> String {
+        guard pins.count == plan.tasks.count else {
+            try fail("Checkpoint binding count mismatch.", code:6)
+        }
         let rows: [[String:Any]] = plan.tasks.enumerated().map { i,task in
             let pin=pins[i]
             return ["id":task.id,"session":task.session,"argv":task.argv,"priority":task.priority,
