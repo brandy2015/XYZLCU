@@ -47,7 +47,7 @@ See the [RC7 acceptance report](validation/RELEASE_0.14.2_RC7.md). The checked s
 
 ## Safari Lab 0.1.4 validation
 
-RC7 AXValue and AXSelectedText multiline failures reproduced on M6-2. Signed Lab 0.1.4 passed 31 mocked routing, 32 real hidden WebKit and 8 state-policy checks. Four enabled-state reads and one native callback succeeded. Actual Safari nonce receipt, authorized live text write and independent readback remain outstanding. [Evidence](validation/SAFARI_WEB_ENGINE_0.1.4_20261209.md).
+RC7 AXValue and AXSelectedText multiline failures reproduced on M6-2. Signed Lab 0.1.4 passed 31 mocked routing, 32 real hidden WebKit and 8 state-policy checks. Four enabled-state reads and one native callback succeeded. Subsequent authorized live acceptance verified the actual Safari nonce, one exact LF multiline write and independent readback on a selected visible owned tab while ChatGPT remained foreground. Inactive-tab and production-site acceptance remain outstanding. [Evidence](validation/SAFARI_WEB_ENGINE_0.1.4_20261209.md).
 
 ## Remaining gates / 未关闭验收
 
