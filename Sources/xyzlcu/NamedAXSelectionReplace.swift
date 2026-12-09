@@ -20,20 +20,17 @@ func namedAXSelectionReplace(_ element: AXUIElement, text: String,
           let original = axStringValue(element) else {
         try refuseFocusScope("Expected a readable, enabled non-secure text control.")
     }
-    func equal(_ a: String?, _ b: String) -> Bool {
-        a.map { $0.utf16.elementsEqual(b.utf16) } == true
-    }
     func check(_ value: String) throws {
         try verifyFocusTarget(session)
         guard sameWindow(element, target),
               (attr(element, kAXEnabledAttribute) as? NSNumber)?.boolValue == true,
-              equal(axStringValue(element), value) else {
+              AXTextReadback.exact(axStringValue(element), value) else {
             try refuseFocusScope("Text control identity, enabled state or contents changed.")
         }
         _ = try transaction.check()
     }
     try check(original)
-    if equal(original, text) {
+    if AXTextReadback.exact(original, text) {
         return ["method": "ax-selected-text", "route": "ax-selection-replace", "verified": true,
                 "changed": false, "length": text.count]
     }
@@ -53,7 +50,7 @@ func namedAXSelectionReplace(_ element: AXUIElement, text: String,
     for _ in 0..<20 {
         try check(original)
         if axSelectionRange(element).map({ $0.location == 0 && $0.length == fullRange.length }) == true,
-           equal(attr(element, kAXSelectedTextAttribute) as? String, original) {
+           AXTextReadback.exact(attr(element, kAXSelectedTextAttribute) as? String, original) {
             selectionVerified = true
             break
         }
@@ -64,7 +61,7 @@ func namedAXSelectionReplace(_ element: AXUIElement, text: String,
     }
     try check(original)
     guard axSelectionRange(element).map({ $0.location == 0 && $0.length == fullRange.length }) == true,
-          equal(attr(element, kAXSelectedTextAttribute) as? String, original),
+          AXTextReadback.exact(attr(element, kAXSelectedTextAttribute) as? String, original),
           axSettable(element, kAXSelectedTextAttribute) else {
         try refuseFocusScope("Selection changed before text replacement.")
     }
@@ -72,17 +69,28 @@ func namedAXSelectionReplace(_ element: AXUIElement, text: String,
     guard result == .success else {
         try fail("SelectedText write returned \(result.rawValue); inspect before retrying.", code: 5)
     }
+    var readback = AXTextReadback(expected: text)
     for _ in 0..<40 {
         try verifyFocusTarget(session)
-        guard sameWindow(element, target) else {
+        guard sameWindow(element, target),
+              (attr(element, kAXEnabledAttribute) as? NSNumber)?.boolValue == true else {
             try refuseFocusScope("Target changed after dispatch; outcome uncertain.")
         }
-        if equal(axStringValue(element), text) {
+        let actual = axStringValue(element)
+        guard sameWindow(element, target) else {
+            try refuseFocusScope("Target changed during readback; outcome uncertain.")
+        }
+        try verifyFocusTarget(session)
+        switch readback.observe(actual) {
+        case .pending:
+            sleepMs(25)
+        case .unstable, .unavailable:
+            try fail("SelectedText readback became unstable or unavailable; outcome uncertain; no fallback sent.", code: 5)
+        case .verified:
             _ = try transaction.check()
             return ["method": "ax-selected-text", "route": "ax-selection-replace", "verified": true,
                     "changed": true, "length": text.count]
         }
-        sleepMs(25)
     }
-    try fail("SelectedText dispatched without exact value readback; no fallback sent.", code: 5)
+    try fail("SelectedText dispatched without stable exact value readback; no fallback sent.", code: 5)
 }

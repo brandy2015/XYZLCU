@@ -46,6 +46,11 @@ def check_background_text(core, env, fixture, command, state, row, wait_for, dir
             # This is an independently launched owned fixture, not a retry
             # after an uncertain dispatch to another target.
             row("direct AXValue baseline", "PASS", str(found["matches"][0]))
+            result, unchanged = cli("set-text", *fields, "Initial fixture note")
+            observed = refresh()
+            assert result.returncode == 0 and unchanged.get("verified") and unchanged.get("changed") is False, unchanged
+            assert observed["webNotes"] == "Initial fixture note" and observed["webNotesInputCount"] == 0, observed
+            row("direct AXValue exact no-op leaves DOM and input count unchanged")
             marker = "Line one\n第二行 🌐\nLine three"
             result, receipt = cli("set-text", *fields, marker)
             observed = refresh()

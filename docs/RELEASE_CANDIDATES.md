@@ -18,6 +18,8 @@
 
 RC5 was published at 2026-12-09T04:55:57Z. The audited main baseline 41da2a8f99dd791f9d1aec690882cc9ce804efbe includes the tagged core and subsequent Lab commits. At that historical baseline, core Sources, Package.swift, Tests, build.sh and scripts/install_pair.py matched the RC5 tag. The RC6 baseline was separately versioned and published at 2026-12-09T06:02:34Z. The RC5 and RC6 archives and tags are unchanged. Do not relabel the existing release artifact as a later main build.
 
+M4 local development branch `codex/m4-ax-verification-20261209` extends the unpublished RC8 source without publishing or installing a candidate. The named text and ownership diagnostics are verified in owned native fixtures, but both WebKit multiline gates fail. [Local evidence](validation/M4_AX_VERIFICATION_20261209.md).
+
 ## Independent Safari Web Engine Lab
 
 | Manifest version | State | Evidence |

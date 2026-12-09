@@ -11,6 +11,7 @@ XYZLCU 让终端或支持 MCP 的客户端操作一个 macOS 窗口，同时你�
 | 渠道 | 版本 | 当前状态 |
 | --- | --- | --- |
 | main 整合基线 | 0.14.2-rc.8 | UI 优化源码候选；181 项 XCTest、20 项原生专注验收、通用 Release 通过；尚未发布，正式门禁待完成 |
+| M4 本地 AX 验证分支 | RC8 源码 + 未发布补丁 | 187 项 XCTest、arm64 Release 构建、Debug/Release 原生文本各 8/8、深度搜索各 9/9；两条 WebKit 多行写入仍失败；未安装 |
 | [正式发行](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.1) | 0.14.1 | 通用 Release 与升级专项已验收；具体范围见发行报告 |
 | [当前预发行版](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.7) | 0.14.2-rc.7 | 2026-12-09 已发布；重新下载校验通过；调度检查点修复，不是 Safari 多行修复 |
 | [历史预发行版](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.6) | 0.14.2-rc.6 | 2026-12-09 已发布；重新下载的通用发行包、签名和隔离安装回归已验证 |
@@ -19,6 +20,8 @@ XYZLCU 让终端或支持 MCP 的客户端操作一个 macOS 窗口，同时你�
 | 独立 Safari Lab | 0.1.4 / 原生 1.1.4 | 开发签名构建；31 项路由、32 项 WebKit、8 项状态检查通过；真实授权本地可见标签页写入及回读通过；隐藏目标页写入与隔离的网页证据通过，扩展回执与独立读取待验收 |
 | 独立 UI 候选 | Lab 0.1.5 / 原生 1.1.5 | 未签名构建；64 项真实 WebKit 界面检查通过；0.1.5 真实 Safari 待验收 |
 | 平台 | macOS 13+ | arm64/x86_64 通用构建；已在 Apple Silicon 验证，未完成 Intel 真机运行验收 |
+
+2026-12-09 M4 本地 AX 验证：区分 PID 读取失败、不同进程和未证实的窗口归属，不放宽窗口隔离；具名文本采用精确 UTF-16 比较、相同内容不写入及有界稳定回读。原生验收通过，两条 WebKit 多行写入仍失败。详见[实际验收](docs/validation/M4_AX_VERIFICATION_20261209.md)。
 
 2026-12-09 诊断记录（已整合 main）：rc.5 实际 Debug 编译通过，但独立自有 WebKit 夹具的 AXValue 和 AXSelectedText 多行写入均失败；RC5 不包含该问题的修复，诊断没有替换已安装版本。详见 [回归证据](docs/validation/BACKGROUND_WEB_TEXT_RC5_20261209.md)。
 

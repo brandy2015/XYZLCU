@@ -11,6 +11,7 @@ Updated 2026-12-09: main integrates core UI candidate RC8 and independent Safari
 | Channel | Version | Status |
 | --- | --- | --- |
 | Main integration baseline | 0.14.2-rc.8 | UI-only source candidate; 181 XCTest, 20 native focus checks, universal Release; not published; stable gates outstanding |
+| M4 local AX verification branch | RC8 source + unpublished patch | 187 XCTest, arm64 Release build, native text 8/8 and deep search 9/9 in Debug and Release; both WebKit multiline gates still fail; no installation |
 | [Stable release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.1) | 0.14.1 | Universal Release and upgrade checks passed; see release acceptance for scope |
 | [Current pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.7) | 0.14.2-rc.7 | Published 2026-12-09; downloaded archive verified; scheduler checkpoint hardening, not a Safari multiline fix |
 | [Historical pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.6) | 0.14.2-rc.6 | Published 2026-12-09; downloaded universal package, signatures and isolated installer regression verified |
@@ -19,6 +20,8 @@ Updated 2026-12-09: main integrates core UI candidate RC8 and independent Safari
 | Independent Safari Lab | 0.1.4 / native 1.1.4 | Signed development build; 31 routing, 32 WebKit, 8 state checks; real visible-tab write/readback passed; hidden-tab page mutation/isolation passed, extension receipt/readback outstanding |
 | Independent UI candidate | Lab 0.1.5 / native 1.1.5 | Unsigned build; 64 actual WebKit interface checks; live Safari 0.1.5 unverified |
 | Platform | macOS 13+ | Universal arm64/x86_64 build; tested on Apple silicon, not Intel hardware |
+
+2026-12-09 local M4 AX verification: distinguish unknown/foreign PID and unproven window association without relaxing scope; exact UTF-16 comparison, no-op and bounded stable named text readback. Native acceptance passes; actual WebKit multiline still fails on both routes. [Evidence](docs/validation/M4_AX_VERIFICATION_20261209.md).
 
 2026-12-09 diagnostic evidence (integrated into main): the current rc.5 debug build reproduced background multiline WebKit failures with both AXValue and AXSelectedText on independent owned fixtures. This is not a fix or installation. [Regression evidence](docs/validation/BACKGROUND_WEB_TEXT_RC5_20261209.md).
 

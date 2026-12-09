@@ -198,6 +198,10 @@ try:
         from range_controls_fixture_checks import check_range_controls
         check_range_controls(CORE, ENV, initial, fixture_command, state, row, wait_for, parsed)
         raise SystemExit(0)
+    if sys.argv[2:] == ["--named-ax-text"]:
+        from named_ax_text_fixture_checks import check_named_ax_text
+        check_named_ax_text(CORE, ENV, initial, fixture_command, row)
+        raise SystemExit(0)
     if sys.argv[2:] in (["--background-text"], ["--background-ax-value"]):
         from background_text_fixture_checks import check_background_text
         check_background_text(CORE, ENV, initial, fixture_command, state, row, wait_for,
@@ -402,7 +406,7 @@ finally:
               "executor": globals().get("capabilities", {}).get("executor", {}),
               "notes": ["Injected stale expected timestamp is not observed OS PID reuse.", "Fixture generation protocol is isolated test evidence, not shipping content authority."]}
     suite = {"--perf": "perf", "--capture-perf": "capture-perf", "--text-wait-perf": "text-wait-perf", "--focus": "focus",
-             "--focus-reads": "focus-reads", "--diff-retry": "diff-retry", "--lock-capture": "lock-capture", "--agent-sessions": "agent-sessions", "--agent-stress": "agent-stress", "--scheduler": "scheduler", "--scheduler-mixed": "scheduler-mixed", "--scheduler-launchd-ax": "scheduler-launchd-ax", "--file-panel": "file-panel", "--table-rows": "table-rows", "--web-controls": "web-controls", "--background-text": "background-text", "--background-ax-value": "background-ax-value", "--range-controls": "range-controls", "--bounded-observe": "bounded-observe", "--bounded-async-path": "bounded-async-path", "--bounded-legacy-menu": "bounded-legacy-menu", "--isolated-wait-text": "isolated-wait-text", "--bounded-deep-search": "bounded-deep-search", "--command-deadline": "command-deadline", "--bounded-legacy-ax": "bounded-legacy-ax", "--bounded-scroll-search": "bounded-scroll-search", "--bounded-popup-search": "bounded-popup-search", "--popup-selection": "popup-selection", "--bounded-press-search": "bounded-press-search"}.get(
+             "--focus-reads": "focus-reads", "--diff-retry": "diff-retry", "--lock-capture": "lock-capture", "--agent-sessions": "agent-sessions", "--agent-stress": "agent-stress", "--scheduler": "scheduler", "--scheduler-mixed": "scheduler-mixed", "--scheduler-launchd-ax": "scheduler-launchd-ax", "--file-panel": "file-panel", "--table-rows": "table-rows", "--web-controls": "web-controls", "--background-text": "background-text", "--background-ax-value": "background-ax-value", "--named-ax-text": "named-ax-text", "--range-controls": "range-controls", "--bounded-observe": "bounded-observe", "--bounded-async-path": "bounded-async-path", "--bounded-legacy-menu": "bounded-legacy-menu", "--isolated-wait-text": "isolated-wait-text", "--bounded-deep-search": "bounded-deep-search", "--command-deadline": "command-deadline", "--bounded-legacy-ax": "bounded-legacy-ax", "--bounded-scroll-search": "bounded-scroll-search", "--bounded-popup-search": "bounded-popup-search", "--popup-selection": "popup-selection", "--bounded-press-search": "bounded-press-search"}.get(
         next(iter(sys.argv[2:]), None), "identity")
     report_path = Path(os.environ.get("XYZLCU_INTEGRATION_REPORT", str(ROOT / f"build/{suite}-integration-results.json")))
     report_path.parent.mkdir(parents=True, exist_ok=True)

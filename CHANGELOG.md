@@ -1,5 +1,12 @@
 # Changelog
 
+
+## Local M4 AX verification branch — 2026-12-09 (unpublished)
+
+- Preserve fail-closed ownership and search budget checks while reporting the specific PID or selected-window proof failure.
+- Compare named text in exact UTF-16, avoid redundant whole-field writes, require three matching samples, detect transient rollback or unavailable readback and recheck scope around the insertion caret.
+- 187 XCTest, arm64 Release build, native text 8/8 and bounded deep search 9/9 in both Debug and Release; both independent WebKit multiline gates still fail with zero DOM input events. No installation or permission expansion. [Evidence](docs/validation/M4_AX_VERIFICATION_20261209.md).
+
 ## 0.14.2-rc.8 / Safari Lab 0.1.5 — UI candidate (2026-12-09, not published)
 
 - Redesign the nonactivating focus border with layered contrast and violet/cyan motion; preserve window ownership, clipping and input passthrough. 181 XCTest, 20 native focus checks, 110 selftests, 68 protocol assertions and 25 transport checks passed; universal Release verified.
