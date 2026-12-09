@@ -72,7 +72,8 @@
                 live.url !== target.url || live.windowId !== target.windowId) {
                 bound.delete(target.tabId); latest = XYZLCULab.result(request,"TARGET_CHANGED"); return;
             }
-            const receipt = await browser.tabs.sendMessage(target.tabId,{kind:"lab-replace",request},{frameId:0});
+            const kind = request.operation === "verifyText" ? "lab-verify" : "lab-replace";
+            const receipt = await browser.tabs.sendMessage(target.tabId,{kind,request},{frameId:0});
             latest = receipt?.requestId === request.requestId ? receipt : XYZLCULab.result(request,"OUTCOME_UNCERTAIN");
         } catch (_) { latest = XYZLCULab.result(request,"OUTCOME_UNCERTAIN"); }
         finally { busy = false; }

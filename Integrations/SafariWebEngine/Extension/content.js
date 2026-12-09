@@ -11,6 +11,11 @@
         if (message.kind === "lab-revoke") {
             session.revoke(); reply({revoked:true}); return false;
         }
+        if (message.kind === "lab-verify") {
+            try { reply(session.verify(message.request)); }
+            catch (_) { reply(XYZLCULab.result(message.request, "VERIFICATION_UNAVAILABLE")); }
+            return false;
+        }
         if (message.kind !== "lab-replace") return false;
         session.replace(message.request).then(reply, () => reply(XYZLCULab.result(message.request, "OUTCOME_UNCERTAIN")));
         return true;
