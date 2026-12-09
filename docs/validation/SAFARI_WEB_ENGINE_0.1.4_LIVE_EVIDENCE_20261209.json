@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "sourceCommit": "a1ec405ae0a8c469ff1e063dc19776138e4586d2",
+  "manifestVersion": "0.1.4",
+  "nativeVersion": "1.1.4",
+  "scope": "owned loopback fixture only; Safari non-frontmost, selected tab visible",
+  "probe": {
+    "code": "NATIVE_PORT_PROBE_RECEIVED",
+    "probeId": "3ECB357E-4806-4116-8D99-C238159C0C53",
+    "manifestVersion": "0.1.4"
+  },
+  "writeReceipt": {
+    "version": 1,
+    "requestId": "64bfe178-f4a0-4182-a793-0a039455f1b9",
+    "code": "VERIFIED_DOM_VALUE",
+    "verified": true,
+    "changed": true,
+    "dispatched": true
+  },
+  "independentReadReceipt": {
+    "version": 1,
+    "requestId": "a8b2b600-f5c7-47de-b78c-948992e07063",
+    "code": "VERIFIED_DOM_VALUE",
+    "verified": true,
+    "changed": false,
+    "dispatched": false
+  },
+  "syntheticText": "Line one\n第二行 🌐\nLine three",
+  "independentPage": {
+    "change": 1,
+    "exact": true,
+    "initial": false,
+    "input": 1,
+    "trusted": 0,
+    "visibility": "visible"
+  },
+  "frontmostAppUnchanged": true,
+  "cursorUnchangedDuringVerifiedPopupActions": true,
+  "inactiveTab": {
+    "attemptedSetup": true,
+    "actualVisibility": "visible",
+    "writeDispatched": false
+  },
+  "bothBindingsRevoked": true,
+  "bothFocusSessionsReleased": true
+}

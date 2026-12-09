@@ -54,3 +54,26 @@ The existing signed 1.1.4 bundle and single PluginKit registration were rechecke
 An isolated named focus session selected the owned Safari window. The exact unique XYZLCU Lab toolbar button was pressed once through AXPress; the action receipt explicitly remained unverified, with unchanged foreground application and mouse position. Subsequent read-only inspection of the original window proved that Safari had displayed its native website-access consent popover, not the Lab HTML popup. The actual prompt requested access to 127.0.0.1 and offered Allow for One Day and Always Allow on This Website (localized labels: 允许1天 / 在此网站上始终允许).
 
 This is a concrete additional blocker: official extension enablement does not establish website access. No permission button was pressed, no site-access setting was changed, no real native browser-port receipt or text mutation was attempted, and the initial page evidence remained unchanged. A temporary loopback fixture with a bounded lifetime was used only on M6-2; the App Store Connect page on M6-1 was not operated on. The owner may grant one-day access to the disposable local test site using Safari's normal UI if desired. After an explicit grant, confirm the actual Lab popup and native identity, then perform a fresh nonce-only probe before any test binding or multiline replacement. If the temporary server has expired, start a new owned fixture with the documented --serve-only command. No production-site authorization or capability is inferred.
+
+
+## Authorized live Safari multiline acceptance — follow-up, 2026-12-09
+
+The owner granted temporary access to the local test origin in Safari's normal UI. A fresh disposable loopback fixture was opened on M6-2; the actual extension HTML popup was observed instead of the prior permission prompt. The signed 0.1.4/native 1.1.4 build was unchanged. The first toolbar press reported AXError -25204 and concurrent pointer movement; independent inspection established the popup had opened, so that action was not replayed. Subsequent scoped actions completed without contention, pointer movement or foreground activation.
+
+| Live acceptance | Observed result |
+| --- | --- |
+| Browser-to-native identity challenge | Matched |
+| Explicit diagnostic connection | PORT_OBJECT_CREATED, not yet delivery proof |
+| Nonce-only native dispatch and actual Safari popup receipt | Matching exact UUID, NATIVE_PORT_PROBE_RECEIVED, manifest 0.1.4 |
+| Explicit owned document binding | Exact tab, window, URL and document token matched |
+| One native replaceText request | VERIFIED_DOM_VALUE, verified=true, changed=true, dispatched=true |
+| Independent page report | Exact synthetic text with LF line breaks, input=1, change=1, trusted=0 |
+| Distinct native verifyText request | VERIFIED_DOM_VALUE, verified=true, changed=false, dispatched=false |
+| Foreground and pointer during verified popup actions | ChatGPT remained foreground, no cursor movement |
+| Inactive Safari tab mutation | Not accepted; target remained visible, no write dispatched |
+
+Synthetic text: Line one / 第二行 🌐 / Line three, separated by literal LF. The popup's complete JSON was read using the existing scoped AX value command, not the truncated tree preview. The page itself independently posted bounded boolean equality and event-count evidence to its private loopback fixture server. The distinct read request matched the exact original target and did not change event counts. This establishes real background-app text replacement on an explicitly authorized owned Safari document whose tab was selected and visible. It does not establish background-tab editing, persistence after reload, trusted keyboard events or third-party website save behavior.
+
+A separate fresh target was bound to test inactive-tab behavior. The planned AX tab selection was stopped before dispatch because AXEnabled was unavailable. Opening the earlier disposable test URL normally did not switch the active tab; the page's own visibility report remained visible. No second write was sent. Both explicit bindings were revoked and both named focus reservations were released. The original AXValue and AXSelectedText failures remain unresolved; this success is via the separately authorized Safari Lab extension, not an AX fix. No new runtime changes, expanded permissions, install into production, release upload, XYZShare build or App Store Connect submission.
+
+Evidence: [sanitized live acceptance record](SAFARI_WEB_ENGINE_0.1.4_LIVE_EVIDENCE_20261209.json). The original temporary fixture logs were recorded on M6-2 in /tmp/XYZLCU-SafariAuthorized-20261209.Ga8Rff and /tmp/XYZLCU-SafariHidden-20261209.xy7Uh7. The record contains synthetic content, matched request IDs, page evidence and scope, not the live binding token or user browsing data.
