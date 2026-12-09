@@ -62,5 +62,8 @@ elif s.count(new) != 1:
     raise SystemExit("Unexpected host target bundle identifier")
 p.write_text(s)
 PYFIX
-# Build only; never register, enable or install as a side effect.
-xcodebuild -project "$project/XYZLCUWebLab.xcodeproj" -scheme XYZLCUWebLab -configuration Debug -destination 'platform=macOS,arch=arm64' -derivedDataPath "$dest/DerivedData" "${sign_args[@]}" REGISTER_APP_GROUPS=NO ENABLE_USER_SELECTED_FILES=none ENABLE_OUTGOING_NETWORK_CONNECTIONS=NO MACOSX_DEPLOYMENT_TARGET=13.0 SWIFT_VERSION=6.0 build
+# Do not intentionally change extension elections or website permissions.
+# Xcode itself may register the development bundle.
+native_version="$(python3 lab-version.py)"
+xcodebuild -project "$project/XYZLCUWebLab.xcodeproj" -scheme XYZLCUWebLab -configuration Debug -destination 'platform=macOS,arch=arm64' -derivedDataPath "$dest/DerivedData" "${sign_args[@]}" REGISTER_APP_GROUPS=NO ENABLE_USER_SELECTED_FILES=none ENABLE_OUTGOING_NETWORK_CONNECTIONS=NO MACOSX_DEPLOYMENT_TARGET=13.0 SWIFT_VERSION=6.0 "MARKETING_VERSION=$native_version" "CURRENT_PROJECT_VERSION=$native_version" build
+python3 lab-version.py --verify "$dest/DerivedData/Build/Products/Debug/XYZLCUWebLab.app"

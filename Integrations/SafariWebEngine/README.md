@@ -1,6 +1,6 @@
-# XYZLCU Safari Web Engine Lab 0.1.1
+# XYZLCU Safari Web Engine Lab 0.1.2
 
-Independent, opt-in research integration. It does not replace the installed XYZLCU 0.14.2-rc.5 or the existing AX transaction engine. It is not a stable release or a production Safari integration. The 0.1.1 Apple Development candidate has been built on M6-1 and checked for strict signatures, sandbox, hardened runtime and unchanged permissions. Two registered development bundle paths were observed after building; official state readback on the new bundle succeeded with enabled=true after an initial unavailable result. Live Safari transport and user-bound page editing remain unverified. It does not control App Store Connect. See [0.1.1 acceptance](../../docs/validation/SAFARI_WEB_ENGINE_0.1.1_20261209.md).
+Independent, opt-in research integration. It does not replace the installed XYZLCU 0.14.2-rc.5 or the existing AX transaction engine. It is not a stable release or a production Safari integration. The 0.1.2 Apple Development candidate has been rebuilt at the existing development path on M6-1 and checked for strict signatures, sandbox, hardened runtime and unchanged permissions. The new native version is 1.1.2. The system prefers the new registration, but an older registered development path remains. Six official state observations yielded three enabled results and three SFErrorDomain code 1 failures; this is not stable live acceptance. Live Safari transport and user-bound page editing remain unverified. It does not control App Store Connect. See [0.1.2 registration diagnostics](../../docs/validation/SAFARI_WEB_ENGINE_0.1.2_20261209.md) and [0.1.1 acceptance](../../docs/validation/SAFARI_WEB_ENGINE_0.1.1_20261209.md).
 
 ## Scope and architecture
 
@@ -69,7 +69,7 @@ Build with an existing local development identity only, without provisioning upd
 Integrations/SafariWebEngine/build-lab.sh "$PWD/build/safari-web-lab-signed-new" --sign-team YOURTEAMID
 ```
 
-Replace YOURTEAMID with the actual ten-character developer team ID. Use a new output directory. The script does not register App IDs, install, enable or grant website access. Xcode may register its newly built development extension with macOS. Both targets retain sandbox and Hardened Runtime. The test application requests neither user-selected file access nor native network privileges; the extension manifest remains loopback-only.
+Replace YOURTEAMID with the actual ten-character developer team ID. Use a new output directory. The script does not register App IDs, install, enable or grant website access. The manifest drives native development versions through lab-version.py; native major is manifest major + 1 to exceed the historical 1.0 template version. Both native bundles must match the calculated marketing and build versions, and the packaged manifest must match source. Xcode may register its newly built development extension with macOS. Both targets retain sandbox and Hardened Runtime. The test application requests neither user-selected file access nor native network privileges; the extension manifest remains loopback-only.
 
 Read only the registered extension state from its containing executable:
 
@@ -77,7 +77,7 @@ Read only the registered extension state from its containing executable:
 "/path/to/XYZLCUWebLab.app/Contents/MacOS/XYZLCUWebLab" --xyzlcu-lab-status
 ```
 
-A successful state readback has code EXTENSION_STATE, stateReadback:true and enabled:true or false. verified:false deliberately means no webpage mutation is proven. If disabled, the user must enable the lab extension in Safari Settings > Extensions. No automated activation. After that, grant access only to the disposable loopback page and bind it in the popup before testing native delivery.
+A successful state readback has code EXTENSION_STATE, stateReadback:true and enabled:true or false. It includes hostMarketingVersion and hostBuildVersion. On an API error, the status remains unknown and includes the NSError domain and numeric code, not localized descriptions or account data. verified:false deliberately means no webpage mutation is proven. If disabled, the user must enable the lab extension in Safari Settings > Extensions. No automated activation. After that, grant access only to the disposable loopback page and bind it in the popup before testing native delivery.
 
 On M6 the signed lab is registered, and disabled-state regression passed (three real state queries, invalid arguments, malformed request, disabled command guard and bundle checks). The first state query exited without a receipt; the explicit command entry point then exposed a Swift 6 runtime executor assertion in SafariServices' callback. The official async state API fixed the observed crash. No actor-check relaxation. See the signed-state validation section for the remaining live acceptance boundary.
 

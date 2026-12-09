@@ -112,3 +112,5 @@ Use the approved transparent XYZLCU artwork in shared Assets/Brand and the lab h
 
 
 Safari Web Engine Lab 0.1.1: verifyText accepts only expected text, never a mutation value or actual field disclosure. Single replacement dispatch with three bounded observations detects short rollback or replaced node; it cannot prove remote persistence. Both operations retain explicit loopback binding, replay cap and no automatic fallback. New signed development build passed signature/resource checks; two registered paths and official state-readback transition were observed, not live Safari acceptance. Do not enlarge site scope or claim production compatibility. See docs/validation/SAFARI_WEB_ENGINE_0.1.1_20261209.md.
+
+Safari Web Engine Lab 0.1.2: native version derives from manifest via lab-version.py; verify both bundle identities/versions and packaged manifest. State receipts include actual host version and system error domain/code only. SFErrorDomain 1 remains an unknown state, never disabled or successful. Do not force removal or election after intermittent readback. See docs/validation/SAFARI_WEB_ENGINE_0.1.2_20261209.md.
