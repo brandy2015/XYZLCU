@@ -5,7 +5,7 @@ import subprocess
 import uuid
 
 
-def check_background_text(core, env, fixture, command, state, row, wait_for):
+def check_background_text(core, env, fixture, command, state, row, wait_for, direct_value=False):
     command("populate-web")
     name = "qa-text-" + uuid.uuid4().hex[:12]
     named = {k: v for k, v in env.items() if k not in ("XYZLCU_SOCKET", "XYZLCU_SESSION")}
@@ -42,6 +42,20 @@ def check_background_text(core, env, fixture, command, state, row, wait_for):
         wait_for(ax_ready, "local textarea AX tree ready", seconds=15)
         result, found = cli("find", *fields, "--all")
         assert result.returncode == 0 and len(found["matches"]) == 1, found
+        if direct_value:
+            # This is an independently launched owned fixture, not a retry
+            # after an uncertain dispatch to another target.
+            row("direct AXValue baseline", "PASS", str(found["matches"][0]))
+            marker = "Line one\n第二行 🌐\nLine three"
+            result, receipt = cli("set-text", *fields, marker)
+            observed = refresh()
+            assert observed["webNotesDecoy"] == "Preserve this text" and not observed["everFrontmost"], observed
+            success = result.returncode == 0 and receipt.get("verified") and observed["webNotes"] == marker
+            row("WebKit direct AXValue replacement with independent multiline DOM readback",
+                "PASS" if success else "FAIL",
+                str({"receipt": receipt, "actualMatches": observed["webNotes"] == marker,
+                     "inputEvents": observed["webNotesInputCount"]}))
+            return
         # First prove a no-op without editing a read-only or foreign control.
         result, receipt = cli("set-text", *fields, "--via", "ax-selection", "Initial fixture note")
         assert result.returncode == 0 and receipt["verified"] and receipt["changed"] is False, receipt
