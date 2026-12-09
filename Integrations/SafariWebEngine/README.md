@@ -69,11 +69,30 @@ PY
 
 For an independent comparison after inspecting the replacement receipt, construct a new request with a fresh UUID, `operation: "verifyText"`, the same bound target and field ID, and `expected` equal to the intended synthetic text. Omit `value` entirely. Send it as a distinct command, then inspect its exact request UUID in the popup. The owned page now also renders a visible DOM report of the notes value, event counters and visibility, separate from the extension's receipt. Compare that report with the expected text. A matching DOM receipt still does not imply a remote form submission or persistence.
 
-Only synthetic content may be passed on the command line; process arguments are not a production secret transport. The native callback reports delivery attempt only (verified:false), not application success. Read the same request UUID in the extension popup and independently inspect the owned fixture value. If receipt is missing, expired, changed, or uncertain, do not replay. Live Safari port envelope, delivery, actual tab mutation, foreground/pointer behavior and user permission workflow remain unverified. The current lab must not be used for third-party sites, store metadata or file uploads.
+Only synthetic content may be passed on the command line; process arguments are not a production secret transport. The native callback reports delivery attempt only (verified:false), not application success. Read the same request UUID in the extension popup and independently inspect the owned fixture value. If receipt is missing, expired, changed, or uncertain, do not replay. The later 0.1.4 live selected-tab acceptance verified these steps within its authorized owned-loopback scope; inactive-tab coverage and production compatibility remain outstanding. The current lab must not be used for third-party sites, store metadata or file uploads.
+
+## Inactive-tab acceptance with two owned documents
+
+The selected-visible-tab live acceptance is not evidence for an inactive tab. Start the reusable fixture in a new private output directory:
+
+    python3 -B Integrations/SafariWebEngine/Tests/live-pair-fixture.py --selftest
+    python3 -B Integrations/SafariWebEngine/Tests/live-pair-fixture.py --serve /tmp/xyzlcu-pair-NEW
+
+Use a different unused directory for each run. The server prints the two exact local URLs and synthetic expected text, writes fixture.json, and stops after 480 seconds (or Ctrl-C / a stop marker in its output directory). It never authorizes or writes a browser document.
+
+Open the target URL, complete the native probe and explicit target binding, and record its target JSON. Dismiss the extension popup normally, then click the target page's **Open decoy tab** link. If Safari opens it without selecting it, select the new owned decoy tab manually. Keep the original target tab intact; do not reload it. Make another app foreground. The following read-only check must pass before dispatch:
+
+    python3 -B Integrations/SafariWebEngine/Tests/live-pair-fixture.py --check-before /tmp/xyzlcu-pair-NEW
+
+The exact target must be hidden, the decoy visible, both initial values unchanged, and both documents' event counts zero. Use the existing replaceText protocol once, with fieldId notes, expected equal to fixture.json's target initial value and value equal to its expected synthetic multiline text. Use the original binding, a new request ID and the existing native identity/expiry guards. Do not retry an uncertain action. Inspect the exact write receipt through Read status without rebinding the decoy. Use a distinct verifyText request with a fresh UUID. Then run:
+
+    python3 -B Integrations/SafariWebEngine/Tests/live-pair-fixture.py --check-after /tmp/xyzlcu-pair-NEW
+
+Require both matching native receipts, unchanged foreground application, and independent page evidence of exact hidden-target text with one input/change event each; the decoy must remain unchanged. If the before gate fails, do not dispatch. A passed synthetic selftest is not a passed live Safari test. Revoke the binding and stop the fixture at the end.
 
 ## Current evidence
 
-See [actual validation](../../docs/validation/SAFARI_WEB_ENGINE_LAB.md). The 0.1.1 hidden real WebKit fixture passed 27/27 checks and the mocked routing suite passed 16/16. On 0.1.3 the same hidden WebKit suite passed 27/27, routing passed 21/21, the new Swift state policy tests passed 8/8 and an Apple Development build succeeded. The 0.1.4 signed build and diagnostic callback are newer evidence; browser identity/nonce and actual tab binding still require separate live acceptance. The earlier 0.1.0 results are historical. Resource hashes and identifiers were checked. These distinct checks do not constitute live Safari extension acceptance.
+See [actual validation](../../docs/validation/SAFARI_WEB_ENGINE_LAB.md). The 0.1.1 hidden real WebKit fixture passed 27/27 checks and the mocked routing suite passed 16/16. On 0.1.3 the same hidden WebKit suite passed 27/27, routing passed 21/21, the new Swift state policy tests passed 8/8 and an Apple Development build succeeded. The 0.1.4 signed build, browser identity/nonce, explicit binding and live selected-visible-tab write/readback were subsequently verified on M6-2. The two-document inactive-tab setup gate has not passed. The earlier 0.1.0 results are historical. Resource hashes and identifiers were checked. These distinct checks do not constitute live Safari extension acceptance.
 
 ## Signed development build and state checks
 
