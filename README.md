@@ -1,6 +1,6 @@
 # XYZLCU
 
-[简体中文](README.zh-CN.md) · [User guide](docs/USER_GUIDE.md) · [Release notes](docs/RELEASE_NOTES_0.14.1.md) · [Security](SECURITY.md)
+[简体中文](README.zh-CN.md) · [User guide](docs/USER_GUIDE.md) · [Stable notes](docs/RELEASE_NOTES_0.14.1.md) · [RC9 notes](docs/RELEASE_NOTES_0.14.2_RC9.md) · [Next steps](docs/TODO.md) · [Security](SECURITY.md)
 
 XYZLCU lets a terminal or a Model Context Protocol (MCP) client read and operate one macOS window while you use the mouse in another app. Focus mode uses the selected window's Accessibility controls for background edits, clicks and scrolling. An optional animated border shows which window is selected. Requires macOS 13 or later.
 
@@ -187,6 +187,25 @@ Explicitly run `xyzlcu schedule-service`; other terminals can use the bundled `p
 
 ## Install or upgrade
 
+### Latest opt-in pre-release: 0.14.2-rc.9
+
+[Universal ZIP](https://github.com/brandy2015/XYZLCU/releases/download/v0.14.2-rc.9/xyzlcu-v0.14.2-rc.9-macos-universal.zip) · [SHA256SUMS](https://github.com/brandy2015/XYZLCU/releases/download/v0.14.2-rc.9/SHA256SUMS)
+
+Published 2026-12-09 15:15:11 UTC. The archive is 2,242,987 bytes; SHA-256: `4b2183f1c40dbc6161d11c6e6db71298463381ee3c40c0e8b712bf3a3aabda21`. Keep both downloads together. Finish active tasks, disconnect idle MCP clients and stop idle XYZLCU services normally before replacing the installed pair. Do not force-stop active writers or delete checkpoints. If the checksum check fails, stop installation.
+
+    shasum -a 256 -c SHA256SUMS
+    unzip xyzlcu-v0.14.2-rc.9-macos-universal.zip
+    cd xyzlcu-v0.14.2-rc.9-macos-universal
+    python3 install_pair.py --from-build .
+    export PATH="$HOME/.local/bin:$PATH"
+    xyzlcu --client-version
+    xyzlcu --version
+    xyzlcu doctor --mcp
+
+Expected client and core versions: `xyzlcu-client 0.14.2-rc.9` and `xyzlcu 0.14.2-rc.9`. Reconnect MCP after installation. For rollback, use `python3 install_pair.py --rollback` from the extracted directory with the same installation prefix, only if a complete prior pair and compatible scheduler metadata exist. Keep backups; a downgrade refusal is not a reason to delete state. RC9 is ad-hoc signed, not notarized; Intel runtime remains untested. Safari Lab 0.1.10 is independent source and unsigned build, not in the CLI ZIP. Both native Safari multiline routes still fail. [Integrated validation](docs/validation/UNIFIED_RC9_20261209.md).
+
+### Recommended stable: 0.14.1
+
 On the repository’s **Releases** page, open **v0.14.1 → Assets**. Download both `xyzlcu-v0.14.1-macos-universal.zip` and `SHA256SUMS` into the same folder. The ZIP contains Apple silicon and Intel binaries; Intel runtime verification is pending. You need Python 3 for installation.
 
 Open Terminal in the folder containing both downloads. Check the ZIP before extracting it.
@@ -327,7 +346,7 @@ XYZLCU is an independent implementation inspired by [LCU](https://github.com/amo
 
 The former development branch, now integrated in main, recognizes attached ColumnView file panels, verifies exact provider file URLs and independently checks selection when AX returns an error. Native AppKit column-mode acceptance passed 11 checks and 158 Swift tests passed. Real Safari selected the intended file, but the confirmation button remained disabled; the attempted upload was cancelled. Experimental explicit AX selection text replacement failed real WebKit multiline readback (6 passed, 1 failed). Not a stable release or a general background Safari upload/typing solution. No installed upgrade. See [actual validation](docs/validation/BACKGROUND_SAFARI_CONTROLS.md).
 
-## Integrated independent Safari Web Engine Lab (current 0.1.3; historical 0.1.0 checkpoint)
+## Integrated independent Safari Web Engine Lab (historical 0.1.0–0.1.3 checkpoints; current 0.1.10 above)
 
 The isolated loopback-only lab adds a documented Safari Web Extension/native messaging prototype and verified WebKit text replacement. Hidden real WKWebView tests: 18/18; mocked background routing: 14/14; unsigned arm64 Swift 6 host/extension compilation succeeded. At the original 0.1.0 checkpoint these acceptance steps were unverified; later signed checkpoints are documented above. Native delivery and inactive-tab acceptance remain outstanding. No production website or file-upload access. See [lab instructions](Integrations/SafariWebEngine/README.md) and [validation](docs/validation/SAFARI_WEB_ENGINE_LAB.md).
 
