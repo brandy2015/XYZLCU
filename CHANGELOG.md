@@ -1,5 +1,10 @@
 # Changelog
 
+## Safari Web Engine Lab 0.1.1 (unreleased)
+
+- Add read-only verifyText and bounded post-replacement stability observations. Detect delayed rollback and replaced DOM identity without another write.
+- Hidden WebKit 27/27, mocked routing 16/16, signed and unsigned development builds passed. Scope remains loopback-only; live Safari acceptance pending.
+
 ## Background web-text diagnostic (unreleased, test only)
 
 - Add independently launched direct AXValue multiline regression with DOM readback. Both direct AXValue and AXSelectedText acceptance failed on rc.5; no runtime changes or installation.

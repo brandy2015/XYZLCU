@@ -17,6 +17,8 @@ Updated 2026-12-08: main integrates all recorded development branch tips. The so
 
 2026-12-09 diagnostic branch: the current rc.5 debug build reproduced background multiline WebKit failures with both AXValue and AXSelectedText on independent owned fixtures. This is not a fix or installation. [Regression evidence](docs/validation/BACKGROUND_WEB_TEXT_RC5_20261209.md).
 
+2026-12-09 Safari Web Engine Lab 0.1.1 candidate: independent read-only verification and delayed DOM rollback detection; 27/27 hidden WebKit and 16/16 mocked routing checks, unsigned and signed development builds passed. Still loopback-only; live Safari transport and production multiline editing remain unverified. [Validation](docs/validation/SAFARI_WEB_ENGINE_0.1.1_20261209.md).
+
 ### What XYZLCU can do today (0.14.1)
 
 XYZLCU is a local macOS CLI/MCP accessibility controller, not a general remote desktop simulator. Named focus sessions use semantic AX operations instead of global mouse/keyboard injection. A session owns one exact document window; distinct application processes can execute concurrently, while writes within the same application process are conservatively serialized.

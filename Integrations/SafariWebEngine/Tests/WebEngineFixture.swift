@@ -70,6 +70,13 @@ final class Fixture: NSObject, WKNavigationDelegate {
         check("file input refused", (await s.replace(request("file","","Changed"))).code === "FIELD_NOT_EDITABLE");
         check("duplicate ID refused", (await s.replace(request("duplicate","A","Changed"))).code === "FIELD_NOT_UNIQUE");
         check("no-op produces no event", (await s.replace(request("notes",original,original))).code === "UNCHANGED" && window.eventCounts.input === 0);
+        const verify = (expected, targetValue=target) =>
+            ({version:1,requestId:crypto.randomUUID(),operation:"verifyText",target:targetValue,fieldId:"notes",expected});
+        const initialVerify=s.verify(verify(original));
+        check("independent readonly equality", initialVerify.verified && !initialVerify.changed && !initialVerify.dispatched);
+        check("verification mismatched value rejected", s.verify(verify("wrong")).code === "VALUE_MISMATCH");
+        check("verification extra mutation key refused", s.verify({...verify(original),value:next}).code === "INVALID_REQUEST");
+        check("verification wrong token refused", s.verify(verify(original,{...target,documentToken:crypto.randomUUID()})).code === "TARGET_NOT_AUTHORIZED");
         const valid = request("notes",original,next);
         const r = await s.replace(valid);
         check("unicode multiline verified", r.verified && r.changed && notes.value === next);
@@ -79,6 +86,21 @@ final class Fixture: NSObject, WKNavigationDelegate {
         check("request replay refused", (await s.replace(valid)).code === "REPLAY_REFUSED");
         const reset = request("reset","Before","After");
         check("framework reversion not reported as success", (await s.replace(reset)).code === "OUTCOME_UNCERTAIN");
+        const readRequest = verify(next);
+        const freshRead = s.verify(readRequest);
+        check("separate readback verifies without content disclosure", freshRead.verified &&
+            !freshRead.changed && !freshRead.dispatched && !Object.hasOwn(freshRead,"value") &&
+            window.eventCounts.input === 1 && window.eventCounts.change === 1);
+        check("readback replay refused", s.verify(readRequest).code === "REPLAY_REFUSED");
+        const delayed = await s.replace(request("delayed-reset","Before","After"));
+        check("delayed rollback detected without replay", delayed.code === "OUTCOME_UNCERTAIN" &&
+            delayed.dispatched && !delayed.verified && document.getElementById("delayed-reset").value === "Before");
+        const replaced = await s.replace(request("replaced","Before","After"));
+        check("rerendered node rejected even with matching value", replaced.code === "OUTCOME_UNCERTAIN" &&
+            replaced.dispatched && !replaced.verified);
+        const visualReport = JSON.parse(document.getElementById("fixture-report").textContent);
+        check("owned page independent visible report matches", visualReport.notes === next &&
+            visualReport.eventCounts.input === 1 && visualReport.eventCounts.change === 1);
         s.revoke();
         check("revoked binding refused", (await s.replace(request("notes",next,original))).code === "TARGET_NOT_AUTHORIZED");
         let t = 0;
@@ -102,7 +124,7 @@ final class Fixture: NSObject, WKNavigationDelegate {
                 }
                 let good = checks.filter { $0["ok"] as? Bool == true }.count
                 print(report)
-                self.finish(good == checks.count && checks.count == 18 ? 0 : 1,
+                self.finish(good == checks.count && checks.count == 27 ? 0 : 1,
                     "WEBKIT_FIXTURE_RESULT \(good)/\(checks.count)")
             } catch {
                 self.finish(1, "SCRIPT_FAILED: \(error.localizedDescription)")

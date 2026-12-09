@@ -18,11 +18,31 @@ HTML = """<!doctype html><html lang=en><meta charset=utf-8><meta name=xyzlcu-own
 <textarea id=readonly readonly>Preserve</textarea>
 <input id=password type=password value=secret><input id=file type=file>
 <input id=duplicate value=A><input id=duplicate value=B><input id=reset value=Before>
+<textarea id="delayed-reset">Before</textarea><textarea id="replaced">Before</textarea>
+<pre id="fixture-report" aria-live="polite"></pre>
 <script>
 window.eventCounts={input:0,change:0,trusted:0};
 for(const name of ["input","change"]){document.getElementById("notes").addEventListener(name,e=>{
 eventCounts[name]++; if(e.isTrusted) eventCounts.trusted++;});}
 document.getElementById("reset").addEventListener("input",e=>{e.target.value="Before";});
+document.getElementById("delayed-reset").addEventListener("input",e=>{
+  const field=e.target; setTimeout(()=>{field.value="Before";},65);
+});
+document.getElementById("replaced").addEventListener("input",e=>{
+  const field=e.target, replacement=field.cloneNode(true); replacement.value=field.value;
+  field.replaceWith(replacement);
+});
+const updateReport=()=>{
+  document.getElementById("fixture-report").textContent=JSON.stringify({
+    notes:document.getElementById("notes").value,
+    eventCounts:{...window.eventCounts},
+    visibility:document.visibilityState
+  });
+};
+document.getElementById("notes").addEventListener("input",updateReport);
+document.getElementById("notes").addEventListener("change",updateReport);
+document.addEventListener("visibilitychange",updateReport);
+updateReport();
 </script></body></html>""".encode()
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -57,7 +77,7 @@ def main():
                     print(result.stderr, end="")
                     raise SystemExit(result.returncode)
                 report = json.loads(result.stdout.splitlines()[0])
-                assert len(report["checks"]) == 18 and all(x["ok"] for x in report["checks"])
+                assert len(report["checks"]) == 27 and all(x["ok"] for x in report["checks"])
                 assert report["actualNotes"] == "Line one\n第二行 🌐\nLine three"
                 print("INDEPENDENT_WEBKIT_REPORT_VERIFIED")
             finally:

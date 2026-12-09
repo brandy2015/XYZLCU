@@ -1,12 +1,12 @@
-# XYZLCU Safari Web Engine Lab 0.1.0
+# XYZLCU Safari Web Engine Lab 0.1.1
 
-Independent, opt-in research integration. It does not replace XYZLCU 0.14.1 or the existing AX transaction engine. It is not a stable release or a production Safari integration. A signed local development build is registered on M6; official state readback confirms it is disabled. It does not control App Store Connect.
+Independent, opt-in research integration. It does not replace the installed XYZLCU 0.14.2-rc.5 or the existing AX transaction engine. It is not a stable release or a production Safari integration. The 0.1.1 Apple Development candidate has been built on M6-1 and checked for strict signatures, sandbox, hardened runtime and unchanged permissions. Two registered development bundle paths were observed after building; official state readback on the new bundle succeeded with enabled=true after an initial unavailable result. Live Safari transport and user-bound page editing remain unverified. It does not control App Store Connect. See [0.1.1 acceptance](../../docs/validation/SAFARI_WEB_ENGINE_0.1.1_20261209.md).
 
 ## Scope and architecture
 
 Safari containing application -> official SafariServices native dispatch -> authorized extension native port -> exact bound tab/window/document -> bounded local form edit -> independent value readback. The popup must explicitly bind the current owned lab document. A binding lasts at most five minutes; the native port, tab ID, window ID, full URL and a document-specific random token are rechecked. Navigation, removal, revocation or disconnect invalidates the route. A document session admits at most 128 unique request IDs, with no automatic replay or persistence. Unknown results are not success.
 
-The manifest requests only nativeMessaging and loopback host access. The content protocol further limits the full URL to the exact /xyzlcu-lab/<32 hex>/index.html route, with the owned-page marker. It refuses nonlab origins, file/password inputs, hidden/read-only/disabled elements, duplicate IDs, stale expected values, mismatched identities and unsupported operations. It only replaces text in existing textarea or text inputs. Ordinary untrusted DOM input/change notifications are used to notify the owned test page. No trusted event emulation, automatic permission grant, browser focus, arbitrary script command, file attachment, form submit, browser session access, cookie access or private API. The test does not establish support for third-party websites.
+The manifest requests only nativeMessaging and loopback host access. The content protocol further limits the full URL to the exact /xyzlcu-lab/<32 hex>/index.html route, with the owned-page marker. It refuses nonlab origins, file/password inputs, hidden/read-only/disabled elements, duplicate IDs, stale expected values, mismatched identities and unsupported operations. It only replaces or compares text in existing textarea or text inputs. The read-only verifyText operation returns an exact equality receipt without returning field contents, emitting events or changing focus. Replacement uses one dispatch with bounded post-write observation delays of 0, 40 and 120 ms; a delayed reversion or replaced node reports uncertainty, not success. The observation window does not prove remote persistence. Ordinary untrusted DOM input/change notifications are used to notify the owned test page. No trusted event emulation, automatic permission grant, browser focus, arbitrary script command, file attachment, form submit, browser session access, cookie access or private API. The test does not establish support for third-party websites.
 
 ## Reproduce the completed tests
 
@@ -53,11 +53,13 @@ subprocess.run([str(app / "Contents/MacOS/XYZLCUWebLab"),
 PY
 ```
 
+For an independent comparison after inspecting the replacement receipt, construct a new request with a fresh UUID, `operation: "verifyText"`, the same bound target and field ID, and `expected` equal to the intended synthetic text. Omit `value` entirely. Send it as a distinct command, then inspect its exact request UUID in the popup. The owned page now also renders a visible DOM report of the notes value, event counters and visibility, separate from the extension's receipt. Compare that report with the expected text. A matching DOM receipt still does not imply a remote form submission or persistence.
+
 Only synthetic content may be passed on the command line; process arguments are not a production secret transport. The native callback reports delivery attempt only (verified:false), not application success. Read the same request UUID in the extension popup and independently inspect the owned fixture value. If receipt is missing, expired, changed, or uncertain, do not replay. Live Safari port envelope, delivery, actual tab mutation, foreground/pointer behavior and user permission workflow remain unverified. The current lab must not be used for third-party sites, store metadata or file uploads.
 
 ## Current evidence
 
-See [actual validation](../../docs/validation/SAFARI_WEB_ENGINE_LAB.md). The hidden real WebKit fixture passed 18/18 checks, the mocked background routing suite passed 14/14, and the unsigned Xcode host/extension build succeeded. Resource hashes and identifiers were checked. These distinct checks do not constitute live Safari extension acceptance.
+See [actual validation](../../docs/validation/SAFARI_WEB_ENGINE_LAB.md). The 0.1.1 hidden real WebKit fixture passed 27/27 checks, the mocked background routing suite passed 16/16, and unsigned plus Apple Development Xcode host/extension builds succeeded. The earlier 0.1.0 results are historical. Resource hashes and identifiers were checked. These distinct checks do not constitute live Safari extension acceptance.
 
 ## Signed development build and state checks
 

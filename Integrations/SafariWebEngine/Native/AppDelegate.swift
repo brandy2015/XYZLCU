@@ -78,7 +78,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
               let data = Data(base64Encoded: args[2]), data.count <= 24_000,
               let requestJSON = String(data: data, encoding: .utf8),
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              object["version"] as? Int == 1, object["operation"] as? String == "replaceText",
+              object["version"] as? Int == 1,
+              let operation = object["operation"] as? String,
+              ["replaceText", "verifyText"].contains(operation),
+              (operation == "replaceText" || object["value"] == nil),
               let target = object["target"] as? [String: Any],
               let urlText = target["url"] as? String, let url = URLComponents(string: urlText),
               url.scheme == "http", url.host == "127.0.0.1", url.user == nil, url.password == nil,
@@ -98,7 +101,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     self.finish("EXTENSION_DISABLED_OR_UNAVAILABLE")
                     return
                 }
-                SFSafariApplication.dispatchMessage(withName: "xyzlcu.lab.replace.v1",
+                let messageName = operation == "verifyText" ? "xyzlcu.lab.verify.v1" : "xyzlcu.lab.replace.v1"
+                SFSafariApplication.dispatchMessage(withName: messageName,
                     toExtensionWithIdentifier: self.extensionID,
                     userInfo: ["requestJSON": requestJSON]) { @Sendable [weak self] error in
                         let code = error == nil ? "DELIVERY_CALLBACK_ONLY" : "DELIVERY_OUTCOME_UNCERTAIN"

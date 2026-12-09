@@ -14,7 +14,7 @@ const popupMessage = listener(), removed = listener(), updated = listener();
 let active = {id:42,windowId:9,url};
 let live = {...active};
 let pausedGet = null;
-let ports = [], writes = [], queryCount=0;
+let ports = [], writes = [], reads = [], queryCount=0;
 const browser = {
   runtime: {
     id:identity,onMessage:popupMessage,getURL:()=>popup,
@@ -33,6 +33,10 @@ const browser = {
       assert.equal(id,42);assert.equal(options.frameId,0);
       if(message.kind==="lab-bind")return {...target};
       if(message.kind==="lab-revoke")return {revoked:true};
+      if(message.kind==="lab-verify"){
+        reads.push({id,request:message.request});
+        return {requestId:message.request.requestId,code:"VERIFIED_DOM_VALUE",verified:true,changed:false,dispatched:false};
+      }
       assert.equal(message.kind,"lab-replace");
       writes.push({id,request:message.request});
       return {requestId:message.request.requestId,code:"VERIFIED_DOM_VALUE",verified:true};
@@ -73,6 +77,15 @@ function check(name){count++;console.log("PASS",name);}
   await native(valid);
   assert.equal(writes.length,1);assert.deepEqual(copy(writes[0].request),valid);
   assert.equal((await receipt()).requestId,valid.requestId);check("native command routes only to pinned background tab");
+  const verification = {...request(),operation:"verifyText"};
+  delete verification.value;
+  await native(verification);
+  assert.equal(reads.length,1);assert.equal(writes.length,1);
+  assert.deepEqual(copy(reads[0].request),verification);
+  assert.equal((await receipt()).verified,true);check("independent verification routes without write");
+  await native({...verification,requestId:randomUUID(),value:"not allowed"});
+  assert.equal((await receipt()).code,"INVALID_REQUEST");assert.equal(reads.length,1);assert.equal(writes.length,1);
+  check("verification containing mutation value refused");
   await native(request({target:{...target,documentToken:randomUUID()}}));
   assert.equal((await receipt()).code,"TARGET_NOT_AUTHORIZED");assert.equal(writes.length,1);check("wrong document token refused");
   await native(request({target:{...target,tabId:100}}));
@@ -107,6 +120,6 @@ function check(name){count++;console.log("PASS",name);}
   removed.callback(42);await native(request());
   assert.equal((await receipt()).code,"TARGET_NOT_AUTHORIZED");assert.equal(writes.length,1);
   check("closed tab cannot receive command");
-  assert.equal(count,14);
-  console.log("BACKGROUND_ROUTING_RESULT",count+"/14");
+  assert.equal(count,16);
+  console.log("BACKGROUND_ROUTING_RESULT",count+"/16");
 })().catch(error=>{console.error(error);process.exitCode=1;});

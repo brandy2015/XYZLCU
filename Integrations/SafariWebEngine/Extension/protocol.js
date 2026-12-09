@@ -21,14 +21,18 @@ globalThis.XYZLCULab = (() => {
     const text = v => typeof v === "string" && v.length <= 4000 &&
         !v.includes("\u0000");
     function validRequest(r) {
-        return keys(r, ["version", "requestId", "operation", "target", "fieldId", "expected", "value"]) &&
+        if (!r || typeof r !== "object") return false;
+        const fields = ["version", "requestId", "operation", "target", "fieldId", "expected"];
+        if (r.operation === "replaceText") fields.push("value");
+        else if (r.operation !== "verifyText") return false;
+        return keys(r, fields) &&
             r.version === 1 && typeof r.requestId === "string" && UUID.test(r.requestId) &&
-            r.operation === "replaceText" && keys(r.target, ["tabId", "windowId", "url", "documentToken"]) &&
+            keys(r.target, ["tabId", "windowId", "url", "documentToken"]) &&
             Number.isSafeInteger(r.target.tabId) && r.target.tabId >= 0 &&
             Number.isSafeInteger(r.target.windowId) && r.target.windowId >= 0 &&
             labURL(r.target.url) && typeof r.target.documentToken === "string" && UUID.test(r.target.documentToken) &&
             typeof r.fieldId === "string" && FIELD.test(r.fieldId) &&
-            text(r.expected) && text(r.value);
+            text(r.expected) && (r.operation !== "replaceText" || text(r.value));
     }
     const result = (r, code, verified = false, changed = false, dispatched = false) =>
         ({ version: 1, requestId: r && typeof r.requestId === "string" && UUID.test(r.requestId) ? r.requestId : null,
@@ -47,28 +51,49 @@ globalThis.XYZLCULab = (() => {
             return target;
         }
         function revoke() { binding = null; seen.clear(); }
-        async function replace(r) {
-            if (!validRequest(r)) return result(r, "INVALID_REQUEST");
-            if (!binding || !pageAllowed() || now() >= binding.expires ||
-                location.href !== binding.url ||
-                !["tabId", "windowId", "url", "documentToken"].every(k => binding[k] === r.target[k])) {
-                return result(r, "TARGET_NOT_AUTHORIZED");
-            }
-            if (seen.has(r.requestId)) return result(r, "REPLAY_REFUSED");
-            if (seen.size >= 128) return result(r, "SESSION_CAPACITY");
-            seen.add(r.requestId); // Record intent, including refusal. Never replay a mutation.
+        const boundTo = r => !!binding && pageAllowed() && now() < binding.expires &&
+            location.href === binding.url &&
+            ["tabId", "windowId", "url", "documentToken"].every(k => binding[k] === r.target[k]);
+        function admit(r) {
+            if (!validRequest(r)) return "INVALID_REQUEST";
+            if (!boundTo(r)) return "TARGET_NOT_AUTHORIZED";
+            if (seen.has(r.requestId)) return "REPLAY_REFUSED";
+            if (seen.size >= 128) return "SESSION_CAPACITY";
+            seen.add(r.requestId); // Read and write requests share the same bounded replay ledger.
+            return null;
+        }
+        function field(r) {
             // An ID is deliberately not a general selector. Prove uniqueness.
             const matches = document.querySelectorAll("[id]");
-            if (matches.length > 2048) return result(r, "DOM_BUDGET");
+            if (matches.length > 2048) return {code: "DOM_BUDGET"};
             const nodes = Array.from(matches).filter(e => e.id === r.fieldId);
-            if (nodes.length !== 1) return result(r, "FIELD_NOT_UNIQUE");
+            if (nodes.length !== 1) return {code: "FIELD_NOT_UNIQUE"};
             const el = nodes[0];
             const w = document.defaultView;
             if (!w || !el.isConnected || el.ownerDocument !== document ||
                 !(el instanceof w.HTMLTextAreaElement || (el instanceof w.HTMLInputElement && el.type === "text")) ||
                 el.disabled || el.readOnly || el.matches(":disabled") ||
                 el.closest('[hidden],[inert],[aria-hidden="true"]') ||
-                el.getClientRects().length === 0) return result(r, "FIELD_NOT_EDITABLE");
+                el.getClientRects().length === 0) return {code: "FIELD_NOT_EDITABLE"};
+            return {el, w};
+        }
+        function verify(r) {
+            if (!r || r.operation !== "verifyText") return result(r, "INVALID_REQUEST");
+            const denial = admit(r);
+            if (denial) return result(r, denial);
+            const current = field(r);
+            if (current.code) return result(r, current.code);
+            // Return only comparison status, never the actual field content.
+            return result(r, current.el.value === r.expected ? "VERIFIED_DOM_VALUE" : "VALUE_MISMATCH",
+                current.el.value === r.expected);
+        }
+        async function replace(r) {
+            if (!r || r.operation !== "replaceText") return result(r, "INVALID_REQUEST");
+            const denial = admit(r);
+            if (denial) return result(r, denial);
+            const current = field(r);
+            if (current.code) return result(r, current.code);
+            const {el, w} = current;
             if (el.value !== r.expected) return result(r, "STALE_VALUE");
             if (r.expected === r.value) return result(r, "UNCHANGED", true);
             const proto = el instanceof w.HTMLTextAreaElement ? w.HTMLTextAreaElement.prototype : w.HTMLInputElement.prototype;
@@ -80,16 +105,24 @@ globalThis.XYZLCULab = (() => {
                 setter.call(el, r.value);
                 el.dispatchEvent(new w.Event("input", {bubbles: true}));
                 el.dispatchEvent(new w.Event("change", {bubbles: true}));
-                await new Promise(resolve => w.setTimeout(resolve, 0));
-                if (!binding || location.href !== r.target.url || now() >= binding.expires ||
-                    binding.documentToken !== r.target.documentToken || !el.isConnected ||
-                    document.getElementById(r.fieldId) !== el || el.value !== r.value) {
-                    return result(r, "OUTCOME_UNCERTAIN", false, false, true);
+                // Observe the original node at several points after the single dispatch.
+                // This detects immediate and short delayed page-framework reversion, but
+                // cannot establish remote server persistence or unlimited future stability.
+                // A failed observation never causes another mutation.
+                for (const delay of [0, 40, 120]) {
+                    await new Promise(resolve => w.setTimeout(resolve, delay));
+                    if (!boundTo(r) || !el.isConnected) {
+                        return result(r, "OUTCOME_UNCERTAIN", false, false, true);
+                    }
+                    const observed = field(r);
+                    if (observed.code || observed.el !== el || el.value !== r.value) {
+                        return result(r, "OUTCOME_UNCERTAIN", false, false, true);
+                    }
                 }
                 return result(r, "VERIFIED_DOM_VALUE", true, true, true);
             } catch (_) { return result(r, "OUTCOME_UNCERTAIN", false, false, true); }
         }
-        return Object.freeze({bind, revoke, replace});
+        return Object.freeze({bind, revoke, replace, verify});
     }
     return Object.freeze({labURL, validRequest, createSession, result});
 })();
