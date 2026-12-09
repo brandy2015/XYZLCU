@@ -1,6 +1,6 @@
 # XYZLCU 用户手册
 
-[English](USER_GUIDE.md) · [安装、校验和首次试用](../README.zh-CN.md) · [0.13.0 更新说明](RELEASE_NOTES_0.13.0.md)
+[English](USER_GUIDE.md) · [安装、校验和首次试用](../README.zh-CN.md) · [稳定版说明](RELEASE_NOTES_0.14.1.md) · [RC9 更新说明](RELEASE_NOTES_0.14.2_RC9.md)
 
 如果你想让助手操作一份文稿，自己在另一款应用里继续用鼠标，请使用 **专注模式**。只需取一张窗口截图时，可以单独使用窗口锁。两种方式都应先选定窗口，并在任务结束时释放它。
 
@@ -8,7 +8,7 @@
 
 第一次使用 Codex、Claude 或 Cursor 时，可按客户端选择接入步骤，再复制聊天示例，在一份空白文稿里试用。[智能体入门指南](AGENT_QUICKSTART.zh-CN.md)
 
-先按首页安装，在终端运行 `xyzlcu --version`，确认显示 `xyzlcu 0.13.0`。
+先按[首页安装说明](../README.zh-CN.md#安装与升级)选择稳定版 0.14.1 或预发行版 0.14.2-rc.9。在终端执行 `xyzlcu --client-version`、`xyzlcu --version` 和 `xyzlcu doctor --mcp`，核对两端版本与所选发行一致。RC9 适用范围以实际验收为准，不能据此认定任意 Safari 文本编辑可用；独立 Lab 0.1.10 不在安装包中。
 
 **已安装 Codex CLI** 的用户可以用下面两行注册并查看本地工具。这里使用安装器的默认路径。如果你选过其他安装目录，请换成那个目录中的 `xyzlcu-core` 绝对路径。
 
@@ -86,7 +86,7 @@ xyzlcu lock --pid 1234 --window-id 123 && \
 | 收到 `FOCUS_SCOPE_REFUSED`，或某个按钮操作失败 | 用 `observe` 查窗口内是否有可操作的控件。专注模式支持目标应用提供的辅助功能动作；自绘按钮、拖动和应用级菜单可能需要手动操作。 | 查看控件值或可见状态；有些应用响应动作时可能自行来到前台。 |
 | 选窗后收到 `LOCK_FAILED` | 用 `focus status` 和 `lock --status` 查看状态。若启动专注失败，用正确的窗口编号重新启动或运行 `focus stop`。若普通锁失败，重新锁定目标或运行 `unlock`。 | 执行下一条操作前，先确认状态符合预期。 |
 | `--ref` 失效，或第二次调用找不到编号 | 在同一终端后台服务或同一 MCP 连接重新运行 `ax --compact`，然后用新编号，或改用角色和标题。 | 先读回控件或核对名称，再执行写入。 |
-| 升级后仍显示旧版本 | 运行 `command -v xyzlcu` 和 `xyzlcu --client-version` 核对安装位置与客户端版本，重新连接 MCP。使用终端服务时，在空闲时执行 `xyzlcu serve --stop`，再执行 `xyzlcu serve --background`。 | `xyzlcu --version` 显示 `xyzlcu 0.13.0`。若要回退，在解压目录运行 `python3 install_pair.py --rollback`，这需要曾经安装过一整套旧版。 |
+| 升级后仍显示旧版本 | 运行 `command -v xyzlcu` 和 `xyzlcu --client-version` 核对安装位置与客户端版本，重新连接 MCP。使用终端服务时，在空闲时执行 `xyzlcu serve --stop`，再执行 `xyzlcu serve --background`。 | 核对客户端和核心均为所选发行版本。回滚需完整旧版和兼容的调度元数据，详见首页；不要删除检查点强行降级。 |
 
 ## 停用或卸载
 

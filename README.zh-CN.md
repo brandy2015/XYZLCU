@@ -1,6 +1,6 @@
 # XYZLCU
 
-[English](README.md) · [使用手册](docs/USER_GUIDE.zh-CN.md) · [本版说明](docs/RELEASE_NOTES_0.14.1.md) · [安全说明](SECURITY.md)
+[English](README.md) · [使用手册](docs/USER_GUIDE.zh-CN.md) · [稳定版说明](docs/RELEASE_NOTES_0.14.1.md) · [RC9 更新说明](docs/RELEASE_NOTES_0.14.2_RC9.md) · [后续开发](docs/TODO.md) · [安全说明](SECURITY.md)
 
 XYZLCU 让终端或支持 MCP 的客户端操作一个 macOS 窗口，同时你可以在别的应用里继续用鼠标。专注模式通过所选窗口的辅助功能控件读取文字、编辑、点击和滚动。可选的紫青色跑边标出当前目标。需要 macOS 13 或更高版本。
 
@@ -188,6 +188,25 @@ XYZLCU_SESSION=agent-a xyzlcu focus stop
 
 ## 安装与升级
 
+### 最新预发行版：0.14.2-rc.9
+
+[通用安装包](https://github.com/brandy2015/XYZLCU/releases/download/v0.14.2-rc.9/xyzlcu-v0.14.2-rc.9-macos-universal.zip) · [SHA256 校验文件](https://github.com/brandy2015/XYZLCU/releases/download/v0.14.2-rc.9/SHA256SUMS)
+
+发布时间：2026-12-09 23:15:11（北京时间）。安装包 2,242,987 字节；SHA-256：`4b2183f1c40dbc6161d11c6e6db71298463381ee3c40c0e8b712bf3a3aabda21`。两个文件须来自同一发行版。安装前正常完成任务，断开空闲 MCP 客户端并正常停止空闲服务，不强行停止正在写入的进程，不删除检查点。校验失败时停止安装。
+
+    shasum -a 256 -c SHA256SUMS
+    unzip xyzlcu-v0.14.2-rc.9-macos-universal.zip
+    cd xyzlcu-v0.14.2-rc.9-macos-universal
+    python3 install_pair.py --from-build .
+    export PATH="$HOME/.local/bin:$PATH"
+    xyzlcu --client-version
+    xyzlcu --version
+    xyzlcu doctor --mcp
+
+预期客户端与核心分别显示 `xyzlcu-client 0.14.2-rc.9` 和 `xyzlcu 0.14.2-rc.9`。安装后重新连接 MCP。需要回退时，在解压目录使用相同安装前缀执行 `python3 install_pair.py --rollback`，前提是存在完整旧版且调度元数据兼容。保留备份；如拒绝降级，不删除数据绕过保护。RC9 采用 ad-hoc 签名，尚未公证或完成 Intel 真机运行验收。Safari Lab 0.1.10 是独立源码及未签名构建，不在 CLI 安装包内；两条 Safari 原生多行写入仍失败。[整合验收](docs/validation/UNIFIED_RC9_20261209.md)。
+
+### 推荐正式稳定版：0.14.1
+
 在仓库首页打开 **Releases → v0.14.1 → Assets**，将 `xyzlcu-v0.14.1-macos-universal.zip` 和 `SHA256SUMS` 下载到同一文件夹。安装包含 Apple 芯片和 Intel 芯片的通用二进制；Intel 真机运行待验收。安装时需要 Python 3。
 
 在存放这两个文件的文件夹打开终端，先校验安装包。
@@ -328,7 +347,7 @@ XYZLCU 受 [LCU](https://github.com/amontlabs/lcu) 启发并独立实现。参�
 
 识别附着式分栏文件选择器，严格验证文件绝对路径；当 AX 返回错误时独立回读选择结果，不重试。158 项 Swift 测试及 11 项原生分栏面板测试通过。真实 Safari 已准确选中文件，但确认按钮仍禁用，已取消上传。显式 AX 选区文本替换实验未通过真实 WebKit 多行回读（6 通过、1 失败）。不是稳定版，也不是通用后台上传或填写能力，未替换已安装版本。见[实际验收记录](docs/validation/BACKGROUND_SAFARI_CONTROLS.md)。
 
-## 已整合的独立 Safari 网页引擎实验版（当前 0.1.3；以下为 0.1.0 历史检查点）
+## 已整合的独立 Safari 网页引擎实验版（0.1.0–0.1.3 历史检查点；当前 0.1.10 见上文）
 
 仅本地回环测试页面，采用 Safari 官方扩展与原生消息接口。真实隐藏 WebKit 网页测试 18/18，模拟后台路由测试 14/14，无签名 arm64、Swift 6 宿主及扩展编译通过。0.1.0 初始检查点尚未完成真实 Safari 验收；后续签名检查点见上文，真实消息投递及非活动标签页验收仍待完成；不控制正式网站或上传文件。稳定版 0.14.1 保持不变。参见[实验说明](Integrations/SafariWebEngine/README.md)及[实际验证](docs/validation/SAFARI_WEB_ENGINE_LAB.md)。
 
