@@ -1,5 +1,6 @@
 """Owned AppKit panel acceptance; no actual user files, no global input."""
 import base64
+import os
 import subprocess
 from pathlib import Path
 
@@ -8,6 +9,9 @@ PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR4
 
 
 def check_file_panel(core, env, work, fixture, command, state, row, wait_for, parsed):
+    required_view = os.environ.get("XYZLCU_QA_FILE_PANEL_VIEW", "any")
+    if required_view not in {"any", "column", "outline"}:
+        raise ValueError("Expected file-panel view: any, column or outline")
     directory = Path(work) / "panel-files"
     directory.mkdir()
     image = directory / "fixture-only.png"
@@ -32,6 +36,10 @@ def check_file_panel(core, env, work, fixture, command, state, row, wait_for, pa
             assert before["verified"], before
             row("native file view inspection", reason=str({k: before.get(k) for k in
                 ("viewMode", "columns", "selectedNames", "selectedPaths", "selectionState", "confirmEnabled")}))
+            if required_view != "any" and before.get("viewMode") != required_view:
+                row("requested native file-panel view coverage", "FAIL",
+                    f"required {required_view}; observed {before.get('viewMode')}; no selection dispatched")
+                return
             if before.get("selectionAttribute") == "AXSelectedChildren":
                 check_column_panel(core, directory, image, other, before, command, row, wait_for, parsed)
                 return
@@ -62,7 +70,7 @@ def check_file_panel(core, env, work, fixture, command, state, row, wait_for, pa
                     assert actual["filePanelOutcome"] == "open" and same_fixture(actual["filePanelURLs"]), actual
                     row("different file refused without replacing the selected path: " + option)
                 _, accepted = parsed([core, "file-panel", "--confirm-path", selected["selectedPaths"][0]])
-                assert accepted["panelClosed"] and accepted["verified"], accepted
+                assert accepted["panelClosed"] and accepted["verified"] and accepted["acceptanceVerified"] is False, accepted
                 actual = wait_for(lambda: (s if (s := command("refresh")).get("filePanelOutcome") == "accepted" else None),
                                   "panel acceptance not received")
                 assert same_fixture(actual["filePanelAcceptedPaths"]), actual
@@ -71,6 +79,16 @@ def check_file_panel(core, env, work, fixture, command, state, row, wait_for, pa
                 _, cancelled = parsed([core, "file-panel", "--cancel"])
                 assert cancelled["panelClosed"] and cancelled["cancelled"], cancelled
                 row("native fixture cancellation")
+        # A fresh empty panel is dismissed via the explicit cancel route.
+        # Independently verify the AppKit response, not just AX detachment.
+        command("open-file-panel")
+        wait_for(lambda: command("refresh").get("filePanelVisible"), "cancellation panel did not open")
+        _, cancelled = parsed([core, "file-panel", "--cancel"])
+        assert cancelled["panelClosed"] and cancelled["cancelled"] and cancelled["uploadVerified"] is False, cancelled
+        actual = wait_for(lambda: s if (s := command("refresh")).get("filePanelOutcome") == "cancelled" else None,
+                          "native cancellation callback not received")
+        assert actual["filePanelAcceptedPaths"] == [], actual
+        row("native cancellation independently confirmed without accepted files")
     finally:
         parsed([core, "focus", "stop"], allow_failure=True)
 

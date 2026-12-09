@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.2-rc.6 (unreleased main source candidate)
+
+- Require bounded complete panel/selection array observations; refuse unknown closure evidence, compare selection count and identity from one sample and revalidate regular-file path and enabled action before confirmation.
+- Preserve deadline/scope error codes after dispatch and mark uncertain outcomes; explicit acceptanceVerified=false on confirmation receipts. No replay or input fallback.
+- 177 XCTest, Debug/Release ListView 15/15 each, universal Release, 110 core checks, 68 structured assertions, 25 transport checks and disposable backup passed. Required ColumnView gate correctly refused the available ListView. See [RC6 evidence](docs/validation/RELEASE_0.14.2_RC6.md). No publication or installed upgrade.
+
 ## Main candidate baseline consolidation — 2026-12-09 (documentation and verification; no new release)
 
 - Unify the core RC1–RC5 history and independent Safari Lab 0.1.0–0.1.3 evidence in the [candidate index](docs/RELEASE_CANDIDATES.md). RC5 was published as a pre-release on 2026-12-09; stable 0.14.1 remains unchanged.
