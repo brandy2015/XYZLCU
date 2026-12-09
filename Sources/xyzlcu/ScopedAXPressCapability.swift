@@ -1,6 +1,8 @@
 import ApplicationServices
 import Foundation
+#if canImport(IdentityProof)
 import IdentityProof
+#endif
 
 /// No mutation, focus change or synthetic input. Preserve the provider's
 /// actual status rather than the legacy empty-array convenience result.

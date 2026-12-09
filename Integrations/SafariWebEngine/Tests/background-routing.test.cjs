@@ -37,12 +37,12 @@ async function journalTransaction(mode, edit) {
 const browser = {
   runtime: {
     id:identity,onMessage:popupMessage,getURL:()=>popup,
-    getManifest:()=>({version:"0.1.9"}),
+    getManifest:()=>({version:"0.1.10"}),
     async sendNativeMessage(name,request){
       assert.equal(name,"com.xyztech.xyzlcu.weblab");
       if(request.kind==="lab-receipt-publish"){
         assert.equal(request.version,1);
-        assert.equal(request.manifestVersion,"0.1.9");
+        assert.equal(request.manifestVersion,"0.1.10");
         assert.deepEqual(Object.keys(request).sort(),["kind","manifestVersion","record","version"]);
         assert.deepEqual(copy(request.record),persisted.get(request.record.requestId));
         assert.ok(request.record.receipt && request.record.completedAt!==null);
@@ -59,8 +59,8 @@ const browser = {
       if(identityMode==="unavailable")throw new Error("native unavailable");
       return {code:"LAB_NATIVE_IDENTITY",version:1,requestId:identityMode==="stale"?randomUUID():request.requestId,
         extensionId:"com.xyztech.xyzlcu.weblab.Extension",
-        manifestVersion:identityMode==="mismatch"?"0.1.0":"0.1.9",
-        nativeMarketingVersion:"1.1.9",nativeBuildVersion:"1.1.9",receiptMirrorConfigured:mirrorOptIn,verified:false};
+        manifestVersion:identityMode==="mismatch"?"0.1.0":"0.1.10",
+        nativeMarketingVersion:"1.1.10",nativeBuildVersion:"1.1.10",receiptMirrorConfigured:mirrorOptIn,verified:false};
     },
     connectNative(name){
       assert.equal(name,"com.xyztech.xyzlcu.weblab");

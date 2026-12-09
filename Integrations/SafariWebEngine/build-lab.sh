@@ -25,6 +25,7 @@ xcrun safari-web-extension-packager "$PWD/Extension" --project-location "$dest" 
 project="$dest/XYZLCUWebLab"
 cp Native/AppDelegate.swift "$project/XYZLCUWebLab/AppDelegate.swift"
 cp Native/SafariStateReadPolicy.swift "$project/XYZLCUWebLab/SafariStateReadPolicy.swift"
+cp Native/SafariDeliveryPolicy.swift "$project/XYZLCUWebLab/SafariDeliveryPolicy.swift"
 cp Native/LabNativeRequest.swift "$project/XYZLCUWebLab/LabNativeRequest.swift"
 cp Native/LabReceiptMirror.swift "$project/XYZLCUWebLab/LabReceiptMirror.swift"
 cp Native/LabReceiptMirror.swift "$project/XYZLCUWebLab Extension/LabReceiptMirror.swift"
@@ -64,7 +65,8 @@ elif s.count(new) != 1:
     raise SystemExit("Unexpected host target bundle identifier")
 entry = '{ "path": "AppDelegate.swift", "target-membership": [ "XYZLCUWebLab/compile-sources" ] },'
 extra = '{ "path": "SafariStateReadPolicy.swift", "target-membership": [ "XYZLCUWebLab/compile-sources" ] },'
-if s.count(entry) != 1 or extra in s:
+delivery = '{ "path": "SafariDeliveryPolicy.swift", "target-membership": [ "XYZLCUWebLab/compile-sources" ] },'
+if s.count(entry) != 1 or extra in s or delivery in s:
     raise SystemExit("Unexpected generated host source membership")
 contract = '{ "path": "LabNativeRequest.swift", "target-membership": [ "XYZLCUWebLab/compile-sources" ] },'
 if contract in s:
@@ -74,7 +76,7 @@ extension_entry = '{ "path": "SafariWebExtensionHandler.swift", "target-membersh
 extension_mirror = '{ "path": "LabReceiptMirror.swift", "target-membership": [ "XYZLCUWebLab Extension/compile-sources" ] },'
 if s.count(extension_entry) != 1 or host_mirror in s or extension_mirror in s:
     raise SystemExit("Unexpected generated mirror source membership")
-s = s.replace(entry, entry + "\n        " + extra + "\n        " + contract + "\n        " + host_mirror, 1)
+s = s.replace(entry, entry + "\n        " + extra + "\n        " + delivery + "\n        " + contract + "\n        " + host_mirror, 1)
 s = s.replace(extension_entry, extension_entry + "\n        " + extension_mirror, 1)
 p.write_text(s)
 PYFIX

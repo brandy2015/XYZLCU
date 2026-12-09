@@ -68,7 +68,7 @@ private final class InterfaceFixture: NSObject, WKNavigationDelegate, WKScriptMe
                 window.testResult=null;
                 window.testMode="normal";
                 window.browser={runtime:{
-                  getManifest:()=>({version:"0.1.9"}),
+                  getManifest:()=>({version:"0.1.10"}),
                   sendMessage:message=>{
                     testCalls.push(message.kind);
                     if(testMode==="reject")return Promise.reject(new Error("fixture rejection"));
@@ -143,10 +143,10 @@ private final class InterfaceFixture: NSObject, WKNavigationDelegate, WKScriptMe
         const text=id=>by(id).textContent;
         if(document.documentElement.lang!=="en")by("language").click();
         check("Host starts in checking state",text("state-title")==="Checking…" && by("refresh").disabled);
-        showVersion("1.1.9");
+        showVersion("1.1.10");
         show(true,true);
         check("Enabled state does not assert website access",text("state-title")==="Extension enabled" && text("state-detail").includes("separate checks"));
-        check("Version visible",text("native-version")==="Native 1.1.9");
+        check("Version visible",text("native-version")==="Native 1.1.10");
         show(false,true);
         check("Disabled state distinct",text("state-title")==="Extension disabled");
         show(null,true);
@@ -182,7 +182,7 @@ private final class InterfaceFixture: NSObject, WKNavigationDelegate, WKScriptMe
         const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
         check("No automatic native request",testCalls.length===0);
         check("Five original action labels preserved",["Bind this lab tab","Revoke","Read status","Check native version","Connect diagnostic port"].every(label=>[...document.querySelectorAll("button")].some(b=>b.textContent===label)));
-        check("Manifest version displayed",text("version")==="0.1.9");
+        check("Manifest version displayed",text("version")==="0.1.10");
         testResult={code:"PORT_OBJECT_CREATED",deliveryVerified:false};
         by("connect").click();by("connect").click();by("bind").click();
         check("In-flight actions disabled",by("actions").getAttribute("aria-busy")==="true" && [...document.querySelectorAll("button")].every(b=>b.disabled));

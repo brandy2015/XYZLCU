@@ -48,7 +48,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var finished = false
 
     private var commandMode = false
-    private var requestDispatchAttempted = false
+    private var delivery: SafariDeliveryPolicy?
+    private let deliveryBudget: UInt64 = 10_000_000_000
+    private var deliveryRequest: LabNativeRequest?
 
     func runCommand(_ args: [String]) {
         commandMode = true
@@ -93,24 +95,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return
             }
             let probeId = args[2]
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                let outcome = await self.readExtensionState()
-                guard !self.finished else { return }
-                guard outcome.enabled == true else {
-                    self.finish("EXTENSION_DISABLED_OR_UNAVAILABLE")
-                    return
-                }
-                SFSafariApplication.dispatchMessage(withName: "xyzlcu.lab.probe.v1",
-                    toExtensionWithIdentifier: self.extensionID,
-                    userInfo: ["probeId": probeId]) { @Sendable [weak self] error in
-                        let code = error == nil ? "DELIVERY_CALLBACK_ONLY" : "DELIVERY_OUTCOME_UNCERTAIN"
-                        DispatchQueue.main.async { self?.finish(code) }
-                    }
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
-                self?.finish("DELIVERY_OUTCOME_UNCERTAIN")
-            }
+            runDelivery(operation: .probe, requestId: probeId,
+                        messageName: "xyzlcu.lab.probe.v1", userInfo: ["probeId": probeId])
             return
         }
         guard args.count == 3, let request = LabNativeRequest.parse(base64: args[2]) else {
@@ -121,29 +107,88 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             finishRequest(request, outcome: .validated)
             return
         }
-        // A successful syntax check is not document authority. The existing
-        // port, binding, origin and document checks in Safari are still required.
+        // Syntax validation does not authorize a document. The browser still
+        // verifies the live port, binding, origin and exact document identity.
+        deliveryRequest = request
+        let operation: SafariDeliveryPolicy.Operation = request.operation == .replaceText ? .replaceText : .verifyText
+        runDelivery(operation: operation, requestId: request.requestID,
+                    messageName: request.operation.messageName, userInfo: ["requestJSON": request.json])
+    }
+
+    private func runDelivery(operation: SafariDeliveryPolicy.Operation, requestId: String,
+                             messageName: String, userInfo: [String: String]) {
+        guard !finished, delivery == nil else { return }
+        let start = DispatchTime.now()
+        delivery = SafariDeliveryPolicy(operation: operation, requestId: requestId,
+                                        startedAt: start.uptimeNanoseconds, budget: deliveryBudget)
+        DispatchQueue.main.asyncAfter(deadline: start + .nanoseconds(Int(deliveryBudget))) { [weak self] in
+            guard let self, !self.finished else { return }
+            self.delivery?.expire(at: DispatchTime.now().uptimeNanoseconds)
+            self.finishDelivery()
+        }
         Task { @MainActor [weak self] in
             guard let self else { return }
             let outcome = await self.readExtensionState()
             guard !self.finished else { return }
-            guard outcome.enabled == true else {
-                self.finishRequest(request, outcome: .extensionUnavailable)
+            // State discovery is read-only. The command-local policy enforces
+            // the absolute deadline and admits at most one provider dispatch.
+            guard self.delivery?.admit(outcome, at: DispatchTime.now().uptimeNanoseconds) == true else {
+                self.finishDelivery()
                 return
             }
-            self.requestDispatchAttempted = true
-            SFSafariApplication.dispatchMessage(withName: request.operation.messageName,
+            SFSafariApplication.dispatchMessage(withName: messageName,
                 toExtensionWithIdentifier: self.extensionID,
-                userInfo: ["requestJSON": request.json]) { @Sendable [weak self] error in
-                    let outcome: LabNativeRequest.Outcome = error == nil ? .callbackOnly : .callbackError
-                    DispatchQueue.main.async { self?.finishRequest(request, outcome: outcome) }
+                userInfo: userInfo) { @Sendable [weak self] error in
+                    // Copy only sanitized domain/code before the actor hop.
+                    let failure = error.map { SafariDeliveryFailure($0) }
+                    DispatchQueue.main.async {
+                        guard let self, !self.finished else { return }
+                        self.delivery?.complete(failure, at: DispatchTime.now().uptimeNanoseconds)
+                        self.finishDelivery()
+                    }
                 }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
-            guard let self else { return }
-            let attempted = self.requestDispatchAttempted
-            self.finishRequest(request, outcome: attempted ? .deliveryTimeout : .discoveryTimeout)
+    }
+
+    private func finishDelivery() {
+        guard !finished, let receipt = delivery?.receipt else { return }
+        finished = true
+        do {
+            let encoded = try JSONEncoder().encode(receipt)
+            guard var object = try JSONSerialization.jsonObject(with: encoded) as? [String: Any] else {
+                throw CocoaError(.coderInvalidValue)
+            }
+            // Keep the native request contract (including the pre-dispatch
+            // discovery timeout) and add sanitized monotonic diagnostics.
+            let outcome: LabNativeRequest.Outcome
+            switch receipt.phase {
+            case .stateDisabled, .stateUnavailable: outcome = .extensionUnavailable
+            case .stateDeadline: outcome = .discoveryTimeout
+            case .callbackSuccess: outcome = .callbackOnly
+            case .callbackError: outcome = .callbackError
+            case .deliveryDeadline: outcome = .deliveryTimeout
+            }
+            if let request = deliveryRequest {
+                object.merge(request.receipt(outcome)) { _, contract in contract }
+            } else {
+                object["version"] = 1
+                object["stage"] = outcome.stage
+                object["callbackReceived"] = outcome.callbackReceived
+                object["bindingVerified"] = false
+                object["automaticRetry"] = false
+            }
+            let data = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
+            guard let text = String(data: data, encoding: .utf8) else {
+                throw CocoaError(.coderInvalidValue)
+            }
+            print(text)
+        } catch {
+            print("{\"code\":\"DELIVERY_RECEIPT_ENCODING_FAILED\",\"verified\":false}")
+            fflush(stdout)
+            exit(1)
         }
+        fflush(stdout)
+        exit(receipt.code == "DELIVERY_CALLBACK_ONLY" ? 0 : 1)
     }
 
     private func finishRequest(_ request: LabNativeRequest, outcome: LabNativeRequest.Outcome) {

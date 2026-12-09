@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.14.2-rc.9 / Lab 0.1.10 — unified pre-release candidate (2026-12-09)
+
+- Merge M4 and M6-1 into the RC8 UI baseline; retain both histories. Exact AX readback and press capability, bounded binding/metadata receipt journal and optional native mirror, monotonic native dispatch policy. Preserve loopback-only nativeMessaging permissions; storage.session variant superseded by IndexedDB.
+- Fix direct universal build's conditional IdentityProof import; verify both versions, 192 XCTest, 110 selftests, 25 transport, 38 scheduler and isolated installation. Focus 18 pass/1 skip; native AX multiline failures retained. Lab unsigned; 74 UI, 48 routing, 43 contract, 20 delivery and remaining fixtures passed. See [integrated acceptance](docs/validation/UNIFIED_RC9_20261209.md).
+
 ## Safari Lab 0.1.9 — M4 signed mirror validation follow-up
 
 - Isolated Apple Development signed Debug build passed both signatures, exact shared group entitlements, loopback scope, and actual signed host missing-UUID lookup. Xcode registered 1.1.9 alongside 1.1.7; official identifier-only state recovered from unknown to enabled. Live browser identity/binding and publication remain open. No stable release or core replacement. [Evidence](docs/validation/SAFARI_WEB_ENGINE_0.1.9_M4_SIGNED_MIRROR_20261209.md).
