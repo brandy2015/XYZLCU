@@ -1,6 +1,6 @@
 # XYZLCU
 
-[English](README.md) · [使用手册](docs/USER_GUIDE.zh-CN.md) · [稳定版说明](docs/RELEASE_NOTES_0.14.1.md) · [RC9 更新说明](docs/RELEASE_NOTES_0.14.2_RC9.md) · [后续开发](docs/TODO.md) · [安全说明](SECURITY.md)
+[English](README.md) · [使用手册](docs/USER_GUIDE.zh-CN.md) · [稳定版说明](docs/RELEASE_NOTES_0.14.1.md) · [RC9 更新说明](docs/RELEASE_NOTES_0.14.2_RC9.md) · [后续开发](docs/TODO.md) · [Codex 开发交接](codex.md) · [安全说明](SECURITY.md)
 
 XYZLCU 让终端或支持 MCP 的客户端操作一个 macOS 窗口，同时你可以在别的应用里继续用鼠标。专注模式通过所选窗口的辅助功能控件读取文字、编辑、点击和滚动。可选的紫青色跑边标出当前目标。需要 macOS 13 或更高版本。
 
