@@ -101,6 +101,25 @@ final class Fixture: NSObject, WKNavigationDelegate {
         const visualReport = JSON.parse(document.getElementById("fixture-report").textContent);
         check("owned page independent visible report matches", visualReport.notes === next &&
             visualReport.eventCounts.input === 1 && visualReport.eventCounts.change === 1);
+        const single = document.getElementById("single");
+        check("single-line control refuses multiline before mutation",
+            (await s.replace(request("single","Before","one\\ntwo"))).code === "TEXT_NOT_REPRESENTABLE" &&
+            single.value === "Before" && extraEvents.single === 0);
+        const lines = document.getElementById("exact-lines");
+        check("CRLF refused before lossy DOM normalization",
+            (await s.replace(request("exact-lines","Before","one\\r\\ntwo"))).code === "TEXT_NOT_REPRESENTABLE" &&
+            lines.value === "Before" && extraEvents.lines === 0);
+        const exact = "第一行\\n\\n  English 👨‍👩‍👧‍👦\\n日本語\\n";
+        const exactResult = await s.replace(request("exact-lines","Before",exact));
+        check("blank lines leading spaces trailing newline and joined emoji preserved",
+            exactResult.verified && lines.value === exact && extraEvents.lines === 1);
+        const exactRead = {...verify(exact),fieldId:"exact-lines"};
+        check("distinct exact multiline verification",
+            s.verify(exactRead).verified && extraEvents.lines === 1);
+        const detached = await s.replace(request("sync-replaced","Before","After"));
+        check("synchronous node replacement stops change event on stale node",
+            detached.code === "OUTCOME_UNCERTAIN" && detached.dispatched &&
+            !detached.verified && extraEvents.detachedChange === 0);
         s.revoke();
         check("revoked binding refused", (await s.replace(request("notes",next,original))).code === "TARGET_NOT_AUTHORIZED");
         let t = 0;
@@ -124,7 +143,7 @@ final class Fixture: NSObject, WKNavigationDelegate {
                 }
                 let good = checks.filter { $0["ok"] as? Bool == true }.count
                 print(report)
-                self.finish(good == checks.count && checks.count == 27 ? 0 : 1,
+                self.finish(good == checks.count && checks.count == 32 ? 0 : 1,
                     "WEBKIT_FIXTURE_RESULT \(good)/\(checks.count)")
             } catch {
                 self.finish(1, "SCRIPT_FAILED: \(error.localizedDescription)")

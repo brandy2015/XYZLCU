@@ -17,11 +17,19 @@ HTML = """<!doctype html><html lang=en><meta charset=utf-8><meta name=xyzlcu-own
 <textarea id=notes>Initial fixture note</textarea>
 <textarea id=readonly readonly>Preserve</textarea>
 <input id=password type=password value=secret><input id=file type=file>
+<input id=single value=Before><textarea id="exact-lines">Before</textarea><textarea id=sync-replaced>Before</textarea>
 <input id=duplicate value=A><input id=duplicate value=B><input id=reset value=Before>
 <textarea id="delayed-reset">Before</textarea><textarea id="replaced">Before</textarea>
 <pre id="fixture-report" aria-live="polite"></pre>
 <script>
 window.eventCounts={input:0,change:0,trusted:0};
+window.extraEvents={single:0,lines:0,detachedChange:0};
+document.getElementById("single").addEventListener("input",()=>extraEvents.single++);
+document.getElementById("exact-lines").addEventListener("input",()=>extraEvents.lines++);
+document.getElementById("sync-replaced").addEventListener("change",()=>extraEvents.detachedChange++);
+document.getElementById("sync-replaced").addEventListener("input",e=>{
+ const old=e.target;const replacement=old.cloneNode(true);replacement.value=old.value;old.replaceWith(replacement);
+});
 for(const name of ["input","change"]){document.getElementById("notes").addEventListener(name,e=>{
 eventCounts[name]++; if(e.isTrusted) eventCounts.trusted++;});}
 document.getElementById("reset").addEventListener("input",e=>{e.target.value="Before";});
@@ -77,7 +85,7 @@ def main():
                     print(result.stderr, end="")
                     raise SystemExit(result.returncode)
                 report = json.loads(result.stdout.splitlines()[0])
-                assert len(report["checks"]) == 27 and all(x["ok"] for x in report["checks"])
+                assert len(report["checks"]) == 32 and all(x["ok"] for x in report["checks"])
                 assert report["actualNotes"] == "Line one\n第二行 🌐\nLine three"
                 print("INDEPENDENT_WEBKIT_REPORT_VERIFIED")
             finally:

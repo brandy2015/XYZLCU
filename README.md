@@ -6,16 +6,17 @@ XYZLCU lets a terminal or a Model Context Protocol (MCP) client read and operate
 
 ## Project status · 2026-12-09
 
-Updated 2026-12-09: main integrates the core release candidates and independent Safari Lab 0.1.3. RC6 is the current published opt-in pre-release; stable 0.14.1 remains recommended. See the [unified candidate index](docs/RELEASE_CANDIDATES.md) and [integration evidence](docs/validation/MAIN_INTEGRATION_20261208.md).
+Updated 2026-12-09: main integrates the core release candidates and independent Safari Lab 0.1.4. RC7 is the current published opt-in pre-release; stable 0.14.1 remains recommended. See the [unified candidate index](docs/RELEASE_CANDIDATES.md) and [integration evidence](docs/validation/MAIN_INTEGRATION_20261208.md).
 
 | Channel | Version | Status |
 | --- | --- | --- |
 | Main integration baseline | 0.14.2-rc.7 | Scheduler checkpoint hardening; 181 XCTest, Debug/Release native scheduler each 38/38; stable gates outstanding |
 | [Stable release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.1) | 0.14.1 | Universal Release and upgrade checks passed; see release acceptance for scope |
-| [Current pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.6) | 0.14.2-rc.6 | Published 2026-12-09; downloaded universal package, signatures and isolated installer regression verified |
+| [Current pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.7) | 0.14.2-rc.7 | Published 2026-12-09; downloaded archive verified; scheduler checkpoint hardening, not a Safari multiline fix |
+| [Historical pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.6) | 0.14.2-rc.6 | Published 2026-12-09; downloaded universal package, signatures and isolated installer regression verified |
 | [Historical pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.5) | 0.14.2-rc.5 | Published 2026-12-09; universal archive checksum and signatures verified; Safari multiline acceptance failed |
 | [Previous pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.4) | 0.14.2-rc.4 | Historical universal build and 400 mixed AX tasks; launchd AX and extended soak outstanding |
-| Independent Safari Lab | 0.1.3 / native 1.1.3 | Integrated in main, opt-in experiment; live Safari transport remains unverified |
+| Independent Safari Lab | 0.1.4 / native 1.1.4 | Signed development build; 31 routing, 32 WebKit, 8 state checks; live browser receipt and mutation outstanding |
 | Platform | macOS 13+ | Universal arm64/x86_64 build; tested on Apple silicon, not Intel hardware |
 
 2026-12-09 diagnostic evidence (integrated into main): the current rc.5 debug build reproduced background multiline WebKit failures with both AXValue and AXSelectedText on independent owned fixtures. This is not a fix or installation. [Regression evidence](docs/validation/BACKGROUND_WEB_TEXT_RC5_20261209.md).
@@ -31,6 +32,8 @@ Updated 2026-12-09: main integrates the core release candidates and independent 
 2026-12-09 RC6 source candidate: require complete AX array observations for panel detachment, compare selection count and identity in one sample, and revalidate the exact file and enabled action before confirmation. The actual destination remains unverified by a sheet-closure receipt. 177 XCTest, both native ListView builds (15/15 each), 110 core checks and 25 transport checks passed. Required ColumnView coverage correctly failed before dispatch because the provider exposed ListView. Source acceptance preceded publication; no installed upgrade was performed. See [RC6 evidence](docs/validation/RELEASE_0.14.2_RC6.md). The pre-release was subsequently published and independently downloaded and verified, with 10/10 malformed-archive checks and isolated installer regression passing. See [distribution verification](docs/validation/RELEASE_0.14.2_RC6_DISTRIBUTION.md).
 
 2026-12-09 RC7: checkpoint admission and state transitions validate the previous and proposed snapshots; reject missing IDs, terminal/uncertain requeue and row identity/digest changes before publication. Existing schema and explicit reattachment remain unchanged. 181 XCTest, both native scheduler fixtures 38/38, universal Release, 110 core checks, 68 protocol assertions and 25 transport checks passed. See [RC7 acceptance](docs/validation/RELEASE_0.14.2_RC7.md).
+
+2026-12-09 Safari Lab 0.1.4: diagnostic native port and nonce-only probe, stricter binding/dispatch receipts, exact LF multiline checks and signed development archive. RC7 still reproduces both AX multiline failures. M6-2 official state was enabled in four queries; actual native callback is delivery-only, browser receipt and actual Safari mutation remain unverified. [Evidence](docs/validation/SAFARI_WEB_ENGINE_0.1.4_20261209.md).
 
 ### What XYZLCU can do today (0.14.1)
 
