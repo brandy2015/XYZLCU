@@ -5,6 +5,8 @@
 - Add bounded metadata-only session-storage receipts before dispatch, validate terminal evidence and distinguish recovered uncertainty from current authorization. No restored binding, automatic replay or new host scope.
 - Mocked routing 44/44, hidden WebKit 32/32, state policy 8/8, synthetic pair fixture and in-place signed native 1.1.5 build passed. Actual state 2/4 enabled, two unknown. Old registration remains after one normal uninstall dispatch without verified removal. Actual 0.1.5 Safari storage/mutation/readback pending. [Evidence](docs/validation/SAFARI_WEB_ENGINE_0.1.5_M61_20261209.md). Core RC7 remains unchanged.
 
+- Follow-up: obsolete signed 0.1.0 development app moved to Trash after backup and identity checks. PluginKit now lists one registration; live Safari Settings still stale, and six official state checks yielded 4 enabled / 2 unknown. No forced permission changes or Safari restart; live acceptance remains pending.
+
 ## Stable release readiness review — 2026-12-09 (documentation and verification; no new release)
 
 - Re-downloaded published RC7, matched GitHub asset digests, verified manifest, exact source files, both architectures and strict ad-hoc signatures; all ten malformed archive cases rejected. Main CLI sources still match the RC7 tag.

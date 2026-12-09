@@ -46,3 +46,18 @@ Two PluginKit paths still exist: old 0.1.0/native 1.0 and new 0.1.5/native 1.1.5
 4. Production editing is a separate compatibility and authorization question. Keep the existing failed AX multiline regression visible. No stable promotion, CLI release or source merge into main.
 
 XYZShare remains unchanged. The inspected M6-1 execution environment has no populated conventional App Store Connect API configuration variables and no asc CLI on PATH; this limited observation does not prove no API key exists elsewhere. Use a separately authorized official API integration only after its role and scope are established. No credential content was read, no API request or App Store review submission was made.
+
+
+## Normal old-copy removal follow-up (M6-1, 2026-12-09)
+
+After the owner's approval of the cleanup plan, read back the existing Safari Settings window and exact old/new bundle paths. The previous normal Uninstall button dispatch had not removed either package; no pending confirmation was observed. The 0.1.0 rollback ZIP checksum and integrity passed, and the old app/extension executable, host Info.plist and extension manifest matched the archive. Both current and old packages passed strict deep signature verification. No process executing the old bundle was observed.
+
+Used Foundation FileManager.trashItem(at:resultingItemURL:) once, on only the exact old generated development application at its known DerivedData Debug path. The API returned its new Trash location and the original path was absent. The old source, ZIP rollback archive and new signed 0.1.5 bundle were retained. No Trash emptying, system database edits, forced PluginKit removal, preference/election change or consent automation. The returned Trash receipt is retained privately under build/qa-015-m61/old-app-trash-receipt.json.
+
+Independent PluginKit observations now list exactly one extension registration, native 1.1.5. The new package's strict signature still passes. This resolves the duplicate *registered paths*, not all Safari runtime state.
+
+An initial official state query after the removal returned unknown with SFErrorDomain 1 after four reads. Six further independent official state commands returned four enabled and two unknown; the two unknown invocations again exhausted four reads. The live Settings window still displayed two enabled XYZLCU rows and the old 0.1.0 detail. A normal background switch to General and back to Extensions succeeded; both actions preserved foreground application and pointer position, but the stale list/detail persisted. PluginKit remained at one registered path after this refresh. No additional removal or enablement action was attempted.
+
+Conclusion: duplicate registration removal alone does not eliminate intermittent SafariServices state failure. Safari's currently running UI may retain stale data; a normal Safari quit and reopen is a reasonable next diagnostic, not an established fix. Do not quit Safari without the owner's approval while its App Store Connect draft and other tabs are open. Re-read exact extension detail and repeat official state checks after a normal restart, then request explicit permission for the owned loopback fixture if needed. Actual 0.1.5 identity/transport, session-storage recovery and hidden-tab readback remain unverified. Core/client RC7 unchanged. No XYZShare metadata or production page was edited. All observations and file operations were on M6-1.
+
+Apple Foundation reference: https://developer.apple.com/documentation/foundation/filemanager/trashitem(at:resultingitemurl:)
