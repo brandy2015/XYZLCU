@@ -15,13 +15,15 @@ XYZLCU 让终端或支持 MCP 的客户端操作一个 macOS 窗口，同时你�
 | [预发行版](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.4) | 0.14.2-rc.4 | 通用构建与 400 个混合 AX 任务通过；后台授权及长时验收仍待完成 |
 | 平台 | macOS 13+ | arm64/x86_64 通用构建；已在 Apple Silicon 验证，未完成 Intel 真机运行验收 |
 
-2026-12-09 诊断分支：rc.5 实际 Debug 编译通过，但独立自有 WebKit 夹具的 AXValue 和 AXSelectedText 多行写入均失败，未修复、未发布、未安装。详见 [回归证据](docs/validation/BACKGROUND_WEB_TEXT_RC5_20261209.md)。
+2026-12-09 诊断记录（已整合 main）：rc.5 实际 Debug 编译通过，但独立自有 WebKit 夹具的 AXValue 和 AXSelectedText 多行写入均失败，未修复、未发布、未安装。详见 [回归证据](docs/validation/BACKGROUND_WEB_TEXT_RC5_20261209.md)。
 
 2026-12-09 Safari Web Engine Lab 0.1.1 候选：增加独立只读回读及延迟 DOM 回滚检测，隐藏 WebKit 27/27、路由模拟 16/16，未签名和开发签名构建通过。仍只限本地测试页，真实 Safari 消息链路及生产网页多行编辑未验收。详见 [专项验证](docs/validation/SAFARI_WEB_ENGINE_0.1.1_20261209.md)。
 
 2026-12-09 Lab 0.1.2：原生版本 1.1.2，原路径签名重建及版本验证通过。真实 Safari 状态查询仍不稳定（3/6 成功、3/6 SFErrorDomain 1），生产网页未验收。详见 [诊断报告](docs/validation/SAFARI_WEB_ENGINE_0.1.2_20261209.md)。
 
 2026-12-09 Lab 0.1.3：原生 1.1.3 签名重建，新增有限只读查询重试和原生版本挑战；状态策略 8/8、路由 21/21、隐藏 WebKit 27/27。真实 Safari 状态 7/12 成功、5/12 未知，旧注册及真实链路验收尚未解决。[诊断报告](docs/validation/SAFARI_WEB_ENGINE_0.1.3_20261209.md)。
+
+2026-12-09 main 整合：诊断与 Safari Lab 分支已合并；M6-2 实测核心 175 项 XCTest、原生 Release 构建、状态策略 8/8、路由模拟 21/21、自有 WebKit 夹具 27/27 和 Lab 0.1.3 未签名构建通过。未发布或安装，真实 Safari 链路仍待验收。详见 [本次整合验收](docs/validation/MAIN_INTEGRATION_20261209.md)。
 
 ### 一、当前项目能力（正式版 0.14.1）
 
