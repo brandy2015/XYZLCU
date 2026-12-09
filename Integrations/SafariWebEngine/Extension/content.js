@@ -9,7 +9,7 @@
             reply(session.bind(message.tabId, message.windowId)); return false;
         }
         if (message.kind === "lab-revoke") {
-            session.revoke(); reply({revoked:true}); return false;
+            reply({revoked:session.revokeTarget(message.target)}); return false;
         }
         if (message.kind === "lab-verify") {
             try { reply(session.verify(message.request)); }

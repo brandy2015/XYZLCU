@@ -13,6 +13,7 @@ XYZLCU 让终端或支持 MCP 的客户端操作一个 macOS 窗口，同时你�
 | main 整合基线 | 0.14.2-rc.8 | UI 优化源码候选；181 项 XCTest、20 项原生专注验收、通用 Release 通过；尚未发布，正式门禁待完成 |
 | M4 本地 AX 验证分支 | RC8 源码 + 未发布补丁 | 187 项 XCTest、arm64 Release 构建、Debug/Release 原生文本各 8/8、深度搜索各 9/9；两条 WebKit 多行写入仍失败；未安装 |
 | M4 本地 Safari Lab 回执候选 | Lab 0.1.6 / 原生 1.1.6 | 未签名构建；路由 40/40、记录策略 9/9、自有真实 WebKit 数据库与重载 15/15、原有 WebKit 32/32、打包界面 72/72；真实 Safari 扩展生命周期待验收 |
+| M4 本地 Safari Lab 绑定候选 | Lab 0.1.7 / 原生 1.1.7 | 生命周期 9/9、实际自有 WebKit 34/34、打包界面 74/74；未签名构建，未安装 |
 | [正式发行](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.1) | 0.14.1 | 通用 Release 与升级专项已验收；具体范围见发行报告 |
 | [当前预发行版](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.7) | 0.14.2-rc.7 | 2026-12-09 已发布；重新下载校验通过；调度检查点修复，不是 Safari 多行修复 |
 | [历史预发行版](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.6) | 0.14.2-rc.6 | 2026-12-09 已发布；重新下载的通用发行包、签名和隔离安装回归已验证 |
@@ -49,6 +50,8 @@ XYZLCU 让终端或支持 MCP 的客户端操作一个 macOS 窗口，同时你�
 2026-12-09 **UI 优化候选（RC8 / Lab 0.1.5）**：双层专注描边、无障碍动效及对比度适配、双语宿主和紧凑深浅色弹窗。181 项 XCTest、20 项实际专注检查及 64 项打包后 WebKit 界面检查通过。Lab 未签名、不包含在 CLI 通用 ZIP；0.1.5 真实 Safari 和正式发行门禁仍待验收。详见[实际截图与验收](docs/validation/UI_REFRESH_20261209.md)及[候选更新说明](docs/RELEASE_NOTES_0.14.2_RC8.md)。
 
 2026-12-09 M4 本地 Safari Lab 0.1.6：有界 IndexedDB 元数据回执记录、精确回执校验及历史/执行中状态。不恢复授权或重放。路由 40/40、记录策略 9/9、实际自有 WKWebView 数据库与重载 15/15、原有 WebKit 32/32、打包界面 72/72 通过。真实 Safari 扩展生命周期及原生 AX 多行写入仍待解决。[实际证据](docs/validation/SAFARI_WEB_ENGINE_0.1.6_M4_RECEIPTS_20261209.md)。
+
+2026-12-09 M4 Safari Lab 0.1.7：显式绑定总超时及准确令牌撤销；绑定 9/9、路由 40/40、记录策略 9/9、真实数据库与重载 15/15、自有 DOM 34/34、打包界面 74/74 通过。独立未签名构建；真实 Safari 与原生 AX 多行仍待验收。[证据](docs/validation/SAFARI_WEB_ENGINE_0.1.7_M4_BINDING_20261209.md)。
 
 ### 一、当前项目能力（正式版 0.14.1）
 

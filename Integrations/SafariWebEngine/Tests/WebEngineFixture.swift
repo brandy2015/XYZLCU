@@ -122,6 +122,12 @@ final class Fixture: NSObject, WKNavigationDelegate {
             !detached.verified && extraEvents.detachedChange === 0);
         s.revoke();
         check("revoked binding refused", (await s.replace(request("notes",next,original))).code === "TARGET_NOT_AUTHORIZED");
+        const prior=s.bind(41,12);
+        const newer=s.bind(41,12);
+        check("late old document revoke preserves newer token",
+            !s.revokeTarget(prior) && s.verify(verify(next,newer)).verified);
+        check("exact document revoke refuses further reads",
+            s.revokeTarget(newer) && s.verify(verify(next,newer)).code === "TARGET_NOT_AUTHORIZED");
         let t = 0;
         const expiring = XYZLCULab.createSession(document, location, () => t);
         const expTarget = expiring.bind(2,3);t=300000;
@@ -143,7 +149,7 @@ final class Fixture: NSObject, WKNavigationDelegate {
                 }
                 let good = checks.filter { $0["ok"] as? Bool == true }.count
                 print(report)
-                self.finish(good == checks.count && checks.count == 32 ? 0 : 1,
+                self.finish(good == checks.count && checks.count == 34 ? 0 : 1,
                     "WEBKIT_FIXTURE_RESULT \(good)/\(checks.count)")
             } catch {
                 self.finish(1, "SCRIPT_FAILED: \(error.localizedDescription)")

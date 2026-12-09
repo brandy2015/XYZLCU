@@ -36,7 +36,7 @@ async function journalTransaction(mode, edit) {
 const browser = {
   runtime: {
     id:identity,onMessage:popupMessage,getURL:()=>popup,
-    getManifest:()=>({version:"0.1.6"}),
+    getManifest:()=>({version:"0.1.7"}),
     async sendNativeMessage(name,request){
       assert.equal(name,"com.xyztech.xyzlcu.weblab");
       assert.equal(request.kind,"lab-identify");assert.equal(request.version,1);
@@ -45,8 +45,8 @@ const browser = {
       if(identityMode==="unavailable")throw new Error("native unavailable");
       return {code:"LAB_NATIVE_IDENTITY",version:1,requestId:identityMode==="stale"?randomUUID():request.requestId,
         extensionId:"com.xyztech.xyzlcu.weblab.Extension",
-        manifestVersion:identityMode==="mismatch"?"0.1.0":"0.1.6",
-        nativeMarketingVersion:"1.1.6",nativeBuildVersion:"1.1.6",verified:false};
+        manifestVersion:identityMode==="mismatch"?"0.1.0":"0.1.7",
+        nativeMarketingVersion:"1.1.7",nativeBuildVersion:"1.1.7",verified:false};
     },
     connectNative(name){
       assert.equal(name,"com.xyztech.xyzlcu.weblab");
@@ -78,7 +78,7 @@ const browser = {
 };
 function loadBackground(){
   // Speed up only the explicit transport timeout in the owned mock.
-  const context=vm.createContext({browser,URL,console,crypto:{randomUUID},
+  const context=vm.createContext({browser,URL,console,crypto:{randomUUID},performance:require("node:perf_hooks").performance,
     setTimeout:(fn,ms,...args)=>setTimeout(fn,ms===15000?80:ms,...args),clearTimeout});
   for(const file of ["protocol.js","receipt-journal.js"])
     vm.runInContext(fs.readFileSync(path.join(root,file),"utf8"),context,{filename:file});

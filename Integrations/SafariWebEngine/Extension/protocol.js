@@ -20,6 +20,12 @@ globalThis.XYZLCULab = (() => {
     };
     const text = v => typeof v === "string" && v.length <= 4000 &&
         !v.includes("\u0000");
+    function validTarget(target) {
+        return keys(target, ["tabId", "windowId", "url", "documentToken"]) &&
+            Number.isSafeInteger(target.tabId) && target.tabId >= 0 &&
+            Number.isSafeInteger(target.windowId) && target.windowId >= 0 &&
+            labURL(target.url) && typeof target.documentToken === "string" && UUID.test(target.documentToken);
+    }
     function validRequest(r) {
         if (!r || typeof r !== "object") return false;
         const fields = ["version", "requestId", "operation", "target", "fieldId", "expected"];
@@ -27,10 +33,7 @@ globalThis.XYZLCULab = (() => {
         else if (r.operation !== "verifyText") return false;
         return keys(r, fields) &&
             r.version === 1 && typeof r.requestId === "string" && UUID.test(r.requestId) &&
-            keys(r.target, ["tabId", "windowId", "url", "documentToken"]) &&
-            Number.isSafeInteger(r.target.tabId) && r.target.tabId >= 0 &&
-            Number.isSafeInteger(r.target.windowId) && r.target.windowId >= 0 &&
-            labURL(r.target.url) && typeof r.target.documentToken === "string" && UUID.test(r.target.documentToken) &&
+            validTarget(r.target) &&
             typeof r.fieldId === "string" && FIELD.test(r.fieldId) &&
             text(r.expected) && (r.operation !== "replaceText" || text(r.value));
     }
@@ -77,6 +80,12 @@ globalThis.XYZLCULab = (() => {
             return target;
         }
         function revoke() { binding = null; seen.clear(); }
+        function revokeTarget(target) {
+            if (!binding || !validTarget(target) ||
+                !Object.keys(target).every(k => binding[k] === target[k])) return false;
+            revoke();
+            return true;
+        }
         const boundTo = r => !!binding && pageAllowed() && now() < binding.expires &&
             location.href === binding.url &&
             ["tabId", "windowId", "url", "documentToken"].every(k => binding[k] === r.target[k]);
@@ -162,7 +171,7 @@ globalThis.XYZLCULab = (() => {
                 return result(r, "VERIFIED_DOM_VALUE", true, true, true);
             } catch (_) { return result(r, "OUTCOME_UNCERTAIN", false, false, true); }
         }
-        return Object.freeze({bind, revoke, replace, verify});
+        return Object.freeze({bind, revoke, revokeTarget, replace, verify});
     }
-    return Object.freeze({labURL, validRequest, validReceipt, createSession, result});
+    return Object.freeze({labURL, validTarget, validRequest, validReceipt, createSession, result});
 })();

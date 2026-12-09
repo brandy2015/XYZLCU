@@ -85,7 +85,7 @@ def main():
                     print(result.stderr, end="")
                     raise SystemExit(result.returncode)
                 report = json.loads(result.stdout.splitlines()[0])
-                assert len(report["checks"]) == 32 and all(x["ok"] for x in report["checks"])
+                assert len(report["checks"]) == 34 and all(x["ok"] for x in report["checks"])
                 assert report["actualNotes"] == "Line one\n第二行 🌐\nLine three"
                 print("INDEPENDENT_WEBKIT_REPORT_VERIFIED")
             finally:

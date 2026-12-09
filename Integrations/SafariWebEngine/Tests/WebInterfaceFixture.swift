@@ -68,7 +68,7 @@ private final class InterfaceFixture: NSObject, WKNavigationDelegate, WKScriptMe
                 window.testResult=null;
                 window.testMode="normal";
                 window.browser={runtime:{
-                  getManifest:()=>({version:"0.1.6"}),
+                  getManifest:()=>({version:"0.1.7"}),
                   sendMessage:message=>{
                     testCalls.push(message.kind);
                     if(testMode==="reject")return Promise.reject(new Error("fixture rejection"));
@@ -143,10 +143,10 @@ private final class InterfaceFixture: NSObject, WKNavigationDelegate, WKScriptMe
         const text=id=>by(id).textContent;
         if(document.documentElement.lang!=="en")by("language").click();
         check("Host starts in checking state",text("state-title")==="Checking…" && by("refresh").disabled);
-        showVersion("1.1.6");
+        showVersion("1.1.7");
         show(true,true);
         check("Enabled state does not assert website access",text("state-title")==="Extension enabled" && text("state-detail").includes("separate checks"));
-        check("Version visible",text("native-version")==="Native 1.1.6");
+        check("Version visible",text("native-version")==="Native 1.1.7");
         show(false,true);
         check("Disabled state distinct",text("state-title")==="Extension disabled");
         show(null,true);
@@ -182,7 +182,7 @@ private final class InterfaceFixture: NSObject, WKNavigationDelegate, WKScriptMe
         const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
         check("No automatic native request",testCalls.length===0);
         check("Five original action labels preserved",["Bind this lab tab","Revoke","Read status","Check native version","Connect diagnostic port"].every(label=>[...document.querySelectorAll("button")].some(b=>b.textContent===label)));
-        check("Manifest version displayed",text("version")==="0.1.6");
+        check("Manifest version displayed",text("version")==="0.1.7");
         testResult={code:"PORT_OBJECT_CREATED",deliveryVerified:false};
         by("connect").click();by("connect").click();by("bind").click();
         check("In-flight actions disabled",by("actions").getAttribute("aria-busy")==="true" && [...document.querySelectorAll("button")].every(b=>b.disabled));
@@ -213,8 +213,14 @@ private final class InterfaceFixture: NSObject, WKNavigationDelegate, WKScriptMe
         check("Full UUID and target available in JSON",JSON.stringify(JSON.parse(text("result")))===JSON.stringify(testResult));
         testMode="reject";by("identify").click();await wait(30);
         check("Rejected operation resets old summary",text("result-kind")==="Unavailable" && text("connection")==="Not checked" && !by("status").disabled);
+        testMode="normal";
+        testResult={revoked:true,documentRevocation:"UNCONFIRMED"};
+        by("revoke").click();await wait(65);
+        check("Unconfirmed document revocation distinguished from local release",
+            text("notice").includes("document revocation unconfirmed"));
+        const revokeCalls=testCalls.filter(x=>x==="lab-revoke").length;
         testMode="pending";by("revoke").click();await wait(110);
-        check("Timed out operation is not retried",testCalls.filter(x=>x==="lab-revoke").length===1 && text("result-kind")==="Unavailable" && !by("status").disabled);
+        check("Timed out operation is not retried",testCalls.filter(x=>x==="lab-revoke").length===revokeCalls+1 && text("result-kind")==="Unavailable" && !by("status").disabled);
         testMode="normal";by("status").click();await wait(65);
         check("Color scheme follows the view",matchMedia("(prefers-color-scheme: dark)").matches===dark);
         check("Responsive content has no horizontal overflow",document.documentElement.scrollWidth<=innerWidth+1);
