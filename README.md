@@ -6,22 +6,22 @@ XYZLCU lets a terminal or a Model Context Protocol (MCP) client read and operate
 
 ## Project status · 2026-12-09
 
-Updated 2026-12-09: main integrates core UI candidate RC8 and independent Safari Lab UI candidate 0.1.5; earlier 0.1.4 live evidence remains historical. RC7 is the current published opt-in pre-release; stable 0.14.1 remains recommended. See the [unified candidate index](docs/RELEASE_CANDIDATES.md) and [integration evidence](docs/validation/MAIN_INTEGRATION_20261208.md).
+Updated 2026-12-09: the integrated RC9 / independent Lab 0.1.10 combines the M6-2, M6-1 and M4 work; MBP historical branches are already ancestors. Stable 0.14.1 remains recommended. [Unified validation](docs/validation/UNIFIED_RC9_20261209.md).
 
 | Channel | Version | Status |
 | --- | --- | --- |
-| Main integration baseline | 0.14.2-rc.8 | UI-only source candidate; 181 XCTest, 20 native focus checks, universal Release; not published; stable gates outstanding |
-| M4 local AX verification branch | RC8 source + unpublished patch | 187 XCTest, arm64 Release build, native text 8/8 and deep search 9/9 in Debug and Release; both WebKit multiline gates still fail; no installation |
-| M4 local Safari Lab receipt candidate | Lab 0.1.6 / native 1.1.6 | Unsigned build; routing 40/40, journal policy 9/9, real disposable WebKit journal/reload 15/15, existing WebKit 32/32, packaged UI 72/72; live Safari extension-origin lifecycle unverified |
-| M4 local Safari Lab binding candidate | Lab 0.1.7 / native 1.1.7 | 9/9 binding lifecycle, 34/34 actual owned WebKit, 74/74 packaged UI; unsigned build, not installed |
+| Main integration baseline | 0.14.2-rc.9 | Unified UI, native AX diagnostics/readback and scheduler; universal build and isolated installation passed; opt-in pre-release release scope |
+| Historical M4 AX verification branch | RC8 source + unpublished patch | 187 XCTest, arm64 Release build, native text 8/8 and deep search 9/9 in Debug and Release; both WebKit multiline gates still fail; no installation |
+| Historical M4 Safari Lab receipt candidate | Lab 0.1.6 / native 1.1.6 | Unsigned build; routing 40/40, journal policy 9/9, real disposable WebKit journal/reload 15/15, existing WebKit 32/32, packaged UI 72/72; live Safari extension-origin lifecycle unverified |
+| Historical M4 Safari Lab binding candidate | Lab 0.1.7 / native 1.1.7 | 9/9 binding lifecycle, 34/34 actual owned WebKit, 74/74 packaged UI; unsigned build, not installed |
 | [Stable release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.1) | 0.14.1 | Universal Release and upgrade checks passed; see release acceptance for scope |
-| [Current pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.7) | 0.14.2-rc.7 | Published 2026-12-09; downloaded archive verified; scheduler checkpoint hardening, not a Safari multiline fix |
+| [Previous pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.7) | 0.14.2-rc.7 | Published 2026-12-09; downloaded archive verified; scheduler checkpoint hardening, not a Safari multiline fix |
 | [Historical pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.6) | 0.14.2-rc.6 | Published 2026-12-09; downloaded universal package, signatures and isolated installer regression verified |
 | [Historical pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.5) | 0.14.2-rc.5 | Published 2026-12-09; universal archive checksum and signatures verified; Safari multiline acceptance failed |
 | [Previous pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.4) | 0.14.2-rc.4 | Historical universal build and 400 mixed AX tasks; launchd AX and extended soak outstanding |
 | Independent Safari Lab | 0.1.4 / native 1.1.4 | Signed development build; 31 routing, 32 WebKit, 8 state checks; real visible-tab write/readback passed; hidden-tab page mutation/isolation passed, extension receipt/readback outstanding |
 | Independent UI candidate | Lab 0.1.5 / native 1.1.5 | Unsigned build; 64 actual WebKit interface checks; live Safari 0.1.5 unverified |
-| Platform | macOS 13+ | Universal arm64/x86_64 build; tested on Apple silicon, not Intel hardware |
+| Current independent Lab | 0.1.10 / native 1.1.10 | Integrated unsigned build; 74 UI, 48 routing, 43 contract and 20 delivery-policy checks; real Safari pending |\n| Platform | macOS 13+ | Universal arm64/x86_64 build; Apple silicon tested; Intel hardware not tested |
 
 2026-12-09 local M4 AX verification: distinguish unknown/foreign PID and unproven window association without relaxing scope; exact UTF-16 comparison, no-op and bounded stable named text readback. Native acceptance passes; actual WebKit multiline still fails on both routes. [Evidence](docs/validation/M4_AX_VERIFICATION_20261209.md).
 

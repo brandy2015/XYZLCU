@@ -13,8 +13,9 @@
 | 0.14.2-rc.4 | Published pre-release; ancestor of main | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.4), [acceptance](validation/RELEASE_0.14.2_RC4.md), [mixed checks](validation/RELEASE_0.14.2_RC4_MIXED.md) |
 | 0.14.2-rc.5 | Historical published pre-release; ancestor of main | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.5), source ef7205c5b4e4c285f088802f4fc0c6d583182ab1, [integration](validation/MAIN_INTEGRATION_20261208.md), [AX regression](validation/BACKGROUND_WEB_TEXT_RC5_20261209.md) |
 | 0.14.2-rc.6 | Historical published pre-release; ancestor of main | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.6), source d60faa48b84a6c496349414b9abfebe1b1d3b8b8, [source acceptance](validation/RELEASE_0.14.2_RC6.md), [distribution verification](validation/RELEASE_0.14.2_RC6_DISTRIBUTION.md) |
-| 0.14.2-rc.7 | Current published pre-release; ancestor of main | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.7), [scheduler acceptance](validation/RELEASE_0.14.2_RC7.md); published 2026-12-09T09:04:01Z; source 82a6e76, downloaded archive verified |
-| 0.14.2-rc.8 | Current integrated UI source candidate, not published | [UI acceptance](validation/UI_REFRESH_20261209.md), [candidate notes](RELEASE_NOTES_0.14.2_RC8.md); 181 XCTest, 20 actual native focus checks and universal Release |
+| 0.14.2-rc.7 | Previous published pre-release; ancestor of main | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.7), [scheduler acceptance](validation/RELEASE_0.14.2_RC7.md); published 2026-12-09T09:04:01Z; source 82a6e76, downloaded archive verified |
+| 0.14.2-rc.8 | Historical integrated UI source candidate, not published | [UI acceptance](validation/UI_REFRESH_20261209.md), [candidate notes](RELEASE_NOTES_0.14.2_RC8.md); 181 XCTest, 20 actual native focus checks and universal Release |
+| 0.14.2-rc.9 | Unified opt-in pre-release candidate | [Integrated acceptance](validation/UNIFIED_RC9_20261209.md); [notes](RELEASE_NOTES_0.14.2_RC9.md); universal build and isolated install passed |
 
 RC5 was published at 2026-12-09T04:55:57Z. The audited main baseline 41da2a8f99dd791f9d1aec690882cc9ce804efbe includes the tagged core and subsequent Lab commits. At that historical baseline, core Sources, Package.swift, Tests, build.sh and scripts/install_pair.py matched the RC5 tag. The RC6 baseline was separately versioned and published at 2026-12-09T06:02:34Z. The RC5 and RC6 archives and tags are unchanged. Do not relabel the existing release artifact as a later main build.
 
@@ -36,6 +37,7 @@ M4 local scoped press capability patch: 192 XCTest, native Debug/Release 9/9 eac
 | 0.1.7 / native 1.1.7 | Local M4 unsigned binding lifecycle candidate | [Actual validation](validation/SAFARI_WEB_ENGINE_0.1.7_M4_BINDING_20261209.md); 9/9 binding, 34/34 owned DOM, 74/74 UI; live Safari pending |
 | 0.1.8 / native 1.1.8 | Local M4 unsigned native contract candidate | [Actual validation](validation/SAFARI_WEB_ENGINE_0.1.8_M4_NATIVE_CONTRACT_20261209.md); 43/43 contract, 224 aggregate checks; live Safari pending |
 | 0.1.9 / native 1.1.9 | Local M4 optional native receipt mirror candidate; default unsigned; explicit signed Debug mirror built | [254 checks](validation/SAFARI_WEB_ENGINE_0.1.9_M4_RECEIPT_MIRROR_20261209.md), [signed host group access](validation/SAFARI_WEB_ENGINE_0.1.9_M4_SIGNED_MIRROR_20261209.md); 2 registered versions; live identity/binding and extension publication pending |
+| 0.1.10 / native 1.1.10 | Unified unsigned candidate | [Integrated validation](validation/UNIFIED_RC9_20261209.md); live Safari pending |
 
 The Lab is opt-in and limited to explicitly authorized owned loopback fixtures. It is not bundled with the RC5 CLI release ZIP. A signed development build, a state query, and a live browser transaction are separate evidence. Existing production-site and permission boundaries remain unchanged.
 
