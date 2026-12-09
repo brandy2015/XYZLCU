@@ -21,7 +21,8 @@ Updated 2026-12-09: the integrated RC9 / independent Lab 0.1.10 combines the M6-
 | [Previous pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.4) | 0.14.2-rc.4 | Historical universal build and 400 mixed AX tasks; launchd AX and extended soak outstanding |
 | Independent Safari Lab | 0.1.4 / native 1.1.4 | Signed development build; 31 routing, 32 WebKit, 8 state checks; real visible-tab write/readback passed; hidden-tab page mutation/isolation passed, extension receipt/readback outstanding |
 | Independent UI candidate | Lab 0.1.5 / native 1.1.5 | Unsigned build; 64 actual WebKit interface checks; live Safari 0.1.5 unverified |
-| Current independent Lab | 0.1.10 / native 1.1.10 | Integrated unsigned build; 74 UI, 48 routing, 43 contract and 20 delivery-policy checks; real Safari pending |\n| Platform | macOS 13+ | Universal arm64/x86_64 build; Apple silicon tested; Intel hardware not tested |
+| Current independent Lab | 0.1.10 / native 1.1.10 | Integrated unsigned build; 74 UI, 48 routing, 43 contract and 20 delivery-policy checks; real Safari pending |
+| Platform | macOS 13+ | Universal arm64/x86_64 build; Apple silicon tested; Intel hardware not tested |
 
 2026-12-09 local M4 AX verification: distinguish unknown/foreign PID and unproven window association without relaxing scope; exact UTF-16 comparison, no-op and bounded stable named text readback. Native acceptance passes; actual WebKit multiline still fails on both routes. [Evidence](docs/validation/M4_AX_VERIFICATION_20261209.md).
 
