@@ -11,6 +11,8 @@
 
 - Live M6-1 follow-up: identity exchange and browser session storage availability confirmed; diagnostic port created, single UUID probe uncertain and absent from independent receipt readback. No text dispatch or production acceptance.
 
+- Host-only diagnostic revision: shared Swift 6 single-dispatch lifecycle, precise failure stage, sanitized NSError metadata, monotonic deadline and compatible exit status. 20/20 new policy tests and 84/84 existing checks passed; signed build retained every extension byte. Xcode re-registered the extension, now disabled; actual diagnostic correctly refused before dispatch. No new release or live callback acceptance.
+
 ## Stable release readiness review — 2026-12-09 (documentation and verification; no new release)
 
 - Re-downloaded published RC7, matched GitHub asset digests, verified manifest, exact source files, both architectures and strict ad-hoc signatures; all ten malformed archive cases rejected. Main CLI sources still match the RC7 tag.
