@@ -5,12 +5,44 @@
     let latest = null;
     let busy = false;
     let bindingBusy = false;
+    const nativeID = "com.xyztech.xyzlcu.weblab";
+    async function identifyNative() {
+        const version = browser.runtime.getManifest().version;
+        if (typeof version !== "string" ||
+            !/^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)$/.test(version)) {
+            return {code:"NATIVE_IDENTITY_UNAVAILABLE"};
+        }
+        const [major, minor, patch] = version.split(".").map(Number);
+        if (major >= 9999) return {code:"NATIVE_IDENTITY_UNAVAILABLE"};
+        const expectedNative = `${major + 1}.${minor}.${patch}`;
+        const requestId = crypto.randomUUID();
+        let timer;
+        try {
+            const receipt = await Promise.race([
+                browser.runtime.sendNativeMessage(nativeID,{kind:"lab-identify",version:1,requestId}),
+                new Promise((_,reject) => { timer=setTimeout(() => reject(new Error("identity timeout")),5000); })
+            ]);
+            if (!receipt || receipt.code !== "LAB_NATIVE_IDENTITY" || receipt.version !== 1 ||
+                receipt.requestId !== requestId || receipt.extensionId !== nativeID + ".Extension" ||
+                receipt.manifestVersion !== version || receipt.nativeMarketingVersion !== expectedNative ||
+                receipt.nativeBuildVersion !== expectedNative || receipt.verified !== false) {
+                return {code:"NATIVE_IDENTITY_MISMATCH",browserManifestVersion:version};
+            }
+            return {code:"NATIVE_IDENTITY_MATCH",browserManifestVersion:version,nativeVersion:expectedNative};
+        } catch (_) {
+            return {code:"NATIVE_IDENTITY_UNAVAILABLE",browserManifestVersion:version};
+        } finally { clearTimeout(timer); }
+    }
     // A toolbar interaction authorizes exactly one existing lab document.
     browser.runtime.onMessage.addListener((message, sender, reply) => {
         const popup = browser.runtime.getURL("popup.html");
         if (sender.id !== browser.runtime.id || sender.url !== popup || sender.tab || !message) return false;
         (async () => {
             if (message.kind === "lab-status") return {receipt: latest, target: Array.from(bound.values())[0] || null, nativeConnected: port !== null};
+            if (message.kind === "lab-identify") {
+                if (bindingBusy || busy) return {code:"BINDING_BUSY"};
+                return await identifyNative();
+            }
             if (message.kind === "lab-revoke") {
                 if (bindingBusy) return {code:"BINDING_BUSY"};
                 const old = Array.from(bound.values());
@@ -27,6 +59,12 @@
                 const tabs = await browser.tabs.query({active:true,currentWindow:true});
                 if (tabs.length !== 1 || !XYZLCULab.labURL(tabs[0].url)) return {code:"NOT_A_LAB_TAB"};
                 const tab = tabs[0];
+                const nativeIdentity = await identifyNative();
+                if (nativeIdentity.code !== "NATIVE_IDENTITY_MATCH") return nativeIdentity;
+                const live = await browser.tabs.get(tab.id);
+                if (live.id !== tab.id || live.url !== tab.url || live.windowId !== tab.windowId) {
+                    return {code:"TARGET_CHANGED"};
+                }
                 const target = await browser.tabs.sendMessage(tab.id, {kind:"lab-bind",tabId:tab.id,windowId:tab.windowId}, {frameId:0});
                 if (!target || target.url !== tab.url || target.tabId !== tab.id || target.windowId !== tab.windowId) return {code:"BINDING_REFUSED"};
                 bound.set(tab.id,target);
@@ -43,7 +81,7 @@
                         });
                     } catch (_) { port = null; bound.clear(); return {code:"NATIVE_PORT_UNAVAILABLE"}; }
                 }
-                return {target, nativeConnected:port !== null};
+                return {target, nativeConnected:port !== null, nativeIdentity};
             } finally { bindingBusy = false; }
         })().then(reply, () => reply({code:"POPUP_OPERATION_FAILED"}));
         return true;

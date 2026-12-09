@@ -14,10 +14,21 @@ const popupMessage = listener(), removed = listener(), updated = listener();
 let active = {id:42,windowId:9,url};
 let live = {...active};
 let pausedGet = null;
-let ports = [], writes = [], reads = [], queryCount=0;
+let ports = [], writes = [], reads = [], queryCount=0, identityCalls=0, identityMode="match";
 const browser = {
   runtime: {
     id:identity,onMessage:popupMessage,getURL:()=>popup,
+    getManifest:()=>({version:"0.1.3"}),
+    async sendNativeMessage(name,request){
+      assert.equal(name,"com.xyztech.xyzlcu.weblab");
+      assert.equal(request.kind,"lab-identify");assert.equal(request.version,1);
+      identityCalls++;
+      if(identityMode==="unavailable")throw new Error("native unavailable");
+      return {code:"LAB_NATIVE_IDENTITY",version:1,requestId:identityMode==="stale"?randomUUID():request.requestId,
+        extensionId:"com.xyztech.xyzlcu.weblab.Extension",
+        manifestVersion:identityMode==="mismatch"?"0.1.0":"0.1.3",
+        nativeMarketingVersion:"1.1.3",nativeBuildVersion:"1.1.3",verified:false};
+    },
     connectNative(name){
       assert.equal(name,"com.xyztech.xyzlcu.weblab");
       const port={onMessage:listener(),onDisconnect:listener()};
@@ -43,7 +54,7 @@ const browser = {
     }
   }
 };
-const context = vm.createContext({browser,URL,console});
+const context = vm.createContext({browser,URL,console,crypto:{randomUUID},setTimeout,clearTimeout});
 for(const file of ["protocol.js","background.js"]){
   vm.runInContext(fs.readFileSync(path.join(root,file),"utf8"),context,{filename:file});
 }
@@ -69,6 +80,23 @@ function check(name){count++;console.log("PASS",name);}
   assert.equal((await send("lab-bind")).code,"NOT_A_LAB_TAB");assert.equal(ports.length,0);
   check("nonlab origin refused");
   active={id:42,windowId:9,url};
+  assert.equal((await send("lab-identify")).code,"NATIVE_IDENTITY_MATCH");
+  assert.equal(ports.length,0);check("read-only version probe does not bind or open a port");
+  identityMode="mismatch";
+  assert.equal((await send("lab-bind")).code,"NATIVE_IDENTITY_MISMATCH");
+  assert.equal(ports.length,0);assert.equal((await send("lab-status")).target,null);
+  check("old native manifest cannot authorize a new binding");
+  identityMode="stale";
+  assert.equal((await send("lab-bind")).code,"NATIVE_IDENTITY_MISMATCH");
+  assert.equal(ports.length,0);check("unmatched native identity nonce refused");
+  identityMode="unavailable";
+  assert.equal((await send("lab-bind")).code,"NATIVE_IDENTITY_UNAVAILABLE");
+  assert.equal(ports.length,0);check("unavailable native identity refuses binding");
+  identityMode="match";
+  live={id:42,windowId:10,url};
+  assert.equal((await send("lab-bind")).code,"TARGET_CHANGED");
+  assert.equal(ports.length,0);check("changed target during identity check refuses binding");
+  live={...active};
   const binding=await send("lab-bind");
   assert.deepEqual(binding.target,target);assert.equal(binding.nativeConnected,true);check("explicit lab document binding");
   assert.equal((await send("lab-bind")).code,"REVOKE_EXISTING_BINDING_FIRST");check("second binding refused");
@@ -120,6 +148,6 @@ function check(name){count++;console.log("PASS",name);}
   removed.callback(42);await native(request());
   assert.equal((await receipt()).code,"TARGET_NOT_AUTHORIZED");assert.equal(writes.length,1);
   check("closed tab cannot receive command");
-  assert.equal(count,16);
-  console.log("BACKGROUND_ROUTING_RESULT",count+"/16");
+  assert.equal(count,21);
+  console.log("BACKGROUND_ROUTING_RESULT",count+"/21");
 })().catch(error=>{console.error(error);process.exitCode=1;});

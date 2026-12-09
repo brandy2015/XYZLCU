@@ -17,6 +17,7 @@ mkdir -m 700 "$dest"
 xcrun safari-web-extension-packager "$PWD/Extension" --project-location "$dest" --app-name XYZLCUWebLab --bundle-identifier com.xyztech.xyzlcu.weblab --swift --macos-only --no-open --no-prompt
 project="$dest/XYZLCUWebLab"
 cp Native/AppDelegate.swift "$project/XYZLCUWebLab/AppDelegate.swift"
+cp Native/SafariStateReadPolicy.swift "$project/XYZLCUWebLab/SafariStateReadPolicy.swift"
 cp Native/SafariWebExtensionHandler.swift "$project/XYZLCUWebLab Extension/SafariWebExtensionHandler.swift"
 cp Native/ViewController.swift "$project/XYZLCUWebLab/ViewController.swift"
 # Shared approved brand resources; current checkpoint has only native small
@@ -60,6 +61,11 @@ if s.count(old) == 1:
     s = s.replace(old, new, 1)
 elif s.count(new) != 1:
     raise SystemExit("Unexpected host target bundle identifier")
+entry = '{ "path": "AppDelegate.swift", "target-membership": [ "XYZLCUWebLab/compile-sources" ] },'
+extra = '{ "path": "SafariStateReadPolicy.swift", "target-membership": [ "XYZLCUWebLab/compile-sources" ] },'
+if s.count(entry) != 1 or extra in s:
+    raise SystemExit("Unexpected generated host source membership")
+s = s.replace(entry, entry + "\n        " + extra, 1)
 p.write_text(s)
 PYFIX
 # Do not intentionally change extension elections or website permissions.

@@ -1,5 +1,10 @@
 # Changelog
 
+## Safari Web Engine Lab 0.1.3 (unreleased)
+
+- Add bounded read-only retry for SFErrorNoExtensionFound and fresh browser-to-native bundle-version challenge before explicit loopback binding.
+- Policy 8/8, routing 21/21, hidden WebKit 27/27, signed native 1.1.3 rebuild passed. Live state 7/12 enabled, 5 unknown; duplicate registration and live transport remain unresolved. No production access or mutation replay.
+
 ## Safari Web Engine Lab 0.1.2 (unreleased)
 
 - Derive and verify native bundle versions from manifest; expose read-only Safari state error domain/code and actual host version.
