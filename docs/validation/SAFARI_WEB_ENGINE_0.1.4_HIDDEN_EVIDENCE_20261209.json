@@ -1,0 +1,74 @@
+{
+  "schema": 1,
+  "manifestVersion": "0.1.4",
+  "nativeVersion": "1.1.4",
+  "runtimeSourceCommit": "a1ec405ae0a8c469ff1e063dc19776138e4586d2",
+  "fixtureSourceCommit": "9f675467f306d5353cc28b5477c80126593c79ea",
+  "scope": "user-authorized owned loopback only",
+  "sameNativeWindowObserved": true,
+  "syntheticText": "第一行\n\n  English 👨‍👩‍👧‍👦\n日本語\n",
+  "requestId": "d2a50256-f96f-4d6c-87c7-f7f4ab879810",
+  "nativeCallback": {
+    "code": "DELIVERY_CALLBACK_ONLY",
+    "verified": false
+  },
+  "before": {
+    "code": "PAIR_PAGE_EVIDENCE_BEFORE",
+    "target": {
+      "change": 0,
+      "exact": false,
+      "initial": true,
+      "input": 0,
+      "instance": "f6aa9275-2606-48ec-afe3-21e612f37c45",
+      "seq": 2,
+      "trusted": 0,
+      "visibility": "hidden"
+    },
+    "decoy": {
+      "change": 0,
+      "exact": false,
+      "initial": true,
+      "input": 0,
+      "instance": "6108f216-9ecd-4bea-a2f1-7af1ab7dbf5c",
+      "seq": 1,
+      "trusted": 0,
+      "visibility": "visible"
+    },
+    "scope": "Page evidence only. Independently verify native receipts and foreground state."
+  },
+  "after": {
+    "code": "PAIR_PAGE_EVIDENCE_AFTER",
+    "target": {
+      "change": 1,
+      "exact": true,
+      "initial": false,
+      "input": 1,
+      "instance": "f6aa9275-2606-48ec-afe3-21e612f37c45",
+      "seq": 4,
+      "trusted": 0,
+      "visibility": "hidden"
+    },
+    "decoy": {
+      "change": 0,
+      "exact": false,
+      "initial": true,
+      "input": 0,
+      "instance": "6108f216-9ecd-4bea-a2f1-7af1ab7dbf5c",
+      "seq": 1,
+      "trusted": 0,
+      "visibility": "visible"
+    },
+    "scope": "Page evidence only. Independently verify native receipts and foreground state."
+  },
+  "statusAfterWrite": {
+    "receipt": null,
+    "target": null,
+    "nativeConnected": false
+  },
+  "writePageEvidencePassed": true,
+  "extensionReceiptVerified": false,
+  "separateVerifyRequestDispatched": false,
+  "foregroundAndPointerUnchangedDuringVerifiedSetupAndStatusActions": true,
+  "focusReservationsReleased": true,
+  "fixtureStopped": true
+}
