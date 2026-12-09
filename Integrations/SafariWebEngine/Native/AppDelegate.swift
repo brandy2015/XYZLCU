@@ -7,7 +7,7 @@ struct LabMain {
     static func main() {
         let args = CommandLine.arguments
         guard args.count > 1,
-              ["--xyzlcu-lab-command", "--xyzlcu-lab-status", "--xyzlcu-lab-open-settings", "--xyzlcu-lab-probe"].contains(args[1]) else {
+              ["--xyzlcu-lab-command", "--xyzlcu-lab-validate", "--xyzlcu-lab-status", "--xyzlcu-lab-open-settings", "--xyzlcu-lab-probe"].contains(args[1]) else {
             _ = NSApplicationMain(CommandLine.argc, CommandLine.unsafeArgv)
             return
         }
@@ -32,6 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var finished = false
 
     private var commandMode = false
+    private var requestDispatchAttempted = false
 
     func runCommand(_ args: [String]) {
         commandMode = true
@@ -96,46 +97,51 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return
         }
-        guard args.count == 3, args[2].utf8.count <= 48_000,
-              let data = Data(base64Encoded: args[2]), data.count <= 24_000,
-              let requestJSON = String(data: data, encoding: .utf8),
-              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              object["version"] as? Int == 1,
-              let operation = object["operation"] as? String,
-              ["replaceText", "verifyText"].contains(operation),
-              (operation == "replaceText" || object["value"] == nil),
-              let target = object["target"] as? [String: Any],
-              let urlText = target["url"] as? String, let url = URLComponents(string: urlText),
-              url.scheme == "http", url.host == "127.0.0.1", url.user == nil, url.password == nil,
-              url.query == nil, url.fragment == nil, let port = url.port, (1024...65535).contains(port),
-              url.path.range(of: "^/xyzlcu-lab/[a-f0-9]{32}/index\\.html$", options: .regularExpression) != nil else {
+        guard args.count == 3, let request = LabNativeRequest.parse(base64: args[2]) else {
             finish("INVALID_LAB_REQUEST")
             return
         }
-        // Explicit command from the containing application; no private API
-        // or Safari activation request. Callback acknowledges delivery only.
+        if args[1] == "--xyzlcu-lab-validate" {
+            finishRequest(request, outcome: .validated)
+            return
+        }
+        // A successful syntax check is not document authority. The existing
+        // port, binding, origin and document checks in Safari are still required.
         Task { @MainActor [weak self] in
             guard let self else { return }
             let outcome = await self.readExtensionState()
             guard !self.finished else { return }
             guard outcome.enabled == true else {
-                self.finish("EXTENSION_DISABLED_OR_UNAVAILABLE")
+                self.finishRequest(request, outcome: .extensionUnavailable)
                 return
             }
-            // Discovery may have been repeated; message dispatch is not.
-            let messageName = operation == "verifyText" ? "xyzlcu.lab.verify.v1" : "xyzlcu.lab.replace.v1"
-            SFSafariApplication.dispatchMessage(withName: messageName,
+            self.requestDispatchAttempted = true
+            SFSafariApplication.dispatchMessage(withName: request.operation.messageName,
                 toExtensionWithIdentifier: self.extensionID,
-                userInfo: ["requestJSON": requestJSON]) { @Sendable [weak self] error in
-                    let code = error == nil ? "DELIVERY_CALLBACK_ONLY" : "DELIVERY_OUTCOME_UNCERTAIN"
-                    DispatchQueue.main.async {
-                        self?.finish(code)
-                    }
+                userInfo: ["requestJSON": request.json]) { @Sendable [weak self] error in
+                    let outcome: LabNativeRequest.Outcome = error == nil ? .callbackOnly : .callbackError
+                    DispatchQueue.main.async { self?.finishRequest(request, outcome: outcome) }
                 }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
-            self?.finish("DELIVERY_OUTCOME_UNCERTAIN")
+            guard let self else { return }
+            let attempted = self.requestDispatchAttempted
+            self.finishRequest(request, outcome: attempted ? .deliveryTimeout : .discoveryTimeout)
         }
+    }
+
+    private func finishRequest(_ request: LabNativeRequest, outcome: LabNativeRequest.Outcome) {
+        guard !finished else { return }
+        let receipt = request.receipt(outcome)
+        guard let data = try? JSONSerialization.data(withJSONObject: receipt, options: [.sortedKeys]),
+              let json = String(data: data, encoding: .utf8) else {
+            finish("RECEIPT_ENCODING_FAILED")
+            return
+        }
+        finished = true
+        print(json)
+        fflush(stdout)
+        exit(outcome.success ? 0 : 1)
     }
 
     private func readExtensionState() async -> SafariStateReadPolicy.Outcome {

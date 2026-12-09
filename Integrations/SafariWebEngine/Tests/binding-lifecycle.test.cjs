@@ -20,12 +20,12 @@ function fixture(){
     const browser={
         runtime:{
             id:identity,onMessage,getURL:()=>popup,
-            getManifest:()=>({version:"0.1.7"}),
+            getManifest:()=>({version:"0.1.8"}),
             async sendNativeMessage(_,r){
                 if(lateIdentity)now=8001;
                 return {code:"LAB_NATIVE_IDENTITY",version:1,requestId:r.requestId,
-                    extensionId:"com.xyztech.xyzlcu.weblab.Extension",manifestVersion:"0.1.7",
-                    nativeMarketingVersion:"1.1.7",nativeBuildVersion:"1.1.7",verified:false};
+                    extensionId:"com.xyztech.xyzlcu.weblab.Extension",manifestVersion:"0.1.8",
+                    nativeMarketingVersion:"1.1.8",nativeBuildVersion:"1.1.8",verified:false};
             },
             connectNative(){portCalls++;return {onMessage:listener(),onDisconnect:listener()};}
         },

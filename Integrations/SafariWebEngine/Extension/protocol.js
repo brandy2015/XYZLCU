@@ -2,8 +2,8 @@
 // Shared by the isolated content script, background and owned lab fixture.
 // No remote code, arbitrary selectors, credentials, file input, click or submit.
 globalThis.XYZLCULab = (() => {
-    const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    const FIELD = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
+    const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?![\s\S])/i;
+    const FIELD = /^[A-Za-z][A-Za-z0-9_-]{0,63}$(?![\s\S])/;
     const keys = (o, names) => o !== null && typeof o === "object" &&
         !Array.isArray(o) && Object.keys(o).length === names.length &&
         names.every(k => Object.prototype.hasOwnProperty.call(o, k));
@@ -18,8 +18,19 @@ globalThis.XYZLCULab = (() => {
                 u.href === value;
         } catch (_) { return false; }
     };
-    const text = v => typeof v === "string" && v.length <= 4000 &&
-        !v.includes("\u0000");
+    function text(v) {
+        if (typeof v !== "string" || v.length > 4000 || v.includes("\u0000")) return false;
+        // Both native Foundation and JavaScript must agree on valid Unicode.
+        for (let i = 0; i < v.length; i++) {
+            const unit = v.charCodeAt(i);
+            if (unit >= 0xD800 && unit <= 0xDBFF) {
+                if (++i >= v.length) return false;
+                const low = v.charCodeAt(i);
+                if (low < 0xDC00 || low > 0xDFFF) return false;
+            } else if (unit >= 0xDC00 && unit <= 0xDFFF) return false;
+        }
+        return true;
+    }
     function validTarget(target) {
         return keys(target, ["tabId", "windowId", "url", "documentToken"]) &&
             Number.isSafeInteger(target.tabId) && target.tabId >= 0 &&
