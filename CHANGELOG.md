@@ -1,5 +1,10 @@
 # Changelog
 
+## Safari Lab 0.1.8 — local M4 native contract candidate (unpublished)
+
+- Exact native request schema and bounded Unicode validation, normalized validated payload and read-only validation command. Typed correlated transport receipts distinguish pre-dispatch refusal and uncertain delivery; never claim DOM success.
+- 224 aggregate contract/routing/policy/owned WebKit/UI checks passed; independent unsigned Swift 6 arm64 build and actual validation-only CLI passed. No permission change, installation or live Safari write. [Evidence](docs/validation/SAFARI_WEB_ENGINE_0.1.8_M4_NATIVE_CONTRACT_20261209.md).
+
 
 ## Local M4 scoped AXPress capability candidate — 2026-12-09
 

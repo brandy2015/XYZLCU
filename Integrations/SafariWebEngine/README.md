@@ -118,6 +118,12 @@ Run `node Integrations/SafariWebEngine/Tests/binding-lifecycle.test.cjs`. The pr
 
 M4 0.1.7 follow-up: existing Apple Development signed build registered successfully after correcting a certificate display-name/team-ID mismatch; official Safari readback verified enabled=true after explicit user action. No valid live document binding receipt or mutation verified. The actual named background Safari toolbar capability sample lacked AXPress; do not attempt another route after refusal. See [M4 live diagnostic](../../docs/validation/M4_AX_PRESS_CAPABILITY_20261209.md).
 
+## Local M4 native request contract candidate 0.1.8
+
+Use `--xyzlcu-lab-validate BASE64` with a synthetic fixture request to check the native schema without querying Safari or dispatching a message. The normalized validated request is used by the existing explicit command path. Correlated native receipts report discovery/transport stage only; `verified` and `bindingVerified` remain false. A browser receipt and independent page evidence are separate. Existing loopback scope and permissions remain unchanged.
+
+Cross-runtime test: `python3 Integrations/SafariWebEngine/Tests/native-request-contract-checks.py`. Actual unsigned isolated build and 224 aggregate checks passed. Not installed or tested on live Safari. [Evidence](../../docs/validation/SAFARI_WEB_ENGINE_0.1.8_M4_NATIVE_CONTRACT_20261209.md).
+
 ## Signed development build and state checks
 
 Build with an existing local development identity only, without provisioning updates:
