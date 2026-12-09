@@ -18,10 +18,25 @@ let pausedWrite = null;
 let rejectWrite = false;
 let pausedIdentity = null;
 let ports = [], writes = [], reads = [], queryCount=0, identityCalls=0, identityMode="match";
+let journalMode="normal", malformedReceipt=false, pausedPrepare=null;
+const persisted = new Map();
+const copy = value=>JSON.parse(JSON.stringify(value));
+async function journalTransaction(mode, edit) {
+  if(journalMode==="read-failure" && mode==="readonly")throw new Error("read failure");
+  const plan=edit([...persisted.values()].map(copy));
+  if(plan.put && plan.put.receipt===null){
+    if(journalMode==="prepare-failure")throw new Error("prepare failed");
+    if(pausedPrepare)await pausedPrepare;
+  }
+  if(plan.put && plan.put.receipt!==null && journalMode==="complete-failure")throw new Error("completion failed");
+  if(plan.remove!==undefined)persisted.delete(plan.remove);
+  if(plan.put!==undefined)persisted.set(plan.put.requestId,copy(plan.put));
+  return copy(plan.value);
+}
 const browser = {
   runtime: {
     id:identity,onMessage:popupMessage,getURL:()=>popup,
-    getManifest:()=>({version:"0.1.5"}),
+    getManifest:()=>({version:"0.1.6"}),
     async sendNativeMessage(name,request){
       assert.equal(name,"com.xyztech.xyzlcu.weblab");
       assert.equal(request.kind,"lab-identify");assert.equal(request.version,1);
@@ -30,8 +45,8 @@ const browser = {
       if(identityMode==="unavailable")throw new Error("native unavailable");
       return {code:"LAB_NATIVE_IDENTITY",version:1,requestId:identityMode==="stale"?randomUUID():request.requestId,
         extensionId:"com.xyztech.xyzlcu.weblab.Extension",
-        manifestVersion:identityMode==="mismatch"?"0.1.0":"0.1.5",
-        nativeMarketingVersion:"1.1.5",nativeBuildVersion:"1.1.5",verified:false};
+        manifestVersion:identityMode==="mismatch"?"0.1.0":"0.1.6",
+        nativeMarketingVersion:"1.1.6",nativeBuildVersion:"1.1.6",verified:false};
     },
     connectNative(name){
       assert.equal(name,"com.xyztech.xyzlcu.weblab");
@@ -50,21 +65,28 @@ const browser = {
       if(message.kind==="lab-revoke")return {revoked:true};
       if(message.kind==="lab-verify"){
         reads.push({id,request:message.request});
-        return {requestId:message.request.requestId,code:"VERIFIED_DOM_VALUE",verified:true,changed:false,dispatched:false};
+        return {version:1,requestId:message.request.requestId,code:"VERIFIED_DOM_VALUE",verified:true,changed:false,dispatched:false};
       }
       assert.equal(message.kind,"lab-replace");
       writes.push({id,request:message.request});
       if(pausedWrite)await pausedWrite;
       if(rejectWrite)throw new Error("delivery uncertain");
-      return {requestId:message.request.requestId,code:"VERIFIED_DOM_VALUE",verified:true};
+      return {version:1,requestId:message.request.requestId,code:"VERIFIED_DOM_VALUE",verified:true,changed:true,dispatched:true,
+        ...(malformedReceipt?{extra:"invalid"}:{})};
     }
   }
 };
-const context = vm.createContext({browser,URL,console,crypto:{randomUUID},setTimeout,clearTimeout});
-for(const file of ["protocol.js","background.js"]){
-  vm.runInContext(fs.readFileSync(path.join(root,file),"utf8"),context,{filename:file});
+function loadBackground(){
+  // Speed up only the explicit transport timeout in the owned mock.
+  const context=vm.createContext({browser,URL,console,crypto:{randomUUID},
+    setTimeout:(fn,ms,...args)=>setTimeout(fn,ms===15000?80:ms,...args),clearTimeout});
+  for(const file of ["protocol.js","receipt-journal.js"])
+    vm.runInContext(fs.readFileSync(path.join(root,file),"utf8"),context,{filename:file});
+  const actual=context.XYZLCUReceiptJournal;
+  context.XYZLCUReceiptJournal={create:id=>actual.create(id,journalTransaction)};
+  vm.runInContext(fs.readFileSync(path.join(root,"background.js"),"utf8"),context,{filename:"background.js"});
 }
-const copy = value=>JSON.parse(JSON.stringify(value));
+loadBackground();
 function send(kind,sender={id:identity,url:popup}){
   return new Promise((resolve,reject)=>{
     try{
@@ -212,5 +234,114 @@ function check(name){count++;console.log("PASS",name);}
   assert.equal(writes.length,3);
   check("failed mutation transport reports uncertain attempted dispatch, without replay");
   assert.equal(count,31);
-  console.log("BACKGROUND_ROUTING_RESULT",count+"/31");
+  // Fresh explicit binding after the previous uncertain transport. The
+  // owned mock is not a retry; each request has a separate UUID.
+  assert.ok((await send("lab-bind")).target);
+  const initialStatus=await send("lab-status");
+  const firstContext=initialStatus.contextId;
+  const preparedBefore=writes.length;
+  journalMode="prepare-failure";
+  await native(request());
+  assert.equal((await receipt()).code,"RECEIPT_JOURNAL_UNAVAILABLE");
+  assert.equal(writes.length,preparedBefore);
+  journalMode="normal";
+  check("journal prepare failure refuses before content dispatch");
+
+  let releasePrepare;
+  pausedPrepare=new Promise(resolve=>{releasePrepare=resolve;});
+  const changed=request();
+  const duringPrepare=native(changed);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(writes.length,preparedBefore);
+  assert.equal((await send("lab-status")).activeRequest.requestId,changed.requestId);
+  assert.equal((await send("lab-revoke")).revoked,true);
+  releasePrepare();await duringPrepare;pausedPrepare=null;
+  assert.equal(writes.length,preparedBefore);
+  assert.equal((await receipt()).code,"TARGET_CHANGED");
+  const changedRow=persisted.get(changed.requestId);
+  assert.equal(changedRow.receipt.dispatched,false);
+  check("revocation during journal commit prevents dispatch and records denial");
+
+  assert.ok((await send("lab-bind")).target);
+  const malformed=request();
+  malformedReceipt=true;
+  await native(malformed);
+  malformedReceipt=false;
+  assert.equal((await receipt()).code,"OUTCOME_UNCERTAIN");
+  assert.equal((await receipt()).dispatched,true);
+  assert.equal((await send("lab-status")).target,null);
+  assert.equal(writes.length,preparedBefore+1);
+  assert.equal(persisted.get(malformed.requestId).receipt.verified,false);
+  assert.equal(Object.hasOwn(persisted.get(malformed.requestId).receipt,"extra"),false);
+  check("matching UUID with malformed receipt is uncertain and cannot restore authority");
+
+  assert.ok((await send("lab-bind")).target);
+  const incomplete=request({expected:"PRIVATE_SYNTHETIC_BEFORE",value:"PRIVATE_SYNTHETIC_AFTER"});
+  journalMode="complete-failure";
+  await native(incomplete);
+  journalMode="normal";
+  assert.equal((await receipt()).code,"OUTCOME_UNCERTAIN");
+  assert.equal(writes.length,preparedBefore+2);
+  const incompleteStatus=await send("lab-status");
+  assert.equal(incompleteStatus.target,null);
+  assert.equal(incompleteStatus.activeRequest,null);
+  assert.equal(incompleteStatus.journal.records.find(r=>r.requestId===incomplete.requestId).phase,"outcome-uncertain");
+  check("completion failure retains prepared metadata, never success or replay");
+
+  assert.ok((await send("lab-bind")).target);
+  const successful=request();
+  await native(successful);
+  const completed=await send("lab-status");
+  assert.equal(completed.receipt.verified,true);
+  assert.equal(completed.journal.records.find(r=>r.requestId===successful.requestId).phase,"completed");
+  const raw=JSON.stringify([...persisted.values()]);
+  for(const forbidden of ["PRIVATE_SYNTHETIC_BEFORE","PRIVATE_SYNTHETIC_AFTER",target.documentToken,url,"fieldId","tabId","windowId","expected","value"])
+    assert.equal(raw.includes(forbidden),false,forbidden);
+  check("completed receipt committed without request content or binding metadata");
+  await native(successful);
+  assert.equal((await receipt()).code,"REPLAY_REFUSED");
+  assert.equal(writes.length,preparedBefore+3);
+  check("retained request UUID rejected before another content dispatch");
+
+  const terminatedPort=ports.at(-1);
+  terminatedPort.onDisconnect.callback();
+  loadBackground();
+  const restarted=await send("lab-status");
+  assert.notEqual(restarted.contextId,firstContext);
+  assert.equal(restarted.target,null);
+  assert.equal(restarted.nativeConnected,false);
+  assert.equal(restarted.receipt,null);
+  assert.equal(restarted.activeRequest,null);
+  const recovered=restarted.journal.records.find(r=>r.requestId===successful.requestId);
+  assert.equal(recovered.historical,true);
+  assert.equal(recovered.receipt.verified,true);
+  const unresolved=restarted.journal.records.find(r=>r.requestId===incomplete.requestId);
+  assert.equal(unresolved.phase,"outcome-uncertain");
+  assert.equal(unresolved.receipt,null);
+  assert.equal(writes.length,preparedBefore+3);
+  check("new background context recovers historical receipts and uncertainty but no binding");
+  journalMode="read-failure";
+  assert.equal((await send("lab-status")).journal.state,"UNAVAILABLE");
+  journalMode="normal";
+  check("failed journal read is unavailable, not an empty successful history");
+
+  assert.ok((await send("lab-bind")).target);
+  const late=request();
+  let releaseLate;
+  pausedWrite=new Promise(resolve=>{releaseLate=resolve;});
+  const lateOperation=native(late);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(writes.length,preparedBefore+4);
+  await lateOperation;
+  assert.equal((await receipt()).code,"OUTCOME_UNCERTAIN");
+  assert.equal((await send("lab-status")).target,null);
+  const saved=copy(persisted.get(late.requestId));
+  assert.equal(saved.receipt.dispatched,true);
+  releaseLate();pausedWrite=null;
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(persisted.get(late.requestId),saved);
+  assert.equal(writes.length,preparedBefore+4);
+  check("bounded content timeout records uncertainty; late reply cannot upgrade or replay it");
+  assert.equal(count,40);
+  console.log("BACKGROUND_ROUTING_RESULT",count+"/40");
 })().catch(error=>{console.error(error);process.exitCode=1;});

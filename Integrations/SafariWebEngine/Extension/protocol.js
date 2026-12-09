@@ -37,6 +37,32 @@ globalThis.XYZLCULab = (() => {
     const result = (r, code, verified = false, changed = false, dispatched = false) =>
         ({ version: 1, requestId: r && typeof r.requestId === "string" && UUID.test(r.requestId) ? r.requestId : null,
             code, verified, changed, dispatched });
+    // The browser transport must not treat a matching UUID alone as proof.
+    // Only known, internally consistent receipts without extra data are accepted.
+    const denialCodes = new Set([
+        "INVALID_REQUEST", "TARGET_NOT_AUTHORIZED", "REPLAY_REFUSED", "SESSION_CAPACITY",
+        "DOM_BUDGET", "FIELD_NOT_UNIQUE", "FIELD_NOT_EDITABLE", "STALE_VALUE",
+        "TEXT_NOT_REPRESENTABLE", "SETTER_UNAVAILABLE", "VALUE_MISMATCH",
+        "VERIFICATION_UNAVAILABLE", "TARGET_CHANGED"
+    ]);
+    function validReceipt(operation, requestId, receipt) {
+        if (!["replaceText", "verifyText"].includes(operation) ||
+            typeof requestId !== "string" || !UUID.test(requestId) ||
+            !keys(receipt, ["version", "requestId", "code", "verified", "changed", "dispatched"]) ||
+            receipt.version !== 1 || receipt.requestId !== requestId ||
+            typeof receipt.verified !== "boolean" || typeof receipt.changed !== "boolean" ||
+            typeof receipt.dispatched !== "boolean") return false;
+        if (receipt.code === "VERIFIED_DOM_VALUE") {
+            return receipt.verified &&
+                receipt.changed === (operation === "replaceText") &&
+                receipt.dispatched === (operation === "replaceText");
+        }
+        if (receipt.code === "UNCHANGED")
+            return operation === "replaceText" && receipt.verified && !receipt.changed && !receipt.dispatched;
+        if (receipt.code === "OUTCOME_UNCERTAIN")
+            return !receipt.verified && !receipt.changed && (operation === "replaceText" || !receipt.dispatched);
+        return denialCodes.has(receipt.code) && !receipt.verified && !receipt.changed && !receipt.dispatched;
+    }
     function createSession(document, location, now = () => Date.now(), newToken = () => crypto.randomUUID()) {
         let binding = null;
         const seen = new Set();
@@ -138,5 +164,5 @@ globalThis.XYZLCULab = (() => {
         }
         return Object.freeze({bind, revoke, replace, verify});
     }
-    return Object.freeze({labURL, validRequest, createSession, result});
+    return Object.freeze({labURL, validRequest, validReceipt, createSession, result});
 })();

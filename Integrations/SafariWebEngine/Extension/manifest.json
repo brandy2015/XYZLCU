@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "XYZLCU Web Engine Lab",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Local, explicitly authorized webpage control test integration for XYZLCU.",
   "permissions": [
     "nativeMessaging"
@@ -12,6 +12,7 @@
   "background": {
     "scripts": [
       "protocol.js",
+      "receipt-journal.js",
       "background.js"
     ]
   },

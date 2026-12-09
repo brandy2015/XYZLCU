@@ -30,6 +30,7 @@ M4 local development branch `codex/m4-ax-verification-20261209` extends the unpu
 | 0.1.3 / native 1.1.3 | Historical independent checkpoint | [0.1.3](validation/SAFARI_WEB_ENGINE_0.1.3_20261209.md), [main acceptance](validation/MAIN_INTEGRATION_20261209.md) |
 | 0.1.4 / native 1.1.4 | Prior signed development candidate with actual Safari evidence | [Transport diagnostics and exact multiline evidence](validation/SAFARI_WEB_ENGINE_0.1.4_20261209.md) |
 | 0.1.5 / native 1.1.5 | Current unsigned UI candidate | [64 actual packaged WebKit UI checks and screenshots](validation/UI_REFRESH_20261209.md); real Safari pending |
+| 0.1.6 / native 1.1.6 | Local M4 unsigned receipt lifecycle branch, not main or installed | [40 routing, 9 policy, 15 real WebKit database/reload, 32 existing WebKit, 72 UI checks](validation/SAFARI_WEB_ENGINE_0.1.6_M4_RECEIPTS_20261209.md); actual Safari extension-origin lifecycle pending |
 
 The Lab is opt-in and limited to explicitly authorized owned loopback fixtures. It is not bundled with the RC5 CLI release ZIP. A signed development build, a state query, and a live browser transaction are separate evidence. Existing production-site and permission boundaries remain unchanged.
 

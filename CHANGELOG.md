@@ -1,6 +1,13 @@
 # Changelog
 
 
+## Safari Lab 0.1.6 — local M4 receipt lifecycle candidate (unpublished, 2026-12-09)
+
+- Atomic bounded metadata journal, strict receipt schema, context and in-flight status, no replay/authority recovery. Prepare before dispatch; revalidate exact route; historical prepared records are uncertain. No new permissions.
+- Caller-side bounded observation, late replies cannot upgrade uncertain results. Storage failure stops new dispatch or marks completion uncertain.
+- Routing 40/40, journal policy 9/9, real disposable WebKit IndexedDB/reload 15/15, existing WebKit 32/32, packaged UI 72/72 and unsigned arm64 Debug build passed. Real Safari extension-origin persistence and native AX multiline remain unverified/failed respectively. [Evidence](docs/validation/SAFARI_WEB_ENGINE_0.1.6_M4_RECEIPTS_20261209.md).
+
+
 ## Local M4 AX verification branch — 2026-12-09 (unpublished)
 
 - Preserve fail-closed ownership and search budget checks while reporting the specific PID or selected-window proof failure.

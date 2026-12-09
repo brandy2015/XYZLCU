@@ -96,6 +96,20 @@ Require both matching native receipts, unchanged foreground application, and ind
 
 See [actual validation](../../docs/validation/SAFARI_WEB_ENGINE_LAB.md). The 0.1.1 hidden real WebKit fixture passed 27/27 checks and the mocked routing suite passed 16/16. On 0.1.3 the same hidden WebKit suite passed 27/27, routing passed 21/21, the new Swift state policy tests passed 8/8 and an Apple Development build succeeded. The 0.1.4 signed build, browser identity/nonce, explicit binding and live selected-visible-tab write/readback were subsequently verified on M6-2. The committed two-document setup gate and post-mutation page evidence subsequently passed in real Safari. The popup receipt and separate verifyText did not pass because the original binding was no longer observable; do not repeat the write. The earlier 0.1.0 results are historical. Resource hashes and identifiers were checked. These distinct checks do not constitute live Safari extension acceptance.
 
+## Local M4 receipt lifecycle candidate 0.1.6
+
+An extension-origin IndexedDB journal records up to 32 prepared/completed operations using UUID, operation, context, timestamps and exact receipt metadata only. It does not store page text, URL, tab/window/field IDs, document token or a replayable command. It never recovers authority. Pending records cannot be evicted; at capacity the oldest completed record may be evicted, or admission is refused if all are pending. Missing or corrupt database reads are not treated as successful empty history. Caller-side 3/5/15-second budgets do not cancel an already issued browser action.
+
+Read status includes the live binding/port, active request, context UUID and separate journal history. An earlier prepared record with no active operation is outcome-uncertain. A recovered completed receipt must be matched to the original UUID and independent page evidence; it is not evidence of current authorization or website persistence. If the journal cannot be prepared, no content command is sent. No replay after an uncertain result or late receipt.
+
+Run on owned fixtures:
+
+    node Integrations/SafariWebEngine/Tests/background-routing.test.cjs
+    node Integrations/SafariWebEngine/Tests/receipt-journal.test.cjs
+    python3 Integrations/SafariWebEngine/Tests/run-receipt-journal-fixture.py
+
+The local M4 development candidate passed 40/40 routing, 9/9 journal policy, 15/15 actual disposable WebKit database/reload, 32/32 prior DOM checks and 72/72 packaged interface checks. Unsigned arm64 build and exact resource comparison passed; manifest permissions are unchanged. Actual signed Safari extension-origin persistence is not yet verified. Continue the manual acceptance on a new owned fixture, never replay the earlier hidden-tab request. [Evidence](../../docs/validation/SAFARI_WEB_ENGINE_0.1.6_M4_RECEIPTS_20261209.md).
+
 ## Signed development build and state checks
 
 Build with an existing local development identity only, without provisioning updates:

@@ -12,6 +12,7 @@ Updated 2026-12-09: main integrates core UI candidate RC8 and independent Safari
 | --- | --- | --- |
 | Main integration baseline | 0.14.2-rc.8 | UI-only source candidate; 181 XCTest, 20 native focus checks, universal Release; not published; stable gates outstanding |
 | M4 local AX verification branch | RC8 source + unpublished patch | 187 XCTest, arm64 Release build, native text 8/8 and deep search 9/9 in Debug and Release; both WebKit multiline gates still fail; no installation |
+| M4 local Safari Lab receipt candidate | Lab 0.1.6 / native 1.1.6 | Unsigned build; routing 40/40, journal policy 9/9, real disposable WebKit journal/reload 15/15, existing WebKit 32/32, packaged UI 72/72; live Safari extension-origin lifecycle unverified |
 | [Stable release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.1) | 0.14.1 | Universal Release and upgrade checks passed; see release acceptance for scope |
 | [Current pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.7) | 0.14.2-rc.7 | Published 2026-12-09; downloaded archive verified; scheduler checkpoint hardening, not a Safari multiline fix |
 | [Historical pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.6) | 0.14.2-rc.6 | Published 2026-12-09; downloaded universal package, signatures and isolated installer regression verified |
@@ -46,6 +47,8 @@ Updated 2026-12-09: main integrates core UI candidate RC8 and independent Safari
 **Formal release review (2026-12-09): HOLD.** The re-downloaded RC7 universal archive and all ten negative archive checks passed. Existing functional gates remain open; native AX multiline fails, and the independent Lab's hidden-tab receipt/readback remains incomplete. Stable 0.14.1 remains GitHub Latest; no new formal version or installed upgrade. See [stable release readiness](docs/validation/STABLE_RELEASE_READINESS_20261209.md) for scope, cross-device evidence and the publication checklist.
 
 2026-12-09 **UI refresh candidate (RC8 / Lab 0.1.5)**: layered nonactivating focus outline, accessible motion/contrast adaptation, bilingual host and compact light/dark popup. 181 XCTest, 20 actual focus checks and 64 packaged WebKit interface checks passed. The Lab is unsigned and not included in the CLI ZIP; real 0.1.5 Safari acceptance and full stable gates remain open. [Visual evidence, exact scope and reproduction](docs/validation/UI_REFRESH_20261209.md) · [Candidate notes](docs/RELEASE_NOTES_0.14.2_RC8.md).
+
+2026-12-09 M4 local Safari Lab 0.1.6: bounded metadata-only IndexedDB receipt journal, exact receipt validation and historical/in-flight state. No authority restoration or replay; 40 routing, 9 journal policy, 15 actual WKWebView journal/reload, 32 existing WebKit and 72 packaged UI checks passed. Safari extension-origin lifecycle and native AX multiline remain open. [Evidence](docs/validation/SAFARI_WEB_ENGINE_0.1.6_M4_RECEIPTS_20261209.md).
 
 ### What XYZLCU can do today (0.14.1)
 

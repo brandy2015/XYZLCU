@@ -68,7 +68,7 @@ private final class InterfaceFixture: NSObject, WKNavigationDelegate, WKScriptMe
                 window.testResult=null;
                 window.testMode="normal";
                 window.browser={runtime:{
-                  getManifest:()=>({version:"0.1.5"}),
+                  getManifest:()=>({version:"0.1.6"}),
                   sendMessage:message=>{
                     testCalls.push(message.kind);
                     if(testMode==="reject")return Promise.reject(new Error("fixture rejection"));
@@ -143,10 +143,10 @@ private final class InterfaceFixture: NSObject, WKNavigationDelegate, WKScriptMe
         const text=id=>by(id).textContent;
         if(document.documentElement.lang!=="en")by("language").click();
         check("Host starts in checking state",text("state-title")==="Checking…" && by("refresh").disabled);
-        showVersion("1.1.5");
+        showVersion("1.1.6");
         show(true,true);
         check("Enabled state does not assert website access",text("state-title")==="Extension enabled" && text("state-detail").includes("separate checks"));
-        check("Version visible",text("native-version")==="Native 1.1.5");
+        check("Version visible",text("native-version")==="Native 1.1.6");
         show(false,true);
         check("Disabled state distinct",text("state-title")==="Extension disabled");
         show(null,true);
@@ -182,7 +182,7 @@ private final class InterfaceFixture: NSObject, WKNavigationDelegate, WKScriptMe
         const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
         check("No automatic native request",testCalls.length===0);
         check("Five original action labels preserved",["Bind this lab tab","Revoke","Read status","Check native version","Connect diagnostic port"].every(label=>[...document.querySelectorAll("button")].some(b=>b.textContent===label)));
-        check("Manifest version displayed",text("version")==="0.1.5");
+        check("Manifest version displayed",text("version")==="0.1.6");
         testResult={code:"PORT_OBJECT_CREATED",deliveryVerified:false};
         by("connect").click();by("connect").click();by("bind").click();
         check("In-flight actions disabled",by("actions").getAttribute("aria-busy")==="true" && [...document.querySelectorAll("button")].every(b=>b.disabled));
@@ -193,6 +193,20 @@ private final class InterfaceFixture: NSObject, WKNavigationDelegate, WKScriptMe
         testResult={receipt:null,target:null,nativeConnected:false,transportProbe:null};
         by("status").click();await wait(65);
         check("Lost connection and binding clearly visible",text("connection")==="Not connected" && text("document-state")==="No binding reported" && text("receipt-state")==="No receipt reported");
+        testResult={receipt:null,target:null,nativeConnected:false,activeRequest:null,
+            journal:{state:"AVAILABLE",records:[{phase:"completed",historical:true,receipt:{requestId:"00000000-0000-4000-8000-000000000001",code:"VERIFIED_DOM_VALUE",verified:true}}]}};
+        by("status").click();await wait(65);
+        check("Historical receipt does not imply live binding",text("receipt-state")==="Historical receipt — inspect UUID" &&
+            text("document-state")==="No binding reported" && text("notice").includes("never restore"));
+        testResult.journal.records=[{phase:"outcome-uncertain",historical:true,receipt:null}];
+        by("status").click();await wait(65);
+        check("Recovered pending record is uncertain",text("receipt-state")==="Previous outcome uncertain");
+        testResult.journal={state:"UNAVAILABLE",records:[]};
+        by("status").click();await wait(65);
+        check("Unavailable journal is not an empty success",text("receipt-state")==="Receipt journal unavailable");
+        testResult.activeRequest={requestId:"00000000-0000-4000-8000-000000000001",operation:"replaceText",phase:"dispatching"};
+        by("status").click();await wait(65);
+        check("In-flight operation clearly indicated",text("receipt-state")==="Operation in progress — inspect UUID");
         testResult={receipt:{requestId:"00000000-0000-4000-8000-000000000001",code:"VERIFIED_DOM_VALUE",verified:true,changed:true,dispatched:true},target:{tabId:1,windowId:2,url:"http://127.0.0.1:12345/xyzlcu-lab/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/index.html",documentToken:"00000000-0000-4000-8000-000000000002"},nativeConnected:true,transportProbe:null};
         by("status").click();await wait(65);
         check("Verified receipt summary is bounded",text("receipt-state")==="DOM equality reported" && text("notice").includes("independent page evidence"));
