@@ -11,14 +11,37 @@
     const contextId = crypto.randomUUID();
     const journal = XYZLCUReceiptJournal.create(contextId);
     const nativeID = "com.xyztech.xyzlcu.weblab";
-    async function bounded(promise, milliseconds) {
+    async function bounded(promise, milliseconds, failure = new Error("Transport deadline")) {
         let timer;
         try {
             return await Promise.race([promise,new Promise((_,reject) => {
-                timer=setTimeout(() => reject(new Error("Transport deadline")),milliseconds);
+                timer=setTimeout(() => reject(failure),milliseconds);
             })]);
         } finally { clearTimeout(timer); }
     }
+    const bindingTimeout = new Error("Binding deadline");
+    function bindingBudget() {
+        // The entire attempt, including native identity and all tab reads,
+        // must finish before the popup's existing ten-second observation limit.
+        const deadline = performance.now() + 8000;
+        function remaining() {
+            const milliseconds = deadline - performance.now();
+            if (!Number.isFinite(milliseconds) || milliseconds <= 0) throw bindingTimeout;
+            return Math.ceil(milliseconds);
+        }
+        async function read(action) {
+            const milliseconds = remaining();
+            const value = await bounded(Promise.resolve().then(() => {
+                remaining();
+                return action();
+            }),milliseconds,bindingTimeout);
+            remaining();
+            return value;
+        }
+        return {read,check:remaining};
+    }
+    const validTab = tab => !!tab && Number.isSafeInteger(tab.id) && tab.id >= 0 &&
+        Number.isSafeInteger(tab.windowId) && tab.windowId >= 0 && XYZLCULab.labURL(tab.url);
     async function status() {
         let records = null;
         try { records = await journal.read(); } catch (_) {}
@@ -115,44 +138,65 @@
             if (message.kind === "lab-revoke") {
                 if (bindingBusy) return {code:"BINDING_BUSY"};
                 const old = Array.from(bound.values());
+                // Remove local authority synchronously. A late or failed
+                // document acknowledgement never restores that authority.
                 bound.clear(); routeEpoch++;
-                for (const target of old) {
-                    try { await browser.tabs.sendMessage(target.tabId, {kind:"lab-revoke"}, {frameId:0}); } catch (_) {}
-                }
-                return {revoked:true};
+                bindingBusy = true;
+                try {
+                    if (old.length === 0)
+                        return {revoked:true,documentRevocation:"NO_BOUND_DOCUMENT"};
+                    let confirmed = true;
+                    for (const target of old) {
+                        try {
+                            const receipt = await bounded(browser.tabs.sendMessage(target.tabId,
+                                {kind:"lab-revoke",target},{frameId:0}),3000);
+                            if (receipt?.revoked !== true) confirmed = false;
+                        } catch (_) { confirmed = false; }
+                    }
+                    return {revoked:true,documentRevocation:confirmed?"CONFIRMED":"UNCONFIRMED"};
+                } finally { bindingBusy = false; }
             }
             if (message.kind !== "lab-bind") return {code:"INVALID_POPUP_REQUEST"};
             if (busy || bindingBusy || bound.size !== 0) return {code:"REVOKE_EXISTING_BINDING_FIRST"};
             bindingBusy = true;
+            const budget = bindingBudget();
+            const epoch = routeEpoch;
             try {
-                const tabs = await browser.tabs.query({active:true,currentWindow:true});
-                if (tabs.length !== 1 || !XYZLCULab.labURL(tabs[0].url)) return {code:"NOT_A_LAB_TAB"};
+                const tabs = await budget.read(() => browser.tabs.query({active:true,currentWindow:true}));
+                if (!Array.isArray(tabs) || tabs.length !== 1 || !validTab(tabs[0]))
+                    return {code:"NOT_A_LAB_TAB"};
                 const tab = tabs[0];
-                const epoch = routeEpoch;
-                const nativeIdentity = await identifyNative();
+                const matches = candidate => validTab(candidate) && candidate.id === tab.id &&
+                    candidate.windowId === tab.windowId && candidate.url === tab.url;
+                const selectedMatches = list => Array.isArray(list) && list.length === 1 && matches(list[0]);
+                if (routeEpoch !== epoch) return {code:"TARGET_CHANGED"};
+                const nativeIdentity = await budget.read(() => identifyNative());
                 if (nativeIdentity.code !== "NATIVE_IDENTITY_MATCH") return nativeIdentity;
-                const live = await browser.tabs.get(tab.id);
-                const current = await browser.tabs.query({active:true,currentWindow:true});
-                if (routeEpoch !== epoch || current.length !== 1 || current[0].id !== tab.id ||
-                    current[0].windowId !== tab.windowId || current[0].url !== tab.url ||
-                    live.id !== tab.id || live.url !== tab.url || live.windowId !== tab.windowId) {
+                const live = await budget.read(() => browser.tabs.get(tab.id));
+                const current = await budget.read(() => browser.tabs.query({active:true,currentWindow:true}));
+                if (routeEpoch !== epoch || !matches(live) || !selectedMatches(current))
                     return {code:"TARGET_CHANGED"};
-                }
-                const target = await browser.tabs.sendMessage(tab.id, {kind:"lab-bind",tabId:tab.id,windowId:tab.windowId}, {frameId:0});
-                if (routeEpoch !== epoch || !target || target.url !== tab.url ||
-                    target.tabId !== tab.id || target.windowId !== tab.windowId ||
-                    !uuid(target.documentToken)) return {code:"BINDING_REFUSED"};
-                const confirmed = await browser.tabs.get(tab.id);
-                const selected = await browser.tabs.query({active:true,currentWindow:true});
-                if (routeEpoch !== epoch || selected.length !== 1 ||
-                    selected[0].id !== tab.id || selected[0].windowId !== tab.windowId ||
-                    selected[0].url !== tab.url || confirmed.id !== tab.id ||
-                    confirmed.url !== tab.url || confirmed.windowId !== tab.windowId)
+                const target = await budget.read(() => browser.tabs.sendMessage(tab.id,
+                    {kind:"lab-bind",tabId:tab.id,windowId:tab.windowId},{frameId:0}));
+                if (routeEpoch !== epoch || !XYZLCULab.validTarget(target) ||
+                    target.url !== tab.url || target.tabId !== tab.id || target.windowId !== tab.windowId)
+                    return {code:"BINDING_REFUSED"};
+                const confirmed = await budget.read(() => browser.tabs.get(tab.id));
+                const selected = await budget.read(() => browser.tabs.query({active:true,currentWindow:true}));
+                if (routeEpoch !== epoch || !matches(confirmed) || !selectedMatches(selected))
                     return {code:"TARGET_CHANGED"};
+                budget.check();
                 if (!ensurePort()) return {code:"NATIVE_PORT_UNAVAILABLE"};
-                bound.set(tab.id,target);
+                budget.check();
+                if (routeEpoch !== epoch || !port) return {code:"TARGET_CHANGED"};
+                // Only this still-current explicit attempt can publish a
+                // route. Late content replies cannot execute this continuation.
+                const admitted = Object.freeze({...target});
+                bound.set(tab.id,admitted);
                 latest = null;
-                return {target, nativeConnected:port !== null, nativeIdentity};
+                return {target:admitted,nativeConnected:true,nativeIdentity};
+            } catch (error) {
+                return {code:error === bindingTimeout?"BINDING_TIMEOUT":"BINDING_UNAVAILABLE"};
             } finally { bindingBusy = false; }
         })().then(reply, () => reply({code:"POPUP_OPERATION_FAILED"}));
         return true;

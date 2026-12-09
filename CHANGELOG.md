@@ -1,5 +1,10 @@
 # Changelog
 
+## Safari Lab 0.1.7 — local M4 binding lifecycle candidate (unpublished)
+
+- Reproduced stalled binding; add monotonic overall deadline, strict target schema and exact-token bounded revocation. Late replies cannot publish a stale local route or revoke a newer token.
+- 9 binding, 40 routing, 9 journal policy, 15 actual IndexedDB, 34 owned DOM and 74 packaged UI checks passed. Unsigned build; no installation or live Safari proof. [Evidence](docs/validation/SAFARI_WEB_ENGINE_0.1.7_M4_BINDING_20261209.md).
+
 
 ## Safari Lab 0.1.6 — local M4 receipt lifecycle candidate (unpublished, 2026-12-09)
 

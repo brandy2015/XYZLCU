@@ -110,6 +110,12 @@ Run on owned fixtures:
 
 The local M4 development candidate passed 40/40 routing, 9/9 journal policy, 15/15 actual disposable WebKit database/reload, 32/32 prior DOM checks and 72/72 packaged interface checks. Unsigned arm64 build and exact resource comparison passed; manifest permissions are unchanged. Actual signed Safari extension-origin persistence is not yet verified. Continue the manual acceptance on a new owned fixture, never replay the earlier hidden-tab request. [Evidence](../../docs/validation/SAFARI_WEB_ENGINE_0.1.6_M4_RECEIPTS_20261209.md).
 
+## Local M4 binding lifecycle candidate 0.1.7
+
+Explicit binding now has an eight-second monotonic overall budget; each async boundary and the final route publication must remain within it. A timeout does not cancel a message already delivered to content, and cannot create a local route. Local revocation is immediate; a three-second observation distinguishes exact-token document acknowledgement from unconfirmed remote state. Late revocation of an old token cannot revoke a newer binding. No permission expansion or automatic replay.
+
+Run `node Integrations/SafariWebEngine/Tests/binding-lifecycle.test.cjs`. The pre-fix stall was reproduced, and all nine new checks plus the original routing/journal, actual WebKit and packaged UI suites passed. New Lab remains unsigned and uninstalled. [Evidence](../../docs/validation/SAFARI_WEB_ENGINE_0.1.7_M4_BINDING_20261209.md).
+
 ## Signed development build and state checks
 
 Build with an existing local development identity only, without provisioning updates:

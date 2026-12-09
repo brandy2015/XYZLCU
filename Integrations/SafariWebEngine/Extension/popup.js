@@ -62,7 +62,9 @@
         else if (code === "NATIVE_IDENTITY_MATCH")
             notice.textContent = "Native version challenge matched. This is not webpage authorization.";
         else if (value?.revoked === true)
-            notice.textContent = "Revocation returned. Do not reuse the previous binding.";
+            notice.textContent = value.documentRevocation === "UNCONFIRMED" ?
+                "Local binding removed; document revocation unconfirmed. Do not reuse the previous binding." :
+                "Revocation returned. Do not reuse the previous binding.";
         else if (value?.activeRequest || value?.journal)
             notice.textContent = "Inspect the exact UUID and independent page evidence. Stored receipts never restore a binding or permit replay.";
         else if (Object.hasOwn(value ?? {},"receipt"))

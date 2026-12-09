@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "XYZLCU Web Engine Lab",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "Local, explicitly authorized webpage control test integration for XYZLCU.",
   "permissions": [
     "nativeMessaging"
