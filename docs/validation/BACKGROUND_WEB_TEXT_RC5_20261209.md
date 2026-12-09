@@ -29,4 +29,3 @@ Run the commands separately. Both suites currently exit nonzero on the observed 
 ## Release gate
 
 Do not label the existing rc.5 build as a Safari multiline fix or install it as a solution to this issue. Keep exact target identity, named-session scope, transaction gates, foreground yielding and independent application-state verification. A supported site-specific browser integration requires separately authorized site access and its own acceptance test; the existing Safari lab is limited to its owned test page. No permission expansion or production browser operation is part of this branch.
-
