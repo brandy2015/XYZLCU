@@ -31,6 +31,20 @@
                 state("receipt-state","DOM equality reported","ok");
             else state("receipt-state",codeOf(receipt) ?? "No receipt reported",receipt ? "warn" : "");
         }
+        // A historical receipt never means the original port or document
+        // binding is still alive. Show in-flight and recovered metadata separately.
+        if (value?.activeRequest) {
+            state("receipt-state","Operation in progress — inspect UUID");
+        } else if (value?.journal?.state === "UNAVAILABLE") {
+            state("receipt-state","Receipt journal unavailable","warn");
+        } else if (!receipt && value?.journal?.state === "AVAILABLE") {
+            const records = value.journal.records;
+            const last = Array.isArray(records) ? records.at(-1) : null;
+            if (last?.phase === "outcome-uncertain")
+                state("receipt-state","Previous outcome uncertain","warn");
+            else if (last?.phase === "completed")
+                state("receipt-state","Historical receipt — inspect UUID");
+        }
         if (value?.transportProbe?.code === "NATIVE_PORT_PROBE_RECEIVED")
             state("connection","Probe received — match UUID");
         if (code === "PORT_OBJECT_CREATED")
@@ -49,6 +63,8 @@
             notice.textContent = "Native version challenge matched. This is not webpage authorization.";
         else if (value?.revoked === true)
             notice.textContent = "Revocation returned. Do not reuse the previous binding.";
+        else if (value?.activeRequest || value?.journal)
+            notice.textContent = "Inspect the exact UUID and independent page evidence. Stored receipts never restore a binding or permit replay.";
         else if (Object.hasOwn(value ?? {},"receipt"))
             notice.textContent = "Status is a point-in-time observation. Compare the exact UUID and independent page evidence.";
         else

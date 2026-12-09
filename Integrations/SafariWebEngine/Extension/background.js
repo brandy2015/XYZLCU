@@ -7,7 +7,29 @@
     let bindingBusy = false;
     let probeReceipt = null;
     let routeEpoch = 0;
+    let activeRequest = null;
+    const contextId = crypto.randomUUID();
+    const journal = XYZLCUReceiptJournal.create(contextId);
     const nativeID = "com.xyztech.xyzlcu.weblab";
+    async function bounded(promise, milliseconds) {
+        let timer;
+        try {
+            return await Promise.race([promise,new Promise((_,reject) => {
+                timer=setTimeout(() => reject(new Error("Transport deadline")),milliseconds);
+            })]);
+        } finally { clearTimeout(timer); }
+    }
+    async function status() {
+        let records = null;
+        try { records = await journal.read(); } catch (_) {}
+        return {receipt:latest,target:Array.from(bound.values())[0] || null,
+            nativeConnected:port !== null,transportProbe:probeReceipt,contextId,
+            activeRequest:activeRequest ? {...activeRequest} : null,
+            journal:records === null ? {state:"UNAVAILABLE",records:[]} : {
+                state:"AVAILABLE",records:records.map(row => row.phase === "prepared" &&
+                    activeRequest?.requestId !== row.requestId ? {...row,phase:"outcome-uncertain"} : row)
+            }};
+    }
     async function identifyNative() {
         const version = browser.runtime.getManifest().version;
         if (typeof version !== "string" ||
@@ -75,7 +97,7 @@
         const popup = browser.runtime.getURL("popup.html");
         if (sender.id !== browser.runtime.id || sender.url !== popup || sender.tab || !message) return false;
         (async () => {
-            if (message.kind === "lab-status") return {receipt: latest, target: Array.from(bound.values())[0] || null, nativeConnected: port !== null, transportProbe: probeReceipt};
+            if (message.kind === "lab-status") return await status();
             if (message.kind === "lab-connect-diagnostic") {
                 if (bindingBusy || busy) return {code:"BINDING_BUSY"};
                 bindingBusy = true;
@@ -166,23 +188,73 @@
         if (busy) { latest = XYZLCULab.result(request,"BUSY"); return; }
         busy = true;
         let dispatchAttempted = false;
+        let prepared = false;
+        let terminal = null;
+        let target = null;
+        activeRequest = {requestId:request.requestId,operation:request.operation,phase:"checking"};
+        latest = null;
+        const outcome = (code,dispatched=false) => XYZLCULab.result(request,code,false,false,dispatched);
+        const sameTarget = live => target !== null && sourcePort === port &&
+            bound.get(target.tabId) === target && live.id === target.tabId &&
+            live.url === target.url && live.windowId === target.windowId;
         try {
-            const target = bound.get(request.target.tabId);
+            target = bound.get(request.target.tabId) || null;
             if (!target || !Object.keys(target).every(k => target[k] === request.target[k])) {
-                latest = XYZLCULab.result(request,"TARGET_NOT_AUTHORIZED"); return;
+                terminal = outcome("TARGET_NOT_AUTHORIZED"); return;
             }
-            const live = await browser.tabs.get(target.tabId);
-            if (bound.get(target.tabId) !== target || sourcePort !== port ||
-                live.url !== target.url || live.windowId !== target.windowId) {
-                bound.delete(target.tabId); latest = XYZLCULab.result(request,"TARGET_CHANGED"); return;
+            const live = await bounded(browser.tabs.get(target.tabId),5000);
+            if (!sameTarget(live)) {
+                if (bound.get(target.tabId) === target) bound.delete(target.tabId);
+                terminal = outcome("TARGET_CHANGED"); return;
+            }
+            let admission;
+            try { admission = await journal.begin(request); }
+            catch (_) { terminal = outcome("RECEIPT_JOURNAL_UNAVAILABLE"); return; }
+            if (admission !== "PREPARED") {
+                terminal = outcome(admission); return;
+            }
+            prepared = true;
+            activeRequest.phase = "prepared";
+            // A journal commit is not authority. Revalidate after that async
+            // boundary, including a fresh tab sample, before the sole dispatch.
+            const confirmed = await bounded(browser.tabs.get(target.tabId),5000);
+            if (!sameTarget(confirmed)) {
+                if (bound.get(target.tabId) === target) bound.delete(target.tabId);
+                terminal = outcome("TARGET_CHANGED"); return;
             }
             const kind = request.operation === "verifyText" ? "lab-verify" : "lab-replace";
             dispatchAttempted = request.operation === "replaceText";
-            const receipt = await browser.tabs.sendMessage(target.tabId,{kind,request},{frameId:0});
-            latest = sourcePort === port && bound.get(target.tabId) === target &&
-                receipt?.requestId === request.requestId ? receipt :
-                XYZLCULab.result(request,"OUTCOME_UNCERTAIN",false,false,request.operation === "replaceText");
-        } catch (_) { latest = XYZLCULab.result(request,"OUTCOME_UNCERTAIN",false,false,dispatchAttempted); }
-        finally { busy = false; }
+            activeRequest.phase = "dispatching";
+            const receipt = await bounded(browser.tabs.sendMessage(target.tabId,{kind,request},{frameId:0}),15000);
+            if (sourcePort === port && bound.get(target.tabId) === target &&
+                XYZLCULab.validReceipt(request.operation,request.requestId,receipt)) {
+                terminal = receipt.code === "OUTCOME_UNCERTAIN" ? outcome("OUTCOME_UNCERTAIN",dispatchAttempted) :
+                    XYZLCULab.result(request,receipt.code,receipt.verified,receipt.changed,receipt.dispatched);
+            } else {
+                terminal = outcome("OUTCOME_UNCERTAIN",dispatchAttempted);
+            }
+        } catch (_) {
+            terminal = outcome("OUTCOME_UNCERTAIN",dispatchAttempted);
+        } finally {
+            // An uncertain attempted mutation is not cancelled by a timeout
+            // or by dropping the route. Never retry or restore its authority.
+            if (terminal?.code === "OUTCOME_UNCERTAIN" && dispatchAttempted &&
+                target && bound.get(target.tabId) === target) {
+                bound.delete(target.tabId); routeEpoch++;
+            }
+            if (prepared) {
+                activeRequest.phase = "recording";
+                try { await journal.complete(request,terminal); }
+                catch (_) {
+                    terminal = outcome("OUTCOME_UNCERTAIN",dispatchAttempted);
+                    if (target && bound.get(target.tabId) === target) {
+                        bound.delete(target.tabId); routeEpoch++;
+                    }
+                }
+            }
+            latest = terminal;
+            activeRequest = null;
+            busy = false;
+        }
     }
 })();
