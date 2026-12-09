@@ -77,3 +77,5 @@ M6-1 Lab 0.1.5 follow-up: normal reversible removal of old development app reduc
 M6-1 post-restart observation: one PluginKit registration and one unchecked 0.1.5 Settings row. Five official disabled receipts, one unknown; owner enablement and actual receipt recovery pending. No new release or production-site operation. [Evidence](validation/SAFARI_WEB_ENGINE_0.1.5_M61_20261209.md).
 
 M6-1 live Lab 0.1.5: actual identity handshake and session storage availability passed; single native probe delivery uncertain and matching receipt absent. No live text dispatch or storage-recovery proof. [Evidence](validation/SAFARI_WEB_ENGINE_0.1.5_M61_20261209.md).
+
+M6-1 Lab 0.1.5 host diagnostic revision (development only): 20/20 new Swift delivery lifecycle tests and 84/84 existing regressions, signed host with unchanged extension bytes. Actual stateDisabled diagnostic verified after Xcode registration changed; actual native callback and hidden-tab acceptance remain open. [Evidence](validation/SAFARI_WEB_ENGINE_0.1.5_M61_20261209.md).

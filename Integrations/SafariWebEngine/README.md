@@ -22,6 +22,15 @@ Safari containing application -> official SafariServices native dispatch -> auth
 
 The manifest requests only nativeMessaging, storage and unchanged loopback host access. The receipt path requires Safari 16.4+ session storage; unavailable storage refuses dispatch rather than falling back to disk or an unjournaled write. The content protocol further limits the full URL to the exact /xyzlcu-lab/<32 hex>/index.html route, with the owned-page marker. It refuses nonlab origins, file/password inputs, hidden/read-only/disabled elements, duplicate IDs, stale expected values, mismatched identities and unsupported operations. It only replaces or compares text in existing textarea or text inputs. The read-only verifyText operation returns an exact equality receipt without returning field contents, emitting events or changing focus. Replacement uses one dispatch with bounded post-write observation delays of 0, 40 and 120 ms; a delayed reversion or replaced node reports uncertainty, not success. The observation window does not prove remote persistence. Ordinary untrusted DOM input/change notifications are used to notify the owned test page. No trusted event emulation, automatic permission grant, browser focus, arbitrary script command, file attachment, form submit, browser session access, cookie access or private API. The test does not establish support for third-party websites.
 
+## Native delivery diagnostics (0.1.5 host revision)
+
+Native probe and text commands now share the Swift 6 MainActor delivery policy. Existing code and exit status remain compatible; diagnosticSchema 1 adds phase, requestId, operation, dispatchAttempted, stateAttempts/stateEnabled when available, monotonic elapsedMs/dispatchElapsedMs and sanitized optional system errorDomain/errorCode. stateDisabled/stateUnavailable/stateDeadline are pre-dispatch; callbackSuccess/callbackError/deliveryDeadline apply after admission. An uncertain result is never replayed. Even callbackSuccess only describes the provider callback, not the browser receipt. Run the new policy suite independently:
+
+    swiftc -swift-version 6 -parse-as-library Integrations/SafariWebEngine/Native/SafariStateReadPolicy.swift Integrations/SafariWebEngine/Native/SafariDeliveryPolicy.swift Integrations/SafariWebEngine/Tests/SafariDeliveryPolicyTests.swift -o /tmp/xyzlcu-delivery-tests
+    /tmp/xyzlcu-delivery-tests
+
+Actual M6-1 signed host revision passed 20/20 delivery policy, 8/8 state policy, 44/44 routing and 32/32 hidden WebKit. All 15 extension files remained byte-identical. Xcode nevertheless changed the registration UUID and official state returned disabled; the new real probe accurately reported stateDisabled without dispatch. Re-enable only through normal owner authorization, then use a fresh diagnostic UUID. Do not replay the earlier uncertain probe. [Evidence](../../docs/validation/SAFARI_WEB_ENGINE_0.1.5_M61_20261209.md).
+
 ## Reproduce the completed tests
 
 From the repository root, on macOS with Xcode and Node.js:

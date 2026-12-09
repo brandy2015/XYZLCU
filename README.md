@@ -48,6 +48,8 @@ Updated 2026-12-09: main integrates the core release candidates and independent 
 
 2026-12-09 M6-1 live Lab 0.1.5 observation: enabled state, actual browser-native identity exchange and session storage availability confirmed. Native diagnostic port was created, but one probe had uncertain delivery and no matching browser receipt. Actual text and receipt-recovery acceptance remain pending. [Evidence](docs/validation/SAFARI_WEB_ENGINE_0.1.5_M61_20261209.md).
 
+2026-12-09 M6-1 Lab 0.1.5 host-only diagnostic revision: new 20/20 Swift delivery policy checks, existing 8/8 state, 44/44 routing and 32/32 WebKit pass; signed host rebuilt with all 15 extension files unchanged. New PluginKit registration disabled the extension; a real probe classified stateDisabled with no dispatch. Actual callback and hidden-tab acceptance remain pending. [Evidence](docs/validation/SAFARI_WEB_ENGINE_0.1.5_M61_20261209.md).
+
 **Formal release review (2026-12-09): HOLD.** The re-downloaded RC7 universal archive and all ten negative archive checks passed. Existing functional gates remain open; native AX multiline fails, and the independent Lab's hidden-tab receipt/readback remains incomplete. Stable 0.14.1 remains GitHub Latest; no new formal version or installed upgrade. See [stable release readiness](docs/validation/STABLE_RELEASE_READINESS_20261209.md) for scope, cross-device evidence and the publication checklist.
 
 ### What XYZLCU can do today (0.14.1)

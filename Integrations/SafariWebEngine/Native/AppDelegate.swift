@@ -32,6 +32,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var finished = false
 
     private var commandMode = false
+    private var delivery: SafariDeliveryPolicy?
+    private let deliveryBudget: UInt64 = 10_000_000_000
 
     func runCommand(_ args: [String]) {
         commandMode = true
@@ -76,24 +78,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return
             }
             let probeId = args[2]
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                let outcome = await self.readExtensionState()
-                guard !self.finished else { return }
-                guard outcome.enabled == true else {
-                    self.finish("EXTENSION_DISABLED_OR_UNAVAILABLE")
-                    return
-                }
-                SFSafariApplication.dispatchMessage(withName: "xyzlcu.lab.probe.v1",
-                    toExtensionWithIdentifier: self.extensionID,
-                    userInfo: ["probeId": probeId]) { @Sendable [weak self] error in
-                        let code = error == nil ? "DELIVERY_CALLBACK_ONLY" : "DELIVERY_OUTCOME_UNCERTAIN"
-                        DispatchQueue.main.async { self?.finish(code) }
-                    }
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
-                self?.finish("DELIVERY_OUTCOME_UNCERTAIN")
-            }
+            runDelivery(operation: .probe, requestId: probeId,
+                        messageName: "xyzlcu.lab.probe.v1", userInfo: ["probeId": probeId])
             return
         }
         guard args.count == 3, args[2].utf8.count <= 48_000,
@@ -103,6 +89,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
               object["version"] as? Int == 1,
               let operation = object["operation"] as? String,
               ["replaceText", "verifyText"].contains(operation),
+              let deliveryOperation = SafariDeliveryPolicy.Operation(rawValue: operation),
+              let requestId = object["requestId"] as? String,
+              requestId.utf8.count == 36, UUID(uuidString: requestId) != nil,
               (operation == "replaceText" || object["value"] == nil),
               let target = object["target"] as? [String: Any],
               let urlText = target["url"] as? String, let url = URLComponents(string: urlText),
@@ -112,30 +101,62 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             finish("INVALID_LAB_REQUEST")
             return
         }
-        // Explicit command from the containing application; no private API
-        // or Safari activation request. Callback acknowledges delivery only.
+        let messageName = operation == "verifyText" ? "xyzlcu.lab.verify.v1" : "xyzlcu.lab.replace.v1"
+        runDelivery(operation: deliveryOperation, requestId: requestId,
+                    messageName: messageName, userInfo: ["requestJSON": requestJSON])
+    }
+
+    private func runDelivery(operation: SafariDeliveryPolicy.Operation, requestId: String,
+                             messageName: String, userInfo: [String: String]) {
+        guard !finished, delivery == nil else { return }
+        let start = DispatchTime.now()
+        delivery = SafariDeliveryPolicy(operation: operation, requestId: requestId,
+                                        startedAt: start.uptimeNanoseconds, budget: deliveryBudget)
+        DispatchQueue.main.asyncAfter(deadline: start + .nanoseconds(Int(deliveryBudget))) { [weak self] in
+            guard let self, !self.finished else { return }
+            self.delivery?.expire(at: DispatchTime.now().uptimeNanoseconds)
+            self.finishDelivery()
+        }
         Task { @MainActor [weak self] in
             guard let self else { return }
             let outcome = await self.readExtensionState()
             guard !self.finished else { return }
-            guard outcome.enabled == true else {
-                self.finish("EXTENSION_DISABLED_OR_UNAVAILABLE")
+            // State discovery is read-only. The command-local policy enforces
+            // the absolute deadline and admits at most one provider dispatch.
+            guard self.delivery?.admit(outcome, at: DispatchTime.now().uptimeNanoseconds) == true else {
+                self.finishDelivery()
                 return
             }
-            // Discovery may have been repeated; message dispatch is not.
-            let messageName = operation == "verifyText" ? "xyzlcu.lab.verify.v1" : "xyzlcu.lab.replace.v1"
             SFSafariApplication.dispatchMessage(withName: messageName,
                 toExtensionWithIdentifier: self.extensionID,
-                userInfo: ["requestJSON": requestJSON]) { @Sendable [weak self] error in
-                    let code = error == nil ? "DELIVERY_CALLBACK_ONLY" : "DELIVERY_OUTCOME_UNCERTAIN"
+                userInfo: userInfo) { @Sendable [weak self] error in
+                    // Copy only sanitized domain/code before the actor hop.
+                    let failure = error.map { SafariDeliveryFailure($0) }
                     DispatchQueue.main.async {
-                        self?.finish(code)
+                        guard let self, !self.finished else { return }
+                        self.delivery?.complete(failure, at: DispatchTime.now().uptimeNanoseconds)
+                        self.finishDelivery()
                     }
                 }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
-            self?.finish("DELIVERY_OUTCOME_UNCERTAIN")
+    }
+
+    private func finishDelivery() {
+        guard !finished, let receipt = delivery?.receipt else { return }
+        finished = true
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        do {
+            let data = try encoder.encode(receipt)
+            FileHandle.standardOutput.write(data)
+            print()
+        } catch {
+            print("{\"code\":\"DELIVERY_RECEIPT_ENCODING_FAILED\",\"verified\":false}")
+            fflush(stdout)
+            exit(1)
         }
+        fflush(stdout)
+        exit(receipt.code == "DELIVERY_CALLBACK_ONLY" ? 0 : 1)
     }
 
     private func readExtensionState() async -> SafariStateReadPolicy.Outcome {

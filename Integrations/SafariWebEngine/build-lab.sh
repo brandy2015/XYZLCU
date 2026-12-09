@@ -18,6 +18,7 @@ xcrun safari-web-extension-packager "$PWD/Extension" --project-location "$dest" 
 project="$dest/XYZLCUWebLab"
 cp Native/AppDelegate.swift "$project/XYZLCUWebLab/AppDelegate.swift"
 cp Native/SafariStateReadPolicy.swift "$project/XYZLCUWebLab/SafariStateReadPolicy.swift"
+cp Native/SafariDeliveryPolicy.swift "$project/XYZLCUWebLab/SafariDeliveryPolicy.swift"
 cp Native/SafariWebExtensionHandler.swift "$project/XYZLCUWebLab Extension/SafariWebExtensionHandler.swift"
 cp Native/ViewController.swift "$project/XYZLCUWebLab/ViewController.swift"
 # Shared approved brand resources; current checkpoint has only native small
@@ -63,9 +64,10 @@ elif s.count(new) != 1:
     raise SystemExit("Unexpected host target bundle identifier")
 entry = '{ "path": "AppDelegate.swift", "target-membership": [ "XYZLCUWebLab/compile-sources" ] },'
 extra = '{ "path": "SafariStateReadPolicy.swift", "target-membership": [ "XYZLCUWebLab/compile-sources" ] },'
-if s.count(entry) != 1 or extra in s:
+delivery = '{ "path": "SafariDeliveryPolicy.swift", "target-membership": [ "XYZLCUWebLab/compile-sources" ] },'
+if s.count(entry) != 1 or extra in s or delivery in s:
     raise SystemExit("Unexpected generated host source membership")
-s = s.replace(entry, entry + "\n        " + extra, 1)
+s = s.replace(entry, entry + "\n        " + extra + "\n        " + delivery, 1)
 p.write_text(s)
 PYFIX
 # Do not intentionally change extension elections or website permissions.
