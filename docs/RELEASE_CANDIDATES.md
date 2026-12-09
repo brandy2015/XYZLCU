@@ -47,7 +47,7 @@ See the [RC7 acceptance report](validation/RELEASE_0.14.2_RC7.md). The checked s
 
 ## Safari Lab 0.1.4 validation
 
-RC7 AXValue and AXSelectedText multiline failures reproduced on M6-2. Signed Lab 0.1.4 passed 31 mocked routing, 32 real hidden WebKit and 8 state-policy checks. Four enabled-state reads and one native callback succeeded. Subsequent authorized live acceptance verified the actual Safari nonce, one exact LF multiline write and independent readback on a selected visible owned tab while ChatGPT remained foreground. Inactive-tab and production-site acceptance remain outstanding. [Evidence](validation/SAFARI_WEB_ENGINE_0.1.4_20261209.md).
+RC7 AXValue and AXSelectedText multiline failures reproduced on M6-2. Signed Lab 0.1.4 passed 31 mocked routing, 32 real hidden WebKit and 8 state-policy checks. Four enabled-state reads and one native callback succeeded. Subsequent authorized live acceptance verified the actual Safari nonce, one exact LF multiline write and independent readback on a selected visible owned tab while ChatGPT remained foreground. A subsequent real hidden-tab mutation and decoy isolation passed independent page evidence; the popup later had no connection, binding or receipt, so distinct verifyText was not dispatched. Complete hidden-tab and production-site acceptance remain outstanding. [Evidence](validation/SAFARI_WEB_ENGINE_0.1.4_20261209.md).
 
 ## Remaining gates / 未关闭验收
 
@@ -56,7 +56,7 @@ RC7 AXValue and AXSelectedText multiline failures reproduced on M6-2. Signed Lab
 | Integrated multi-column native file panel | Earlier branch evidence exists; integrated ColumnView and explicit item-open acceptance remain outstanding |
 | AX multiline text | Independent RC5 fixture failed both AXValue and AXSelectedText acceptance |
 | Safari Lab registration | Earlier 0.1.3 observation: 7/12 enabled, 5/12 unknown; not a complete registration fix |
-| Safari live native transport and authorized inactive-tab readback | Not verified |
+| Safari live native transport and authorized inactive-tab readback | Selected-tab transport/write/readback verified; hidden-tab independent page write and isolation verified, receipt/connection lifecycle and distinct readback outstanding |
 | Real launchd AX, long-duration mixed workload, Intel hardware runtime, notarization | Outstanding for full release acceptance |
 
 ## Ongoing integration rule / 后续维护

@@ -16,7 +16,7 @@ Updated 2026-12-09: main integrates the core release candidates and independent 
 | [Historical pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.6) | 0.14.2-rc.6 | Published 2026-12-09; downloaded universal package, signatures and isolated installer regression verified |
 | [Historical pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.5) | 0.14.2-rc.5 | Published 2026-12-09; universal archive checksum and signatures verified; Safari multiline acceptance failed |
 | [Previous pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.4) | 0.14.2-rc.4 | Historical universal build and 400 mixed AX tasks; launchd AX and extended soak outstanding |
-| Independent Safari Lab | 0.1.4 / native 1.1.4 | Signed development build; 31 routing, 32 WebKit, 8 state checks; real authorized visible-tab background-app write/readback passed; inactive-tab and production use outstanding |
+| Independent Safari Lab | 0.1.4 / native 1.1.4 | Signed development build; 31 routing, 32 WebKit, 8 state checks; real visible-tab write/readback passed; hidden-tab page mutation/isolation passed, extension receipt/readback outstanding |
 | Platform | macOS 13+ | Universal arm64/x86_64 build; tested on Apple silicon, not Intel hardware |
 
 2026-12-09 diagnostic evidence (integrated into main): the current rc.5 debug build reproduced background multiline WebKit failures with both AXValue and AXSelectedText on independent owned fixtures. This is not a fix or installation. [Regression evidence](docs/validation/BACKGROUND_WEB_TEXT_RC5_20261209.md).
@@ -36,6 +36,8 @@ Updated 2026-12-09: main integrates the core release candidates and independent 
 2026-12-09 Safari Lab 0.1.4: diagnostic native port and nonce-only probe, stricter binding/dispatch receipts, exact LF multiline checks and signed development archive. RC7 still reproduces both AX multiline failures. M6-2 official state was enabled in four queries; actual native callback is delivery-only, browser receipt and actual Safari mutation remain unverified. [Evidence](docs/validation/SAFARI_WEB_ENGINE_0.1.4_20261209.md).
 
 2026-12-09 authorized live Safari follow-up: M6-2's signed Lab 0.1.4 completed real nonce delivery, explicit owned-tab binding, LF multiline replacement and separate exact DOM verification. The independent page reported input/change once each, and ChatGPT remained foreground during verified popup actions. Selected visible tab only; inactive-tab coverage remains outstanding. No production website or AX multiline fix is claimed. [Live evidence](docs/validation/SAFARI_WEB_ENGINE_0.1.4_LIVE_EVIDENCE_20261209.json).
+
+2026-12-09 hidden Safari follow-up: the real hidden target and visible decoy in the same native window passed the two-document before/after page-evidence gates with exact synthetic LF text and one input/change each. The decoy was unchanged. The popup later returned a missing connection, binding and receipt; no separate verify request or replay was issued. Full hidden-tab end-to-end acceptance remains open. [Evidence](docs/validation/SAFARI_WEB_ENGINE_0.1.4_HIDDEN_EVIDENCE_20261209.json).
 
 ### What XYZLCU can do today (0.14.1)
 
