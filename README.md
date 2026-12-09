@@ -10,12 +10,13 @@ Updated 2026-12-09: the integrated RC9 / independent Lab 0.1.10 combines the M6-
 
 | Channel | Version | Status |
 | --- | --- | --- |
-| Main integration baseline | 0.14.2-rc.9 | Unified UI, native AX diagnostics/readback and scheduler; universal build and isolated installation passed; opt-in pre-release release scope |
+| Main integration baseline | 0.14.2-rc.9 | Unified source and published opt-in pre-release; universal archive, isolated installation and distribution checks passed |
 | Historical M4 AX verification branch | RC8 source + unpublished patch | 187 XCTest, arm64 Release build, native text 8/8 and deep search 9/9 in Debug and Release; both WebKit multiline gates still fail; no installation |
 | Historical M4 Safari Lab receipt candidate | Lab 0.1.6 / native 1.1.6 | Unsigned build; routing 40/40, journal policy 9/9, real disposable WebKit journal/reload 15/15, existing WebKit 32/32, packaged UI 72/72; live Safari extension-origin lifecycle unverified |
 | Historical M4 Safari Lab binding candidate | Lab 0.1.7 / native 1.1.7 | 9/9 binding lifecycle, 34/34 actual owned WebKit, 74/74 packaged UI; unsigned build, not installed |
 | [Stable release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.1) | 0.14.1 | Universal Release and upgrade checks passed; see release acceptance for scope |
-| [Previous pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.7) | 0.14.2-rc.7 | Published 2026-12-09; downloaded archive verified; scheduler checkpoint hardening, not a Safari multiline fix |
+| [Current pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.9) | 0.14.2-rc.9 | Published 2026-12-09T15:15:11Z; verified universal archive; known Safari multiline failures remain |
+| [Previous pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.7) | 0.14.2-rc.7 | Historical scheduler checkpoint release |
 | [Historical pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.6) | 0.14.2-rc.6 | Published 2026-12-09; downloaded universal package, signatures and isolated installer regression verified |
 | [Historical pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.5) | 0.14.2-rc.5 | Published 2026-12-09; universal archive checksum and signatures verified; Safari multiline acceptance failed |
 | [Previous pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.4) | 0.14.2-rc.4 | Historical universal build and 400 mixed AX tasks; launchd AX and extended soak outstanding |
