@@ -9,6 +9,8 @@
 
 - Post-restart M6-1 observation: one registered Lab and one unchecked version 0.1.5 Settings row; 5/6 official reads disabled, 1/6 unknown. Owner enablement and real loopback acceptance pending.
 
+- Live M6-1 follow-up: identity exchange and browser session storage availability confirmed; diagnostic port created, single UUID probe uncertain and absent from independent receipt readback. No text dispatch or production acceptance.
+
 ## Stable release readiness review — 2026-12-09 (documentation and verification; no new release)
 
 - Re-downloaded published RC7, matched GitHub asset digests, verified manifest, exact source files, both architectures and strict ad-hoc signatures; all ten malformed archive cases rejected. Main CLI sources still match the RC7 tag.

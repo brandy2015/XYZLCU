@@ -75,3 +75,5 @@ The verifier reads committed Git content and locally available tags; it does not
 M6-1 Lab 0.1.5 follow-up: normal reversible removal of old development app reduced PluginKit to a single registration. Running Safari Settings remains stale; 4/6 subsequent official state queries succeeded. No core release, forced election, production-site operation or live 0.1.5 storage acceptance. [Evidence](validation/SAFARI_WEB_ENGINE_0.1.5_M61_20261209.md).
 
 M6-1 post-restart observation: one PluginKit registration and one unchecked 0.1.5 Settings row. Five official disabled receipts, one unknown; owner enablement and actual receipt recovery pending. No new release or production-site operation. [Evidence](validation/SAFARI_WEB_ENGINE_0.1.5_M61_20261209.md).
+
+M6-1 live Lab 0.1.5: actual identity handshake and session storage availability passed; single native probe delivery uncertain and matching receipt absent. No live text dispatch or storage-recovery proof. [Evidence](validation/SAFARI_WEB_ENGINE_0.1.5_M61_20261209.md).
