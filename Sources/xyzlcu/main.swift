@@ -4796,6 +4796,7 @@ case "__ax-press":
     let (root, _) = try axRoot(nil)
     let el = try resolveBoundedAsyncAXPath(root: root, encoded: path)
     guard str(el, kAXRoleAttribute) == role, label(el) == expectedLabel else { try fail("Asynchronous AX target changed; action refused", code: 4) }
+    var workerTarget: BGTarget?
     if let wid = workerWindowId {
         if let current = readLock(), current.windowId != wid || current.pid != commandTargetPid {
             try fail("Lock changed before asynchronous AX action", code: 4)
@@ -4805,6 +4806,7 @@ case "__ax-press":
         let target = BGTarget(pid: pid, app: nil, appName: "", windowId: wid, frame: cgBounds(info),
                               title: "", locked: true, exactAXWindow: commandFocusLock != nil)
         guard sameWindow(el, target) else { try fail("Asynchronous AX target is outside its original window", code: 4) }
+        workerTarget = target
         if let expected = commandFocusLock {
             guard target.axWin.flatMap(axWindowId) == wid else { try refuseFocusScope("无法核对异步辅助功能窗口。") }
             try verifyFocusTarget(expected)
@@ -4812,9 +4814,16 @@ case "__ax-press":
     }
     try guardLockFailure()
     if let expected = commandFocusLock { try verifyFocusTarget(expected) }
-    guard (attr(el, kAXEnabledAttribute) as? NSNumber)?.boolValue != false,
-          axActions(el).contains(kAXPressAction) else {
-        try refuseFocusScope("Asynchronous AX target has no enabled press action.")
+    if namedAgentSession != nil {
+        guard let expected = commandFocusLock, let target = workerTarget else {
+            try refuseFocusScope("Named asynchronous press requires its original scoped window.")
+        }
+        try requireScopedPressCapability(el, target: target, session: expected)
+    } else {
+        guard (attr(el, kAXEnabledAttribute) as? NSNumber)?.boolValue != false,
+              axActions(el).contains(kAXPressAction) else {
+            try refuseFocusScope("Asynchronous AX target has no enabled press action.")
+        }
     }
     // Apple applies this setting only to this AX object. Set it on the
     // actual element used by PerformAction, not an equal app/root object.
@@ -4827,7 +4836,12 @@ case "__ax-press":
             try fail("AX messaging timeout configuration failed: \(configured.rawValue). No press sent.", code: 5)
         }
     }
-    if let expected = commandFocusLock { try verifyFocusTarget(expected) }
+    if let expected = commandFocusLock {
+        try verifyFocusTarget(expected)
+        if namedAgentSession != nil, let target = workerTarget {
+            try requireScopedPressCapability(el, target: target, session: expected)
+        }
+    }
     try checkCommandDeadline()
     try receipt?.transition(to: .invoking, pid: getpid())
     let begin = ProcessInfo.processInfo.systemUptime
@@ -4859,15 +4873,29 @@ case "press":
         ? boundedScopedPressSearch(context, query, list: list)
         : deepAXSearch(context, query, pressableOnly: true, matchLimit: list ? nil : query.nth)
     if list {
-        out(["app": context.app.xName ?? "", "pid": Int(context.app.processIdentifier), "candidates": result.rows, "count": result.rows.count, "visited": result.visited]); break
+        var rows = result.rows
+        if let session = commandFocusLock, let target = context.background {
+            // Preserve existing ordinals/fields; capability evidence is additive
+            // and cannot convert a role match to permission to press.
+            for index in rows.indices {
+                let sample = try checkedScopedPressCapability(result.els[index], target: target, session: session)
+                rows[index]["pressCapability"] = pressCapabilityFields(sample)
+            }
+        }
+        out(["app": context.app.xName ?? "", "pid": Int(context.app.processIdentifier), "candidates": rows, "count": rows.count, "visited": result.visited]); break
     }
     guard result.els.indices.contains(query.nth - 1) else { try fail("No AX press candidate at index \(query.nth) (\(result.els.count) matches)", code: 4) }
     let el = result.els[query.nth - 1], role = str(el, kAXRoleAttribute) ?? ""
     if namedAgentSession != nil {
-        guard (attr(el, kAXEnabledAttribute) as? NSNumber)?.boolValue != false,
-              axActions(el).contains(kAXPressAction) else { try refuseFocusScope("No enabled AXPress action is exposed.") }
+        guard let session = commandFocusLock, let target = context.background else {
+            try refuseFocusScope("Named press requires its original scoped window.")
+        }
+        try requireScopedPressCapability(el, target: target, session: session)
     }
     let pressBefore = context.background.flatMap(bgAXFingerprint)
+    if namedAgentSession != nil, let session = commandFocusLock, let target = context.background {
+        try requireScopedPressCapability(el, target: target, session: session)
+    }
     let route = try deepAXPress(context, query, el: el, asynchronous: asynchronous || ["AXPopUpButton", "AXMenuButton"].contains(role), messageTimeoutMs: messageTimeoutMs)
     var row = result.rows[query.nth - 1]
     row["app"] = context.app.xName ?? ""; row["pid"] = Int(context.app.processIdentifier)

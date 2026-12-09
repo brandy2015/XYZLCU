@@ -53,6 +53,8 @@ Updated 2026-12-09: main integrates core UI candidate RC8 and independent Safari
 
 2026-12-09 M4 Safari Lab 0.1.7: bounded explicit binding and exact-token revocation; 9 binding, 40 routing, 9 journal policy, 15 actual database/reload, 34 owned DOM and 74 packaged UI checks passed. Unsigned isolated build; live Safari and native AX multiline remain open. [Evidence](docs/validation/SAFARI_WEB_ENGINE_0.1.7_M4_BINDING_20261209.md).
 
+2026-12-09 M4 scoped press capability: add explicit AX action/enablement evidence to scoped press lists and strict named dispatch preflight. 192 XCTest, native Debug/Release 9/9 each, bounded press 8/8 and deep search 9/9. Real Safari toolbar read-only sample: enabled, action lookup succeeded, AXPress not advertised. Lab 0.1.7 signed and user-enabled, but live binding/write acceptance remains open. No core installation. [Evidence](docs/validation/M4_AX_PRESS_CAPABILITY_20261209.md).
+
 ### What XYZLCU can do today (0.14.1)
 
 XYZLCU is a local macOS CLI/MCP accessibility controller, not a general remote desktop simulator. Named focus sessions use semantic AX operations instead of global mouse/keyboard injection. A session owns one exact document window; distinct application processes can execute concurrently, while writes within the same application process are conservatively serialized.

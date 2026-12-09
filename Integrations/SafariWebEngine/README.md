@@ -116,6 +116,8 @@ Explicit binding now has an eight-second monotonic overall budget; each async bo
 
 Run `node Integrations/SafariWebEngine/Tests/binding-lifecycle.test.cjs`. The pre-fix stall was reproduced, and all nine new checks plus the original routing/journal, actual WebKit and packaged UI suites passed. New Lab remains unsigned and uninstalled. [Evidence](../../docs/validation/SAFARI_WEB_ENGINE_0.1.7_M4_BINDING_20261209.md).
 
+M4 0.1.7 follow-up: existing Apple Development signed build registered successfully after correcting a certificate display-name/team-ID mismatch; official Safari readback verified enabled=true after explicit user action. No valid live document binding receipt or mutation verified. The actual named background Safari toolbar capability sample lacked AXPress; do not attempt another route after refusal. See [M4 live diagnostic](../../docs/validation/M4_AX_PRESS_CAPABILITY_20261209.md).
+
 ## Signed development build and state checks
 
 Build with an existing local development identity only, without provisioning updates:
