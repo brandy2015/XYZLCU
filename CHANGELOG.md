@@ -1,10 +1,10 @@
 # Changelog
 
-## 0.14.2-rc.6 (unreleased main source candidate)
+## 0.14.2-rc.6 (published pre-release, 2026-12-09)
 
 - Require bounded complete panel/selection array observations; refuse unknown closure evidence, compare selection count and identity from one sample and revalidate regular-file path and enabled action before confirmation.
 - Preserve deadline/scope error codes after dispatch and mark uncertain outcomes; explicit acceptanceVerified=false on confirmation receipts. No replay or input fallback.
-- 177 XCTest, Debug/Release ListView 15/15 each, universal Release, 110 core checks, 68 structured assertions, 25 transport checks and disposable backup passed. Required ColumnView gate correctly refused the available ListView. See [RC6 evidence](docs/validation/RELEASE_0.14.2_RC6.md). No publication or installed upgrade.
+- 177 XCTest, Debug/Release ListView 15/15 each, universal Release, 110 core checks, 68 structured assertions, 25 transport checks and disposable backup passed. Required ColumnView gate correctly refused the available ListView. See [RC6 evidence](docs/validation/RELEASE_0.14.2_RC6.md). Source acceptance preceded publication; no installed upgrade. Subsequently verified the downloaded pre-release, 10 malformed-archive checks and isolated installer regression; see [distribution verification](docs/validation/RELEASE_0.14.2_RC6_DISTRIBUTION.md).
 
 ## Main candidate baseline consolidation — 2026-12-09 (documentation and verification; no new release)
 
