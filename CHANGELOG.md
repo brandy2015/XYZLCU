@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.2-rc.8 / Safari Lab 0.1.5 — UI candidate (2026-12-09, not published)
+
+- Redesign the nonactivating focus border with layered contrast and violet/cyan motion; preserve window ownership, clipping and input passthrough. 181 XCTest, 20 native focus checks, 110 selftests, 68 protocol assertions and 25 transport checks passed; universal Release verified.
+- Rebuild the independent popup and bilingual host: light/dark adaptive cards, distinct point-in-time state summaries, original controls and exact JSON, bounded UI wait and no automatic replay. Final unsigned Swift 6 build and 64 actual WebKit interface checks passed; prior routing 31/31, WebKit 32/32 and state policy 8/8 preserved.
+- No native AX multiline or hidden-tab receipt fix, production permission expansion, signed installation, stable promotion or new GitHub release. [Actual UI screenshots and validation](docs/validation/UI_REFRESH_20261209.md).
+
 ## Stable release readiness review — 2026-12-09 (documentation and verification; no new release)
 
 - Re-downloaded published RC7, matched GitHub asset digests, verified manifest, exact source files, both architectures and strict ad-hoc signatures; all ten malformed archive cases rejected. Main CLI sources still match the RC7 tag.

@@ -6,17 +6,18 @@ XYZLCU lets a terminal or a Model Context Protocol (MCP) client read and operate
 
 ## Project status · 2026-12-09
 
-Updated 2026-12-09: main integrates the core release candidates and independent Safari Lab 0.1.4. RC7 is the current published opt-in pre-release; stable 0.14.1 remains recommended. See the [unified candidate index](docs/RELEASE_CANDIDATES.md) and [integration evidence](docs/validation/MAIN_INTEGRATION_20261208.md).
+Updated 2026-12-09: main integrates core UI candidate RC8 and independent Safari Lab UI candidate 0.1.5; earlier 0.1.4 live evidence remains historical. RC7 is the current published opt-in pre-release; stable 0.14.1 remains recommended. See the [unified candidate index](docs/RELEASE_CANDIDATES.md) and [integration evidence](docs/validation/MAIN_INTEGRATION_20261208.md).
 
 | Channel | Version | Status |
 | --- | --- | --- |
-| Main integration baseline | 0.14.2-rc.7 | Scheduler checkpoint hardening; 181 XCTest, Debug/Release native scheduler each 38/38; stable gates outstanding |
+| Main integration baseline | 0.14.2-rc.8 | UI-only source candidate; 181 XCTest, 20 native focus checks, universal Release; not published; stable gates outstanding |
 | [Stable release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.1) | 0.14.1 | Universal Release and upgrade checks passed; see release acceptance for scope |
 | [Current pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.7) | 0.14.2-rc.7 | Published 2026-12-09; downloaded archive verified; scheduler checkpoint hardening, not a Safari multiline fix |
 | [Historical pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.6) | 0.14.2-rc.6 | Published 2026-12-09; downloaded universal package, signatures and isolated installer regression verified |
 | [Historical pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.5) | 0.14.2-rc.5 | Published 2026-12-09; universal archive checksum and signatures verified; Safari multiline acceptance failed |
 | [Previous pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.4) | 0.14.2-rc.4 | Historical universal build and 400 mixed AX tasks; launchd AX and extended soak outstanding |
 | Independent Safari Lab | 0.1.4 / native 1.1.4 | Signed development build; 31 routing, 32 WebKit, 8 state checks; real visible-tab write/readback passed; hidden-tab page mutation/isolation passed, extension receipt/readback outstanding |
+| Independent UI candidate | Lab 0.1.5 / native 1.1.5 | Unsigned build; 64 actual WebKit interface checks; live Safari 0.1.5 unverified |
 | Platform | macOS 13+ | Universal arm64/x86_64 build; tested on Apple silicon, not Intel hardware |
 
 2026-12-09 diagnostic evidence (integrated into main): the current rc.5 debug build reproduced background multiline WebKit failures with both AXValue and AXSelectedText on independent owned fixtures. This is not a fix or installation. [Regression evidence](docs/validation/BACKGROUND_WEB_TEXT_RC5_20261209.md).
@@ -40,6 +41,8 @@ Updated 2026-12-09: main integrates the core release candidates and independent 
 2026-12-09 hidden Safari follow-up: the real hidden target and visible decoy in the same native window passed the two-document before/after page-evidence gates with exact synthetic LF text and one input/change each. The decoy was unchanged. The popup later returned a missing connection, binding and receipt; no separate verify request or replay was issued. Full hidden-tab end-to-end acceptance remains open. [Evidence](docs/validation/SAFARI_WEB_ENGINE_0.1.4_HIDDEN_EVIDENCE_20261209.json).
 
 **Formal release review (2026-12-09): HOLD.** The re-downloaded RC7 universal archive and all ten negative archive checks passed. Existing functional gates remain open; native AX multiline fails, and the independent Lab's hidden-tab receipt/readback remains incomplete. Stable 0.14.1 remains GitHub Latest; no new formal version or installed upgrade. See [stable release readiness](docs/validation/STABLE_RELEASE_READINESS_20261209.md) for scope, cross-device evidence and the publication checklist.
+
+2026-12-09 **UI refresh candidate (RC8 / Lab 0.1.5)**: layered nonactivating focus outline, accessible motion/contrast adaptation, bilingual host and compact light/dark popup. 181 XCTest, 20 actual focus checks and 64 packaged WebKit interface checks passed. The Lab is unsigned and not included in the CLI ZIP; real 0.1.5 Safari acceptance and full stable gates remain open. [Visual evidence, exact scope and reproduction](docs/validation/UI_REFRESH_20261209.md) · [Candidate notes](docs/RELEASE_NOTES_0.14.2_RC8.md).
 
 ### What XYZLCU can do today (0.14.1)
 

@@ -8,8 +8,8 @@ export XYZLCU_AUTO_RESTART=0 XYZLCU_PREWARM=0 XYZLCU_STREAM=0 XYZLCU_PROBE=0
 # Core selftest exercises the production ranking/conflict helpers with synthetic
 # metadata (including XYZStudio helper windows and --pid without a selector).
 "$CORE" selftest | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["ok"] and r["screenshotRegressionChecks"] >= 10; print(json.dumps(r))'
-[[ "$("$CORE" version)" == "xyzlcu 0.14.2-rc.7" ]]
-[[ "$("$(dirname "$CORE")/xyzlcu" version)" == "xyzlcu 0.14.2-rc.7" ]]
+[[ "$("$CORE" version)" == "xyzlcu 0.14.2-rc.8" ]]
+[[ "$("$(dirname "$CORE")/xyzlcu" version)" == "xyzlcu 0.14.2-rc.8" ]]
 python3 - "$CORE" <<'PY'
 import json
 import os
@@ -41,7 +41,7 @@ with tempfile.TemporaryDirectory(prefix='xyzlcu-selftest-') as isolated:
     env = dict(os.environ, XYZLCU_SOCKET=isolated + '/absent.sock', XYZLCU_DAEMON='0')
     reply = subprocess.run([core, 'mcp'], input=''.join(json.dumps(r)+'\n' for r in requests), text=True, capture_output=True, env=env, timeout=20, check=True)
 responses = {r['id']: r['result'] for r in map(json.loads, reply.stdout.splitlines())}
-assert responses[1]['serverInfo']['version'] == '0.14.2-rc.7'
+assert responses[1]['serverInfo']['version'] == '0.14.2-rc.8'
 assert 'allowGlobal' in responses[1]['instructions']
 tools = {t['name']: t for t in responses[2]['tools']}
 new = {'set_text', 'press', 'select_popup_item', 'scroll_to', 'wait_text', 'observe'}
@@ -85,7 +85,7 @@ for name, expected in {'press': {'nth', 'list', 'async'}, 'screenshot': {'max_si
 for name in ('click_element', 'click', 'type_text', 'key', 'activate', 'batch', 'xyzlcu'):
     opt = tools[name]['inputSchema']['properties']['allowGlobal']
     assert opt['type'] == 'boolean' and opt.get('default') is False, (name, opt)
-assert not responses[3]['isError'] and '0.14.2-rc.7' in responses[3]['content'][0]['text']
+assert not responses[3]['isError'] and '0.14.2-rc.8' in responses[3]['content'][0]['text']
 assert not responses[4]['isError'] and '"ok" : true' in responses[4]['content'][0]['text']
 assert responses[5]['isError'] and 'unavailable over MCP' in responses[5]['content'][0]['text']
 assert responses[6]['isError'] and 'not allowed in batch' in responses[6]['content'][0]['text']

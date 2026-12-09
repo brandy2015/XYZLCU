@@ -1,4 +1,6 @@
-# XYZLCU Safari Web Engine Lab 0.1.4
+# XYZLCU Safari Web Engine Lab 0.1.5 UI candidate
+
+Current UI candidate 0.1.5/native 1.1.5 adds responsive light/dark popup and bilingual host, preserving the exact five command controls and raw JSON. Unsigned Xcode build and 64 actual WebKit interface checks passed. The real Safari evidence below belongs to 0.1.4; no new live 0.1.5 transport or installation, no scope expansion and no hidden-tab receipt lifecycle fix. [Final screenshots and validation](../../docs/validation/UI_REFRESH_20261209.md).
 
 Independent opt-in research integration. This does not replace the installed XYZLCU core or extend website permissions. Core RC7 is a separate published pre-release and both AX multiline routes still fail the owned WebKit acceptance. Lab 0.1.4/native 1.1.4 has a verified Apple Development build and local signed archive on M6-2. The actual state query returned enabled four times, and one read-only native dispatch returned DELIVERY_CALLBACK_ONLY. Subsequent authorized live acceptance verified browser nonce receipt, actual background-app multiline replacement and separate readback on a selected visible owned loopback tab. A subsequent real hidden-tab mutation and visible-decoy isolation passed independent page evidence, but reopening the popup returned no native connection, target or receipt. Full hidden-tab receipt/readback and production-site acceptance remain outstanding. It does not control App Store Connect. [0.1.4 evidence and remaining acceptance](../../docs/validation/SAFARI_WEB_ENGINE_0.1.4_20261209.md).
 

@@ -28,19 +28,10 @@ if [[ -d "$brand/LargeIcon.imageset" ]]; then
     cp -R "$brand/LargeIcon.imageset/." "$project/XYZLCUWebLab/Assets.xcassets/LargeIcon.imageset/"
 fi
 cp "$brand/HostIcon.png" "$project/XYZLCUWebLab/Resources/Icon.png"
-python3 - "$project/XYZLCUWebLab/Resources/Base.lproj/Main.html" "$brand/HostIcon.png" <<'PYICON'
-import re, struct, sys
-from pathlib import Path
-page, icon = map(Path, sys.argv[1:])
-w,h=struct.unpack(">II",icon.read_bytes()[16:24])
-if w != h: raise SystemExit("Expected square host icon")
-size=min(128,w)
-s=page.read_text()
-pattern=r'(<img src="../Icon.png" width=")128(" height=")128(")'
-s,count=re.subn(pattern,lambda m: m[1]+str(size)+m[2]+str(size)+m[3],s)
-if count != 1: raise SystemExit("Generated host icon element changed")
-page.write_text(s)
-PYICON
+# Versioned host interface replaces only generated local HTML resources.
+cp Native/Resources/Main.html "$project/XYZLCUWebLab/Resources/Base.lproj/Main.html"
+cp Native/Resources/Style.css "$project/XYZLCUWebLab/Resources/Style.css"
+cp Native/Resources/Script.js "$project/XYZLCUWebLab/Resources/Script.js"
 
 # Xcode 27.2's packager generates a different host identifier despite the
 # requested bundle identifier. Correct only that known generated target.
