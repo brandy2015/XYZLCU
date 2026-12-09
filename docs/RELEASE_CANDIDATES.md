@@ -26,6 +26,7 @@ RC5 was published at 2026-12-09T04:55:57Z. The audited main baseline 41da2a8f99d
 | 0.1.2 | Historical native version checkpoint | [0.1.2](validation/SAFARI_WEB_ENGINE_0.1.2_20261209.md) |
 | 0.1.3 / native 1.1.3 | Historical independent checkpoint | [0.1.3](validation/SAFARI_WEB_ENGINE_0.1.3_20261209.md), [main acceptance](validation/MAIN_INTEGRATION_20261209.md) |
 | 0.1.4 / native 1.1.4 | Current independent signed development candidate | [Transport diagnostics and exact multiline evidence](validation/SAFARI_WEB_ENGINE_0.1.4_20261209.md) |
+| 0.1.5 / native 1.1.5 | Independent M6-1 development branch; signed build, not merged or published | [Bounded session receipts and remaining live gates](validation/SAFARI_WEB_ENGINE_0.1.5_M61_20261209.md) |
 
 The Lab is opt-in and limited to explicitly authorized owned loopback fixtures. It is not bundled with the RC5 CLI release ZIP. A signed development build, a state query, and a live browser transaction are separate evidence. Existing production-site and permission boundaries remain unchanged.
 
@@ -56,7 +57,7 @@ RC7 AXValue and AXSelectedText multiline failures reproduced on M6-2. Signed Lab
 | Integrated multi-column native file panel | Earlier branch evidence exists; integrated ColumnView and explicit item-open acceptance remain outstanding |
 | AX multiline text | Independent RC5 fixture failed both AXValue and AXSelectedText acceptance |
 | Safari Lab registration | Earlier 0.1.3 observation: 7/12 enabled, 5/12 unknown; not a complete registration fix |
-| Safari live native transport and authorized inactive-tab readback | Selected-tab transport/write/readback verified; hidden-tab independent page write and isolation verified, receipt/connection lifecycle and distinct readback outstanding |
+| Safari live native transport and authorized inactive-tab readback | 0.1.4 selected-tab and hidden-target page evidence retained; 0.1.5 mocked receipt recovery passes; actual browser-session recovery and distinct readback outstanding |
 | Real launchd AX, long-duration mixed workload, Intel hardware runtime, notarization | Outstanding for full release acceptance |
 
 ## Formal release review / 正式发行复核 — 2026-12-09

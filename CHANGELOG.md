@@ -1,5 +1,10 @@
 # Changelog
 
+## Safari Web Engine Lab 0.1.5 — M6-1 development branch (2026-12-09)
+
+- Add bounded metadata-only session-storage receipts before dispatch, validate terminal evidence and distinguish recovered uncertainty from current authorization. No restored binding, automatic replay or new host scope.
+- Mocked routing 44/44, hidden WebKit 32/32, state policy 8/8, synthetic pair fixture and in-place signed native 1.1.5 build passed. Actual state 2/4 enabled, two unknown. Old registration remains after one normal uninstall dispatch without verified removal. Actual 0.1.5 Safari storage/mutation/readback pending. [Evidence](docs/validation/SAFARI_WEB_ENGINE_0.1.5_M61_20261209.md). Core RC7 remains unchanged.
+
 ## Stable release readiness review — 2026-12-09 (documentation and verification; no new release)
 
 - Re-downloaded published RC7, matched GitHub asset digests, verified manifest, exact source files, both architectures and strict ad-hoc signatures; all ten malformed archive cases rejected. Main CLI sources still match the RC7 tag.

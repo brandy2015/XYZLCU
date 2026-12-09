@@ -8,6 +8,108 @@
     let probeReceipt = null;
     let routeEpoch = 0;
     const nativeID = "com.xyztech.xyzlcu.weblab";
+    // Safari MV3 may unload this background page at any time. Keep bounded,
+    // metadata-only evidence in browser-session memory, never an authorization,
+    // document token, tab/window ID, URL, field ID or actual/expected text.
+    // Do not use storage.local, keepalive tricks or automatic reconnection.
+    const journalKey = "xyzlcu-lab-receipts-v1";
+    const journalTTL = 600000;
+    const journalCapacity = 128;
+    const receiptCodes = new Set([
+        "VERIFIED_DOM_VALUE", "UNCHANGED", "VALUE_MISMATCH", "STALE_VALUE",
+        "TARGET_NOT_AUTHORIZED", "TARGET_CHANGED", "INVALID_REQUEST",
+        "REPLAY_REFUSED", "SESSION_CAPACITY", "DOM_BUDGET", "FIELD_NOT_UNIQUE",
+        "FIELD_NOT_EDITABLE", "TEXT_NOT_REPRESENTABLE", "SETTER_UNAVAILABLE",
+        "VERIFICATION_UNAVAILABLE", "OUTCOME_UNCERTAIN"
+    ]);
+    const exactKeys = (value, names) => !!value && typeof value === "object" &&
+        !Array.isArray(value) && Object.keys(value).length === names.length &&
+        names.every(key => Object.hasOwn(value,key));
+    function validReceipt(receipt, requestId, operation) {
+        if (!exactKeys(receipt,["version","requestId","code","verified","changed","dispatched"]) ||
+            receipt.version !== 1 || receipt.requestId !== requestId || !receiptCodes.has(receipt.code) ||
+            ["verified","changed","dispatched"].some(key => typeof receipt[key] !== "boolean")) return false;
+        if (receipt.verified) {
+            if (operation === "verifyText") return receipt.code === "VERIFIED_DOM_VALUE" && !receipt.changed && !receipt.dispatched;
+            return (receipt.code === "UNCHANGED" && !receipt.changed && !receipt.dispatched) ||
+                (receipt.code === "VERIFIED_DOM_VALUE" && receipt.changed && receipt.dispatched);
+        }
+        return !receipt.changed && (operation === "replaceText" || !receipt.dispatched) &&
+            !["VERIFIED_DOM_VALUE","UNCHANGED"].includes(receipt.code) &&
+            (!receipt.dispatched || receipt.code === "OUTCOME_UNCERTAIN");
+    }
+    function validEntry(entry) {
+        return exactKeys(entry,["requestId","operation","createdAt","expiresAt","phase","receipt"]) &&
+            uuid(entry.requestId) && ["replaceText","verifyText"].includes(entry.operation) &&
+            Number.isSafeInteger(entry.createdAt) && entry.createdAt >= 0 &&
+            entry.expiresAt === entry.createdAt + journalTTL &&
+            ((entry.phase === "prepared" && entry.receipt === null) ||
+             (entry.phase === "completed" && validReceipt(entry.receipt,entry.requestId,entry.operation)));
+    }
+    async function readJournal() {
+        const area = browser.storage?.session;
+        if (!area || typeof area.get !== "function" || typeof area.set !== "function") throw new Error("session storage unavailable");
+        const result = await area.get(journalKey);
+        const entries = Object.hasOwn(result,journalKey) ? result[journalKey] : [];
+        if (!Array.isArray(entries) || entries.length > journalCapacity ||
+            !entries.every(validEntry) || new Set(entries.map(entry => entry.requestId)).size !== entries.length) {
+            throw new Error("invalid journal");
+        }
+        const now = Date.now();
+        // A backward clock jump must not prolong a receipt's admission lifetime.
+        if (entries.some(entry => entry.createdAt > now)) throw new Error("journal clock moved backwards");
+        return {area,observedAt:now,entries:entries.filter(entry => entry.expiresAt > now)};
+    }
+    function sameEntry(left,right) {
+        return !!left && !!right &&
+            ["requestId","operation","createdAt","expiresAt","phase"].every(key => left[key] === right[key]) &&
+            (left.receipt === null ? right.receipt === null : right.receipt !== null &&
+                ["version","requestId","code","verified","changed","dispatched"].every(key =>
+                    left.receipt[key] === right.receipt[key]));
+    }
+    async function storeJournal(area,entries,expected) {
+        await area.set({[journalKey]:entries});
+        const observed = await readJournal();
+        const retained = entries.filter(entry => entry.expiresAt > observed.observedAt);
+        const match = observed.entries.find(entry => entry.requestId === expected.requestId);
+        if (!sameEntry(match,expected) || observed.entries.length !== retained.length ||
+            !retained.every((entry,index) => sameEntry(observed.entries[index],entry))) {
+            throw new Error("journal readback mismatch");
+        }
+    }
+    async function prepareJournal(request) {
+        const {area,entries} = await readJournal();
+        if (entries.some(entry => entry.requestId === request.requestId)) return {code:"REPLAY_REFUSED"};
+        if (entries.length >= journalCapacity) return {code:"RECEIPT_JOURNAL_CAPACITY"};
+        const createdAt = Date.now();
+        const entry = {requestId:request.requestId,operation:request.operation,createdAt,
+            expiresAt:createdAt+journalTTL,phase:"prepared",receipt:null};
+        await storeJournal(area,[...entries,entry],entry);
+        return {entry};
+    }
+    async function finishJournal(prepared,receipt) {
+        if (!validReceipt(receipt,prepared.requestId,prepared.operation)) throw new Error("invalid receipt");
+        const {area,entries} = await readJournal();
+        const current = entries.find(entry => entry.requestId === prepared.requestId);
+        if (!sameEntry(current,prepared)) throw new Error("journal entry changed");
+        const completed = {...prepared,phase:"completed",receipt};
+        await storeJournal(area,entries.map(entry => entry === current ? completed : entry),completed);
+    }
+    async function journalStatus() {
+        try {
+            const {entries} = await readJournal();
+            // Historical evidence only. Prepared means possible dispatch, NOT
+            // proof of no mutation or permission to replay. A completed receipt
+            // is a past observation, not a current DOM or save guarantee.
+            return {available:true,count:entries.length,recentReceipts:entries.slice(-8).map(entry =>
+                entry.phase === "completed" ? {...entry,historical:true} :
+                {requestId:entry.requestId,operation:entry.operation,createdAt:entry.createdAt,
+                    expiresAt:entry.expiresAt,phase:"prepared",historical:true,
+                    code:"OUTCOME_UNCERTAIN",verified:false,dispatchMayHaveOccurred:entry.operation === "replaceText"})};
+        } catch (_) {
+            return {available:false,code:"RECEIPT_JOURNAL_UNAVAILABLE",recentReceipts:[]};
+        }
+    }
     async function identifyNative() {
         const version = browser.runtime.getManifest().version;
         if (typeof version !== "string" ||
@@ -75,7 +177,11 @@
         const popup = browser.runtime.getURL("popup.html");
         if (sender.id !== browser.runtime.id || sender.url !== popup || sender.tab || !message) return false;
         (async () => {
-            if (message.kind === "lab-status") return {receipt: latest, target: Array.from(bound.values())[0] || null, nativeConnected: port !== null, transportProbe: probeReceipt};
+            if (message.kind === "lab-status") {
+                const transactionJournal = await journalStatus();
+                return {receipt: latest, target: Array.from(bound.values())[0] || null,
+                    nativeConnected: port !== null, transportProbe: probeReceipt, transactionJournal};
+            }
             if (message.kind === "lab-connect-diagnostic") {
                 if (bindingBusy || busy) return {code:"BINDING_BUSY"};
                 bindingBusy = true;
@@ -166,23 +272,59 @@
         if (busy) { latest = XYZLCULab.result(request,"BUSY"); return; }
         busy = true;
         let dispatchAttempted = false;
+        let prepared = null;
+        let finalReceipt = null;
         try {
             const target = bound.get(request.target.tabId);
             if (!target || !Object.keys(target).every(k => target[k] === request.target[k])) {
-                latest = XYZLCULab.result(request,"TARGET_NOT_AUTHORIZED"); return;
+                finalReceipt = XYZLCULab.result(request,"TARGET_NOT_AUTHORIZED"); return;
             }
             const live = await browser.tabs.get(target.tabId);
             if (bound.get(target.tabId) !== target || sourcePort !== port ||
                 live.url !== target.url || live.windowId !== target.windowId) {
-                bound.delete(target.tabId); latest = XYZLCULab.result(request,"TARGET_CHANGED"); return;
+                if (bound.get(target.tabId) === target) bound.delete(target.tabId);
+                finalReceipt = XYZLCULab.result(request,"TARGET_CHANGED"); return;
+            }
+            // Commit only metadata before a possibly mutating dispatch.
+            // If the context dies after this write, the prepared evidence is
+            // explicitly uncertain. A new context never restores the binding.
+            try {
+                const admission = await prepareJournal(request);
+                if (!admission.entry) {
+                    finalReceipt = XYZLCULab.result(request,admission.code); return;
+                }
+                prepared = admission.entry;
+            } catch (_) {
+                finalReceipt = XYZLCULab.result(request,"RECEIPT_JOURNAL_UNAVAILABLE"); return;
+            }
+            // Storage IPC can suspend execution; recheck the exact live target
+            // before dispatch, including a revocation or disconnect during it.
+            const confirmed = await browser.tabs.get(target.tabId);
+            if (bound.get(target.tabId) !== target || sourcePort !== port ||
+                confirmed.id !== target.tabId || confirmed.url !== target.url || confirmed.windowId !== target.windowId) {
+                if (bound.get(target.tabId) === target) bound.delete(target.tabId);
+                finalReceipt = XYZLCULab.result(request,"TARGET_CHANGED"); return;
             }
             const kind = request.operation === "verifyText" ? "lab-verify" : "lab-replace";
             dispatchAttempted = request.operation === "replaceText";
             const receipt = await browser.tabs.sendMessage(target.tabId,{kind,request},{frameId:0});
-            latest = sourcePort === port && bound.get(target.tabId) === target &&
-                receipt?.requestId === request.requestId ? receipt :
-                XYZLCULab.result(request,"OUTCOME_UNCERTAIN",false,false,request.operation === "replaceText");
-        } catch (_) { latest = XYZLCULab.result(request,"OUTCOME_UNCERTAIN",false,false,dispatchAttempted); }
-        finally { busy = false; }
+            finalReceipt = sourcePort === port && bound.get(target.tabId) === target &&
+                validReceipt(receipt,request.requestId,request.operation) ? receipt :
+                XYZLCULab.result(request,"OUTCOME_UNCERTAIN",false,false,dispatchAttempted);
+        } catch (_) {
+            finalReceipt = XYZLCULab.result(request,"OUTCOME_UNCERTAIN",false,false,dispatchAttempted);
+        } finally {
+            if (!finalReceipt) finalReceipt = XYZLCULab.result(request,"OUTCOME_UNCERTAIN",false,false,dispatchAttempted);
+            if (prepared) {
+                try { await finishJournal(prepared,finalReceipt); }
+                catch (_) {
+                    // A completed result may have been lost or its publication
+                    // may have succeeded before an error. Never replay the write.
+                    finalReceipt = XYZLCULab.result(request,"OUTCOME_UNCERTAIN",false,false,dispatchAttempted);
+                }
+            }
+            latest = finalReceipt;
+            busy = false;
+        }
     }
 })();
