@@ -39,6 +39,8 @@ Updated 2026-12-09: main integrates the core release candidates and independent 
 
 2026-12-09 hidden Safari follow-up: the real hidden target and visible decoy in the same native window passed the two-document before/after page-evidence gates with exact synthetic LF text and one input/change each. The decoy was unchanged. The popup later returned a missing connection, binding and receipt; no separate verify request or replay was issued. Full hidden-tab end-to-end acceptance remains open. [Evidence](docs/validation/SAFARI_WEB_ENGINE_0.1.4_HIDDEN_EVIDENCE_20261209.json).
 
+**Formal release review (2026-12-09): HOLD.** The re-downloaded RC7 universal archive and all ten negative archive checks passed. Existing functional gates remain open; native AX multiline fails, and the independent Lab's hidden-tab receipt/readback remains incomplete. Stable 0.14.1 remains GitHub Latest; no new formal version or installed upgrade. See [stable release readiness](docs/validation/STABLE_RELEASE_READINESS_20261209.md) for scope, cross-device evidence and the publication checklist.
+
 ### What XYZLCU can do today (0.14.1)
 
 XYZLCU is a local macOS CLI/MCP accessibility controller, not a general remote desktop simulator. Named focus sessions use semantic AX operations instead of global mouse/keyboard injection. A session owns one exact document window; distinct application processes can execute concurrently, while writes within the same application process are conservatively serialized.

@@ -59,6 +59,10 @@ RC7 AXValue and AXSelectedText multiline failures reproduced on M6-2. Signed Lab
 | Safari live native transport and authorized inactive-tab readback | Selected-tab transport/write/readback verified; hidden-tab independent page write and isolation verified, receipt/connection lifecycle and distinct readback outstanding |
 | Real launchd AX, long-duration mixed workload, Intel hardware runtime, notarization | Outstanding for full release acceptance |
 
+## Formal release review / 正式发行复核 — 2026-12-09
+
+HOLD. Current core and published RC7 source match; both GitHub assets were re-downloaded and verified, with 10/10 malformed archive cases rejected. Stable 0.14.1 remains Latest; no new stable tag or asset, no installed upgrade. The native AX multiline failure and hidden-tab receipt/readback gap remain explicit. The owner-supplied M6-1 regression is corroboration, not a new independently run test. See [stable release readiness and publication checklist](validation/STABLE_RELEASE_READINESS_20261209.md).
+
 ## Ongoing integration rule / 后续维护
 
 After obtaining the intended refs, run from the repository root:

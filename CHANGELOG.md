@@ -1,9 +1,14 @@
 # Changelog
 
+## Stable release readiness review — 2026-12-09 (documentation and verification; no new release)
+
+- Re-downloaded published RC7, matched GitHub asset digests, verified manifest, exact source files, both architectures and strict ad-hoc signatures; all ten malformed archive cases rejected. Main CLI sources still match the RC7 tag.
+- Record actual authorized visible-tab Lab replacement and readback, hidden-tab page mutation/isolation with missing extension receipt, and remaining stable gates. Keep 0.14.1 as Latest; RC7 remains opt-in pre-release. [Stable readiness and publication checklist](docs/validation/STABLE_RELEASE_READINESS_20261209.md).
+
 ## Safari Web Engine Lab 0.1.4 — development candidate (2026-12-09)
 
 - Separate native port diagnostic connection and UUID-only probe; strict envelope/binding checks and uncertain late replies. Exact multiline LF validation and synchronous DOM replacement protection; no additional site permission or automatic replay.
-- Actual RC7 AX multiline failures reproduced. 31 routing, 32 hidden WebKit, 8 state-policy checks, signed development build and archive passed. Four enabled-state reads and one delivery-only callback observed; browser nonce and live Safari mutation unverified. [Evidence](docs/validation/SAFARI_WEB_ENGINE_0.1.4_20261209.md).
+- Actual RC7 AX multiline failures reproduced. 31 routing, 32 hidden WebKit, 8 state-policy checks, signed development build and archive passed. Four enabled-state reads and one delivery-only callback were initially observed. Subsequent authorized real Safari selected-tab nonce/write/readback passed; hidden-tab mutation and decoy isolation passed page evidence, but extension receipt and separate readback remain outstanding. [Evidence](docs/validation/SAFARI_WEB_ENGINE_0.1.4_20261209.md).
 
 ## 0.14.2-rc.7 (published pre-release, 2026-12-09)
 
