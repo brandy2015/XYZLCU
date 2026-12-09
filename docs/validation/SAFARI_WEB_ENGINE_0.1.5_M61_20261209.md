@@ -1,0 +1,48 @@
+# Safari Web Engine Lab 0.1.5 — M6-1 session receipt checkpoint
+
+Date: 2026-12-09. Base: 0f28170b5dbbfa1eda535153bc90c6eab064d7e8. Development branch: fix/safari-lab-session-receipts-20261209. Core and client remain the installed published pre-release 0.14.2-rc.7.
+
+## Scope and implementation
+
+The 0.1.4 hidden-target fixture on M6-2 showed a page mutation, but the popup later lost its connection, binding and receipt. Manifest V3 background pages can be unloaded. This motivates a narrowly scoped receipt journal, not a proven diagnosis of every disconnect.
+
+- Declare the existing background page nonpersistent explicitly. Add only the storage permission to nativeMessaging; host access remains exactly http://127.0.0.1/*. Use Safari 16.4+ browser.storage.session, not storage.local, disk storage, keepalive, automatic reconnect, or a restored authorization.
+- Retain at most 128 metadata records, with a ten-minute lifetime from admission. Display at most eight recent records. Store only request UUID, operation, timestamps, phase, and a validated six-field result. Never persist target tab/window ID, URL, field ID, document token, actual/expected text or binding.
+- Require journal preparation and complete ordered metadata readback before native page dispatch. Recheck exact tab identity and port/binding after storage IPC. Unavailable storage, full unexpired journal, duplicate UUID, malformed or incomplete evidence and a backward clock jump refuse admission. The journal is bounded to the browser session and time window; it is not a permanent replay ledger.
+- Complete the entry only with a typed matching receipt. If completion cannot be proven, report uncertainty. A recovered prepared record means a possible prior dispatch, never evidence of no side effect. An explicitly new binding and a fresh verifyText request can independently compare the current DOM; neither replays nor erases an uncertain write.
+- Each completed historical record is a past observation, not evidence of a current binding, current value, server persistence or business success. Browser lifecycle can interrupt a write before its receipt is committed. The storage calls are asynchronous; no absolute storage-IPC deadline or cross-context transactional guarantee is claimed.
+
+Apple references:
+- https://developer.apple.com/documentation/safariservices/optimizing-your-web-extension-for-safari
+- https://developer.apple.com/documentation/safariservices/assessing-your-safari-web-extension-s-browser-compatibility
+- https://developer.apple.com/videos/play/wwdc2023/10119/
+
+## Actual M6-1 verification
+
+| Check | Result |
+| --- | --- |
+| Mocked browser routing, including simulated background reload with session storage retained | 44/44 |
+| Real hidden WKWebView fixture | 32/32 |
+| Swift state-read policy | 8/8 |
+| Two-document fixture synthetic HTTP selftest | Passed, not a live Safari test |
+| Apple Development in-place build, Swift 6, arm64 | BUILD SUCCEEDED |
+| Host/extension identifiers, native 1.1.5, manifest 0.1.5, exact packaged resources | Passed |
+| Strict deep code signature, sandbox, Hardened Runtime, loopback scope | Passed |
+| Actual official Safari extension state | 2/4 enabled, 2/4 unknown (SFErrorDomain 1 after four attempts each) |
+| Real Safari 0.1.5 session-storage recovery, bound mutation and separate verification | Not run |
+| Production website compatibility, App Store Connect writes | Not run |
+
+The 13 additional routing checks cover metadata-only journal storage, fresh mocked background context retaining browser-session storage without restoring port/binding, duplicate UUID refusal, unavailable session storage, read/write/readback errors, corruption and incomplete readback, revoke during storage IPC, concurrent busy receipt isolation, malformed content receipt, missing completion and fresh read-only verification, backward clock and capacity/expiry. These tests do not establish that Safari's actual background context survives or that its actual storage implementation will retain a particular receipt.
+
+The previously registered development path was reused; no third development copy was intentionally registered. The old 0.1.4 signed bundle was archived and its ZIP tested. SHA-256: 10f2688f5b8431e3e92ea92b2d30e764216917ae31285ce9fd761b1dd4eda83d. Local build evidence: build/qa-015-m61/signed-build.log and status.json.
+
+Two PluginKit paths still exist: old 0.1.0/native 1.0 and new 0.1.5/native 1.1.5. Verified both bundle identities and strict signatures, plus the existing 0.1.0 rollback ZIP and checksum. In Safari Extensions settings the selected detail explicitly showed 0.1.0 and exactly one standard Uninstall control. One normal AXPress on that control was dispatched; foreground and pointer stayed unchanged. Independent settings and registration observations still showed both extensions and both app paths existed. No successful uninstall is claimed, no second dispatch, forced removal, election change or permission grant was performed. Both named inspection sessions were released.
+
+## Remaining gates
+
+1. Resolve the old development-copy ambiguity through the normal supported lifecycle; retain the current signed copy and verified backup. Do not force elections or retry an uncertain uninstall.
+2. Verify actual Safari 0.1.5 identity, official state and session storage. The owner must explicitly authorize only the disposable local fixture.
+3. Repeat the actual two-document hidden-tab test: one mutation, matching original UUID journal evidence, independent DOM and decoy evidence; if the context was unloaded, inspect the historical record, and only with a new explicit binding send a fresh read-only verification. Do not restore old authority or replay an uncertain mutation.
+4. Production editing is a separate compatibility and authorization question. Keep the existing failed AX multiline regression visible. No stable promotion, CLI release or source merge into main.
+
+XYZShare remains unchanged. The inspected M6-1 execution environment has no populated conventional App Store Connect API configuration variables and no asc CLI on PATH; this limited observation does not prove no API key exists elsewhere. Use a separately authorized official API integration only after its role and scope are established. No credential content was read, no API request or App Store review submission was made.

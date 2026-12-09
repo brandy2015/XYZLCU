@@ -48,7 +48,7 @@ def verify_bundle(app):
             raise RuntimeError("Expected a hardened Apple Development build")
     subprocess.run(["codesign", "--verify", "--deep", "--strict", str(app)], check=True)
     manifest = json.loads((extension / "Contents/Resources/manifest.json").read_text())
-    if (manifest.get("permissions") != ["nativeMessaging"] or
+    if (manifest.get("permissions") != ["nativeMessaging", "storage"] or
             manifest.get("host_permissions") != ["http://127.0.0.1/*"]):
         raise RuntimeError("Unexpected lab permissions")
     print("PASS signed bundle and loopback-only scope")
