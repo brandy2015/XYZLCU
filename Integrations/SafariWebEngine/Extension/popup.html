@@ -1,9 +1,48 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><title>XYZLCU Web Lab</title>
-<style>body{font:13px system-ui;width:340px;padding:12px}button{margin:4px}pre{white-space:pre-wrap;overflow-wrap:anywhere}small{display:block;color:#555}</style>
-<h3>XYZLCU Web Lab</h3>
-<p>Only an owned local test document. Binding expires in five minutes. No file input or submission.</p>
-<button id="bind">Bind this lab tab</button><button id="revoke">Revoke</button><button id="status">Read status</button><button id="identify">Check native version</button><button id="connect">Connect diagnostic port</button>
-<small>Copy the target JSON into the local command request. A port object is not delivery proof. Compare the diagnostic probe UUID in Read status; text delivery is not business verification.</small>
-<pre id="result" aria-live="polite"></pre>
-<script src="popup.js"></script></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>XYZLCU Web Lab</title>
+  <link rel="stylesheet" href="popup.css">
+  <script src="popup.js" defer></script>
+</head>
+<body>
+  <main>
+    <header class="hero">
+      <img src="icon-48.png" width="48" height="48" alt="">
+      <div class="hero-copy">
+        <h1>XYZLCU Web Lab</h1>
+        <p class="subtitle">Safari · local web engine</p>
+      </div>
+      <span class="version" id="version">Lab</span>
+    </header>
+    <div class="scope"><span class="scope-mark" aria-hidden="true"></span><span>Owned loopback only · 5-minute binding</span></div>
+    <section aria-label="Last observed state" class="state-grid">
+      <div class="state-card"><span class="eyebrow">Connection</span><strong id="connection">Not checked</strong></div>
+      <div class="state-card"><span class="eyebrow">Document</span><strong id="document-state">Not checked</strong></div>
+      <div class="state-card wide"><span class="eyebrow">Last receipt</span><strong id="receipt-state">Not checked</strong></div>
+    </section>
+    <section id="actions" aria-label="Local document and diagnostics">
+      <h2>Document control</h2>
+      <div class="action-row">
+        <button id="bind" class="primary">Bind this lab tab</button>
+        <button id="revoke" class="secondary">Revoke</button>
+      </div>
+      <h2>Diagnostics</h2>
+      <div class="diagnostics">
+        <button id="status" class="status-button">Read status</button>
+        <button id="identify">Check native version</button>
+        <button id="connect">Connect diagnostic port</button>
+      </div>
+    </section>
+    <section class="result-card" aria-label="Operation response">
+      <div class="result-header"><h2>Response</h2><span class="result-kind" id="result-kind">Awaiting action</span></div>
+      <p id="notice" role="status" aria-live="polite">Choose an action to inspect the local test session.</p>
+      <pre id="result" aria-live="polite"></pre>
+    </section>
+    <footer>Match the probe/request UUID and verify the test page independently. No file input or submission.</footer>
+  </main>
+</body>
+</html>

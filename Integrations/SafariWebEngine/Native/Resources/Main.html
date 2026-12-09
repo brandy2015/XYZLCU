@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="color-scheme" content="light dark">
+  <title>XYZLCU Web Engine Lab</title>
+  <link rel="stylesheet" href="../Style.css">
+  <script src="../Script.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <img src="../Icon.png" width="64" height="64" alt="">
+      <div class="heading"><span class="kicker" data-label="eyebrow">XYZLCU / SAFARI</span><h1>Web Engine Lab</h1><p data-label="intro">Local, explicitly authorized webpage control.</p></div>
+      <button id="language" aria-label="Switch display language">中文</button>
+    </header>
+    <section class="status-panel" aria-label="Safari extension status">
+      <div class="status-top"><div><span class="kicker" data-label="statusLabel">Extension state</span><h2 id="state-title">Checking…</h2></div><span class="state-dot" id="state-dot" aria-hidden="true"></span></div>
+      <p id="state-detail" role="status" aria-live="polite">Reading Safari's extension state.</p>
+      <div class="controls">
+        <button id="open-settings" class="primary" data-label="settings">Open Safari Settings</button>
+        <button id="refresh" data-label="refresh">Refresh state</button>
+      </div>
+      <p id="settings-result" role="status" aria-live="polite"></p>
+    </section>
+    <section class="guide" aria-label="Setup checklist">
+      <h2 data-label="setup">Setup checklist</h2>
+      <div class="step"><span class="number">01</span><div><strong data-label="step1">Enable the extension</strong><p data-label="desc1">Review the XYZLCU entry in Safari Extensions settings.</p></div></div>
+      <div class="step"><span class="number">02</span><div><strong data-label="step2">Authorize the owned test page</strong><p data-label="desc2">Grant access to the local loopback fixture only.</p></div></div>
+      <div class="step"><span class="number">03</span><div><strong data-label="step3">Verify before editing</strong><p data-label="desc3">Use the popup to match native identity, probe UUID and exact document binding.</p></div></div>
+    </section>
+    <footer><span data-label="boundary">Development lab · no production website, file input or submission</span><span id="native-version"></span></footer>
+  </main>
+</body>
+</html>

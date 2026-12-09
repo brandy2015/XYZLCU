@@ -6,17 +6,18 @@ XYZLCU 让终端或支持 MCP 的客户端操作一个 macOS 窗口，同时你�
 
 ## 项目状态 · 2026-12-09
 
-2026-12-09 更新：main 统一整合核心发行候选和独立 Safari Lab 0.1.4。RC7 已发布为当前自愿使用的预发行版，正式稳定版仍推荐 0.14.1。详见 [统一候选版本清单](docs/RELEASE_CANDIDATES.md)及[主分支整合验收](docs/validation/MAIN_INTEGRATION_20261208.md)。
+2026-12-09 更新：main 整合核心 UI 候选 RC8 与独立 Safari Lab UI 候选 0.1.5；0.1.4 真实验收保留为历史证据。RC7 已发布为当前自愿使用的预发行版，正式稳定版仍推荐 0.14.1。详见 [统一候选版本清单](docs/RELEASE_CANDIDATES.md)及[主分支整合验收](docs/validation/MAIN_INTEGRATION_20261208.md)。
 
 | 渠道 | 版本 | 当前状态 |
 | --- | --- | --- |
-| main 整合基线 | 0.14.2-rc.7 | 调度检查点状态迁移加固；181 项 XCTest、Debug/Release 原生调度各 38/38；正式发行门禁待完成 |
+| main 整合基线 | 0.14.2-rc.8 | UI 优化源码候选；181 项 XCTest、20 项原生专注验收、通用 Release 通过；尚未发布，正式门禁待完成 |
 | [正式发行](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.1) | 0.14.1 | 通用 Release 与升级专项已验收；具体范围见发行报告 |
 | [当前预发行版](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.7) | 0.14.2-rc.7 | 2026-12-09 已发布；重新下载校验通过；调度检查点修复，不是 Safari 多行修复 |
 | [历史预发行版](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.6) | 0.14.2-rc.6 | 2026-12-09 已发布；重新下载的通用发行包、签名和隔离安装回归已验证 |
 | [历史预发行版](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.5) | 0.14.2-rc.5 | 2026-12-09 已发布；通用发行包校验值和签名已验证；Safari 多行文本验收失败 |
 | [历史预发行版](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.4) | 0.14.2-rc.4 | 历史通用构建与 400 个混合 AX 任务通过；后台授权及长时验收仍待完成 |
 | 独立 Safari Lab | 0.1.4 / 原生 1.1.4 | 开发签名构建；31 项路由、32 项 WebKit、8 项状态检查通过；真实授权本地可见标签页写入及回读通过；隐藏目标页写入与隔离的网页证据通过，扩展回执与独立读取待验收 |
+| 独立 UI 候选 | Lab 0.1.5 / 原生 1.1.5 | 未签名构建；64 项真实 WebKit 界面检查通过；0.1.5 真实 Safari 待验收 |
 | 平台 | macOS 13+ | arm64/x86_64 通用构建；已在 Apple Silicon 验证，未完成 Intel 真机运行验收 |
 
 2026-12-09 诊断记录（已整合 main）：rc.5 实际 Debug 编译通过，但独立自有 WebKit 夹具的 AXValue 和 AXSelectedText 多行写入均失败；RC5 不包含该问题的修复，诊断没有替换已安装版本。详见 [回归证据](docs/validation/BACKGROUND_WEB_TEXT_RC5_20261209.md)。
@@ -40,6 +41,8 @@ XYZLCU 让终端或支持 MCP 的客户端操作一个 macOS 窗口，同时你�
 2026-12-09 真实隐藏标签页追加验收：同一原生窗口的隐藏目标与可见对照页通过写入前后独立网页证据检查；目标精确保留多行内容，input/change 各一次，对照页不变。随后扩展弹窗返回连接、绑定及回执均丢失；未派发独立读取或重复写入，完整隐藏页链路仍待验收。[证据](docs/validation/SAFARI_WEB_ENGINE_0.1.4_HIDDEN_EVIDENCE_20261209.json)。
 
 **2026-12-09 正式发行复核：暂缓。** RC7 通用包重新下载校验及10项损坏包反例全部通过，但原生 AX 多行写入仍失败，独立 Lab 隐藏页回执与回读尚未完整验收；其他正式门禁仍开放。GitHub Latest 保持 0.14.1，未发布新正式版或替换已安装程序。详见[正式发行验收与发布清单](docs/validation/STABLE_RELEASE_READINESS_20261209.md)。
+
+2026-12-09 **UI 优化候选（RC8 / Lab 0.1.5）**：双层专注描边、无障碍动效及对比度适配、双语宿主和紧凑深浅色弹窗。181 项 XCTest、20 项实际专注检查及 64 项打包后 WebKit 界面检查通过。Lab 未签名、不包含在 CLI 通用 ZIP；0.1.5 真实 Safari 和正式发行门禁仍待验收。详见[实际截图与验收](docs/validation/UI_REFRESH_20261209.md)及[候选更新说明](docs/RELEASE_NOTES_0.14.2_RC8.md)。
 
 ### 一、当前项目能力（正式版 0.14.1）
 

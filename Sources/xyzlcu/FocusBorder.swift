@@ -10,6 +10,7 @@ private final class FocusBorderPanel: NSPanel {
 }
 
 private final class FocusBorderView: NSView {
+    private let outline = CAShapeLayer()
     private let track = CAShapeLayer()
     private let ribbon = CAShapeLayer()
     private let highlight = CAShapeLayer()
@@ -17,21 +18,22 @@ private final class FocusBorderView: NSView {
     private var lastScale: CGFloat = 0
     private var lastVisibleRects: [CGRect]?
     private var reduceMotion = false
+    private var highContrast = false
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        for stroke in [track, ribbon, highlight] {
+        for stroke in [outline, track, ribbon, highlight] {
             stroke.fillColor = nil
             stroke.lineCap = .round
             layer?.addSublayer(stroke)
         }
-        track.strokeColor = NSColor(srgbRed: 0.39, green: 0.44, blue: 1, alpha: 0.82).cgColor
-        track.lineWidth = 2
-        ribbon.strokeColor = NSColor(srgbRed: 0.65, green: 0.44, blue: 1, alpha: 1).cgColor
-        ribbon.lineWidth = 3.5
+        // A dark neutral underlay keeps the ring readable on light and
+        // saturated content; the violet/cyan accents preserve the brand.
+        outline.strokeColor = NSColor(srgbRed: 0.10, green: 0.09, blue: 0.19, alpha: 0.70).cgColor
+        track.strokeColor = NSColor(srgbRed: 0.48, green: 0.47, blue: 1, alpha: 0.95).cgColor
+        ribbon.strokeColor = NSColor(srgbRed: 0.67, green: 0.48, blue: 1, alpha: 1).cgColor
         highlight.strokeColor = NSColor(srgbRed: 0.45, green: 1, blue: 0.95, alpha: 1).cgColor
-        highlight.lineWidth = 3
         setAccessibilityElement(false)
     }
 
@@ -52,34 +54,43 @@ private final class FocusBorderView: NSView {
         layer?.mask = mask
     }
 
-    func refresh(reduceMotion: Bool) {
+    func refresh(reduceMotion: Bool, highContrast: Bool) {
         let scale = window?.backingScaleFactor ?? 2
-        guard bounds.size != lastSize || self.reduceMotion != reduceMotion || lastScale != scale else { return }
+        guard bounds.size != lastSize || self.reduceMotion != reduceMotion ||
+            self.highContrast != highContrast || lastScale != scale else { return }
         lastSize = bounds.size
         lastScale = scale
         self.reduceMotion = reduceMotion
-        let rect = bounds.insetBy(dx: 3, dy: 3)
-        let radius = min(12, min(rect.width, rect.height) / 2)
+        self.highContrast = highContrast
+        let inset = min(highContrast ? 5.0 : 4.0, min(bounds.width, bounds.height) / 4)
+        let rect = bounds.insetBy(dx: inset, dy: inset)
+        let radius = min(13, min(rect.width, rect.height) / 2)
         guard radius > 0 else { return }
         let path = CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
         // One complete lap, including the four quarter circles.
         let length = 2 * (rect.width + rect.height) - (8 - 2 * CGFloat.pi) * radius
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        for shape in [track, ribbon, highlight] {
+        let widthScale = min(1, inset / 4)
+        outline.lineWidth = (highContrast ? 8 : 6.5) * widthScale
+        track.lineWidth = (highContrast ? 3 : 2) * widthScale
+        ribbon.lineWidth = (highContrast ? 4.5 : 3.8) * widthScale
+        highlight.lineWidth = (highContrast ? 3.5 : 2.8) * widthScale
+        for shape in [outline, track, ribbon, highlight] {
             shape.frame = bounds
             shape.path = path
             shape.contentsScale = scale
         }
-        for (shape, fraction) in [(ribbon, 0.24), (highlight, 0.075)] {
+        for (shape, fraction) in [(ribbon, 0.30), (highlight, 0.085)] {
             shape.lineDashPattern = [NSNumber(value: Double(length * fraction)),
                                      NSNumber(value: Double(length * (1 - fraction)))]
             shape.removeAnimation(forKey: "lap")
+            shape.lineDashPhase = 0
             if !reduceMotion {
                 let lap = CABasicAnimation(keyPath: "lineDashPhase")
                 lap.fromValue = 0
                 lap.toValue = -length
-                lap.duration = 3.2
+                lap.duration = 4.0
                 lap.repeatCount = .infinity
                 lap.timingFunction = CAMediaTimingFunction(name: .linear)
                 shape.add(lap, forKey: "lap")
@@ -150,6 +161,7 @@ func runFocusBorder(pid: pid_t, windowID: CGWindowID, sessionIsCurrent: @escapin
     let workspace = NSWorkspace.shared
     var primaryTop = NSScreen.screens.first?.frame.maxY
     var reduceMotion = workspace.accessibilityDisplayShouldReduceMotion
+    var highContrast = workspace.accessibilityDisplayShouldIncreaseContrast
     // Keep CF dictionaries bridged as NSDictionary. Converting the whole
     // response to native Swift dictionaries also materializes unused keys.
     func bounds(of row: NSDictionary) -> CGRect {
@@ -202,7 +214,7 @@ func runFocusBorder(pid: pid_t, windowID: CGWindowID, sessionIsCurrent: @escapin
             border.clip(to: exposed.map { CGRect(x: $0.minX - frame.minX, y: frame.maxY - $0.maxY,
                                                   width: $0.width, height: $0.height) })
         }
-        border.refresh(reduceMotion: reduceMotion)
+        border.refresh(reduceMotion: reduceMotion, highContrast: highContrast)
         if !panel.isVisible || !panelAboveTarget {
             panel.order(.above, relativeTo: Int(windowID))
         }
@@ -228,6 +240,7 @@ func runFocusBorder(pid: pid_t, windowID: CGWindowID, sessionIsCurrent: @escapin
     let settings = center.addObserver(forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
                                       object: nil, queue: .main) { _ in
         reduceMotion = workspace.accessibilityDisplayShouldReduceMotion
+        highContrast = workspace.accessibilityDisplayShouldIncreaseContrast
         timer.fireDate = Date()
     }
     let screens = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,

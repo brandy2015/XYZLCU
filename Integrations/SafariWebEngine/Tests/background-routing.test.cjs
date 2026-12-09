@@ -21,7 +21,7 @@ let ports = [], writes = [], reads = [], queryCount=0, identityCalls=0, identity
 const browser = {
   runtime: {
     id:identity,onMessage:popupMessage,getURL:()=>popup,
-    getManifest:()=>({version:"0.1.4"}),
+    getManifest:()=>({version:"0.1.5"}),
     async sendNativeMessage(name,request){
       assert.equal(name,"com.xyztech.xyzlcu.weblab");
       assert.equal(request.kind,"lab-identify");assert.equal(request.version,1);
@@ -30,8 +30,8 @@ const browser = {
       if(identityMode==="unavailable")throw new Error("native unavailable");
       return {code:"LAB_NATIVE_IDENTITY",version:1,requestId:identityMode==="stale"?randomUUID():request.requestId,
         extensionId:"com.xyztech.xyzlcu.weblab.Extension",
-        manifestVersion:identityMode==="mismatch"?"0.1.0":"0.1.4",
-        nativeMarketingVersion:"1.1.4",nativeBuildVersion:"1.1.4",verified:false};
+        manifestVersion:identityMode==="mismatch"?"0.1.0":"0.1.5",
+        nativeMarketingVersion:"1.1.5",nativeBuildVersion:"1.1.5",verified:false};
     },
     connectNative(name){
       assert.equal(name,"com.xyztech.xyzlcu.weblab");

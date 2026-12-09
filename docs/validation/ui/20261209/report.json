@@ -1,0 +1,278 @@
+[
+  {
+    "checks" : [
+      {
+        "name" : "Host starts in checking state",
+        "ok" : true
+      },
+      {
+        "name" : "Enabled state does not assert website access",
+        "ok" : true
+      },
+      {
+        "name" : "Version visible",
+        "ok" : true
+      },
+      {
+        "name" : "Disabled state distinct",
+        "ok" : true
+      },
+      {
+        "name" : "Unavailable state distinct",
+        "ok" : true
+      },
+      {
+        "name" : "Refresh enters pending state",
+        "ok" : true
+      },
+      {
+        "name" : "Settings action pending",
+        "ok" : true
+      },
+      {
+        "name" : "Settings error restores control",
+        "ok" : true
+      },
+      {
+        "name" : "Settings callback does not assert grant",
+        "ok" : true
+      },
+      {
+        "name" : "Chinese translation and status",
+        "ok" : true
+      },
+      {
+        "name" : "English round trip",
+        "ok" : true
+      },
+      {
+        "name" : "Reappearing host resets stale pending controls",
+        "ok" : true
+      },
+      {
+        "name" : "Color scheme follows the view",
+        "ok" : true
+      },
+      {
+        "name" : "Responsive content has no horizontal overflow",
+        "ok" : true
+      },
+      {
+        "name" : "Keyboard-operable controls",
+        "ok" : true
+      },
+      {
+        "name" : "Host bridge sends only explicit expected commands",
+        "ok" : true
+      }
+    ],
+    "screen" : "host-light"
+  },
+  {
+    "checks" : [
+      {
+        "name" : "Host starts in checking state",
+        "ok" : true
+      },
+      {
+        "name" : "Enabled state does not assert website access",
+        "ok" : true
+      },
+      {
+        "name" : "Version visible",
+        "ok" : true
+      },
+      {
+        "name" : "Disabled state distinct",
+        "ok" : true
+      },
+      {
+        "name" : "Unavailable state distinct",
+        "ok" : true
+      },
+      {
+        "name" : "Refresh enters pending state",
+        "ok" : true
+      },
+      {
+        "name" : "Settings action pending",
+        "ok" : true
+      },
+      {
+        "name" : "Settings error restores control",
+        "ok" : true
+      },
+      {
+        "name" : "Settings callback does not assert grant",
+        "ok" : true
+      },
+      {
+        "name" : "Chinese translation and status",
+        "ok" : true
+      },
+      {
+        "name" : "English round trip",
+        "ok" : true
+      },
+      {
+        "name" : "Reappearing host resets stale pending controls",
+        "ok" : true
+      },
+      {
+        "name" : "Color scheme follows the view",
+        "ok" : true
+      },
+      {
+        "name" : "Responsive content has no horizontal overflow",
+        "ok" : true
+      },
+      {
+        "name" : "Keyboard-operable controls",
+        "ok" : true
+      },
+      {
+        "name" : "Host bridge sends only explicit expected commands",
+        "ok" : true
+      }
+    ],
+    "screen" : "host-dark-narrow"
+  },
+  {
+    "checks" : [
+      {
+        "name" : "No automatic native request",
+        "ok" : true
+      },
+      {
+        "name" : "Five original action labels preserved",
+        "ok" : true
+      },
+      {
+        "name" : "Manifest version displayed",
+        "ok" : true
+      },
+      {
+        "name" : "In-flight actions disabled",
+        "ok" : true
+      },
+      {
+        "name" : "Single request and no automatic replay",
+        "ok" : true
+      },
+      {
+        "name" : "Port not treated as delivery proof",
+        "ok" : true
+      },
+      {
+        "name" : "Exact response JSON preserved",
+        "ok" : true
+      },
+      {
+        "name" : "Lost connection and binding clearly visible",
+        "ok" : true
+      },
+      {
+        "name" : "Verified receipt summary is bounded",
+        "ok" : true
+      },
+      {
+        "name" : "Full UUID and target available in JSON",
+        "ok" : true
+      },
+      {
+        "name" : "Rejected operation resets old summary",
+        "ok" : true
+      },
+      {
+        "name" : "Timed out operation is not retried",
+        "ok" : true
+      },
+      {
+        "name" : "Color scheme follows the view",
+        "ok" : true
+      },
+      {
+        "name" : "Responsive content has no horizontal overflow",
+        "ok" : true
+      },
+      {
+        "name" : "Compact layout fits the test viewport",
+        "ok" : true
+      },
+      {
+        "name" : "Raw response can be read without expanding entire popup",
+        "ok" : true
+      }
+    ],
+    "screen" : "popup-light"
+  },
+  {
+    "checks" : [
+      {
+        "name" : "No automatic native request",
+        "ok" : true
+      },
+      {
+        "name" : "Five original action labels preserved",
+        "ok" : true
+      },
+      {
+        "name" : "Manifest version displayed",
+        "ok" : true
+      },
+      {
+        "name" : "In-flight actions disabled",
+        "ok" : true
+      },
+      {
+        "name" : "Single request and no automatic replay",
+        "ok" : true
+      },
+      {
+        "name" : "Port not treated as delivery proof",
+        "ok" : true
+      },
+      {
+        "name" : "Exact response JSON preserved",
+        "ok" : true
+      },
+      {
+        "name" : "Lost connection and binding clearly visible",
+        "ok" : true
+      },
+      {
+        "name" : "Verified receipt summary is bounded",
+        "ok" : true
+      },
+      {
+        "name" : "Full UUID and target available in JSON",
+        "ok" : true
+      },
+      {
+        "name" : "Rejected operation resets old summary",
+        "ok" : true
+      },
+      {
+        "name" : "Timed out operation is not retried",
+        "ok" : true
+      },
+      {
+        "name" : "Color scheme follows the view",
+        "ok" : true
+      },
+      {
+        "name" : "Responsive content has no horizontal overflow",
+        "ok" : true
+      },
+      {
+        "name" : "Compact layout fits the test viewport",
+        "ok" : true
+      },
+      {
+        "name" : "Raw response can be read without expanding entire popup",
+        "ok" : true
+      }
+    ],
+    "screen" : "popup-dark-narrow"
+  }
+]

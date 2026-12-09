@@ -1,0 +1,76 @@
+:root {
+  color-scheme: light dark;
+  --bg: #f5f6fa;
+  --surface: #fff;
+  --surface-soft: #f2f3f8;
+  --ink: #202332;
+  --muted: #62697b;
+  --line: #dce0ea;
+  --accent: #5149b8;
+  --accent-ink: #fff;
+  --accent-soft: #eeecfc;
+  --ok: #1d7254;
+  --warn: #9a4c11;
+  --focus: #635bd7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #191b25; --surface: #232631; --surface-soft: #2b2e3c;
+    --ink: #edf0f9; --muted: #b2b9cb; --line: #3e4356;
+    --accent: #9d96f7; --accent-ink: #17142c; --accent-soft: #343052;
+    --ok: #83d7b6; --warn: #ffc286; --focus: #b8b2ff;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; width: 368px; max-width: 100vw; background: var(--bg); color: var(--ink);
+  font: 13px/1.45 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+main { padding: 12px; display: grid; gap: 8px; }
+.hero { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 2px 0; }
+.hero img { flex: 0 0 auto; width: 42px; height: 42px; border-radius: 10px; }
+.hero-copy { flex: 1; min-width: 0; }
+h1 { font-size: 17px; font-weight: 700; letter-spacing: -.35px; margin: 0; }
+.subtitle { margin: 2px 0 0; color: var(--muted); font-size: 11px; }
+.version { flex: 0 0 auto; color: var(--muted); font: 11px ui-monospace, monospace; }
+.scope { display: flex; gap: 8px; align-items: center; padding: 6px 9px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); font-size: 11px; background: var(--surface); }
+.scope-mark { width: 6px; height: 6px; flex: 0 0 auto; border-radius: 50%; background: var(--accent); }
+.state-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
+.state-card { background: var(--surface); border: 1px solid var(--line); border-radius: 9px; padding: 6px 9px; min-width: 0; }
+.wide { grid-column: 1/-1; }
+.eyebrow { display: block; font-size: 10px; letter-spacing: .15px; color: var(--muted); margin-bottom: 2px; }
+.state-card strong { font-size: 12px; font-weight: 650; display: block; overflow-wrap: anywhere; }
+[data-tone="ok"] { color: var(--ok); }
+[data-tone="warn"] { color: var(--warn); }
+h2 { margin: 0 0 5px; font-size: 11px; color: var(--muted); font-weight: 650; letter-spacing: .18px; }
+.action-row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 6px; margin-bottom: 8px; }
+.diagnostics { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; }
+.status-button { grid-column: 1/-1; }
+button {
+  appearance: none; min-height: 32px; border-radius: 8px; padding: 7px 8px;
+  border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+  font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; overflow-wrap: anywhere;
+}
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+button.secondary { min-width: 78px; }
+button:hover:not(:disabled):not(.primary) { background: var(--accent-soft); }
+button.primary:hover:not(:disabled) { filter: brightness(.94); }
+button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+button:disabled { opacity: .55; cursor: wait; }
+.result-card { border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 9px; min-width: 0; }
+.result-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.result-header h2 { margin: 0; color: var(--ink); font-size: 12px; }
+.result-kind { font-size: 10px; color: var(--muted); overflow-wrap: anywhere; text-align: right; }
+#notice { font-size: 11px; margin: 5px 0 0; color: var(--muted); overflow-wrap: anywhere; }
+pre { font: 10.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 112px; overflow: auto; margin: 7px 0 0; background: var(--surface-soft); border: 1px solid var(--line); border-radius: 7px; padding: 8px; user-select: text; }
+pre:empty { display: none; }
+footer { color: var(--muted); font-size: 10px; line-height: 1.4; }
+@media (max-width: 350px) {
+  main { padding: 10px; gap: 7px; }
+  h1 { font-size: 15px; }
+  .diagnostics button { font-size: 11.5px; line-height: 1.3; padding: 6px; }
+  pre { max-height: 86px; }
+  footer { line-height: 1.35; }
+}
+@media (prefers-contrast: more) { :root { --line: currentColor; } button, .scope, .state-card, .result-card { border-width: 2px; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

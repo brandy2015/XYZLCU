@@ -14,6 +14,7 @@
 | 0.14.2-rc.5 | Historical published pre-release; ancestor of main | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.5), source ef7205c5b4e4c285f088802f4fc0c6d583182ab1, [integration](validation/MAIN_INTEGRATION_20261208.md), [AX regression](validation/BACKGROUND_WEB_TEXT_RC5_20261209.md) |
 | 0.14.2-rc.6 | Historical published pre-release; ancestor of main | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.6), source d60faa48b84a6c496349414b9abfebe1b1d3b8b8, [source acceptance](validation/RELEASE_0.14.2_RC6.md), [distribution verification](validation/RELEASE_0.14.2_RC6_DISTRIBUTION.md) |
 | 0.14.2-rc.7 | Current published pre-release; ancestor of main | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.7), [scheduler acceptance](validation/RELEASE_0.14.2_RC7.md); published 2026-12-09T09:04:01Z; source 82a6e76, downloaded archive verified |
+| 0.14.2-rc.8 | Current integrated UI source candidate, not published | [UI acceptance](validation/UI_REFRESH_20261209.md), [candidate notes](RELEASE_NOTES_0.14.2_RC8.md); 181 XCTest, 20 actual native focus checks and universal Release |
 
 RC5 was published at 2026-12-09T04:55:57Z. The audited main baseline 41da2a8f99dd791f9d1aec690882cc9ce804efbe includes the tagged core and subsequent Lab commits. At that historical baseline, core Sources, Package.swift, Tests, build.sh and scripts/install_pair.py matched the RC5 tag. The RC6 baseline was separately versioned and published at 2026-12-09T06:02:34Z. The RC5 and RC6 archives and tags are unchanged. Do not relabel the existing release artifact as a later main build.
 
@@ -25,7 +26,8 @@ RC5 was published at 2026-12-09T04:55:57Z. The audited main baseline 41da2a8f99d
 | 0.1.1 | Historical independent verification candidate | [0.1.1](validation/SAFARI_WEB_ENGINE_0.1.1_20261209.md) |
 | 0.1.2 | Historical native version checkpoint | [0.1.2](validation/SAFARI_WEB_ENGINE_0.1.2_20261209.md) |
 | 0.1.3 / native 1.1.3 | Historical independent checkpoint | [0.1.3](validation/SAFARI_WEB_ENGINE_0.1.3_20261209.md), [main acceptance](validation/MAIN_INTEGRATION_20261209.md) |
-| 0.1.4 / native 1.1.4 | Current independent signed development candidate | [Transport diagnostics and exact multiline evidence](validation/SAFARI_WEB_ENGINE_0.1.4_20261209.md) |
+| 0.1.4 / native 1.1.4 | Prior signed development candidate with actual Safari evidence | [Transport diagnostics and exact multiline evidence](validation/SAFARI_WEB_ENGINE_0.1.4_20261209.md) |
+| 0.1.5 / native 1.1.5 | Current unsigned UI candidate | [64 actual packaged WebKit UI checks and screenshots](validation/UI_REFRESH_20261209.md); real Safari pending |
 
 The Lab is opt-in and limited to explicitly authorized owned loopback fixtures. It is not bundled with the RC5 CLI release ZIP. A signed development build, a state query, and a live browser transaction are separate evidence. Existing production-site and permission boundaries remain unchanged.
 
@@ -62,6 +64,10 @@ RC7 AXValue and AXSelectedText multiline failures reproduced on M6-2. Signed Lab
 ## Formal release review / 正式发行复核 — 2026-12-09
 
 HOLD. Current core and published RC7 source match; both GitHub assets were re-downloaded and verified, with 10/10 malformed archive cases rejected. Stable 0.14.1 remains Latest; no new stable tag or asset, no installed upgrade. The native AX multiline failure and hidden-tab receipt/readback gap remain explicit. The owner-supplied M6-1 regression is corroboration, not a new independently run test. See [stable release readiness and publication checklist](validation/STABLE_RELEASE_READINESS_20261209.md).
+
+## UI candidate update / UI 候选更新 — 2026-12-09
+
+Core RC8 and independent Lab 0.1.5 are new source candidates. The scoped UI validation is documented separately; RC7 remains the published pre-release and 0.14.1 remains Latest. Existing stable gate review is historical for RC7; its unresolved areas remain open. Neither UI changes nor screenshot fixtures prove hidden-tab lifecycle repair. [UI evidence](validation/UI_REFRESH_20261209.md).
 
 ## Ongoing integration rule / 后续维护
 
