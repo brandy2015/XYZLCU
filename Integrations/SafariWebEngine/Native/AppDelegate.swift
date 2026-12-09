@@ -62,12 +62,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                do {
-                    let state = try await SFSafariExtensionManager.stateOfSafariExtension(withIdentifier: self.extensionID)
-                    self.finishStatus(available: true, enabled: state.isEnabled)
-                } catch {
-                    self.finishStatus(available: false, enabled: nil, error: error as NSError)
-                }
+                let outcome = await self.readExtensionState()
+                self.finishStatus(outcome)
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
                 self?.finish("STATUS_TIMEOUT")
@@ -94,44 +90,49 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // or Safari activation request. Callback acknowledges delivery only.
         Task { @MainActor [weak self] in
             guard let self else { return }
-            do {
-                let state = try await SFSafariExtensionManager.stateOfSafariExtension(withIdentifier: self.extensionID)
-                guard !self.finished else { return }
-                guard state.isEnabled else {
-                    self.finish("EXTENSION_DISABLED_OR_UNAVAILABLE")
-                    return
-                }
-                let messageName = operation == "verifyText" ? "xyzlcu.lab.verify.v1" : "xyzlcu.lab.replace.v1"
-                SFSafariApplication.dispatchMessage(withName: messageName,
-                    toExtensionWithIdentifier: self.extensionID,
-                    userInfo: ["requestJSON": requestJSON]) { @Sendable [weak self] error in
-                        let code = error == nil ? "DELIVERY_CALLBACK_ONLY" : "DELIVERY_OUTCOME_UNCERTAIN"
-                        DispatchQueue.main.async {
-                            self?.finish(code)
-                        }
-                    }
-            } catch {
+            let outcome = await self.readExtensionState()
+            guard !self.finished else { return }
+            guard outcome.enabled == true else {
                 self.finish("EXTENSION_DISABLED_OR_UNAVAILABLE")
+                return
             }
+            // Discovery may have been repeated; message dispatch is not.
+            let messageName = operation == "verifyText" ? "xyzlcu.lab.verify.v1" : "xyzlcu.lab.replace.v1"
+            SFSafariApplication.dispatchMessage(withName: messageName,
+                toExtensionWithIdentifier: self.extensionID,
+                userInfo: ["requestJSON": requestJSON]) { @Sendable [weak self] error in
+                    let code = error == nil ? "DELIVERY_CALLBACK_ONLY" : "DELIVERY_OUTCOME_UNCERTAIN"
+                    DispatchQueue.main.async {
+                        self?.finish(code)
+                    }
+                }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
             self?.finish("DELIVERY_OUTCOME_UNCERTAIN")
         }
     }
 
-    private func finishStatus(available: Bool, enabled: Bool?, error: NSError? = nil) {
+    private func readExtensionState() async -> SafariStateReadPolicy.Outcome {
+        await SafariStateReadPolicy.read(query: {
+            let state = try await SFSafariExtensionManager.stateOfSafariExtension(withIdentifier: self.extensionID)
+            return state.isEnabled
+        }, shouldContinue: { !self.finished })
+    }
+
+    private func finishStatus(_ outcome: SafariStateReadPolicy.Outcome) {
         guard !finished else { return }
         finished = true
         let bundle = Bundle.main
         var receipt: [String: Any] = [
             "code": "EXTENSION_STATE",
-            "stateReadback": available,
-            "enabled": enabled.map { $0 as Any } ?? NSNull(),
+            "stateReadback": outcome.enabled != nil,
+            "enabled": outcome.enabled.map { $0 as Any } ?? NSNull(),
+            "stateAttempts": outcome.attempts,
             "verified": false,
             "hostMarketingVersion": bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
             "hostBuildVersion": bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
         ]
-        if let error {
+        if let error = outcome.failure {
             // Stable system diagnostics only; no localized descriptions, URLs,
             // account information or userInfo in the receipt.
             receipt["errorDomain"] = error.domain
@@ -146,7 +147,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             exit(1)
         }
         fflush(stdout)
-        exit(available ? 0 : 1)
+        exit(outcome.enabled != nil ? 0 : 1)
     }
 
     private func finish(_ code: String, success: Bool = false) {

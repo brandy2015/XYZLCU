@@ -21,6 +21,8 @@ Updated 2026-12-08: main integrates all recorded development branch tips. The so
 
 2026-12-09 Lab 0.1.2: native version 1.1.2, signed in-place rebuild and exact version verification passed. Official Safari state remains intermittent (3/6 successful, 3/6 SFErrorDomain 1). No production page acceptance. [Diagnostics](docs/validation/SAFARI_WEB_ENGINE_0.1.2_20261209.md).
 
+2026-12-09 Lab 0.1.3: signed native 1.1.3 rebuild, bounded read-only discovery and version challenge; policy 8/8, routing 21/21, hidden WebKit 27/27. Live Safari discovery 7/12, 5 unknown. Old registration and live transport gate remain. [Diagnostics](docs/validation/SAFARI_WEB_ENGINE_0.1.3_20261209.md).
+
 ### What XYZLCU can do today (0.14.1)
 
 XYZLCU is a local macOS CLI/MCP accessibility controller, not a general remote desktop simulator. Named focus sessions use semantic AX operations instead of global mouse/keyboard injection. A session owns one exact document window; distinct application processes can execute concurrently, while writes within the same application process are conservatively serialized.

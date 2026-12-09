@@ -1,5 +1,5 @@
 "use strict";
-for (const [id,kind] of [["bind","lab-bind"],["revoke","lab-revoke"],["status","lab-status"]]) {
+for (const [id,kind] of [["bind","lab-bind"],["revoke","lab-revoke"],["status","lab-status"],["identify","lab-identify"]]) {
     document.getElementById(id).addEventListener("click",async () => {
         const out = document.getElementById("result");
         try { out.textContent = JSON.stringify(await browser.runtime.sendMessage({kind}),null,2); }
