@@ -42,6 +42,8 @@ Updated 2026-12-09: main integrates the core release candidates and independent 
 
 2026-12-09 Lab 0.1.5 development branch: browser-session metadata journal addresses lost receipts without preserving page authority. Mocked background reload and bounded no-replay checks pass; actual Safari state remains intermittent, and normal uninstall dispatch did not remove the old copy. No core upgrade or production acceptance. [Validation](docs/validation/SAFARI_WEB_ENGINE_0.1.5_M61_20261209.md).
 
+2026-12-09 M6-1 cleanup follow-up: verified backup, moved only obsolete Lab 0.1.0 application to Trash using Foundation, and independently observed one remaining PluginKit registration. Safari Settings still showed stale rows; six subsequent official state reads returned four enabled, two unknown. A normal Settings pane refresh did not fix this. No restart, permission change, production edit or live acceptance. [Cleanup follow-up](docs/validation/SAFARI_WEB_ENGINE_0.1.5_M61_20261209.md).
+
 **Formal release review (2026-12-09): HOLD.** The re-downloaded RC7 universal archive and all ten negative archive checks passed. Existing functional gates remain open; native AX multiline fails, and the independent Lab's hidden-tab receipt/readback remains incomplete. Stable 0.14.1 remains GitHub Latest; no new formal version or installed upgrade. See [stable release readiness](docs/validation/STABLE_RELEASE_READINESS_20261209.md) for scope, cross-device evidence and the publication checklist.
 
 ### What XYZLCU can do today (0.14.1)

@@ -71,3 +71,5 @@ After obtaining the intended refs, run from the repository root:
     python3 -B scripts/verify_candidate_baseline.py
 
 The verifier reads committed Git content and locally available tags; it does not fetch, install, write to a live app, or determine GitHub release publication. Use full history. Independently check remote refs and release metadata before describing a release as published. The matching-tag check prevents silently changing core release inputs while retaining an already-tagged version. New core functionality requires a distinct reviewed candidate version; Lab versions remain independent. Keep original release tags, artifacts and historical evidence intact. Main source integration alone is not release approval.
+
+M6-1 Lab 0.1.5 follow-up: normal reversible removal of old development app reduced PluginKit to a single registration. Running Safari Settings remains stale; 4/6 subsequent official state queries succeeded. No core release, forced election, production-site operation or live 0.1.5 storage acceptance. [Evidence](validation/SAFARI_WEB_ENGINE_0.1.5_M61_20261209.md).
