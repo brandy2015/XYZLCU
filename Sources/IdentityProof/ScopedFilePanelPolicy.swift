@@ -10,6 +10,23 @@ public enum ScopedFilePanelPolicy {
         distinctWindow && visibleOwnedWindow
     }
 
+    /// Required array evidence: unavailable reads and changing counts are
+    /// never proof of empty selection or of an absent attached sheet.
+    public static func completeSnapshot<Element>(declaredCount: Int?, elements: [Element]?,
+                                                  finalCount: Int?, maximum: Int) -> [Element]? {
+        guard let declaredCount, let elements, let finalCount,
+              maximum >= 0, declaredCount >= 0, declaredCount <= maximum,
+              declaredCount == elements.count, finalCount == declaredCount else { return nil }
+        return elements
+    }
+
+    /// A single complete observation must match both cardinality and identity.
+    /// Zip alone ignores a trailing newly selected element.
+    public static func matchesSelection<Element>(_ actual: [Element], expected: [Element],
+                                                  equal: (Element, Element) -> Bool) -> Bool {
+        actual.count == expected.count && zip(actual, expected).allSatisfy { equal($0.0, $0.1) }
+    }
+
     public enum ContentMode: Equatable {
         case outline, singleColumn, multipleColumns, unsupported
     }

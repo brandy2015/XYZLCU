@@ -13,12 +13,65 @@ private struct ScopedFilePanel {
     let sheet: AXUIElement
     let sheetID: CGWindowID
 
+    /// Unlike the optional discovery helper, this read must prove a complete
+    /// array. Unsupported/noValue/transport errors cannot establish absence.
+    static func requiredArray(_ element: AXUIElement, _ attribute: String,
+                              maximum: Int, operation: String) throws -> [AXUIElement] {
+        try checkCommandDeadline()
+        var count: CFIndex = 0
+        guard AXUIElementGetAttributeValueCount(element, attribute as CFString, &count) == .success,
+              count >= 0, count <= maximum else {
+            try refuseFocusScope("\(operation): required array count unavailable or over budget.")
+        }
+        var items: [AXUIElement]?
+        if count == 0 {
+            items = []
+        } else {
+            try checkCommandDeadline()
+            var raw: CFArray?
+            if AXUIElementCopyAttributeValues(element, attribute as CFString, 0, count, &raw) == .success {
+                items = raw as? [AXUIElement]
+            }
+        }
+        try checkCommandDeadline()
+        var finalCount: CFIndex = 0
+        let finalStatus = AXUIElementGetAttributeValueCount(element, attribute as CFString, &finalCount)
+        guard let complete = ScopedFilePanelPolicy.completeSnapshot(
+            declaredCount: count, elements: items,
+            finalCount: finalStatus == .success ? finalCount : nil, maximum: maximum) else {
+            try refuseFocusScope("\(operation): required array changed or could not be read completely.")
+        }
+        return complete
+    }
+
+    /// A successful read of the original document's direct children is
+    /// required after dispatch. Detachment is not receiving-app acceptance.
+    func panelWasDetached() throws -> Bool {
+        do {
+            try checkCommandDeadline()
+            try verifyFocusTarget(session)
+            guard let root = target.axWin, axWindowId(root) == target.windowId,
+                  Self.pid(root) == target.pid else {
+                try fail("Original document unavailable.", code: 5)
+            }
+            let direct = try Self.requiredArray(root, kAXChildrenAttribute, maximum: 1024,
+                                                operation: "Post-dispatch document children")
+            return !direct.contains(where: { CFEqual($0, sheet) })
+        } catch let error as XErr {
+            // Preserve deadline and scope codes; this failure follows dispatch
+            // and cannot establish that the provider did nothing.
+            throw XErr(msg: "Panel action already dispatched; outcome uncertain; do not retry. \(error.msg)",
+                       code: error.code, hint: error.hint, policyCode: error.policyCode)
+        }
+    }
+
     static func resolve(_ target: BGTarget, _ session: LockInfo) throws -> Self {
         try verifyFocusTarget(session)
         guard let root = target.axWin, axWindowId(root) == target.windowId else {
             try refuseFocusScope("Bind the original document window, not the transient panel.")
         }
-        let sheets = children(root).filter { str($0, kAXRoleAttribute) == "AXSheet" }
+        let sheets = try requiredArray(root, kAXChildrenAttribute, maximum: 1024,
+                                       operation: "Document children").filter { str($0, kAXRoleAttribute) == "AXSheet" }
         guard let sheet = sheets.first, let wid = axWindowId(sheet),
               let info = cgWindowInfo(wid),
               ScopedFilePanelPolicy.permitsSheet(count: sheets.count,
@@ -170,17 +223,11 @@ private struct ScopedFilePanel {
     }
 
     func completeColumnSelection(_ column: AXUIElement) throws -> [AXUIElement] {
-        try checkCommandDeadline()
-        var count: CFIndex = 0
-        guard AXUIElementGetAttributeValueCount(column, kAXSelectedChildrenAttribute as CFString, &count) == .success,
-              count >= 0, count <= 4096 else {
-            try refuseFocusScope("Column selection metadata unavailable; no complete selection proof.")
-        }
-        let selected = try boundedLegacyAttribute(column, kAXSelectedChildrenAttribute,
-            remaining: 4096, width: 4096, operation: "Column selection")
-        let items = try boundedLegacyAttribute(column, kAXChildrenAttribute,
-            remaining: 4096, width: 4096, operation: "Column list")
-        guard selected.count == count, selected.allSatisfy({ item in
+        let selected = try Self.requiredArray(column, kAXSelectedChildrenAttribute,
+                                              maximum: 4096, operation: "Column selection")
+        let items = try Self.requiredArray(column, kAXChildrenAttribute,
+                                           maximum: 4096, operation: "Column list")
+        guard selected.allSatisfy({ item in
             owns(item) && str(item, kAXRoleAttribute) == "AXGroup" &&
             items.contains(where: { CFEqual($0, item) })
         }) else {
@@ -286,8 +333,8 @@ private struct ScopedFilePanel {
         if selectionAttribute(outline) == "AXSelectedChildren" {
             return try completeColumnSelection(outline)
         }
-        return try boundedLegacyAttribute(outline, "AXSelectedRows", remaining: 6000,
-                                         width: 6000, operation: "Outline selection")
+        return try Self.requiredArray(outline, "AXSelectedRows", maximum: 6000,
+                                      operation: "Outline selection")
     }
 
     func selectRow(_ outline: AXUIElement, _ row: AXUIElement,
@@ -308,8 +355,11 @@ private struct ScopedFilePanel {
             try refuseFocusScope("Selection attribute is no longer writable.")
         }
         if attribute == "AXSelectedChildren" {
-            guard CFEqual(try fileContents(), outline),
-                  try completeColumnSelection(outline).count == expectedSelection.count else {
+            guard CFEqual(try fileContents(), outline) else {
+                try refuseFocusScope("Column identity changed before selection.")
+            }
+            let latestSelection = try completeColumnSelection(outline)
+            guard ScopedFilePanelPolicy.matchesSelection(latestSelection, expected: expectedSelection, equal: CFEqual) else {
                 try refuseFocusScope("Column identity or selection readback is unavailable.")
             }
         }
@@ -574,10 +624,13 @@ private struct ScopedFilePanel {
         }
         _ = try checkWrite(row, transaction: transaction)
         guard CFEqual(try fileContents(), column), try location() == before,
-              CFEqual(try exactPathRow(column, expected.path), row),
-              (try completeColumnSelection(column)).count == original.count,
-              zip(try completeColumnSelection(column), original).allSatisfy({ CFEqual($0.0, $0.1) }),
+              CFEqual(try exactPathRow(column, expected.path), row) else {
+            try refuseFocusScope("Native file item or directory changed before dispatch.")
+        }
+        let latestSelection = try completeColumnSelection(column)
+        guard ScopedFilePanelPolicy.matchesSelection(latestSelection, expected: original, equal: CFEqual),
               owns(field), urlEvidence(field) == expected.path,
+              axStringValue(field) == expected.lastPathComponent,
               (attr(field, kAXEnabledAttribute) as? NSNumber)?.boolValue == true,
               axActions(row).contains("AXOpen") else {
             try refuseFocusScope("Native file item changed before dispatch.")
@@ -590,9 +643,7 @@ private struct ScopedFilePanel {
         let status = try deadlineAXPerform(row, "AXOpen" as CFString)
         // The action may have completed even with a provider error. No retry.
         for _ in 0..<30 {
-            try checkCommandDeadline()
-            try verifyFocusTarget(session)
-            if let root = target.axWin, !children(root).contains(where: { CFEqual($0, sheet) }) {
+            if try panelWasDetached() {
                 return ["verified": true, "panelClosed": true, "requestedFile": expected.path,
                         "action": "AXOpen", "providerStatus": status.rawValue,
                         "scopedActivity": activity, "uploadVerified": false,
@@ -617,9 +668,7 @@ private struct ScopedFilePanel {
         let status = try deadlineAXPerform(button, kAXPressAction as CFString)
         guard status == .success else { try fail("Panel cancellation returned \(status.rawValue).", code: 5) }
         for _ in 0..<30 {
-            try checkCommandDeadline()
-            try verifyFocusTarget(session)
-            if let root = target.axWin, !children(root).contains(where: { CFEqual($0, sheet) }) {
+            if try panelWasDetached() {
                 return ["verified": true, "panelClosed": true, "cancelled": true,
                         "scopedActivity": activity, "uploadVerified": false]
             }
@@ -650,22 +699,28 @@ private struct ScopedFilePanel {
         _ = try checkWrite(button, transaction: transaction)
         guard (attr(button, kAXEnabledAttribute) as? NSNumber)?.boolValue == true,
               axActions(button).contains("AXPress"),
-              CFEqual(try fileContents(), outline),
-              (try selected(outline)).count == 1,
-              (try selected(outline)).first.map({ CFEqual($0, chosen[0]) }) == true,
-              urlEvidence(chosen[0]) == expected.path else {
+              CFEqual(try fileContents(), outline) else {
             try refuseFocusScope("Selection changed or confirmation is unavailable.")
+        }
+        let latestSelection = try selected(outline)
+        let liveValues = try expected.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        guard ScopedFilePanelPolicy.matchesSelection(latestSelection, expected: chosen, equal: CFEqual),
+              let current = latestSelection.first, owns(current),
+              ScopedFilePanelPolicy.permitsConfirmation(expectedPath: expected.path,
+                name: rowName(current), selectedPaths: latestSelection.map(urlEvidence),
+                regularFile: liveValues.isRegularFile == true, symbolicLink: liveValues.isSymbolicLink == true),
+              (attr(button, kAXEnabledAttribute) as? NSNumber)?.boolValue == true,
+              axActions(button).contains("AXPress") else {
+            try refuseFocusScope("Selection or exact regular file changed before confirmation.")
         }
         let activity = try transaction.check()
         let result = try deadlineAXPerform(button, kAXPressAction as CFString)
         guard result == .success else { try fail("Panel confirmation failed: \(result.rawValue)", code: 5) }
         for _ in 0..<30 {
-            try checkCommandDeadline()
-            try verifyFocusTarget(session)
-            if let root = target.axWin, !children(root).contains(where: { CFEqual($0, sheet) }) {
+            if try panelWasDetached() {
                 return ["verified": true, "panelClosed": true, "file": expected.path,
-                        "action": "AXPress", "uploadVerified": false, "scopedActivity": activity,
-                        "reason": "Panel accepted selection; verify the web application's upload result separately."]
+                        "action": "AXPress", "uploadVerified": false, "acceptanceVerified": false, "scopedActivity": activity,
+                        "reason": "Confirmation dispatched and original sheet detached; verify the receiving application's exact file result independently."]
             }
             sleepMs(100)
         }

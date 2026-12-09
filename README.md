@@ -10,7 +10,7 @@ Updated 2026-12-09: main integrates the core release candidates and independent 
 
 | Channel | Version | Status |
 | --- | --- | --- |
-| Main integration candidate | 0.14.2-rc.5 | Universal build, 175 XCTest, CLI/MCP and targeted fixture checks passed; combined ColumnView, live Safari and full release gates outstanding |
+| Main integration candidate | 0.14.2-rc.6 | Unreleased; universal build, 177 XCTest, 15/15 Debug and Release ListView checks; ColumnView coverage and live Safari outstanding |
 | [Stable release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.1) | 0.14.1 | Universal Release and upgrade checks passed; see release acceptance for scope |
 | [Current pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.5) | 0.14.2-rc.5 | Published 2026-12-09; universal archive checksum and signatures verified; Safari multiline acceptance failed |
 | [Previous pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.4) | 0.14.2-rc.4 | Historical universal build and 400 mixed AX tasks; launchd AX and extended soak outstanding |
@@ -26,6 +26,8 @@ Updated 2026-12-09: main integrates the core release candidates and independent 
 2026-12-09 Lab 0.1.3: signed native 1.1.3 rebuild, bounded read-only discovery and version challenge; policy 8/8, routing 21/21, hidden WebKit 27/27. Live Safari discovery 7/12, 5 unknown. Old registration and live transport gate remain. [Diagnostics](docs/validation/SAFARI_WEB_ENGINE_0.1.3_20261209.md).
 
 2026-12-09 main integration: both diagnostic and Safari Lab branches merged; 175 core XCTest, native Release build, state policy 8/8, mocked routing 21/21, owned WebKit 27/27 and unsigned Lab 0.1.3 build passed on M6-2. No release or installation; live Safari acceptance remains outstanding. See [integration evidence](docs/validation/MAIN_INTEGRATION_20261209.md).
+
+2026-12-09 RC6 source candidate: require complete AX array observations for panel detachment, compare selection count and identity in one sample, and revalidate the exact file and enabled action before confirmation. The actual destination remains unverified by a sheet-closure receipt. 177 XCTest, both native ListView builds (15/15 each), 110 core checks and 25 transport checks passed. Required ColumnView coverage correctly failed before dispatch because the provider exposed ListView. No release or installation. See [RC6 evidence](docs/validation/RELEASE_0.14.2_RC6.md).
 
 ### What XYZLCU can do today (0.14.1)
 

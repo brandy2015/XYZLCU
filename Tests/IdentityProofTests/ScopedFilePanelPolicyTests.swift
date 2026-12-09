@@ -2,6 +2,37 @@ import XCTest
 @testable import IdentityProof
 
 final class ScopedFilePanelPolicyTests: XCTestCase {
+    func testRequiredArrayDistinguishesEmptyFromUnknown() {
+        func snapshot(_ count: Int?, _ elements: [String]?, _ finalCount: Int?) -> [String]? {
+            ScopedFilePanelPolicy.completeSnapshot(declaredCount: count, elements: elements,
+                                                    finalCount: finalCount, maximum: 2)
+        }
+        XCTAssertEqual(snapshot(0, [], 0), [])
+        XCTAssertEqual(snapshot(2, ["a", "b"], 2), ["a", "b"])
+        XCTAssertNil(snapshot(nil, [], 0))
+        XCTAssertNil(snapshot(0, nil, 0))
+        XCTAssertNil(snapshot(0, [], nil))
+        XCTAssertNil(snapshot(1, [], 1))
+        XCTAssertNil(snapshot(1, ["a"], 0))
+        XCTAssertNil(snapshot(0, [], 1))
+        XCTAssertNil(snapshot(3, ["a", "b", "c"], 3))
+        XCTAssertNil(snapshot(-1, [], -1))
+    }
+
+    func testSelectionMatchesEntireSingleObservation() {
+        func matches(_ actual: [String], _ expected: [String]) -> Bool {
+            ScopedFilePanelPolicy.matchesSelection(actual, expected: expected, equal: ==)
+        }
+        XCTAssertTrue(matches([], []))
+        XCTAssertTrue(matches(["a"], ["a"]))
+        XCTAssertFalse(matches(["a"], []))
+        XCTAssertFalse(matches([], ["a"]))
+        XCTAssertFalse(matches(["a", "b"], ["a"]))
+        XCTAssertFalse(matches(["b"], ["a"]))
+        XCTAssertFalse(matches(["a", "a"], ["a"]))
+        XCTAssertFalse(matches(["b", "a"], ["a", "b"]))
+    }
+
     func testOnlyOneExplicitOwnedVisibleSheet() {
         func allowed(_ count: Int = 1, _ id: Bool = true, _ pid: Bool = true,
                      _ parent: Bool = true, _ distinct: Bool = true, _ visible: Bool = true) -> Bool {
