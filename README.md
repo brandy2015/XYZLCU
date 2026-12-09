@@ -1,6 +1,6 @@
 # XYZLCU
 
-[简体中文](README.zh-CN.md) · [User guide](docs/USER_GUIDE.md) · [Stable notes](docs/RELEASE_NOTES_0.14.1.md) · [RC9 notes](docs/RELEASE_NOTES_0.14.2_RC9.md) · [Next steps](docs/TODO.md) · [Security](SECURITY.md)
+[简体中文](README.zh-CN.md) · [User guide](docs/USER_GUIDE.md) · [Stable notes](docs/RELEASE_NOTES_0.14.1.md) · [RC9 notes](docs/RELEASE_NOTES_0.14.2_RC9.md) · [Next steps](docs/TODO.md) · [Codex handoff](codex.md) · [Security](SECURITY.md)
 
 XYZLCU lets a terminal or a Model Context Protocol (MCP) client read and operate one macOS window while you use the mouse in another app. Focus mode uses the selected window's Accessibility controls for background edits, clicks and scrolling. An optional animated border shows which window is selected. Requires macOS 13 or later.
 
