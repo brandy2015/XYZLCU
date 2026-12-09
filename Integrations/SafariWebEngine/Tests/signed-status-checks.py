@@ -63,10 +63,10 @@ def main():
     executable = app / "Contents/MacOS/XYZLCUWebLab"
     for _ in range(3):
         code, receipt = run(executable, "--xyzlcu-lab-status")
-        if code != 0 or receipt != {
-            "code": "EXTENSION_STATE", "stateReadback": True,
-            "enabled": False, "verified": False
-        }:
+        expected = {"code": "EXTENSION_STATE", "stateReadback": True,
+                    "enabled": False, "verified": False}
+        if code != 0 or any(receipt.get(key) is not value if isinstance(value, bool)
+                            else receipt.get(key) != value for key, value in expected.items()):
             raise RuntimeError("Disabled state not proven; no test dispatch")
     print("PASS three official disabled-state readbacks")
 

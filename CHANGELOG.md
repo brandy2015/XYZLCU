@@ -1,5 +1,10 @@
 # Changelog
 
+## Safari Web Engine Lab 0.1.2 (unreleased)
+
+- Derive and verify native bundle versions from manifest; expose read-only Safari state error domain/code and actual host version.
+- Signed in-place rebuild, 27/27 hidden WebKit and 16/16 mocked routing checks passed. Official state remained intermittent; stale registration was not removed and live transport is unverified.
+
 ## Safari Web Engine Lab 0.1.1 (unreleased)
 
 - Add read-only verifyText and bounded post-replacement stability observations. Detect delayed rollback and replaced DOM identity without another write.
