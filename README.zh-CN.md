@@ -57,7 +57,7 @@ XYZLCU 让终端或支持 MCP 的客户端操作一个 macOS 窗口，同时你�
 
 2026-12-09 M4 Safari Lab 0.1.8：严格原生请求契约、UUID 关联传输回执及无发送 CLI 预检；跨语言 43/43、路由 40/40、绑定 9/9、回执策略 9/9、真实数据库 15/15、自有 DOM 34/34、打包界面 74/74 通过。未签名安装，真实 Safari 回执读取仍待验收。[证据](docs/validation/SAFARI_WEB_ENGINE_0.1.8_M4_NATIVE_CONTRACT_20261209.md)。
 
-2026-12-09 M4 Safari Lab 0.1.9：新增可选终态回执镜像及 UUID 原生历史查询，默认关闭。254 项汇总检查及独立未签名构建通过；实际签名共享容器通信仍待验证。已注册 1.1.7 和已安装 RC7 不变。[证据](docs/validation/SAFARI_WEB_ENGINE_0.1.9_M4_RECEIPT_MIRROR_20261209.md)。
+2026-12-09 M4 Safari Lab 0.1.9：新增可选终态回执镜像及 UUID 原生历史查询，默认关闭。254 项汇总检查及独立未签名构建通过；独立开发签名构建已核对双目标共享权限及宿主 UUID 查询。系统同时注册 1.1.7 和 1.1.9，真实扩展回执发布仍待验收，已安装 RC7 不变。[签名证据](docs/validation/SAFARI_WEB_ENGINE_0.1.9_M4_SIGNED_MIRROR_20261209.md)。[证据](docs/validation/SAFARI_WEB_ENGINE_0.1.9_M4_RECEIPT_MIRROR_20261209.md)。
 
 ### 一、当前项目能力（正式版 0.14.1）
 

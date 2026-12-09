@@ -35,7 +35,7 @@ M4 local scoped press capability patch: 192 XCTest, native Debug/Release 9/9 eac
 | 0.1.6 / native 1.1.6 | Local M4 unsigned receipt lifecycle branch, not main or installed | [40 routing, 9 policy, 15 real WebKit database/reload, 32 existing WebKit, 72 UI checks](validation/SAFARI_WEB_ENGINE_0.1.6_M4_RECEIPTS_20261209.md); actual Safari extension-origin lifecycle pending |
 | 0.1.7 / native 1.1.7 | Local M4 unsigned binding lifecycle candidate | [Actual validation](validation/SAFARI_WEB_ENGINE_0.1.7_M4_BINDING_20261209.md); 9/9 binding, 34/34 owned DOM, 74/74 UI; live Safari pending |
 | 0.1.8 / native 1.1.8 | Local M4 unsigned native contract candidate | [Actual validation](validation/SAFARI_WEB_ENGINE_0.1.8_M4_NATIVE_CONTRACT_20261209.md); 43/43 contract, 224 aggregate checks; live Safari pending |
-| 0.1.9 / native 1.1.9 | Local M4 optional native receipt mirror candidate; default unsigned | [Actual validation](validation/SAFARI_WEB_ENGINE_0.1.9_M4_RECEIPT_MIRROR_20261209.md); 254 checks; signed group and live Safari pending |
+| 0.1.9 / native 1.1.9 | Local M4 optional native receipt mirror candidate; default unsigned; explicit signed Debug mirror built | [254 checks](validation/SAFARI_WEB_ENGINE_0.1.9_M4_RECEIPT_MIRROR_20261209.md), [signed host group access](validation/SAFARI_WEB_ENGINE_0.1.9_M4_SIGNED_MIRROR_20261209.md); 2 registered versions; live identity/binding and extension publication pending |
 
 The Lab is opt-in and limited to explicitly authorized owned loopback fixtures. It is not bundled with the RC5 CLI release ZIP. A signed development build, a state query, and a live browser transaction are separate evidence. Existing production-site and permission boundaries remain unchanged.
 
