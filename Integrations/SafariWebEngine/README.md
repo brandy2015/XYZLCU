@@ -1,6 +1,18 @@
-# XYZLCU Safari Web Engine Lab 0.1.3
+# XYZLCU Safari Web Engine Lab 0.1.4
 
-Independent, opt-in research integration. It does not replace an installed XYZLCU core version or the existing AX transaction engine. The independent core RC5 pre-release and current main source baseline are tracked in [the candidate index](../../docs/RELEASE_CANDIDATES.md). It is not a stable release or a production Safari integration. The 0.1.3 Apple Development candidate has been rebuilt at the existing development path on M6-1 with native version 1.1.3. It adds bounded read-only extension discovery retry and a browser-to-native identity challenge before explicit lab binding. The system prefers the new registration but an older registered development path remains. Twelve official state observations gave seven enabled results (six first-attempt, one recovered) and five unknown results after four reads. The intermittent registration problem remains. Live Safari transport and user-bound page editing remain unverified. It does not control App Store Connect. See [0.1.3 verification](../../docs/validation/SAFARI_WEB_ENGINE_0.1.3_20261209.md), [0.1.2 registration diagnostics](../../docs/validation/SAFARI_WEB_ENGINE_0.1.2_20261209.md) and [0.1.1 acceptance](../../docs/validation/SAFARI_WEB_ENGINE_0.1.1_20261209.md).
+Independent opt-in research integration. This does not replace the installed XYZLCU core or extend website permissions. Core RC7 is a separate published pre-release and both AX multiline routes still fail the owned WebKit acceptance. Lab 0.1.4/native 1.1.4 has a verified Apple Development build and local signed archive on M6-2. The actual state query returned enabled four times, and one read-only native dispatch returned DELIVERY_CALLBACK_ONLY. Browser nonce receipt and actual live Safari text editing have NOT been verified. It does not control App Store Connect. [0.1.4 evidence and remaining acceptance](../../docs/validation/SAFARI_WEB_ENGINE_0.1.4_20261209.md).
+
+## Diagnostic port before any webpage binding
+
+In the already enabled Lab popup, choose **Connect diagnostic port**. This performs a native identity query and creates a port object, without authorizing a webpage. Run the corresponding signed containing executable with a newly generated UUID:
+
+\`\`\`sh
+PROBE_ID="$(uuidgen)"
+echo "$PROBE_ID"
+"/path/to/XYZLCUWebLab.app/Contents/MacOS/XYZLCUWebLab" --xyzlcu-lab-probe "$PROBE_ID"
+\`\`\`
+
+The native callback is delivery-only. Use **Read status** in the popup; transportProbe must report NATIVE_PORT_PROBE_RECEIVED, the same UUID and manifestVersion 0.1.4. This is a read-only transport test, not text acceptance. Missing or uncertain evidence must not cause automatic replay or permission changes. After successful transport proof use the original explicit owned-loopback binding and separate readback acceptance below. Reject CR line endings and LF in a single-line input before mutation; for textarea exact LF writes, synchronous DOM replacement/rollback before change notification produces uncertainty.
 
 ## Scope and architecture
 
@@ -59,7 +71,7 @@ Only synthetic content may be passed on the command line; process arguments are 
 
 ## Current evidence
 
-See [actual validation](../../docs/validation/SAFARI_WEB_ENGINE_LAB.md). The 0.1.1 hidden real WebKit fixture passed 27/27 checks and the mocked routing suite passed 16/16. On 0.1.3 the same hidden WebKit suite passed 27/27, routing passed 21/21, the new Swift state policy tests passed 8/8 and an Apple Development build succeeded. Live identity challenge and tab binding have not yet been exercised. The earlier 0.1.0 results are historical. Resource hashes and identifiers were checked. These distinct checks do not constitute live Safari extension acceptance.
+See [actual validation](../../docs/validation/SAFARI_WEB_ENGINE_LAB.md). The 0.1.1 hidden real WebKit fixture passed 27/27 checks and the mocked routing suite passed 16/16. On 0.1.3 the same hidden WebKit suite passed 27/27, routing passed 21/21, the new Swift state policy tests passed 8/8 and an Apple Development build succeeded. The 0.1.4 signed build and diagnostic callback are newer evidence; browser identity/nonce and actual tab binding still require separate live acceptance. The earlier 0.1.0 results are historical. Resource hashes and identifiers were checked. These distinct checks do not constitute live Safari extension acceptance.
 
 ## Signed development build and state checks
 

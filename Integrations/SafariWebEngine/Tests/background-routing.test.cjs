@@ -14,20 +14,24 @@ const popupMessage = listener(), removed = listener(), updated = listener();
 let active = {id:42,windowId:9,url};
 let live = {...active};
 let pausedGet = null;
+let pausedWrite = null;
+let rejectWrite = false;
+let pausedIdentity = null;
 let ports = [], writes = [], reads = [], queryCount=0, identityCalls=0, identityMode="match";
 const browser = {
   runtime: {
     id:identity,onMessage:popupMessage,getURL:()=>popup,
-    getManifest:()=>({version:"0.1.3"}),
+    getManifest:()=>({version:"0.1.4"}),
     async sendNativeMessage(name,request){
       assert.equal(name,"com.xyztech.xyzlcu.weblab");
       assert.equal(request.kind,"lab-identify");assert.equal(request.version,1);
       identityCalls++;
+      if(pausedIdentity)await pausedIdentity;
       if(identityMode==="unavailable")throw new Error("native unavailable");
       return {code:"LAB_NATIVE_IDENTITY",version:1,requestId:identityMode==="stale"?randomUUID():request.requestId,
         extensionId:"com.xyztech.xyzlcu.weblab.Extension",
-        manifestVersion:identityMode==="mismatch"?"0.1.0":"0.1.3",
-        nativeMarketingVersion:"1.1.3",nativeBuildVersion:"1.1.3",verified:false};
+        manifestVersion:identityMode==="mismatch"?"0.1.0":"0.1.4",
+        nativeMarketingVersion:"1.1.4",nativeBuildVersion:"1.1.4",verified:false};
     },
     connectNative(name){
       assert.equal(name,"com.xyztech.xyzlcu.weblab");
@@ -50,6 +54,8 @@ const browser = {
       }
       assert.equal(message.kind,"lab-replace");
       writes.push({id,request:message.request});
+      if(pausedWrite)await pausedWrite;
+      if(rejectWrite)throw new Error("delivery uncertain");
       return {requestId:message.request.requestId,code:"VERIFIED_DOM_VALUE",verified:true};
     }
   }
@@ -97,6 +103,38 @@ function check(name){count++;console.log("PASS",name);}
   assert.equal((await send("lab-bind")).code,"TARGET_CHANGED");
   assert.equal(ports.length,0);check("changed target during identity check refuses binding");
   live={...active};
+  let identityRelease;
+  pausedIdentity=new Promise(resolve=>{identityRelease=resolve;});
+  const pendingBind=send("lab-bind");
+  await new Promise(resolve=>setImmediate(resolve));
+  active={id:100,windowId:10,url:"https://example.com/"};
+  identityRelease();await pendingBind.then(r=>assert.equal(r.code,"TARGET_CHANGED"));
+  pausedIdentity=null;active={...live};
+  check("tab switched during identity challenge cannot be bound");
+  assert.equal((await send("lab-connect-diagnostic")).code,"PORT_OBJECT_CREATED");
+  const diag=ports.at(-1);
+  assert.equal((await send("lab-status")).target,null);
+  assert.equal((await send("lab-status")).transportProbe,null);
+  check("explicit diagnostic connection does not bind any tab");
+  const probeId=randomUUID();
+  await diag.onMessage.callback({name:"xyzlcu.lab.probe.v1",userInfo:{probeId}});
+  assert.equal((await send("lab-status")).transportProbe.probeId,probeId);
+  assert.equal((await send("lab-status")).receipt,null);
+  assert.equal(writes.length,0);assert.equal(reads.length,0);
+  check("native diagnostic nonce received without any page dispatch");
+  await diag.onMessage.callback({name:"xyzlcu.lab.replace.v1",userInfo:{probeId:randomUUID()}});
+  await diag.onMessage.callback({name:"xyzlcu.lab.probe.v1",userInfo:{probeId:randomUUID(),requestJSON:"bad"}});
+  assert.equal((await send("lab-status")).transportProbe.probeId,probeId);
+  check("wrong or mixed diagnostic envelope refused");
+  const flatProbe=randomUUID();
+  await diag.onMessage.callback({name:"xyzlcu.lab.probe.v1",probeId:flatProbe});
+  assert.equal((await send("lab-status")).transportProbe.probeId,flatProbe);
+  check("explicit flat diagnostic envelope received without page dispatch");
+  diag.onDisconnect.callback();
+  assert.equal((await send("lab-status")).transportProbe,null);
+  await diag.onMessage.callback({userInfo:{probeId}});
+  assert.equal((await send("lab-status")).transportProbe,null);
+  check("disconnect clears diagnostic receipt and ignores stale port");
   const binding=await send("lab-bind");
   assert.deepEqual(binding.target,target);assert.equal(binding.nativeConnected,true);check("explicit lab document binding");
   assert.equal((await send("lab-bind")).code,"REVOKE_EXISTING_BINDING_FIRST");check("second binding refused");
@@ -105,6 +143,11 @@ function check(name){count++;console.log("PASS",name);}
   await native(valid);
   assert.equal(writes.length,1);assert.deepEqual(copy(writes[0].request),valid);
   assert.equal((await receipt()).requestId,valid.requestId);check("native command routes only to pinned background tab");
+  await ports.at(-1).onMessage.callback({name:"xyzlcu.lab.verify.v1",userInfo:{requestJSON:JSON.stringify(request())}});
+  assert.equal((await receipt()).code,"INVALID_MESSAGE_NAME");assert.equal(writes.length,1);
+  check("operation and native message name must agree");
+  await ports.at(-1).onMessage.callback({requestJSON:JSON.stringify(request()),userInfo:{requestJSON:JSON.stringify(request())}});
+  assert.equal(writes.length,1);check("ambiguous native message envelope refused");
   const verification = {...request(),operation:"verifyText"};
   delete verification.value;
   await native(verification);
@@ -148,6 +191,26 @@ function check(name){count++;console.log("PASS",name);}
   removed.callback(42);await native(request());
   assert.equal((await receipt()).code,"TARGET_NOT_AUTHORIZED");assert.equal(writes.length,1);
   check("closed tab cannot receive command");
-  assert.equal(count,21);
-  console.log("BACKGROUND_ROUTING_RESULT",count+"/21");
+  assert.ok((await send("lab-bind")).target);
+  let releaseWrite;
+  pausedWrite=new Promise(resolve=>{releaseWrite=resolve;});
+  const pendingWrite=native(request());
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(writes.length,2);
+  ports.at(-1).onDisconnect.callback();
+  releaseWrite();await pendingWrite;pausedWrite=null;
+  assert.equal((await receipt()).code,"OUTCOME_UNCERTAIN");
+  assert.equal((await receipt()).verified,false);
+  check("late success after disconnect cannot verify dispatch");
+  assert.ok((await send("lab-bind")).target);
+  rejectWrite=true;
+  await native(request());
+  rejectWrite=false;
+  assert.equal((await receipt()).code,"OUTCOME_UNCERTAIN");
+  assert.equal((await receipt()).dispatched,true);
+  assert.equal((await receipt()).verified,false);
+  assert.equal(writes.length,3);
+  check("failed mutation transport reports uncertain attempted dispatch, without replay");
+  assert.equal(count,31);
+  console.log("BACKGROUND_ROUTING_RESULT",count+"/31");
 })().catch(error=>{console.error(error);process.exitCode=1;});

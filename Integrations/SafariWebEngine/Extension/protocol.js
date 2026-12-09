@@ -95,6 +95,13 @@ globalThis.XYZLCULab = (() => {
             if (current.code) return result(r, current.code);
             const {el, w} = current;
             if (el.value !== r.expected) return result(r, "STALE_VALUE");
+            // DOM text controls normalize line endings; single-line inputs
+            // strip newlines. Refuse nonrepresentable exact writes before
+            // dispatch, rather than mutate and report a misleading mismatch.
+            if (r.value.includes("\r") ||
+                (el instanceof w.HTMLInputElement && r.value.includes("\n"))) {
+                return result(r, "TEXT_NOT_REPRESENTABLE");
+            }
             if (r.expected === r.value) return result(r, "UNCHANGED", true);
             const proto = el instanceof w.HTMLTextAreaElement ? w.HTMLTextAreaElement.prototype : w.HTMLInputElement.prototype;
             const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
@@ -104,6 +111,13 @@ globalThis.XYZLCULab = (() => {
             try {
                 setter.call(el, r.value);
                 el.dispatchEvent(new w.Event("input", {bubbles: true}));
+                // The input handler can synchronously detach the node,
+                // revoke the binding or roll back its value. Do not emit a
+                // second event on a stale or no-longer-authorized field.
+                const afterInput = field(r);
+                if (!boundTo(r) || afterInput.code || afterInput.el !== el || el.value !== r.value) {
+                    return result(r, "OUTCOME_UNCERTAIN", false, false, true);
+                }
                 el.dispatchEvent(new w.Event("change", {bubbles: true}));
                 // Observe the original node at several points after the single dispatch.
                 // This detects immediate and short delayed page-framework reversion, but

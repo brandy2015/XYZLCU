@@ -7,7 +7,7 @@ struct LabMain {
     static func main() {
         let args = CommandLine.arguments
         guard args.count > 1,
-              ["--xyzlcu-lab-command", "--xyzlcu-lab-status", "--xyzlcu-lab-open-settings"].contains(args[1]) else {
+              ["--xyzlcu-lab-command", "--xyzlcu-lab-status", "--xyzlcu-lab-open-settings", "--xyzlcu-lab-probe"].contains(args[1]) else {
             _ = NSApplicationMain(CommandLine.argc, CommandLine.unsafeArgv)
             return
         }
@@ -67,6 +67,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
                 self?.finish("STATUS_TIMEOUT")
+            }
+            return
+        }
+        if args[1] == "--xyzlcu-lab-probe" {
+            guard args.count == 3, args[2].utf8.count == 36, UUID(uuidString: args[2]) != nil else {
+                finish("INVALID_PROBE_ARGUMENTS")
+                return
+            }
+            let probeId = args[2]
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let outcome = await self.readExtensionState()
+                guard !self.finished else { return }
+                guard outcome.enabled == true else {
+                    self.finish("EXTENSION_DISABLED_OR_UNAVAILABLE")
+                    return
+                }
+                SFSafariApplication.dispatchMessage(withName: "xyzlcu.lab.probe.v1",
+                    toExtensionWithIdentifier: self.extensionID,
+                    userInfo: ["probeId": probeId]) { @Sendable [weak self] error in
+                        let code = error == nil ? "DELIVERY_CALLBACK_ONLY" : "DELIVERY_OUTCOME_UNCERTAIN"
+                        DispatchQueue.main.async { self?.finish(code) }
+                    }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
+                self?.finish("DELIVERY_OUTCOME_UNCERTAIN")
             }
             return
         }

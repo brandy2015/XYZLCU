@@ -12,8 +12,8 @@
 | 0.14.2-rc.3 | Published pre-release; ancestor of main | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.3), [acceptance](validation/RELEASE_0.14.2_RC3.md) |
 | 0.14.2-rc.4 | Published pre-release; ancestor of main | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.4), [acceptance](validation/RELEASE_0.14.2_RC4.md), [mixed checks](validation/RELEASE_0.14.2_RC4_MIXED.md) |
 | 0.14.2-rc.5 | Historical published pre-release; ancestor of main | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.5), source ef7205c5b4e4c285f088802f4fc0c6d583182ab1, [integration](validation/MAIN_INTEGRATION_20261208.md), [AX regression](validation/BACKGROUND_WEB_TEXT_RC5_20261209.md) |
-| 0.14.2-rc.6 | Current published pre-release; ancestor of main | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.6), source d60faa48b84a6c496349414b9abfebe1b1d3b8b8, [source acceptance](validation/RELEASE_0.14.2_RC6.md), [distribution verification](validation/RELEASE_0.14.2_RC6_DISTRIBUTION.md) |
-| 0.14.2-rc.7 | Current source candidate; acceptance complete for scoped changes | [Scheduler checkpoint acceptance](validation/RELEASE_0.14.2_RC7.md) |
+| 0.14.2-rc.6 | Historical published pre-release; ancestor of main | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.6), source d60faa48b84a6c496349414b9abfebe1b1d3b8b8, [source acceptance](validation/RELEASE_0.14.2_RC6.md), [distribution verification](validation/RELEASE_0.14.2_RC6_DISTRIBUTION.md) |
+| 0.14.2-rc.7 | Current published pre-release; ancestor of main | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.7), [scheduler acceptance](validation/RELEASE_0.14.2_RC7.md); published 2026-12-09T09:04:01Z; source 82a6e76, downloaded archive verified |
 
 RC5 was published at 2026-12-09T04:55:57Z. The audited main baseline 41da2a8f99dd791f9d1aec690882cc9ce804efbe includes the tagged core and subsequent Lab commits. At that historical baseline, core Sources, Package.swift, Tests, build.sh and scripts/install_pair.py matched the RC5 tag. The RC6 baseline was separately versioned and published at 2026-12-09T06:02:34Z. The RC5 and RC6 archives and tags are unchanged. Do not relabel the existing release artifact as a later main build.
 
@@ -24,7 +24,8 @@ RC5 was published at 2026-12-09T04:55:57Z. The audited main baseline 41da2a8f99d
 | 0.1.0 | Historical prototype | [Original lab](validation/SAFARI_WEB_ENGINE_LAB.md) |
 | 0.1.1 | Historical independent verification candidate | [0.1.1](validation/SAFARI_WEB_ENGINE_0.1.1_20261209.md) |
 | 0.1.2 | Historical native version checkpoint | [0.1.2](validation/SAFARI_WEB_ENGINE_0.1.2_20261209.md) |
-| 0.1.3 / native 1.1.3 | Current independent source candidate in main | [0.1.3](validation/SAFARI_WEB_ENGINE_0.1.3_20261209.md), [main acceptance](validation/MAIN_INTEGRATION_20261209.md) |
+| 0.1.3 / native 1.1.3 | Historical independent checkpoint | [0.1.3](validation/SAFARI_WEB_ENGINE_0.1.3_20261209.md), [main acceptance](validation/MAIN_INTEGRATION_20261209.md) |
+| 0.1.4 / native 1.1.4 | Current independent signed development candidate | [Transport diagnostics and exact multiline evidence](validation/SAFARI_WEB_ENGINE_0.1.4_20261209.md) |
 
 The Lab is opt-in and limited to explicitly authorized owned loopback fixtures. It is not bundled with the RC5 CLI release ZIP. A signed development build, a state query, and a live browser transaction are separate evidence. Existing production-site and permission boundaries remain unchanged.
 
@@ -43,6 +44,10 @@ See the [RC6 evidence report](validation/RELEASE_0.14.2_RC6.md) for actual new b
 ## RC7 source validation
 
 See the [RC7 acceptance report](validation/RELEASE_0.14.2_RC7.md). The checked source retains schema 1, the existing scheduler admission and recovery policy, and the same independent Safari Lab. Native scheduler Debug/Release checks each passed 38/38; stable gates below remain open.
+
+## Safari Lab 0.1.4 validation
+
+RC7 AXValue and AXSelectedText multiline failures reproduced on M6-2. Signed Lab 0.1.4 passed 31 mocked routing, 32 real hidden WebKit and 8 state-policy checks. Four enabled-state reads and one native callback succeeded. Actual Safari nonce receipt, authorized live text write and independent readback remain outstanding. [Evidence](validation/SAFARI_WEB_ENGINE_0.1.4_20261209.md).
 
 ## Remaining gates / 未关闭验收
 

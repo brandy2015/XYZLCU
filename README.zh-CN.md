@@ -6,16 +6,17 @@ XYZLCU 让终端或支持 MCP 的客户端操作一个 macOS 窗口，同时你�
 
 ## 项目状态 · 2026-12-09
 
-2026-12-09 更新：main 统一整合核心发行候选和独立 Safari Lab 0.1.3。RC6 已发布为当前自愿使用的预发行版，正式稳定版仍推荐 0.14.1。详见 [统一候选版本清单](docs/RELEASE_CANDIDATES.md)及[主分支整合验收](docs/validation/MAIN_INTEGRATION_20261208.md)。
+2026-12-09 更新：main 统一整合核心发行候选和独立 Safari Lab 0.1.4。RC7 已发布为当前自愿使用的预发行版，正式稳定版仍推荐 0.14.1。详见 [统一候选版本清单](docs/RELEASE_CANDIDATES.md)及[主分支整合验收](docs/validation/MAIN_INTEGRATION_20261208.md)。
 
 | 渠道 | 版本 | 当前状态 |
 | --- | --- | --- |
 | main 整合基线 | 0.14.2-rc.7 | 调度检查点状态迁移加固；181 项 XCTest、Debug/Release 原生调度各 38/38；正式发行门禁待完成 |
 | [正式发行](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.1) | 0.14.1 | 通用 Release 与升级专项已验收；具体范围见发行报告 |
-| [当前预发行版](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.6) | 0.14.2-rc.6 | 2026-12-09 已发布；重新下载的通用发行包、签名和隔离安装回归已验证 |
+| [当前预发行版](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.7) | 0.14.2-rc.7 | 2026-12-09 已发布；重新下载校验通过；调度检查点修复，不是 Safari 多行修复 |
+| [历史预发行版](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.6) | 0.14.2-rc.6 | 2026-12-09 已发布；重新下载的通用发行包、签名和隔离安装回归已验证 |
 | [历史预发行版](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.5) | 0.14.2-rc.5 | 2026-12-09 已发布；通用发行包校验值和签名已验证；Safari 多行文本验收失败 |
 | [历史预发行版](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.4) | 0.14.2-rc.4 | 历史通用构建与 400 个混合 AX 任务通过；后台授权及长时验收仍待完成 |
-| 独立 Safari Lab | 0.1.3 / 原生 1.1.3 | 已整合 main，仍为实验模块；真实 Safari 消息链路未验收 |
+| 独立 Safari Lab | 0.1.4 / 原生 1.1.4 | 开发签名构建；31 项路由、32 项 WebKit、8 项状态检查通过；真实浏览器回执与写入待验收 |
 | 平台 | macOS 13+ | arm64/x86_64 通用构建；已在 Apple Silicon 验证，未完成 Intel 真机运行验收 |
 
 2026-12-09 诊断记录（已整合 main）：rc.5 实际 Debug 编译通过，但独立自有 WebKit 夹具的 AXValue 和 AXSelectedText 多行写入均失败；RC5 不包含该问题的修复，诊断没有替换已安装版本。详见 [回归证据](docs/validation/BACKGROUND_WEB_TEXT_RC5_20261209.md)。
@@ -31,6 +32,8 @@ XYZLCU 让终端或支持 MCP 的客户端操作一个 macOS 窗口，同时你�
 2026-12-09 RC6 源码候选：面板关闭必须有完整 AX 数组证据；单次完整选择样本校验数量与身份；确认前重新检查精确文件和启用动作。关闭面板不代表接收端已接受。177 项 XCTest、Debug/Release 原生 ListView 各 15/15、110 项核心自检、25 项传输检查通过。指定 ColumnView 的验收因实际为 ListView 在派发选择前明确失败。源码验收先于发布，未替换已安装程序。详见 [RC6 验收报告](docs/validation/RELEASE_0.14.2_RC6.md)。后续预发行包已发布并重新下载核验，10/10 损坏包反例正确拒绝，隔离安装器回归通过。详见 [发行包验收](docs/validation/RELEASE_0.14.2_RC6_DISTRIBUTION.md)。
 
 2026-12-09 RC7：调度检查点在写入前校验前后快照，拒绝未知 ID、终态或不确定任务重新排队、记录身份和摘要变化。保留 schema 1 及原有显式恢复流程。181 项 XCTest、Debug/Release 原生调度各 38/38、通用 Release、110 项核心自检、68 项协议断言及25项传输检查通过。详见 [RC7 验收](docs/validation/RELEASE_0.14.2_RC7.md)。
+
+2026-12-09 Safari Lab 0.1.4：独立原生通信探针、严格绑定和回执校验、精确 LF 多行验证，已生成开发签名包。RC7 两种 AX 多行写入仍失败。M6-2 四次官方状态查询均已启用，原生送达回调正常；真实浏览器回执与实际 Safari 写入仍未验收。详见 [专项报告](docs/validation/SAFARI_WEB_ENGINE_0.1.4_20261209.md)。
 
 ### 一、当前项目能力（正式版 0.14.1）
 

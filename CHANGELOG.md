@@ -1,6 +1,11 @@
 # Changelog
 
-## 0.14.2-rc.7 (source acceptance, 2026-12-09)
+## Safari Web Engine Lab 0.1.4 — development candidate (2026-12-09)
+
+- Separate native port diagnostic connection and UUID-only probe; strict envelope/binding checks and uncertain late replies. Exact multiline LF validation and synchronous DOM replacement protection; no additional site permission or automatic replay.
+- Actual RC7 AX multiline failures reproduced. 31 routing, 32 hidden WebKit, 8 state-policy checks, signed development build and archive passed. Four enabled-state reads and one delivery-only callback observed; browser nonce and live Safari mutation unverified. [Evidence](docs/validation/SAFARI_WEB_ENGINE_0.1.4_20261209.md).
+
+## 0.14.2-rc.7 (published pre-release, 2026-12-09)
 
 - Validate checkpoint append and state transitions against both snapshots; reject unknown IDs, invalid edits, terminal requeue, record removal/reordering and digest changes. Store independently validates successor; service fails closed on refused edits. Schema 1 and explicit recovery unchanged.
 - 181 XCTest, Debug and Release scheduler 38/38 each, universal build, 110 core checks, 68 protocol assertions, 25 transport checks, backup and isolated installer regression passed. [RC7 acceptance](docs/validation/RELEASE_0.14.2_RC7.md).
