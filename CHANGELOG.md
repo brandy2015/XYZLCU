@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.14.3 — integrated distribution candidate
+
+- Version-only rebuild of unified RC9; 192 XCTest, 110 selftests, 68 assertions, 25 transport checks, installer regression and universal ad-hoc signatures verified. No Safari functional fix or stable promotion. [Acceptance](docs/validation/RELEASE_0.14.3.md).
+
 ## 0.14.2-rc.9 / Lab 0.1.10 — unified pre-release (2026-12-09)
 
 - Published RC9 at 2026-12-09T15:15:11Z; actual downloaded assets verified, stable 0.14.1 unchanged. [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.9).

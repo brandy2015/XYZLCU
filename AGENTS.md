@@ -156,3 +156,5 @@ Unified RC9/Lab 0.1.10 integrates M4 and M6-1 histories. Keep the stricter nativ
 Current handoff: GitHub RC9 is published and re-downloaded/verified; stable 0.14.1 remains Latest. Start from main, preserve the RC9 tag b880300 and separate Lab 0.1.10. Read docs/TODO.md's current P0/P1 gate list, docs/validation/UNIFIED_RC9_20261209.md, and docs/RELEASE_NOTES_0.14.2_RC9.md before new changes. No installed upgrade or production Safari compatibility is implied. Keep bilingual user guides, download checksums and version-specific expected output synchronized; do not force rollback through incompatible checkpoints.
 
 Next-version execution handoff: read [codex.md](codex.md) before planning new changes. It defines ordered P0/P1 work, actual acceptance gates, test entry points, version/release boundaries and safe handoff requirements. Keep it synchronized with docs/TODO.md; AGENTS.md remains the governing project instruction file.
+
+0.14.3 is a version-only rebuild of RC9; preserve the independent Lab 0.1.10 and open acceptance gates. See docs/validation/RELEASE_0.14.3.md. Do not overwrite release history or promote unverified capabilities to stable.
