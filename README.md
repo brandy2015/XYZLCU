@@ -10,7 +10,7 @@ Updated 2026-12-09: the integrated RC9 / independent Lab 0.1.10 combines the M6-
 
 | Channel | Version | Status |
 | --- | --- | --- |
-| Main integration baseline | 0.14.2-rc.9 | Unified source and published opt-in pre-release; universal archive, isolated installation and distribution checks passed |
+| Main integration baseline | 0.14.3 | Rebuilt integrated version-only candidate; distribution verification pending |
 | Historical M4 AX verification branch | RC8 source + unpublished patch | 187 XCTest, arm64 Release build, native text 8/8 and deep search 9/9 in Debug and Release; both WebKit multiline gates still fail; no installation |
 | Historical M4 Safari Lab receipt candidate | Lab 0.1.6 / native 1.1.6 | Unsigned build; routing 40/40, journal policy 9/9, real disposable WebKit journal/reload 15/15, existing WebKit 32/32, packaged UI 72/72; live Safari extension-origin lifecycle unverified |
 | Historical M4 Safari Lab binding candidate | Lab 0.1.7 / native 1.1.7 | 9/9 binding lifecycle, 34/34 actual owned WebKit, 74/74 packaged UI; unsigned build, not installed |

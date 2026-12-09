@@ -16,6 +16,7 @@
 | 0.14.2-rc.7 | Previous published pre-release; ancestor of main | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.7), [scheduler acceptance](validation/RELEASE_0.14.2_RC7.md); published 2026-12-09T09:04:01Z; source 82a6e76, downloaded archive verified |
 | 0.14.2-rc.8 | Historical integrated UI source candidate, not published | [UI acceptance](validation/UI_REFRESH_20261209.md), [candidate notes](RELEASE_NOTES_0.14.2_RC8.md); 181 XCTest, 20 actual native focus checks and universal Release |
 | 0.14.2-rc.9 | Current published opt-in pre-release | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.9), [integrated and distribution acceptance](validation/UNIFIED_RC9_20261209.md); exact tag b880300; stable gates remain open |
+| 0.14.3 | Rebuilt opt-in candidate | [Acceptance](validation/RELEASE_0.14.3.md); version-only, stable gates remain open |
 
 RC5 was published at 2026-12-09T04:55:57Z. The audited main baseline 41da2a8f99dd791f9d1aec690882cc9ce804efbe includes the tagged core and subsequent Lab commits. At that historical baseline, core Sources, Package.swift, Tests, build.sh and scripts/install_pair.py matched the RC5 tag. The RC6 baseline was separately versioned and published at 2026-12-09T06:02:34Z. The RC5 and RC6 archives and tags are unchanged. Do not relabel the existing release artifact as a later main build.
 
