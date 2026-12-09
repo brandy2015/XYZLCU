@@ -11,10 +11,10 @@
 | 0.14.2-rc.2 | Published pre-release; ancestor of main | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.2), [acceptance](validation/RELEASE_0.14.2_RC2.md) |
 | 0.14.2-rc.3 | Published pre-release; ancestor of main | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.3), [acceptance](validation/RELEASE_0.14.2_RC3.md) |
 | 0.14.2-rc.4 | Published pre-release; ancestor of main | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.4), [acceptance](validation/RELEASE_0.14.2_RC4.md), [mixed checks](validation/RELEASE_0.14.2_RC4_MIXED.md) |
-| 0.14.2-rc.5 | Current published pre-release; ancestor of main | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.5), source ef7205c5b4e4c285f088802f4fc0c6d583182ab1, [integration](validation/MAIN_INTEGRATION_20261208.md), [AX regression](validation/BACKGROUND_WEB_TEXT_RC5_20261209.md) |
-| 0.14.2-rc.6 | Current unreleased main source candidate | [File panel evidence hardening](validation/RELEASE_0.14.2_RC6.md); 177 XCTest, universal Release, both native ListView checks 15/15; ColumnView coverage outstanding |
+| 0.14.2-rc.5 | Historical published pre-release; ancestor of main | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.5), source ef7205c5b4e4c285f088802f4fc0c6d583182ab1, [integration](validation/MAIN_INTEGRATION_20261208.md), [AX regression](validation/BACKGROUND_WEB_TEXT_RC5_20261209.md) |
+| 0.14.2-rc.6 | Current published pre-release; ancestor of main | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.6), source d60faa48b84a6c496349414b9abfebe1b1d3b8b8, [source acceptance](validation/RELEASE_0.14.2_RC6.md), [distribution verification](validation/RELEASE_0.14.2_RC6_DISTRIBUTION.md) |
 
-RC5 was published at 2026-12-09T04:55:57Z. The audited main baseline 41da2a8f99dd791f9d1aec690882cc9ce804efbe includes the tagged core and subsequent Lab commits. At that historical baseline, core Sources, Package.swift, Tests, build.sh and scripts/install_pair.py matched the RC5 tag. Current main contains the separately versioned RC6 core; the RC5 archive and tag are unchanged. Do not relabel the existing release artifact as a later main build.
+RC5 was published at 2026-12-09T04:55:57Z. The audited main baseline 41da2a8f99dd791f9d1aec690882cc9ce804efbe includes the tagged core and subsequent Lab commits. At that historical baseline, core Sources, Package.swift, Tests, build.sh and scripts/install_pair.py matched the RC5 tag. Current main contains the separately versioned RC6 core, published at 2026-12-09T06:02:34Z. The RC5 and RC6 archives and tags are unchanged. Do not relabel the existing release artifact as a later main build.
 
 ## Independent Safari Web Engine Lab
 
@@ -37,7 +37,7 @@ The Lab is opt-in and limited to explicitly authorized owned loopback fixtures. 
 
 ## Current RC6 validation
 
-See the [RC6 evidence report](validation/RELEASE_0.14.2_RC6.md) for actual new build, unit, native ListView and transport results. The independent Lab and published release versions are unchanged. The required ColumnView attempt failed coverage rather than claiming a pass.
+See the [RC6 evidence report](validation/RELEASE_0.14.2_RC6.md) for actual new build, unit, native ListView and transport results. The required ColumnView attempt failed coverage rather than claiming a pass. RC6 has subsequently been published as a pre-release; [distribution verification](validation/RELEASE_0.14.2_RC6_DISTRIBUTION.md) covers the re-downloaded package, 10 archive rejection cases and isolated installer regression. All nine fetched release tags are retained; stable 0.14.1 and independent Lab 0.1.3 remain unchanged.
 
 ## Remaining gates / 未关闭验收
 

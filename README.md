@@ -6,13 +6,14 @@ XYZLCU lets a terminal or a Model Context Protocol (MCP) client read and operate
 
 ## Project status · 2026-12-09
 
-Updated 2026-12-09: main integrates the core release candidates and independent Safari Lab 0.1.3. RC5 is a published opt-in pre-release, not the stable release. See the [unified candidate index](docs/RELEASE_CANDIDATES.md) and [integration evidence](docs/validation/MAIN_INTEGRATION_20261208.md).
+Updated 2026-12-09: main integrates the core release candidates and independent Safari Lab 0.1.3. RC6 is the current published opt-in pre-release; stable 0.14.1 remains recommended. See the [unified candidate index](docs/RELEASE_CANDIDATES.md) and [integration evidence](docs/validation/MAIN_INTEGRATION_20261208.md).
 
 | Channel | Version | Status |
 | --- | --- | --- |
-| Main integration candidate | 0.14.2-rc.6 | Unreleased; universal build, 177 XCTest, 15/15 Debug and Release ListView checks; ColumnView coverage and live Safari outstanding |
+| Main integration baseline | 0.14.2-rc.6 | Core matches the published tag; 177 XCTest, both ListView checks 15/15; ColumnView and live Safari outstanding |
 | [Stable release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.1) | 0.14.1 | Universal Release and upgrade checks passed; see release acceptance for scope |
-| [Current pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.5) | 0.14.2-rc.5 | Published 2026-12-09; universal archive checksum and signatures verified; Safari multiline acceptance failed |
+| [Current pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.6) | 0.14.2-rc.6 | Published 2026-12-09; downloaded universal package, signatures and isolated installer regression verified |
+| [Historical pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.5) | 0.14.2-rc.5 | Published 2026-12-09; universal archive checksum and signatures verified; Safari multiline acceptance failed |
 | [Previous pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.4) | 0.14.2-rc.4 | Historical universal build and 400 mixed AX tasks; launchd AX and extended soak outstanding |
 | Independent Safari Lab | 0.1.3 / native 1.1.3 | Integrated in main, opt-in experiment; live Safari transport remains unverified |
 | Platform | macOS 13+ | Universal arm64/x86_64 build; tested on Apple silicon, not Intel hardware |
@@ -27,7 +28,7 @@ Updated 2026-12-09: main integrates the core release candidates and independent 
 
 2026-12-09 main integration: both diagnostic and Safari Lab branches merged; 175 core XCTest, native Release build, state policy 8/8, mocked routing 21/21, owned WebKit 27/27 and unsigned Lab 0.1.3 build passed on M6-2. No release or installation; live Safari acceptance remains outstanding. See [integration evidence](docs/validation/MAIN_INTEGRATION_20261209.md).
 
-2026-12-09 RC6 source candidate: require complete AX array observations for panel detachment, compare selection count and identity in one sample, and revalidate the exact file and enabled action before confirmation. The actual destination remains unverified by a sheet-closure receipt. 177 XCTest, both native ListView builds (15/15 each), 110 core checks and 25 transport checks passed. Required ColumnView coverage correctly failed before dispatch because the provider exposed ListView. No release or installation. See [RC6 evidence](docs/validation/RELEASE_0.14.2_RC6.md).
+2026-12-09 RC6 source candidate: require complete AX array observations for panel detachment, compare selection count and identity in one sample, and revalidate the exact file and enabled action before confirmation. The actual destination remains unverified by a sheet-closure receipt. 177 XCTest, both native ListView builds (15/15 each), 110 core checks and 25 transport checks passed. Required ColumnView coverage correctly failed before dispatch because the provider exposed ListView. Source acceptance preceded publication; no installed upgrade was performed. See [RC6 evidence](docs/validation/RELEASE_0.14.2_RC6.md). The pre-release was subsequently published and independently downloaded and verified, with 10/10 malformed-archive checks and isolated installer regression passing. See [distribution verification](docs/validation/RELEASE_0.14.2_RC6_DISTRIBUTION.md).
 
 ### What XYZLCU can do today (0.14.1)
 

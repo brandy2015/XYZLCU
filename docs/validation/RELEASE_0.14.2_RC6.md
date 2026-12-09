@@ -1,4 +1,6 @@
-# XYZLCU 0.14.2-rc.6 — main source candidate, unreleased
+# XYZLCU 0.14.2-rc.6 — original source acceptance
+
+This report records the pre-publication source test checkpoint. RC6 was subsequently published on 2026-12-09; see the [distribution verification report](RELEASE_0.14.2_RC6_DISTRIBUTION.md). The original test scope and unresolved gates below remain unchanged.
 
 2026-12-09, M6-2 Apple silicon, Xcode 27.2 / Swift compiler 6.4.2. Base defb95b (unified RC5 and Safari Lab history). Core C and Swift versions advance together to 0.14.2-rc.6; keep the original published RC5 tag and archive, stable 0.14.1, macOS 13 minimum and the independent Safari Lab 0.1.3/native 1.1.3 unchanged.
 
