@@ -4,18 +4,20 @@
 
 XYZLCU 让终端或支持 MCP 的客户端操作一个 macOS 窗口，同时你可以在别的应用里继续用鼠标。专注模式通过所选窗口的辅助功能控件读取文字、编辑、点击和滚动。可选的紫青色跑边标出当前目标。需要 macOS 13 或更高版本。
 
-## 项目状态 · 2026-12-07
+## 项目状态 · 2026-12-09
 
-2026-12-08 更新：main 整合本轮核对的全部开发分支提交。源码候选为 0.14.2-rc.5，未打发行标签、未发布或安装。详见 [主分支整合验收](docs/validation/MAIN_INTEGRATION_20261208.md)。
+2026-12-09 更新：main 统一整合核心发行候选和独立 Safari Lab 0.1.3。RC5 已发布为自愿使用的预发行版，不是正式稳定版。详见 [统一候选版本清单](docs/RELEASE_CANDIDATES.md)及[主分支整合验收](docs/validation/MAIN_INTEGRATION_20261208.md)。
 
 | 渠道 | 版本 | 当前状态 |
 | --- | --- | --- |
 | main 整合候选 | 0.14.2-rc.5 | 双架构构建、175 项 XCTest、CLI/MCP 及专项夹具通过；整合版多列面板、真实 Safari 与完整发行门禁待验收 |
 | [正式发行](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.1) | 0.14.1 | 通用 Release 与升级专项已验收；具体范围见发行报告 |
-| [预发行版](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.4) | 0.14.2-rc.4 | 通用构建与 400 个混合 AX 任务通过；后台授权及长时验收仍待完成 |
+| [当前预发行版](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.5) | 0.14.2-rc.5 | 2026-12-09 已发布；通用发行包校验值和签名已验证；Safari 多行文本验收失败 |
+| [历史预发行版](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.4) | 0.14.2-rc.4 | 历史通用构建与 400 个混合 AX 任务通过；后台授权及长时验收仍待完成 |
+| 独立 Safari Lab | 0.1.3 / 原生 1.1.3 | 已整合 main，仍为实验模块；真实 Safari 消息链路未验收 |
 | 平台 | macOS 13+ | arm64/x86_64 通用构建；已在 Apple Silicon 验证，未完成 Intel 真机运行验收 |
 
-2026-12-09 诊断记录（已整合 main）：rc.5 实际 Debug 编译通过，但独立自有 WebKit 夹具的 AXValue 和 AXSelectedText 多行写入均失败，未修复、未发布、未安装。详见 [回归证据](docs/validation/BACKGROUND_WEB_TEXT_RC5_20261209.md)。
+2026-12-09 诊断记录（已整合 main）：rc.5 实际 Debug 编译通过，但独立自有 WebKit 夹具的 AXValue 和 AXSelectedText 多行写入均失败；RC5 不包含该问题的修复，诊断没有替换已安装版本。详见 [回归证据](docs/validation/BACKGROUND_WEB_TEXT_RC5_20261209.md)。
 
 2026-12-09 Safari Web Engine Lab 0.1.1 候选：增加独立只读回读及延迟 DOM 回滚检测，隐藏 WebKit 27/27、路由模拟 16/16，未签名和开发签名构建通过。仍只限本地测试页，真实 Safari 消息链路及生产网页多行编辑未验收。详见 [专项验证](docs/validation/SAFARI_WEB_ENGINE_0.1.1_20261209.md)。
 
@@ -288,13 +290,13 @@ python3 -B scripts/identity_integration_test.py build/xyzlcu-core --lock-capture
 
 XYZLCU 受 [LCU](https://github.com/amontlabs/lcu) 启发并独立实现。参见[许可证](LICENSE)。
 
-## 开发分支：Safari 后台控件（0.14.2-dev.1）
+## 已整合的历史开发能力：Safari 后台控件（0.14.2-dev.1）
 
 识别附着式分栏文件选择器，严格验证文件绝对路径；当 AX 返回错误时独立回读选择结果，不重试。158 项 Swift 测试及 11 项原生分栏面板测试通过。真实 Safari 已准确选中文件，但确认按钮仍禁用，已取消上传。显式 AX 选区文本替换实验未通过真实 WebKit 多行回读（6 通过、1 失败）。不是稳定版，也不是通用后台上传或填写能力，未替换已安装版本。见[实际验收记录](docs/validation/BACKGROUND_SAFARI_CONTROLS.md)。
 
-## 开发分支：Safari 网页引擎实验版（独立 0.1.0）
+## 已整合的独立 Safari 网页引擎实验版（当前 0.1.3；以下为 0.1.0 历史检查点）
 
-仅本地回环测试页面，采用 Safari 官方扩展与原生消息接口。真实隐藏 WebKit 网页测试 18/18，模拟后台路由测试 14/14，无签名 arm64、Swift 6 宿主及扩展编译通过。真实 Safari 签名、启用、授权、消息投递和非活动标签页验收尚未完成；不控制正式网站或上传文件。稳定版 0.14.1 保持不变。参见[实验说明](Integrations/SafariWebEngine/README.md)及[实际验证](docs/validation/SAFARI_WEB_ENGINE_LAB.md)。
+仅本地回环测试页面，采用 Safari 官方扩展与原生消息接口。真实隐藏 WebKit 网页测试 18/18，模拟后台路由测试 14/14，无签名 arm64、Swift 6 宿主及扩展编译通过。0.1.0 初始检查点尚未完成真实 Safari 验收；后续签名检查点见上文，真实消息投递及非活动标签页验收仍待完成；不控制正式网站或上传文件。稳定版 0.14.1 保持不变。参见[实验说明](Integrations/SafariWebEngine/README.md)及[实际验证](docs/validation/SAFARI_WEB_ENGINE_LAB.md)。
 
 M6 签名检查点：独立实验版已通过 Apple Development 签名、沙盒、Hardened Runtime、系统扩展注册与 Safari 官方禁用状态回读。使用官方异步接口修复 Swift 6 回调执行器崩溃。仍需用户显式启用扩展及真实 Safari 后台投递验收；稳定版 0.14.1 不变。
 
@@ -309,4 +311,4 @@ M6 已签名 Safari 实验版采用用户确认的透明玻璃窗口图标；实
 | 调度生命周期及检查点恢复 | 38 项独立夹具检查通过；未注册生产服务或迁移真实状态 |
 | MCP 就绪诊断 Doctor | 单元测试及隔离 CLI/MCP 诊断通过；未改变专注会话或真实客户端配置 |
 | 文件面板 | 14 项原生 ListView 夹具通过；旧分支 ColumnView 与显式文件项打开验收仍是历史证据，整合版需独立验证 |
-| Safari Web Engine Lab | Node 模拟路由通过；此前签名及隐藏 WebKit 证据保留。本次没有真实 Safari 网页编辑或权限变更 |
+| Safari Web Engine Lab | 0.1.3 状态策略 8/8、模拟路由 21/21、自有 WebKit 27/27 及独立构建通过；真实 Safari 链路仍待验收 |

@@ -1,0 +1,53 @@
+# XYZLCU 统一候选版本清单 / Release candidate baseline
+
+核查日期 / As of: 2026-12-09. Main is the integrated development baseline. Published releases and local installations are separate states. 本轮仅整理源码、历史、验证证据，不替换已安装程序或重新打标签。
+
+## Core CLI / MCP
+
+| Version | State | Source / evidence |
+| --- | --- | --- |
+| 0.14.1 | Recommended stable release | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.1), [acceptance](validation/RELEASE_0.14.1.md) |
+| 0.14.2-rc.1 | Historical untagged candidate; ancestor of main | [afaeecb](https://github.com/brandy2015/XYZLCU/commit/afaeecb1577e48b9847dd4dbfe51522bb2e642c1), [acceptance](validation/RELEASE_0.14.2_RC1.md) |
+| 0.14.2-rc.2 | Published pre-release; ancestor of main | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.2), [acceptance](validation/RELEASE_0.14.2_RC2.md) |
+| 0.14.2-rc.3 | Published pre-release; ancestor of main | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.3), [acceptance](validation/RELEASE_0.14.2_RC3.md) |
+| 0.14.2-rc.4 | Published pre-release; ancestor of main | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.4), [acceptance](validation/RELEASE_0.14.2_RC4.md), [mixed checks](validation/RELEASE_0.14.2_RC4_MIXED.md) |
+| 0.14.2-rc.5 | Current published pre-release; ancestor of main | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.5), source ef7205c5b4e4c285f088802f4fc0c6d583182ab1, [integration](validation/MAIN_INTEGRATION_20261208.md), [AX regression](validation/BACKGROUND_WEB_TEXT_RC5_20261209.md) |
+
+RC5 was published at 2026-12-09T04:55:57Z. The audited main baseline 41da2a8f99dd791f9d1aec690882cc9ce804efbe includes the tagged core and subsequent Lab commits. Core Sources, Package.swift, Tests, build.sh and scripts/install_pair.py match the RC5 tag. Do not relabel the existing release artifact as a later main build.
+
+## Independent Safari Web Engine Lab
+
+| Manifest version | State | Evidence |
+| --- | --- | --- |
+| 0.1.0 | Historical prototype | [Original lab](validation/SAFARI_WEB_ENGINE_LAB.md) |
+| 0.1.1 | Historical independent verification candidate | [0.1.1](validation/SAFARI_WEB_ENGINE_0.1.1_20261209.md) |
+| 0.1.2 | Historical native version checkpoint | [0.1.2](validation/SAFARI_WEB_ENGINE_0.1.2_20261209.md) |
+| 0.1.3 / native 1.1.3 | Current independent source candidate in main | [0.1.3](validation/SAFARI_WEB_ENGINE_0.1.3_20261209.md), [main acceptance](validation/MAIN_INTEGRATION_20261209.md) |
+
+The Lab is opt-in and limited to explicitly authorized owned loopback fixtures. It is not bundled with the RC5 CLI release ZIP. A signed development build, a state query, and a live browser transaction are separate evidence. Existing production-site and permission boundaries remain unchanged.
+
+## Actual validation on M6-2
+
+- GitHub release inventory and all eight fetched release tags checked; every tag is an ancestor of main. The RC1 source commit is also an ancestor.
+- Downloaded the RC5 universal ZIP and SHA256SUMS; checksum matched. Archive SHA-256: 9735f0097b6e1f5caaaf9a174d1528a83676848db6a5cfed9bedeadd274fbde0. Both binaries contain arm64 and x86_64 and pass strict signature validation; installer matches main source. Ad-hoc signature validation is not notarization.
+- Rebuilt the audited main source from a separate Git archive using the existing build script, without system installation. Both binaries contain both architectures, pass strict ad-hoc verification, and report 0.14.2-rc.5. The isolated core selftest reports 110 checks, including 13 screenshot regression checks, and ok:true.
+- The immediately preceding main acceptance on identical core and Lab source passed 175 XCTest, 8 state-policy checks, 21 mock routing checks, 27 owned WebKit checks, and an unsigned Lab 0.1.3/native 1.1.3 build. See [main integration](validation/MAIN_INTEGRATION_20261209.md). Those are previous results, not newly rerun GUI tests.
+- New read-only baseline verifier checks committed C/Swift version agreement, local release-tag ancestry, Lab manifest version, and equality of core release inputs with the matching tag. It passes the current baseline and rejects the old RC4 ref when RC5 is present.
+
+## Remaining gates / 未关闭验收
+
+| Area | Status |
+| --- | --- |
+| Integrated multi-column native file panel | Earlier branch evidence exists; integrated ColumnView and explicit item-open acceptance remain outstanding |
+| AX multiline text | Independent RC5 fixture failed both AXValue and AXSelectedText acceptance |
+| Safari Lab registration | Earlier 0.1.3 observation: 7/12 enabled, 5/12 unknown; not a complete registration fix |
+| Safari live native transport and authorized inactive-tab readback | Not verified |
+| Real launchd AX, long-duration mixed workload, Intel hardware runtime, notarization | Outstanding for full release acceptance |
+
+## Ongoing integration rule / 后续维护
+
+After obtaining the intended refs, run from the repository root:
+
+    python3 -B scripts/verify_candidate_baseline.py
+
+The verifier reads committed Git content and locally available tags; it does not fetch, install, write to a live app, or determine GitHub release publication. Use full history. Independently check remote refs and release metadata before describing a release as published. The matching-tag check prevents silently changing core release inputs while retaining an already-tagged version. New core functionality requires a distinct reviewed candidate version; Lab versions remain independent. Keep original release tags, artifacts and historical evidence intact. Main source integration alone is not release approval.
