@@ -4,15 +4,17 @@
 
 XYZLCU lets a terminal or a Model Context Protocol (MCP) client read and operate one macOS window while you use the mouse in another app. Focus mode uses the selected window's Accessibility controls for background edits, clicks and scrolling. An optional animated border shows which window is selected. Requires macOS 13 or later.
 
-## Project status · 2026-12-07
+## Project status · 2026-12-09
 
-Updated 2026-12-08: main integrates all recorded development branch tips. The source candidate is 0.14.2-rc.5 (not tagged, released or installed). See [integration evidence](docs/validation/MAIN_INTEGRATION_20261208.md).
+Updated 2026-12-09: main integrates the core release candidates and independent Safari Lab 0.1.3. RC5 is a published opt-in pre-release, not the stable release. See the [unified candidate index](docs/RELEASE_CANDIDATES.md) and [integration evidence](docs/validation/MAIN_INTEGRATION_20261208.md).
 
 | Channel | Version | Status |
 | --- | --- | --- |
 | Main integration candidate | 0.14.2-rc.5 | Universal build, 175 XCTest, CLI/MCP and targeted fixture checks passed; combined ColumnView, live Safari and full release gates outstanding |
 | [Stable release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.1) | 0.14.1 | Universal Release and upgrade checks passed; see release acceptance for scope |
-| [Pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.4) | 0.14.2-rc.4 | Universal build and 400 mixed AX tasks passed; launchd AX and extended soak outstanding |
+| [Current pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.5) | 0.14.2-rc.5 | Published 2026-12-09; universal archive checksum and signatures verified; Safari multiline acceptance failed |
+| [Previous pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.4) | 0.14.2-rc.4 | Historical universal build and 400 mixed AX tasks; launchd AX and extended soak outstanding |
+| Independent Safari Lab | 0.1.3 / native 1.1.3 | Integrated in main, opt-in experiment; live Safari transport remains unverified |
 | Platform | macOS 13+ | Universal arm64/x86_64 build; tested on Apple silicon, not Intel hardware |
 
 2026-12-09 diagnostic evidence (integrated into main): the current rc.5 debug build reproduced background multiline WebKit failures with both AXValue and AXSelectedText on independent owned fixtures. This is not a fix or installation. [Regression evidence](docs/validation/BACKGROUND_WEB_TEXT_RC5_20261209.md).
@@ -287,13 +289,13 @@ For window selection, everyday commands, and help interpreting errors, see the [
 
 XYZLCU is an independent implementation inspired by [LCU](https://github.com/amontlabs/lcu). See the [license](LICENSE).
 
-## Development: background Safari controls (0.14.2-dev.1)
+## Integrated historical development: background Safari controls (0.14.2-dev.1)
 
-This separate development branch recognizes attached ColumnView file panels, verifies exact provider file URLs and independently checks selection when AX returns an error. Native AppKit column-mode acceptance passed 11 checks and 158 Swift tests passed. Real Safari selected the intended file, but the confirmation button remained disabled; the attempted upload was cancelled. Experimental explicit AX selection text replacement failed real WebKit multiline readback (6 passed, 1 failed). Not a stable release or a general background Safari upload/typing solution. No installed upgrade. See [actual validation](docs/validation/BACKGROUND_SAFARI_CONTROLS.md).
+The former development branch, now integrated in main, recognizes attached ColumnView file panels, verifies exact provider file URLs and independently checks selection when AX returns an error. Native AppKit column-mode acceptance passed 11 checks and 158 Swift tests passed. Real Safari selected the intended file, but the confirmation button remained disabled; the attempted upload was cancelled. Experimental explicit AX selection text replacement failed real WebKit multiline readback (6 passed, 1 failed). Not a stable release or a general background Safari upload/typing solution. No installed upgrade. See [actual validation](docs/validation/BACKGROUND_SAFARI_CONTROLS.md).
 
-## Development: Safari Web Engine Lab (separate 0.1.0 integration)
+## Integrated independent Safari Web Engine Lab (current 0.1.3; historical 0.1.0 checkpoint)
 
-The isolated loopback-only lab adds a documented Safari Web Extension/native messaging prototype and verified WebKit text replacement. Hidden real WKWebView tests: 18/18; mocked background routing: 14/14; unsigned arm64 Swift 6 host/extension compilation succeeded. Live Safari extension signing, enablement, native delivery and inactive-tab acceptance remain unverified. No production website or file-upload access. See [lab instructions](Integrations/SafariWebEngine/README.md) and [validation](docs/validation/SAFARI_WEB_ENGINE_LAB.md).
+The isolated loopback-only lab adds a documented Safari Web Extension/native messaging prototype and verified WebKit text replacement. Hidden real WKWebView tests: 18/18; mocked background routing: 14/14; unsigned arm64 Swift 6 host/extension compilation succeeded. At the original 0.1.0 checkpoint these acceptance steps were unverified; later signed checkpoints are documented above. Native delivery and inactive-tab acceptance remain outstanding. No production website or file-upload access. See [lab instructions](Integrations/SafariWebEngine/README.md) and [validation](docs/validation/SAFARI_WEB_ENGINE_LAB.md).
 
 Signed M6 lab checkpoint: optional local Apple Development signing, sandboxed hardened host and extension, registration and official disabled-state readback verified. Fixed the Swift 6 callback executor crash with the official async state API. User enablement and real Safari background delivery remain pending. Stable XYZLCU 0.14.1 is unchanged.
 
@@ -308,4 +310,4 @@ The signed M6 Safari lab now uses the approved transparent XYZLCU glass-window i
 | Scheduler queue lifecycle and checkpoint recovery | 38 owned-fixture checks passed; no live production service registration or migration |
 | MCP readiness doctor | Unit and real isolated CLI/MCP tests passed; no focus or real client configuration changes |
 | Attached file panel | 14 native ListView fixture checks passed. ColumnView / explicit item-open acceptance from earlier branches remains historical evidence; merged version requires separate validation |
-| Safari Web Engine Lab | Node mock routing passed; earlier signed/hidden WebKit evidence retained. No live Safari website editing or permissions changed by this merge |
+| Safari Web Engine Lab | 0.1.3: 8/8 policy, 21/21 mock routing, 27/27 owned WebKit checks and independent build passed. Live Safari transport remains unverified |

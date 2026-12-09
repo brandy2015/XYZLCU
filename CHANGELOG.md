@@ -1,5 +1,10 @@
 # Changelog
 
+## Main candidate baseline consolidation — 2026-12-09 (documentation and verification; no new release)
+
+- Unify the core RC1–RC5 history and independent Safari Lab 0.1.0–0.1.3 evidence in the [candidate index](docs/RELEASE_CANDIDATES.md). RC5 was published as a pre-release on 2026-12-09; stable 0.14.1 remains unchanged.
+- Verify the downloaded RC5 archive checksum and both universal signatures, rebuild main in an isolated directory, and add a read-only version/ancestry verifier. No production installation, tag replacement or claim of live Safari acceptance.
+
 ## Safari Web Engine Lab 0.1.3 (unreleased)
 
 - Add bounded read-only retry for SFErrorNoExtensionFound and fresh browser-to-native bundle-version challenge before explicit loopback binding.
@@ -15,11 +20,11 @@
 - Add read-only verifyText and bounded post-replacement stability observations. Detect delayed rollback and replaced DOM identity without another write.
 - Hidden WebKit 27/27, mocked routing 16/16, signed and unsigned development builds passed. Scope remains loopback-only; live Safari acceptance pending.
 
-## Background web-text diagnostic (unreleased, test only)
+## Background web-text diagnostic (included in RC5, test only)
 
 - Add independently launched direct AXValue multiline regression with DOM readback. Both direct AXValue and AXSelectedText acceptance failed on rc.5; no runtime changes or installation.
 
-## 0.14.2-rc.5 main integration (unreleased)
+## 0.14.2-rc.5 main integration (subsequently published as pre-release on 2026-12-09)
 
 - Merge scheduler RC4, MCP doctor, Safari lab, and M62 file-panel histories. Preserve bounded traversal, cooperative deadlines, native ownership and separate destination verification.
 - Fix MCP doctor Swift argument label and response-fixture indices; 175 XCTest passed, universal build and targeted protocol/native fixtures passed.
