@@ -15,6 +15,8 @@ XYZLCU 让终端或支持 MCP 的客户端操作一个 macOS 窗口，同时你�
 | [预发行版](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.4) | 0.14.2-rc.4 | 通用构建与 400 个混合 AX 任务通过；后台授权及长时验收仍待完成 |
 | 平台 | macOS 13+ | arm64/x86_64 通用构建；已在 Apple Silicon 验证，未完成 Intel 真机运行验收 |
 
+2026-12-09 诊断分支：rc.5 实际 Debug 编译通过，但独立自有 WebKit 夹具的 AXValue 和 AXSelectedText 多行写入均失败，未修复、未发布、未安装。详见 [回归证据](docs/validation/BACKGROUND_WEB_TEXT_RC5_20261209.md)。
+
 ### 一、当前项目能力（正式版 0.14.1）
 
 XYZLCU 是本地 macOS CLI/MCP 辅助功能控制器，不是通用远程桌面模拟器。具名专注会话通过语义 AX 控件操作，避免全局鼠标、键盘回退。一个会话绑定一个准确文档窗口；不同应用进程可以并行，同一应用进程的写操作保守串行。

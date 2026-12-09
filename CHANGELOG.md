@@ -1,5 +1,9 @@
 # Changelog
 
+## Background web-text diagnostic (unreleased, test only)
+
+- Add independently launched direct AXValue multiline regression with DOM readback. Both direct AXValue and AXSelectedText acceptance failed on rc.5; no runtime changes or installation.
+
 ## 0.14.2-rc.5 main integration (unreleased)
 
 - Merge scheduler RC4, MCP doctor, Safari lab, and M62 file-panel histories. Preserve bounded traversal, cooperative deadlines, native ownership and separate destination verification.
