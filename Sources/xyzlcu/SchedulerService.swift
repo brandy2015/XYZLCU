@@ -41,11 +41,14 @@ private final class SchedulerServiceQueue {
 
     // All calls under the condition lock. A failed publication prevents
     // any further dequeue; do not guess whether a previous intent ran.
-    private func persist(_ edit: (inout SchedulerQueueCheckpoint) -> Void) -> Bool {
+    private func persist(_ edit: (inout SchedulerQueueCheckpoint) -> Bool) -> Bool {
         guard let checkpoint else { return true }
         var next = checkpoint.record
-        edit(&next)
-        do { try checkpoint.commit(next); return true }
+        do {
+            guard edit(&next) else { try fail("Invalid checkpoint edit.", code:6) }
+            try checkpoint.commit(next)
+            return true
+        }
         catch {
             stopped = true; failure = true
             lock.broadcast()
@@ -74,7 +77,12 @@ private final class SchedulerServiceQueue {
     @discardableResult
     private func discardWaiting() -> Bool {
         let ids = queue.map(\.id) + awaiting
-        guard ids.isEmpty || persist({ next in for id in ids { next.transition(id,to:"not_started_discarded") } }) else { return false }
+        guard ids.isEmpty || persist({ next in
+            for id in ids {
+                guard next.transition(id, to: "not_started_discarded") else { return false }
+            }
+            return true
+        }) else { return false }
         for id in ids { states[id] = "not_started_discarded"; discarded.append(id) }
         queue.removeAll()
         return true

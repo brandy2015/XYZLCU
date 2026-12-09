@@ -13,8 +13,9 @@
 | 0.14.2-rc.4 | Published pre-release; ancestor of main | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.4), [acceptance](validation/RELEASE_0.14.2_RC4.md), [mixed checks](validation/RELEASE_0.14.2_RC4_MIXED.md) |
 | 0.14.2-rc.5 | Historical published pre-release; ancestor of main | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.5), source ef7205c5b4e4c285f088802f4fc0c6d583182ab1, [integration](validation/MAIN_INTEGRATION_20261208.md), [AX regression](validation/BACKGROUND_WEB_TEXT_RC5_20261209.md) |
 | 0.14.2-rc.6 | Current published pre-release; ancestor of main | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.6), source d60faa48b84a6c496349414b9abfebe1b1d3b8b8, [source acceptance](validation/RELEASE_0.14.2_RC6.md), [distribution verification](validation/RELEASE_0.14.2_RC6_DISTRIBUTION.md) |
+| 0.14.2-rc.7 | Current source candidate; acceptance complete for scoped changes | [Scheduler checkpoint acceptance](validation/RELEASE_0.14.2_RC7.md) |
 
-RC5 was published at 2026-12-09T04:55:57Z. The audited main baseline 41da2a8f99dd791f9d1aec690882cc9ce804efbe includes the tagged core and subsequent Lab commits. At that historical baseline, core Sources, Package.swift, Tests, build.sh and scripts/install_pair.py matched the RC5 tag. Current main contains the separately versioned RC6 core, published at 2026-12-09T06:02:34Z. The RC5 and RC6 archives and tags are unchanged. Do not relabel the existing release artifact as a later main build.
+RC5 was published at 2026-12-09T04:55:57Z. The audited main baseline 41da2a8f99dd791f9d1aec690882cc9ce804efbe includes the tagged core and subsequent Lab commits. At that historical baseline, core Sources, Package.swift, Tests, build.sh and scripts/install_pair.py matched the RC5 tag. The RC6 baseline was separately versioned and published at 2026-12-09T06:02:34Z. The RC5 and RC6 archives and tags are unchanged. Do not relabel the existing release artifact as a later main build.
 
 ## Independent Safari Web Engine Lab
 
@@ -35,9 +36,13 @@ The Lab is opt-in and limited to explicitly authorized owned loopback fixtures. 
 - The immediately preceding main acceptance on identical core and Lab source passed 175 XCTest, 8 state-policy checks, 21 mock routing checks, 27 owned WebKit checks, and an unsigned Lab 0.1.3/native 1.1.3 build. See [main integration](validation/MAIN_INTEGRATION_20261209.md). Those are previous results, not newly rerun GUI tests.
 - New read-only baseline verifier checks committed C/Swift version agreement, local release-tag ancestry, Lab manifest version, and equality of core release inputs with the matching tag. It passes the current baseline and rejects the old RC4 ref when RC5 is present.
 
-## Current RC6 validation
+## RC6 validation
 
 See the [RC6 evidence report](validation/RELEASE_0.14.2_RC6.md) for actual new build, unit, native ListView and transport results. The required ColumnView attempt failed coverage rather than claiming a pass. RC6 has subsequently been published as a pre-release; [distribution verification](validation/RELEASE_0.14.2_RC6_DISTRIBUTION.md) covers the re-downloaded package, 10 archive rejection cases and isolated installer regression. All nine fetched release tags are retained; stable 0.14.1 and independent Lab 0.1.3 remain unchanged.
+
+## RC7 source validation
+
+See the [RC7 acceptance report](validation/RELEASE_0.14.2_RC7.md). The checked source retains schema 1, the existing scheduler admission and recovery policy, and the same independent Safari Lab. Native scheduler Debug/Release checks each passed 38/38; stable gates below remain open.
 
 ## Remaining gates / 未关闭验收
 

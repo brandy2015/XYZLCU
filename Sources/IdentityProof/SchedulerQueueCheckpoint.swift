@@ -24,12 +24,57 @@ public struct SchedulerQueueCheckpoint: Codable {
             }
     }
 
-    public mutating func add(id: String, digest: String) {
-        rows.append(.init(id:id,digest:digest,state:"queued"))
+    /// Terminal and uncertain outcomes never return to the waiting queue.
+    private static func permitsTransition(from: String, to: String) -> Bool {
+        switch from {
+        case "queued":
+            return ["awaiting_payload", "dequeued", "not_started_cancelled", "not_started_discarded"].contains(to)
+        case "awaiting_payload":
+            return ["queued", "not_started_cancelled", "not_started_discarded"].contains(to)
+        case "dequeued":
+            return ["completed", "failed_or_uncertain", "batch_error", "queue_deadline", "outcome_uncertain_interrupted"].contains(to)
+        default:
+            return false
+        }
     }
 
-    public mutating func transition(_ id: String, to state: String) {
-        if let index = rows.firstIndex(where: { $0.id == id }) { rows[index].state = state }
+    /// Validate a proposed persisted revision independently of the edit API.
+    /// Preserve FIFO order, existing IDs and digests. Never remove a record.
+    public func permitsSuccessor(_ next: Self) -> Bool {
+        guard isValid, next.isValid,
+              next.rows.count >= rows.count,
+              next.rows.count - rows.count <= 1 else { return false }
+        for (old, new) in zip(rows, next.rows) {
+            guard old.id == new.id, old.digest == new.digest,
+                  old.state == new.state || Self.permitsTransition(from: old.state, to: new.state)
+            else { return false }
+        }
+        if next.rows.count > rows.count {
+            // A new admission is one append, never a rewrite of existing work.
+            return next.rows.last?.state == "queued" &&
+                zip(rows, next.rows).allSatisfy { $0.0.state == $0.1.state }
+        }
+        return true
+    }
+
+    @discardableResult
+    public mutating func add(id: String, digest: String) -> Bool {
+        var next = self
+        next.rows.append(.init(id: id, digest: digest, state: "queued"))
+        guard permitsSuccessor(next) else { return false }
+        self = next
+        return true
+    }
+
+    @discardableResult
+    public mutating func transition(_ id: String, to state: String) -> Bool {
+        guard let index = rows.firstIndex(where: { $0.id == id }),
+              Self.permitsTransition(from: rows[index].state, to: state) else { return false }
+        var next = self
+        next.rows[index].state = state
+        guard permitsSuccessor(next) else { return false }
+        self = next
+        return true
     }
 
     /// No stored payload and no automatic replay after restart.

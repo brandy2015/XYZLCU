@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.14.2-rc.7 (source acceptance, 2026-12-09)
+
+- Validate checkpoint append and state transitions against both snapshots; reject unknown IDs, invalid edits, terminal requeue, record removal/reordering and digest changes. Store independently validates successor; service fails closed on refused edits. Schema 1 and explicit recovery unchanged.
+- 181 XCTest, Debug and Release scheduler 38/38 each, universal build, 110 core checks, 68 protocol assertions, 25 transport checks, backup and isolated installer regression passed. [RC7 acceptance](docs/validation/RELEASE_0.14.2_RC7.md).
+
 ## 0.14.2-rc.6 (published pre-release, 2026-12-09)
 
 - Require bounded complete panel/selection array observations; refuse unknown closure evidence, compare selection count and identity from one sample and revalidate regular-file path and enabled action before confirmation.
