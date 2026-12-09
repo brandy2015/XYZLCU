@@ -1,5 +1,10 @@
 # Changelog
 
+## Safari Lab 0.1.9 — optional native receipt mirror (unpublished)
+
+- Mirror only committed terminal journal metadata to an explicitly configured dedicated app group; immutable retained UUID receipts, bounded atomic store and no-dispatch native historical query.
+- 254 aggregate checks passed; default unsigned build and disabled-state query verified. Optional group configuration tested only in generated project copies; no signed opt-in, installation or live Safari mutation. [Evidence](docs/validation/SAFARI_WEB_ENGINE_0.1.9_M4_RECEIPT_MIRROR_20261209.md).
+
 ## Safari Lab 0.1.8 — local M4 native contract candidate (unpublished)
 
 - Exact native request schema and bounded Unicode validation, normalized validated payload and read-only validation command. Typed correlated transport receipts distinguish pre-dispatch refusal and uncertain delivery; never claim DOM success.

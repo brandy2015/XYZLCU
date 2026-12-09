@@ -6,6 +6,22 @@ import SafariServices
 struct LabMain {
     static func main() {
         let args = CommandLine.arguments
+        // Pure read-only historical lookup. Do not initialize NSApplication,
+        // query Safari, open a port, bind a document, or dispatch a message.
+        if args.count > 1, args[1] == "--xyzlcu-lab-receipt" {
+            guard args.count == 3, LabReceiptRecord.validUUID(args[2]) else {
+                print("{\"code\":\"INVALID_RECEIPT_ARGUMENTS\",\"verified\":false}")
+                exit(1)
+            }
+            let (success, receipt) = LabReceiptMirror.lookup(args[2], bundle: .main)
+            guard let data = try? JSONSerialization.data(withJSONObject: receipt, options: [.sortedKeys]),
+                  let text = String(data: data, encoding: .utf8) else {
+                print("{\"code\":\"RECEIPT_ENCODING_FAILED\",\"verified\":false}")
+                exit(1)
+            }
+            print(text)
+            exit(success ? 0 : 1)
+        }
         guard args.count > 1,
               ["--xyzlcu-lab-command", "--xyzlcu-lab-validate", "--xyzlcu-lab-status", "--xyzlcu-lab-open-settings", "--xyzlcu-lab-probe"].contains(args[1]) else {
             _ = NSApplicationMain(CommandLine.argc, CommandLine.unsafeArgv)

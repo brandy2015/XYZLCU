@@ -57,6 +57,8 @@ Updated 2026-12-09: main integrates core UI candidate RC8 and independent Safari
 
 2026-12-09 M4 Safari Lab 0.1.8: strict native request contract and correlated transport-only receipts, read-only CLI validation; 43 cross-runtime, 40 routing, 9 binding, 9 journal policy, 15 actual database, 34 owned DOM and 74 UI checks passed. Unsigned, not installed; real Safari receipt retrieval remains open. [Evidence](docs/validation/SAFARI_WEB_ENGINE_0.1.8_M4_NATIVE_CONTRACT_20261209.md).
 
+2026-12-09 M4 Safari Lab 0.1.9: optional metadata-only native receipt mirror and historical UUID lookup, default disabled. 254 aggregate checks and unsigned build passed. Actual signed shared-container delivery remains unverified; registered 1.1.7 and installed core RC7 unchanged. [Evidence](docs/validation/SAFARI_WEB_ENGINE_0.1.9_M4_RECEIPT_MIRROR_20261209.md).
+
 ### What XYZLCU can do today (0.14.1)
 
 XYZLCU is a local macOS CLI/MCP accessibility controller, not a general remote desktop simulator. Named focus sessions use semantic AX operations instead of global mouse/keyboard injection. A session owns one exact document window; distinct application processes can execute concurrently, while writes within the same application process are conservatively serialized.

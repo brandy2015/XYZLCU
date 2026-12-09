@@ -124,6 +124,12 @@ Use `--xyzlcu-lab-validate BASE64` with a synthetic fixture request to check the
 
 Cross-runtime test: `python3 Integrations/SafariWebEngine/Tests/native-request-contract-checks.py`. Actual unsigned isolated build and 224 aggregate checks passed. Not installed or tested on live Safari. [Evidence](../../docs/validation/SAFARI_WEB_ENGINE_0.1.8_M4_NATIVE_CONTRACT_20261209.md).
 
+## Optional native historical receipt mirror (0.1.9)
+
+Default builds do not carry a receipt-group configuration. The containing executable's `--xyzlcu-lab-receipt UUID` performs a historical read without sending a message; an unconfigured build reports RECEIPT_MIRROR_DISABLED. Only a committed terminal browser-journal row can be mirrored, using a separately opted-in native group. Mirror storage or acknowledgement cannot authorize or repeat any page action.
+
+Use `python3 Integrations/SafariWebEngine/Tests/native-receipt-mirror-checks.py` and `python3 -B Integrations/SafariWebEngine/Tests/receipt-mirror-config-checks.py`. After separate capability approval, prepare a fresh signed development build using `--sign-team TEAMID --receipt-mirror`, verify both group entitlements and run the explicitly authorized owned fixture. The optional signed configuration and actual Safari group communication remain unverified. [Evidence](../../docs/validation/SAFARI_WEB_ENGINE_0.1.9_M4_RECEIPT_MIRROR_20261209.md).
+
 ## Signed development build and state checks
 
 Build with an existing local development identity only, without provisioning updates:
