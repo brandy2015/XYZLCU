@@ -4,6 +4,8 @@ Independent opt-in research integration. This does not replace the installed XYZ
 
 ## Diagnostic port before any webpage binding
 
+On M6-2, the signed enabled 0.1.4 extension's actual toolbar press on a disposable local page displayed Safari's website-access consent prompt for 127.0.0.1. Enabled state is not site authorization. If the native permission prompt is shown instead of the Lab popup, the owner must decide whether to grant local access (prefer the temporary one-day option for this test). Do not automate the grant or extend it to other sites. The real popup nonce and text acceptance remain outstanding.
+
 In the already enabled Lab popup, choose **Connect diagnostic port**. This performs a native identity query and creates a port object, without authorizing a webpage. Run the corresponding signed containing executable with a newly generated UUID:
 
 \`\`\`sh
