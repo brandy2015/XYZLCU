@@ -104,13 +104,20 @@ let eventSource = CGEventSource(stateID: .hidSystemState)
 
 // MARK: - 权限
 func axTrusted() -> Bool { AXIsProcessTrusted() }
-/// CGPreflightScreenCaptureAccess 一次要 10 毫秒左右；守护进程里把「已授权」缓存 30 秒（没授权不缓存，授权后立刻生效）
-var screenTrustedAt = Date.distantPast
-func screenTrusted() -> Bool {
-    if daemonMode, Date().timeIntervalSince(screenTrustedAt) < 30 { return true }
-    let ok = CGPreflightScreenCaptureAccess()
-    if ok && daemonMode { screenTrustedAt = Date() }
-    return ok
+/// All capture admission is based on a fresh public Core Graphics preflight.
+private var capturePermissionEpoch = CapturePermissionEpoch()
+func observeScreenCapturePermission() -> UUID? {
+    let observation = capturePermissionEpoch.observe(granted: CGPreflightScreenCaptureAccess())
+    if observation == nil { invalidateScreenCaptureState() }
+    return observation
+}
+func screenTrusted() -> Bool { observeScreenCapturePermission() != nil }
+func screenCapturePermissionFailure() -> XErr {
+    let info = responsibleProcessInfo()
+    let host = info["name"] as? String ?? "当前宿主"
+    let hint = MacPermission.screenRecording.settingsGuidance(host: host)
+    return XErr(msg: "屏幕录制权限不可用或在本次截图期间发生变化，已拒绝继续。\(hint)", code: 2,
+                hint: hint, policyCode: "TCC_SCREEN_RECORDING_REQUIRED")
 }
 func screenLocked() -> Bool {
     guard let d = CGSessionCopyCurrentDictionary() as? [String: Any] else { return false }
@@ -1799,8 +1806,19 @@ final class SCKCaptureRequest {
     private(set) var timedOut = false
     var errorMessage: String?
     let timeout: Double
+    private var permission = CapturePermissionRequest()
 
     init(timeout: Double = daemonMode ? 5 : 1.5) { self.timeout = timeout }
+
+    func checkPermission() -> Bool {
+        let allowed = permission.validate(observeScreenCapturePermission())
+        if !allowed { errorMessage = "Screen Recording permission unavailable or changed" }
+        return allowed
+    }
+
+    func requireCapturePermission() throws {
+        guard checkPermission() else { throw screenCapturePermissionFailure() }
+    }
 
     func recordTimeout(_ message: String) {
         timedOut = true
@@ -1831,10 +1849,12 @@ var cachedContent: AnyObject? = nil
 var cachedAt = Date.distantPast
 @available(macOS 13.0, *)
 func shareableContent(maxAge: Double, onScreenWindowsOnly: Bool = false, request: SCKCaptureRequest) -> SCShareableContent? {
+    guard request.checkPermission() else { return nil }
     if !onScreenWindowsOnly, maxAge > 0, daemonMode, let c = cachedContent as? SCShareableContent, Date().timeIntervalSince(cachedAt) < maxAge { return c }
     let result: SCShareableContent? = request.receive("ScreenCaptureKit enumeration timed out") { completion in
         SCShareableContent.getExcludingDesktopWindows(onScreenWindowsOnly, onScreenWindowsOnly: onScreenWindowsOnly, completionHandler: completion)
     }
+    guard request.checkPermission() else { return nil }
     // A focused query omits desktop and off-screen windows. Only a full result
     // may seed the cache used by explicit window IDs on other Spaces.
     if !onScreenWindowsOnly, let r = result { cachedContent = r; cachedAt = Date() }
@@ -1911,11 +1931,13 @@ func captureWindowStream(_ target: Target, scale: Double, request: SCKCaptureReq
     let stream = SCStream(filter: SCContentFilter(desktopIndependentWindow: window), configuration: config, delegate: receiver)
     do { try stream.addStreamOutput(receiver, type: .screen, sampleHandlerQueue: DispatchQueue(label: "xyzlcu.window-once")) }
     catch { request.errorMessage = error.localizedDescription; return nil }
+    guard request.checkPermission() else { return nil }
     stream.startCapture { error in if let error = error { receiver.finish(nil, error.localizedDescription) } }
     defer { stream.stopCapture { _ in } }
     guard waitSignal(receiver.signal, timeout: request.timeout) else {
         request.recordTimeout("ScreenCaptureKit window stream timed out"); return nil
     }
+    guard request.checkPermission() else { return nil }
     let (image, error) = receiver.result()
     guard let image = image else { request.errorMessage = error ?? "No complete window frame received"; return nil }
     lastCaptureMethod = "screencapturekit-window-stream-once"
@@ -2009,6 +2031,20 @@ var liveStreams: [String: AnyObject] = [:]
 var prewarmKeys: Set<String> = []
 var lastCaptureMethod: String? = nil
 var streamReaper: Timer? = nil
+
+/// Called only on the command/run-loop owner, never from SCK callbacks.
+/// Stop accepting frames synchronously; OS stream teardown is asynchronous.
+func invalidateScreenCaptureState() {
+    if #available(macOS 14.0, *) {
+        for case let stream as LiveStream in liveStreams.values { stream.stop() }
+    }
+    liveStreams.removeAll()
+    prewarmKeys.removeAll()
+    cachedContent = nil
+    cachedAt = .distantPast
+    prevFrames.removeAll()
+    lastCaptureMethod = nil
+}
 @available(macOS 14.0, *)
 func liveFrame(_ key: String, rect: CGRect, scale: Double = 1) -> CGImage? {
     guard streamsEnabled, let s = liveStreams[key] as? LiveStream else { return nil }
@@ -2016,8 +2052,8 @@ func liveFrame(_ key: String, rect: CGRect, scale: Double = 1) -> CGImage? {
     return s.frame(maxWait: Date().timeIntervalSince(lastInputAt) < 1 ? 0.12 : 0, scale: scale)
 }
 @available(macOS 14.0, *)
-func startLiveStream(_ key: String, rect: CGRect, _ filter: SCContentFilter, _ cfg: SCStreamConfiguration) {
-    guard streamsEnabled, liveStreams[key] == nil else { return }
+func startLiveStream(_ key: String, rect: CGRect, _ filter: SCContentFilter, _ cfg: SCStreamConfiguration, request: SCKCaptureRequest) {
+    guard streamsEnabled, liveStreams[key] == nil, request.checkPermission() else { return }
     // 最多同时 4 路，超出关掉最久没用的（先关非预热的）
     let all = liveStreams.values.compactMap { $0 as? LiveStream }
     let pool = all.filter { !prewarmKeys.contains($0.key) }
@@ -2026,12 +2062,15 @@ func startLiveStream(_ key: String, rect: CGRect, _ filter: SCContentFilter, _ c
     cfg.queueDepth = 4
     cfg.pixelFormat = kCVPixelFormatType_32BGRA
     let s = LiveStream(key: key, rect: rect)
+    guard request.checkPermission() else { return }
     s.start(filter, cfg)
     liveStreams[key] = s
     if streamReaper == nil {
         let idle = Double(ProcessInfo.processInfo.environment["XYZLCU_STREAM_IDLE"] ?? "") ?? 20
         let longIdle = Double(ProcessInfo.processInfo.environment["XYZLCU_PREWARM_IDLE"] ?? "") ?? 600
         streamReaper = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in
+            guard !liveStreams.isEmpty || cachedContent != nil || !prevFrames.isEmpty else { return }
+            guard screenTrusted() else { return }
             for case let s as LiveStream in liveStreams.values where Date().timeIntervalSince(s.lastUsed) > (prewarmKeys.contains(s.key) ? longIdle : idle) || s.failed {
                 s.stop(); liveStreams[s.key] = nil
             }
@@ -2049,12 +2088,14 @@ func liveKeyOf(_ target: Target) -> (String, CGRect) {
 }
 /// ScreenCaptureKit：14+ 使用 screenshot API / 常驻流，13 的窗口目标使用单帧窗口流。
 func captureSCK(_ target: Target, scale: Double, request: SCKCaptureRequest, startOnly: Bool = false) -> (CGImage, CGRect)? {
+    guard request.checkPermission() else { return nil }
     guard #available(macOS 14.0, *) else { return startOnly ? nil : captureWindowStream(target, scale: scale, request: request) }
     let (baseKey, liveRect) = liveKeyOf(target)
     let native = abs(scale - 1) < 0.001
     let liveKey = native ? baseKey : baseKey + "@\(scale)"
     // 有这个缩放的常驻流就直接取最新一帧
     if let img = liveFrame(liveKey, rect: liveRect) {
+        guard request.checkPermission() else { return nil }
         lastCaptureMethod = "screencapturekit-stream"
         return (img, liveRect)
     }
@@ -2068,7 +2109,7 @@ func captureSCK(_ target: Target, scale: Double, request: SCKCaptureRequest, sta
         return c
     }
     for attempt in 0..<2 {
-        if request.timedOut { return nil }
+        if request.timedOut || !request.checkPermission() { return nil }
         // Focus requires a visible, layer-zero window. Resolve it afresh from
         // that smaller set first. The second pass uses the complete SCK list.
         let focusedFirstPass = commandFocusLock != nil && attempt == 0
@@ -2103,16 +2144,24 @@ func captureSCK(_ target: Target, scale: Double, request: SCKCaptureRequest, sta
             rect = w.frame
         }
         if startOnly || bridge != nil {
-            startLiveStream(liveKey, rect: liveRect, filter, cfg)
+            startLiveStream(liveKey, rect: liveRect, filter, cfg, request: request)
+            guard request.checkPermission() else { return nil }
             if let b = bridge { lastCaptureMethod = "screencapturekit-stream+scaled"; return (b, rect) }
             return nil
         }
+        guard request.checkPermission() else { return nil }
         let image: CGImage? = request.receive("ScreenCaptureKit capture timed out") { completion in
             SCScreenshotManager.captureImage(contentFilter: filter, configuration: cfg, completionHandler: completion)
         }
-        if let img = image { startLiveStream(liveKey, rect: liveRect, filter, cfg); return (img, rect) }
+        guard request.checkPermission() else { return nil }
+        if let img = image {
+            startLiveStream(liveKey, rect: liveRect, filter, cfg, request: request)
+            guard request.checkPermission() else { return nil }
+            return (img, rect)
+        }
         if attempt == 0 { continue }; return nil
     }
+    guard request.checkPermission() else { return nil }
     return bridge.map { ($0, liveRect) }
 }
 /// 守护进程启动时给主屏开常驻流（不截图，只开流）
@@ -2122,6 +2171,7 @@ func prewarmMainDisplay(_ request: SCKCaptureRequest) {
     let scales = (ProcessInfo.processInfo.environment["XYZLCU_PREWARM_SCALES"] ?? "1,0.5").split(separator: ",")
         .compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }.filter { $0 > 0 && $0 <= 1 }
     for sc in scales {
+        guard request.checkPermission() else { return }
         let base = liveKeyOf(.display(did)).0
         prewarmKeys.insert(abs(sc - 1) < 0.001 ? base : base + "@\(sc)")
         _ = captureSCK(.display(did), scale: sc, request: request, startOnly: true)
@@ -2232,8 +2282,9 @@ func screenshot(path: String?, scale: Double?, display: Int, region: CGRect?, wi
         guard case .window(let wid, _) = target, wid == expected.windowId else { try refuseFocusScope("仅支持专注窗口截图。") }
         try verifyFocusTarget(expected)
     }
-    try requirePermission(.screenRecording)
+    try request.requireCapturePermission()
     if !forceCLI, let (i, currentRect) = captureSCK(target, scale: s, request: request) { img = i; rect = currentRect; method = lastCaptureMethod ?? method }
+    try request.requireCapturePermission()
     if img == nil && windowOnly {
         try fail("Window-only ScreenCaptureKit capture failed: \(request.errorMessage ?? "target window unavailable"). No display crop or CLI fallback was used; minimized windows and other Spaces depend on macOS availability.", code: 2)
     }
@@ -2242,6 +2293,7 @@ func screenshot(path: String?, scale: Double?, display: Int, region: CGRect?, wi
         img = captureCLI(cliArgs, tmp: NSTemporaryDirectory() + "xyzlcu-raw-\(getpid()).png")
         if let i = img, s != 1 { img = scaled(i, s); method += "+scaled" }
     }
+    try request.requireCapturePermission()
     mark("captured")
     if let expected = commandFocusLock { try verifyFocusTarget(expected) }
     guard let captured = img else { try fail("截图失败，请检查目标窗口或显示器是否可用。", code: 2) }
@@ -2301,6 +2353,7 @@ func screenshot(path: String?, scale: Double?, display: Int, region: CGRect?, wi
         o["diff"] = d
         mark("diffed")
         if d["changed"] as? Bool == false {
+            try request.requireCapturePermission()
             if timing { mark("total"); o["timingMs"] = marks }
             if toStdout {
                 let evidence = contentionEvidence(o)
@@ -2316,10 +2369,12 @@ func screenshot(path: String?, scale: Double?, display: Int, region: CGRect?, wi
         try fail("图像编码失败（\(format.rawValue)）", code: 2)
     }
     mark("encoded")
+    try request.requireCapturePermission()
     if let path = path {
         do { try data.write(to: URL(fileURLWithPath: path)) } catch { try fail("写不了文件 \(path): \(error.localizedDescription)") }
         mark("written")
     }
+    try request.requireCapturePermission()
     if request.timedOut && (method == "screencapture" || method == "screencapture+scaled") {
         o["warning"] = "ScreenCaptureKit 没有响应，已改用 screencapture（较慢）。守护进程在运行时用 XYZLCU_DAEMON=0 截图会这样，去掉它走守护进程即可"
     }
@@ -3712,7 +3767,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
             XYZLCU_PNG=imageio 用系统 PNG 编码器；XYZLCU_PNG_LEVEL 压缩级别 1–9（默认 1）
             XYZLCU_CONNECT_WAIT_MS 守护进程正在启动时最多等多久（默认 3000）；XYZLCU_CORE 客户端调用的主程序路径
 """
-let version = "0.14.3"
+let version = "0.15.0-dev.1"
 var inBatch = false
 let startedAt = Date()
 

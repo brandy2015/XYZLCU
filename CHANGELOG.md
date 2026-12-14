@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15.0-dev.1 — A05 capture permission guard (development only)
+
+- Remove the positive Screen Recording permission cache; refuse invalidated capture requests and clear retained stream/content/diff state on observed denial. Fresh preflight before acquisition and publication, without permission prompting. 198 XCTest, 110 core selftests, 68 protocol assertions, 25 transport checks, universal build and strict local signatures passed. Real OS revocation and independent Agent authorization remain open. [Evidence](docs/validation/CORE_CAPTURE_PERMISSION_A05_20261214.md).
+
 ## 0.14.3 — integrated distribution candidate
 
 - Version-only rebuild of unified RC9; 192 XCTest, 110 selftests, 68 assertions, 25 transport checks, installer regression and universal ad-hoc signatures verified. No Safari functional fix or stable promotion. [Acceptance](docs/validation/RELEASE_0.14.3.md).
