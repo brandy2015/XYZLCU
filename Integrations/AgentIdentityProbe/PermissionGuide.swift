@@ -99,6 +99,7 @@ final class PermissionGuideController: NSWindowController {
             title.font = .systemFont(ofSize: 14, weight: .medium)
             let purpose = NSTextField(wrappingLabelWithString: permission.purpose)
             let label = NSTextField(labelWithString: "")
+            label.identifier = NSUserInterfaceItemIdentifier("probe.status." + permission.rawValue)
             labels[permission] = label
             let textStack = NSStackView(views: [title, purpose, label])
             textStack.orientation = .vertical
@@ -111,12 +112,18 @@ final class PermissionGuideController: NSWindowController {
             if permission != .inputMonitoring {
                 let action = permission == .accessibility ? #selector(requestAccessibility) : #selector(requestScreenRecording)
                 let button = NSButton(title: "请求授权 / Request", target: self, action: action)
+                // The visible bilingual buttons share a title. VoiceOver must
+                // identify which capability a focused button would request.
+                button.identifier = NSUserInterfaceItemIdentifier("probe.request." + permission.rawValue)
+                button.setAccessibilityLabel("请求授权 / Request: " + permission.title)
+                button.setAccessibilityHelp(permission.purpose)
                 buttons[permission] = button
                 row.addArrangedSubview(button)
             }
             stack.addArrangedSubview(row)
         }
         let refreshButton = NSButton(title: "重新检查 / Refresh", target: self, action: #selector(refresh))
+        refreshButton.identifier = NSUserInterfaceItemIdentifier("probe.refresh")
         statusLabel.maximumNumberOfLines = 3
         stack.addArrangedSubview(refreshButton)
         stack.addArrangedSubview(statusLabel)
@@ -150,6 +157,8 @@ final class PermissionGuideController: NSWindowController {
         for permission in ProbePermission.allCases {
             let granted = snapshot[permission] == true
             labels[permission]?.stringValue = granted ? "已授权 / Granted" : "未授权 / Not granted"
+            labels[permission]?.setAccessibilityLabel(permission.title + ": " +
+                (granted ? "已授权 / Granted" : "未授权 / Not granted"))
             labels[permission]?.textColor = granted ? .systemGreen : .secondaryLabelColor
             buttons[permission]?.isEnabled = !granted
         }
