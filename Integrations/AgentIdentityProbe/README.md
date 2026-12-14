@@ -58,3 +58,5 @@ real controls and action wiring, distinct accessibility labels, denial, partial
 grants, refresh and revocation. No visible guide or real permission request is
 needed. This does not test the signed app's visible layout or VoiceOver narration.
 See [M4 evidence and limits](../../docs/validation/AGENT_PROBE_A03_20261214.md).
+
+2026-12-14 v5: freshly signed updated guide, exact v4 designated requirement, 15 passive/component checks passed. Direct vs Launch Services preflight still differs; visible UI and real permission/operation acceptance remain open. [Signed rebuild evidence](../../docs/validation/AGENT_PROBE_V5_20261214.md).
