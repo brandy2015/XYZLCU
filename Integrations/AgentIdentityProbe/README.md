@@ -1,6 +1,6 @@
 # XYZLCU Agent identity probe (0.15.0 dev.1)
 
-Isolated, development-signed, passive macOS application identity experiment. Not a replacement for xyzlcu/core, not an IPC server, not an installer or production Agent. No input, screenshots, permission requests, background registration or TCC modification.
+Isolated, development-signed, passive macOS application identity experiment. Not a replacement for xyzlcu/core, not an IPC server, not an installer or production Agent. No control of other apps, screenshots, background registration or TCC modification. Passive checks never request permission. The separate local permission guide requests Accessibility or Screen Recording only after an explicit button action.
 
 Build in a fresh absolute directory with an existing Apple Development identity:
 
@@ -21,3 +21,17 @@ The process exits after writing the report; existing reports are never replaced.
 Apple references: https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements/ and https://developer.apple.com/documentation/xcode/creating-distribution-signed-code-for-the-mac/
 
 Do not reuse the probe identity for production until the production signing and migration strategy is decided. Preserve existing installed clients and permission boundaries.
+
+## Development permission guide
+
+Launch the independently signed app with the explicit guide argument (not a production installation):
+
+    open -a "/absolute/new/probe-output/XYZLCU Agent Identity Probe.app" --args --guide
+
+Run the injected-policy self-test without changing system permissions:
+
+    "/absolute/new/probe-output/XYZLCU Agent Identity Probe.app/Contents/MacOS/XYZLCUAgentProbe" --guide-selftest
+
+2026-12-14 M4 v4: Swift 6 universal build, Apple Development signature and policy self-test passed. The self-test uses mock grants and request closures: passive checks do not request access, input monitoring is excluded, denial does not report success, existing grants do not prompt again, revocation is reflected in a fresh snapshot, and a separate screen recording request is allowed. No real permission grant, live GUI appearance check, actual AX mutation or window capture has been verified. The initial Swift 6 build rejected the imported mutable C permission constant; a minimal C bridge resolves that build error without disabling concurrency checking. The bridge is reachable only from the local guide's explicit action. The independent app remains a probe, not the production Agent.
+
+See the repository's todolist.md and codex.md for the remaining acceptance gates.
