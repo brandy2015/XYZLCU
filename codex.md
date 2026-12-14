@@ -2,6 +2,58 @@
 
 基线日期：2026-12-09。以仓库 main 的实际最新提交为准；本文记录接手时的已验证基线与尚未完成的任务，不是新版本发布声明。
 
+## 0.15.0 — 独立授权 Agent 执行交接（P0）
+
+登记日期 2026-12-14；本次文档基线 main 052a532b5a0e9b85522ed6103f75f00d8480271f（0.14.3 整合发行准备）。实际 MBP 运行 0.14.3，MCP check 报告宿主 tunnel-client 0.0.22，AX/Screen Recording/Input Monitoring 均 false，最近一次 contention=false、screenLocked=false。输入竞争是独立、动态状态，不等于权限拒绝。该架构改造仅为已确认的下一版计划，未实施或测试；下方 RC9 基线和已有 P0/P1 未完成项保留历史语义。
+
+### 目标架构与边界
+
+    ChatGPT / Codex / MCP / CLI
+              |
+      Tunnel Client（通信、会话，不承担 GUI 授权）
+              |
+      本地受控 IPC（身份、协议、范围、回执）
+              |
+      XYZLCU Agent.app（稳定签名应用身份，用户 GUI 会话）
+              |
+      已授权的 AX / 窗口截图 / 必要输入能力
+
+先验证 macOS 实际权限归属再决定进程拆分：固定 Bundle ID、Team ID、指定签名要求及安装路径是设计目标，不代表 TCC 一定把 Agent 识别为授权主体或升级后一定保留授权。禁止把 GUI 能力放入 root 守护进程、伪造身份、修改 TCC 数据库、关闭 SIP、自动点按系统授权、继承其他进程授权或绕过系统保护。用户明确授予、撤销和限制权限；缺权时按功能拒绝并指引正确宿主。
+
+### 分阶段实施（全部待完成）
+
+| 阶段 | 内容 | 关闭门禁所需证据 |
+| --- | --- | --- |
+| dev.1 | 权限归属与签名身份原型；比较现有 daemon/CLI/MCP 与独立 Agent | 真实 check、进程及签名身份；用户正常授权后 AX 与截图各自成功 |
+| dev.2 | 受控 IPC、协议协商与生命周期；保留现有 C Client/Swift Core 命令契约 | 未授权客户端、错误 UID/身份、错误协议、断连、超时、重放和旧版请求被正确处理；稳定会话绑定 |
+| dev.3 | 首次授权引导、中英文权限诊断、菜单栏操作中心 | 用户看得到目标、请求范围、当前动作/结果；允许、拒绝、人工接管、停止后续派发、限定范围信任均有实际证据 |
+| dev.4 | 升级、撤销、重连、后台隔离与回归 | 宿主升级与 Agent 签名升级前后分别实测；权限撤销立即生效；实际重启/睡眠恢复；无跨窗口写入和未经授权操作 |
+| rc.1 | 通用发行包、独立签名、公证、兼容安装与回滚 | arm64/x86_64、macOS 13+ 最低系统、Intel 真机、真实安装/升级/回滚、签名与公证证据 |
+| 0.15.0 | 正式发行 | 所有适用权限基础设施门禁通过；其余历史缺陷如实披露，未验证不宣称完成 |
+
+### 实施入口与必须保留的约束
+
+先读 AGENTS.md、Package.swift、build.sh、Sources/client/xyzlcu.c、Sources/xyzlcu/main.swift、Sources/xyzlcu/PermissionAccess.swift、Sources/xyzlcu/BoundedSocketIO.swift、Sources/xyzlcu/AgentSessions.swift、Sources/xyzlcu/AgentScheduler.swift 及 Sources/IdentityProof 下的 DispatchAuthority、ProtectedPolicy、AgentSessionPolicy、ScopedInputActivity、CommandDeadline。核对实际调用关系后，再决定新增 Agent target 和打包方式；不得先假定已有 Agent.app。复用 scripts/install_pair.py、scripts/install_pair_test.py、scripts/upgrade_permissions_test.py 和 scripts/identity_integration_test.py 的已验证契约，扩展专项测试，不把旧脚本的隔离安装结果当作生产 TCC 授权实测。
+
+- 保持 C/Swift 双程序入口、macOS 13+、Swift 6 和已有命令兼容性；新 Agent 的精确 Bundle ID、签名方式、IPC 机制和启动方式在 dev.1 核实后确定。常驻或登录启动须用户显式选择，不默认注册或提权。
+- IPC 优先评估可验证对端身份的本地机制；要求同账户、用户 GUI 会话、连接及请求身份认证、协议版本、有限消息大小、授权范围、过期/撤销、并发门禁。禁止公开未认证控制端口或仅凭客户端自报身份放行。
+- AX 优先，权限按能力检查；截图权限与 AX 分开；输入监控非普通 AX 控制必需，默认不额外请求。check 保持被动；request 仅在明确的用户请求和合适会话中引导系统授权，不自动恢复授权。
+- 菜单栏中心应记录操作发起者、会话、目标、动作类型、权限范围和真实回执；敏感文本、密码、截图、文件内容默认不进入持久日志。信任仅限用户明确选定的应用/窗口、能力及会话或时限，不允许无限制全局信任；撤销可阻止后续动作，已派发/不确定任务不得宣称撤回或自动重放。
+- 保留会话/窗口所有权、应用事务锁、调度准入、作用域、截止时间、独立读回、现有前台/指针保护及不确定回执语义。输入竞争单独诊断；不关闭 Siri 等系统服务，不以伪装真人或绕过平台限制为目标。
+
+### 专项验收矩阵
+
+| 场景 | 验收要求 |
+| --- | --- |
+| 首装、拒绝、部分授权、撤销 | 正确显示真实权限主体；只拒绝需要缺失权限的能力；未授权操作不派发 |
+| CLI/MCP/Tunnel 入口与版本切换 | 权限检查和实际动作由同一已验证 Agent 身份完成；宿主升级不自动要求重新授权的目标须实测，不作保证 |
+| Agent 同身份升级、签名变化、重启、重新登录 | 记录 TCC 结果、实际 AX/截图行为与必要用户操作；失效明确提示，不转移/伪造权限 |
+| 多代理与操作中心 | 两个窗口、同 PID 冲突、用户接管、限定信任、撤销、断连、超时；无跨范围写入、无重复派发 |
+| 真实 AppKit/WebKit | 授权后后台写入、多行独立回读、文件面板、截图；非目标窗口不变；不能以 API 返回成功替代业务结果 |
+| 发行 | 旧版并存/迁移、升级回滚、实际签名安装、双架构、最低系统/Intel 实测和公证；不覆盖已发布标签 |
+
+先完成只读基线与 dev.1 身份验证，再实施 IPC 与 UI，之后回归、签名及发行。用户未授权、权限回归未验证或后台操作未验证时，不发布为已解决。完整证据写入 docs/validation，更新 TODO、codex、双语 README、CHANGELOG、AGENTS 及发行文档；仅规划变更不提升运行版本。生产 App Store Connect 和 XYZShare 仅在用户另行授权的真实业务验收阶段使用，不作为绕过授权的测试对象。
+
 ## 1. 接手前检查
 
 先阅读 [AGENTS.md](AGENTS.md)、[TODO.md](docs/TODO.md)、[RC9 整合验收](docs/validation/UNIFIED_RC9_20261209.md)、[正式发行门禁](docs/validation/STABLE_RELEASE_READINESS_20261209.md)、[Safari Lab README](Integrations/SafariWebEngine/README.md) 和 [RC9 发行说明](docs/RELEASE_NOTES_0.14.2_RC9.md)。
@@ -126,5 +178,7 @@ RC9 发行包已重新下载校验，192/192 XCTest、110/110 自检、25/25 传
 - 仅在适用门禁通过后发布正式版；如仍存在已知缺陷，只能按清楚限定的范围发布预发行，稳定版 0.14.1 不自动覆盖。
 
 ## 7. Codex 接续顺序
+
+2026-12-14 新增优先门禁：先执行本文顶部 0.15.0 独立授权 Agent dev.1（权限归属与签名身份），再按其阶段推进；下述原有接续顺序及 Safari/AX 未完成门禁继续保留。
 
 P0-1 签名及身份 → P0-2 隐藏页回执与独立回读 → P0-3 AX 根因 → P1 UI/兼容性/耐久 → 全量回归及发行。先解决可独立验证的问题，不重复已完成的 RC9 发布工作。每个阶段更新实际证据及本文件任务状态，提交到 Git；没有充分证据的功能不得标记完成。
