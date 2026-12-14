@@ -35,3 +35,26 @@ Run the injected-policy self-test without changing system permissions:
 2026-12-14 M4 v4: Swift 6 universal build, Apple Development signature and policy self-test passed. The self-test uses mock grants and request closures: passive checks do not request access, input monitoring is excluded, denial does not report success, existing grants do not prompt again, revocation is reflected in a fresh snapshot, and a separate screen recording request is allowed. No real permission grant, live GUI appearance check, actual AX mutation or window capture has been verified. The initial Swift 6 build rejected the imported mutable C permission constant; a minimal C bridge resolves that build error without disabling concurrency checking. The bridge is reachable only from the local guide's explicit action. The independent app remains a probe, not the production Agent.
 
 See the repository's todolist.md and codex.md for the remaining acceptance gates.
+
+## Repeatable passive acceptance (A02 / A03, development only)
+
+Use a known development build and its trusted executable hash, not a hash copied
+from an unverified download. Run from this folder with macOS, Python 3.9+ and Xcode:
+
+    python3 acceptance.py "/absolute/path/XYZLCU Agent Identity Probe.app" \
+      --sha256 <trusted-executable-sha256> --launch-services --guide-components
+
+By default this checks the pinned Mach-O, strict signature, identity and universal
+slices, runs the mocked policy self-test and direct passive report, then checks
+ten malformed arguments or unsafe destinations inside a disposable directory.
+The optional Launch Services check starts a new background accessory instance
+with a private, fresh destination. It verifies the report, not just the launch
+exit code. Permission differences are informational, never a pass for authorization.
+No raw reports or permission details are retained by the harness.
+
+The optional component check compiles the **current source** into a separate
+offscreen AppKit test executable using an injected permission policy. It examines
+real controls and action wiring, distinct accessibility labels, denial, partial
+grants, refresh and revocation. No visible guide or real permission request is
+needed. This does not test the signed app's visible layout or VoiceOver narration.
+See [M4 evidence and limits](../../docs/validation/AGENT_PROBE_A03_20261214.md).
