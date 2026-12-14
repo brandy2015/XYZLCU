@@ -2,6 +2,8 @@
 
 ## 当前接续检查点（2026-12-14）
 
+- A02/A03 v5（2026-12-14 M4）：最新源码已重新编译并使用原开发证书签名，指定要求与 v4 一致；15 PASS / 0 SKIP / 0 FAIL（新签名 App 14 项、离屏源码组件 1 项）。直接/Launch Services 预检仍不同；真实授权、可见界面及 A04/IPC 未验收。详见[本轮证据](docs/validation/AGENT_PROBE_V5_20261214.md)。
+
 - A02/A03 增量（M4 独立 QA 分支，c7a1079）：无障碍按钮/状态标签可区分；新增可重复验收脚本，实测 15 PASS / 0 SKIP / 0 FAIL（既有签名 v4 为 14 项 + 新源码离屏 AppKit 组件 1 项）。直接与 Launch Services 预检不同；未授予任何权限。新源码签名后复测、可见界面与真实授予仍未完成。见[证据与复跑](docs/validation/AGENT_PROBE_A03_20261214.md)。
 
 - 开发机 M4；源码分支 dev/0.15.0-agent-identity；独立 worktree 为 ~/Developer/XYZLCU-0.15.0-agent-identity。0.14.3 生产安装未替换，main 保留原有版本基线；接手先 git fetch、核对分支与工作区，禁止重置未提交修改。
