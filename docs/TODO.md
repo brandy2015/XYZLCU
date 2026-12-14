@@ -2,9 +2,20 @@
 
 本页面向复现问题的用户和维护者。想完成安装、授权或第一次后台编辑，请先看[中文操作指南](USER_GUIDE.zh-CN.md)。下表保留历史可复现检查；最新整合版本及后续验收以本页顶部清单为准。[版本更新](../CHANGELOG.md)
 
+## 当前接续检查点（2026-12-14）
+
+- 开发机 M4；源码分支 dev/0.15.0-agent-identity；独立 worktree 为 ~/Developer/XYZLCU-0.15.0-agent-identity。0.14.3 生产安装未替换，main 保留原有版本基线；接手先 git fetch、核对分支与工作区，禁止重置未提交修改。
+- 实现基线 863d9385757fa4611471d8d91a62172885f41b79（独立 Probe 权限引导）。M4 实际 Xcode 27.2 / Swift 6.4.2、Swift 6 语言模式、macOS 27.2.1，最低部署 macOS 13.0。v4 Probe arm64+x86_64 编译、Apple Development 严格签名和指定要求验证成功，权限策略 mock 自检退出码 0。实际产物位于 ~/Developer/XYZLCU-Agent-Probe-20261214-v4；构建日志 ~/Developer/XYZLCU-Agent-Probe-build-20261214-v4.log。
+- v2 实测相同签名身份：直接执行三个 preflight 为 true，Launch Services 独立启动三个为 false；不证明真实独立 Agent TCC 授权。v4 引导新增显式 AX/录屏按钮、被动检查、输入监控仅显示状态。Swift 6 导入 C 常量错误已用最小 C 桥接修复，未关闭并发检查。
+- 尚未真实点击或授予系统权限，未验证界面实拍、独立 AX、真实截图、IPC、菜单栏中心、签名升级、权限撤销后的实际派发、Intel 真机、公证和正式发行。dev.1 保持 OPEN；无真实用户授权时先完成可独立测试的 A02/A03 及 IPC 协议模型与负例，不冒用已获授权的宿主替代测试。
+- 接续顺序：A02/A03 原型验收 → A04/A05 真实授权及实际能力（需要用户系统授权）→ A06/A07 IPC 与接入 → A08/A09 操作中心 → A10/A11 安全及升级回归；S01-S06 既有 P0 可独立推进；之后 C01-C10、R01-R06。仅在真实门禁通过后更新完成状态。
+- 真实证据与入口：Integrations/AgentIdentityProbe/README.md、main.swift、PermissionGuide.swift、PermissionRequestBridge.h、build.sh；历史门禁见 docs/TODO.md、docs/validation/STABLE_RELEASE_READINESS_20261209.md 与 codex.md 后续章节。所有历史未完成项保留。
+
+完整按编号汇总清单：[todolist.md](../todolist.md)。下方原清单全部保留，未通过正式验收的项不得勾选。
+
 ## 0.15.0 — 独立授权 Agent（P0，2026-12-14）
 
-**状态：已确认开发方向，尚未实现、编译、测试或发布。** 本节是下一版新增最高优先级的权限基础设施门禁；下方 RC9、0.14.x 历史任务与未完成门禁继续保留。
+**状态：独立原型和权限引导已实现、编译及模拟自检通过；真实授权、正式 Agent 接入及发行未完成。** 本节是下一版新增最高优先级的权限基础设施门禁；下方 RC9、0.14.x 历史任务与未完成门禁继续保留。
 
 实际阻断：2026-12-14 MBP 的 XYZLCU 0.14.3 MCP check 返回 accessibility=false、screenRecording=false、inputMonitoring=false，responsibleProcess 为 tunnel-client 0.0.22；最近一次 contention=false，说明输入竞争会变化，不能与权限拒绝混为一谈。目标是减少宿主更新、路径和运行身份变化导致的重复授权，不承诺 macOS 永久保留授权。
 
