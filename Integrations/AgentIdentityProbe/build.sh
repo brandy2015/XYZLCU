@@ -17,7 +17,7 @@ mkdir -p "$app/Contents/MacOS"
 cp Info.plist "$app/Contents/Info.plist"
 plutil -lint "$app/Contents/Info.plist"
 for arch in arm64 x86_64; do
-  xcrun swiftc -swift-version 6 -parse-as-library -O -target "$arch-apple-macos13" main.swift -o "$out/probe-$arch"
+  xcrun swiftc -swift-version 6 -parse-as-library -O -target "$arch-apple-macos13" -import-objc-header PermissionRequestBridge.h main.swift PermissionGuide.swift -o "$out/probe-$arch"
 done
 lipo -create "$out/probe-arm64" "$out/probe-x86_64" -output "$app/Contents/MacOS/XYZLCUAgentProbe"
 codesign --force --sign "$XYZLCU_PROBE_SIGN_IDENTITY" --identifier com.xyztech.xyzlcu.agent.probe "$app"

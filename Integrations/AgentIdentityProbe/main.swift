@@ -114,6 +114,19 @@ struct AgentIdentityProbe {
     @MainActor
     static func main() {
         let args = Array(CommandLine.arguments.dropFirst())
+        if args == ["--guide-selftest"] {
+            guard permissionGuideSelfTest() else { exit(1) }
+            print("PASS: passive checks, explicit request policy, optional permission exclusion and revocation")
+            return
+        }
+        if args == ["--guide"] {
+            let app = NSApplication.shared
+            app.setActivationPolicy(.regular)
+            let delegate = GuideDelegate()
+            app.delegate = delegate
+            withExtendedLifetime(delegate) { app.run() }
+            return
+        }
         if args == ["--check"] {
             do {
                 FileHandle.standardOutput.write(try encode(report(mode: "direct")))
@@ -128,7 +141,7 @@ struct AgentIdentityProbe {
         // Only an explicit, fresh report in a private test directory is accepted.
         // No IPC, control dispatch, input event, screenshot, or permission request.
         guard args.count == 2, args[0] == "--launch-report" else {
-            FileHandle.standardError.write(Data("Usage: --check | --launch-report ABSOLUTE_REPORT_PATH\n".utf8))
+            FileHandle.standardError.write(Data("Usage: --check | --guide | --guide-selftest | --launch-report ABSOLUTE_REPORT_PATH\n".utf8))
             exit(2)
         }
         let path = args[1]
