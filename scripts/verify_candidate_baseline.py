@@ -9,6 +9,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = r"\d+\.\d+\.\d+(?:-rc\.\d+)?"
+SOURCE_VERSION = r"\d+\.\d+\.\d+(?:-(?:rc|dev)\.\d+)?"
 CORE = ("Sources", "Package.swift", "build.sh", "scripts/install_pair.py")
 
 
@@ -20,7 +21,7 @@ def git(*args):
 
 def source_version(ref, path, pattern):
     matches = re.findall(pattern, git("show", f"{ref}:{path}"), re.MULTILINE)
-    if len(matches) != 1 or not re.fullmatch(VERSION, matches[0]):
+    if len(matches) != 1 or not re.fullmatch(SOURCE_VERSION, matches[0]):
         raise ValueError(f"Cannot identify a single release version in {path}")
     return matches[0]
 

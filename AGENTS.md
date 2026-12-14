@@ -158,3 +158,5 @@ Current handoff: GitHub RC9 is published and re-downloaded/verified; stable 0.14
 Next-version execution handoff: read [codex.md](codex.md) before planning new changes. It defines ordered P0/P1 work, actual acceptance gates, test entry points, version/release boundaries and safe handoff requirements. Keep it synchronized with docs/TODO.md; AGENTS.md remains the governing project instruction file.
 
 0.14.3 is a version-only rebuild of RC9; preserve the independent Lab 0.1.10 and open acceptance gates. See docs/validation/RELEASE_0.14.3.md. Do not overwrite release history or promote unverified capabilities to stable.
+
+0.15.0-dev.1 A05: no positive permission cache may authorize screen capture. Preserve fresh passive preflight at acquisition/fallback/publication boundaries, sticky per-request refusal and epoch invalidation; stop accepting retained frames and clear content/diff state on observed denial. Do not infer real OS revocation or independent Agent grants from deterministic tests; no automatic replay or permission prompts. See docs/validation/CORE_CAPTURE_PERMISSION_A05_20261214.md.

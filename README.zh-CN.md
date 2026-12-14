@@ -12,6 +12,7 @@ XYZLCU 让终端或支持 MCP 的客户端操作一个 macOS 窗口，同时你�
 
 | 渠道 | 版本 | 当前状态 |
 | --- | --- | --- |
+| [Core 录屏撤销保护 A05](docs/validation/CORE_CAPTURE_PERMISSION_A05_20261214.md) | 0.15.0-dev.1，隔离构建 | 198 项 XCTest、110 自检、68 断言、25 传输通过；真实撤销及独立授权待验收 |
 | [独立 Agent 原型 A02/A03](docs/validation/AGENT_PROBE_V5_20261214.md) | 0.15.0 dev.1 隔离验证 | 新签名 v5 的 14 项及离屏源码组件 1 项通过；真实授权及可见界面待验收 |
 | main 整合基线 | 0.14.3 | 整合源码重新构建，仅版本变更；发行校验待完成 |
 | M4 历史 AX 验证分支 | RC8 源码 + 未发布补丁 | 187 项 XCTest、arm64 Release 构建、Debug/Release 原生文本各 8/8、深度搜索各 9/9；两条 WebKit 多行写入仍失败；未安装 |
