@@ -1,0 +1,23 @@
+# XYZLCU Agent identity probe (0.15.0 dev.1)
+
+Isolated, development-signed, passive macOS application identity experiment. Not a replacement for xyzlcu/core, not an IPC server, not an installer or production Agent. No input, screenshots, permission requests, background registration or TCC modification.
+
+Build in a fresh absolute directory with an existing Apple Development identity:
+
+    XYZLCU_PROBE_SIGN_IDENTITY='<existing identity>' ./build.sh /absolute/new/probe-output
+
+Inspect the direct check:
+
+    "/absolute/new/probe-output/XYZLCU Agent Identity Probe.app/Contents/MacOS/XYZLCUAgentProbe" --check
+
+For a separate Launch Services process, create a fresh private report directory (mode 0700) and launch with:
+
+    open -g -n -a "/absolute/new/probe-output/XYZLCU Agent Identity Probe.app" --args --launch-report /absolute/private/report-directory/identity-report.json
+
+The process exits after writing the report; existing reports are never replaced. Both reports show public Security framework signature information, process metadata and passive preflight booleans. Matching signature identities do not prove identical TCC attribution, or successful real operations. The report deliberately leaves permissionAttributionVerified false. A development signing requirement is not a Developer ID distribution requirement.
+
+2026-12-14 M4, macOS 27.2.1 (26B131), Xcode 27.2 (27B52), Swift 6.4.2 in Swift 6 mode: both architectures and strict signature verified; direct execution reported all three permissions true, Launch Services execution reported all false; signing metadata matched. No permission was requested or granted. First compilation failed because Security APIs require SecStaticCode; fixed with SecCodeCopyStaticCode. Fresh app grant, actual AX/screenshot verification, host upgrade, stable release identity and IPC are still open.
+
+Apple references: https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements/ and https://developer.apple.com/documentation/xcode/creating-distribution-signed-code-for-the-mac/
+
+Do not reuse the probe identity for production until the production signing and migration strategy is decided. Preserve existing installed clients and permission boundaries.

@@ -54,6 +54,10 @@
 
 先完成只读基线与 dev.1 身份验证，再实施 IPC 与 UI，之后回归、签名及发行。用户未授权、权限回归未验证或后台操作未验证时，不发布为已解决。完整证据写入 docs/validation，更新 TODO、codex、双语 README、CHANGELOG、AGENTS 及发行文档；仅规划变更不提升运行版本。生产 App Store Connect 和 XYZShare 仅在用户另行授权的真实业务验收阶段使用，不作为绕过授权的测试对象。
 
+### dev.1 实际进展（2026-12-14，隔离开发分支）
+
+独立只读签名原型位于 [AgentIdentityProbe](Integrations/AgentIdentityProbe/README.md)。M4 Swift 6 双架构、Apple Development 严格签名及指定要求验证通过。直接执行权限三项为 true，Launch Services 独立 App 三项为 false，签名身份一致；这不证明独立 App 已获授权。无系统权限修改、无生产安装、无 IPC、无 GUI 派发。现有 Core 截图正向缓存 30 秒应在后续真实 Agent 权限撤销门禁单独评估。dev.1 保持 OPEN：下一步由用户明确授权独立 App，验证同一进程实际 AX 和截图能力；再做宿主更新及 Agent 升级对比。
+
 ## 1. 接手前检查
 
 先阅读 [AGENTS.md](AGENTS.md)、[TODO.md](docs/TODO.md)、[RC9 整合验收](docs/validation/UNIFIED_RC9_20261209.md)、[正式发行门禁](docs/validation/STABLE_RELEASE_READINESS_20261209.md)、[Safari Lab README](Integrations/SafariWebEngine/README.md) 和 [RC9 发行说明](docs/RELEASE_NOTES_0.14.2_RC9.md)。

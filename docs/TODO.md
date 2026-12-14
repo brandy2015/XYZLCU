@@ -19,6 +19,10 @@
 
 执行设计、入口与验收矩阵见 [codex.md 的 0.15.0 P0 交接](../codex.md#0150--独立授权-agent-执行交接p0)。不自动升级生产安装，不修改 XYZShare 或生产网页代替 fixture 验收。已有 Safari Lab、原生多行写入及调度未完成项继续独立跟踪。
 
+### dev.1 实际进展（2026-12-14，隔离开发分支）
+
+独立只读签名原型位于 [AgentIdentityProbe](../Integrations/AgentIdentityProbe/README.md)。M4 Swift 6 双架构、Apple Development 严格签名及指定要求验证通过。直接执行权限三项为 true，Launch Services 独立 App 三项为 false，签名身份一致；这不证明独立 App 已获授权。无系统权限修改、无生产安装、无 IPC、无 GUI 派发。现有 Core 截图正向缓存 30 秒应在后续真实 Agent 权限撤销门禁单独评估。dev.1 保持 OPEN：下一步由用户明确授权独立 App，验证同一进程实际 AX 和截图能力；再做宿主更新及 Agent 升级对比。
+
 ## 当前主线与下一版优先级（2026-12-09）
 
 Codex 可直接接手的分阶段执行方案、入口文件和回归命令见 [codex.md](../codex.md)。本页保留验收清单。
