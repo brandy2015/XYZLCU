@@ -15,6 +15,8 @@
 
 ## 0.15.0 — 独立授权 Agent（P0，2026-12-14）
 
+最新 A06：诊断准入模型已通过 210 项 XCTest；真实传输、对端认证与 GUI 执行仍未完成。详见[本轮验收](validation/AGENT_IPC_ADMISSION_A06_20261214.md)及根目录 todolist.md。
+
 **状态：独立原型和权限引导已实现、编译及模拟自检通过；真实授权、正式 Agent 接入及发行未完成。** 本节是下一版新增最高优先级的权限基础设施门禁；下方 RC9、0.14.x 历史任务与未完成门禁继续保留。
 
 实际阻断：2026-12-14 MBP 的 XYZLCU 0.14.3 MCP check 返回 accessibility=false、screenRecording=false、inputMonitoring=false，responsibleProcess 为 tunnel-client 0.0.22；最近一次 contention=false，说明输入竞争会变化，不能与权限拒绝混为一谈。目标是减少宿主更新、路径和运行身份变化导致的重复授权，不承诺 macOS 永久保留授权。

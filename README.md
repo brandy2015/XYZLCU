@@ -12,6 +12,7 @@ Updated 2026-12-09: the integrated RC9 / independent Lab 0.1.10 combines the M6-
 
 | Channel | Version | Status |
 | --- | --- | --- |
+| [IPC admission A06](docs/validation/AGENT_IPC_ADMISSION_A06_20261214.md) | 0.15.0-dev.1, isolated model | 210 XCTest; Swift 6 dual-architecture type checks passed; no live transport or OS peer authentication |
 | [Core capture A05](docs/validation/CORE_CAPTURE_PERMISSION_A05_20261214.md) | 0.15.0-dev.1, isolated build | 198 XCTest, 110 selftests, 68 assertions and 25 transport checks passed; actual revocation/Agent permissions open |
 | [Agent probe A02/A03](docs/validation/AGENT_PROBE_V5_20261214.md) | 0.15.0 dev.1, isolated QA | Fresh signed v5: 14 signed checks + 1 offscreen source check passed; real permission and visible UI unverified |
 | Main integration baseline | 0.14.3 | Rebuilt integrated version-only candidate; distribution verification pending |

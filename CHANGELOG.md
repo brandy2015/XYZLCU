@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15.0-dev.1 — A06 IPC admission model (development only)
+
+- Add a strict bounded diagnostic-only admission model, connection/endpoint fact binding, local scope, monotonic expiry, terminal revocation/disconnect and bounded replay history. 210 XCTest (12 new) and Swift 6 dual-architecture type checks passed. No live transport, real authentication, GUI execution, production installation or release. [Evidence](docs/validation/AGENT_IPC_ADMISSION_A06_20261214.md).
+
 ## 0.15.0-dev.1 — A05 capture permission guard (development only)
 
 - Remove the positive Screen Recording permission cache; refuse invalidated capture requests and clear retained stream/content/diff state on observed denial. Fresh preflight before acquisition and publication, without permission prompting. 198 XCTest, 110 core selftests, 68 protocol assertions, 25 transport checks, universal build and strict local signatures passed. Real OS revocation and independent Agent authorization remain open. [Evidence](docs/validation/CORE_CAPTURE_PERMISSION_A05_20261214.md).
