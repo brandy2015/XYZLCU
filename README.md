@@ -4,6 +4,8 @@
 
 XYZLCU lets a terminal or a Model Context Protocol (MCP) client read and operate one macOS window while you use the mouse in another app. Focus mode uses the selected window's Accessibility controls for background edits, clicks and scrolling. An optional animated border shows which window is selected. Requires macOS 13 or later.
 
+Development-only 0.15.0: the independently signed Agent identity probe and opt-in permission guide have compiled on M4 and passed mocked permission-policy checks. Actual independent grants, AX/capture, IPC and production integration are still open. See [probe](Integrations/AgentIdentityProbe/README.md), [backlog](todolist.md) and [handoff](codex.md). This is not a release or replacement for the installed client.
+
 ## Project status · 2026-12-09
 
 Updated 2026-12-09: the integrated RC9 / independent Lab 0.1.10 combines the M6-2, M6-1 and M4 work; MBP historical branches are already ancestors. Stable 0.14.1 remains recommended. [Unified validation](docs/validation/UNIFIED_RC9_20261209.md).
