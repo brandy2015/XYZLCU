@@ -14,7 +14,17 @@ from verify_release_archive import inspect_archive
 archive = Path(sys.argv[1])
 sums = Path(sys.argv[2])
 version, commit = sys.argv[3:5]
-inspect_archive(archive, sums, version, commit)
+assert sys.argv[5:] in ([], ["--development-preview"])
+preview = bool(sys.argv[5:])
+if preview:
+    try:
+        inspect_archive(archive, sums, version, commit)
+    except ValueError as error:
+        assert "Expected exact version" in str(error)
+        print("PASS: development archive refused by default release verifier")
+    else:
+        raise AssertionError("Development archive accepted without explicit preview mode")
+inspect_archive(archive, sums, version, commit, development_preview=preview)
 
 with zipfile.ZipFile(archive) as original:
     entries = [(i, original.read(i)) for i in original.infolist()]
@@ -31,7 +41,7 @@ def negative(label, mutate, reason):
                     z.writestr(info, data)
         checksums.write_text(hashlib.sha256(output.read_bytes()).hexdigest() + "  " + output.name + "\n")
         try:
-            inspect_archive(output, checksums, version, commit)
+            inspect_archive(output, checksums, version, commit, development_preview=preview)
         except ValueError as error:
             assert reason in str(error), (label, str(error))
             print("PASS:", label)
@@ -57,7 +67,7 @@ with tempfile.TemporaryDirectory(prefix="xyzlcu-archive-checksum-") as tmp:
     invalid = Path(tmp) / "SHA256SUMS"
     invalid.write_text("0"*64 + "  " + archive.name + "\n")
     try:
-        inspect_archive(archive, invalid, version, commit)
+        inspect_archive(archive, invalid, version, commit, development_preview=preview)
     except ValueError as error:
         assert "SHA256SUMS" in str(error)
         print("PASS: incorrect external checksum")
