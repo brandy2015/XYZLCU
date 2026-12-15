@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15.0-dev.1 — A06 local diagnostic framing (development only)
+
+- Add bounded socket framing, monotonic transport deadline and exact-request admission receipt. 220 XCTest including 10 new socketpair/receipt tests; Swift 6 dual-architecture type checks passed. Cross-process authentication, publication and production routing remain open. [Evidence](docs/validation/AGENT_IPC_TRANSPORT_A06_20261215.md).
+
 ## 0.15.0-dev.1 — A06 IPC admission model (development only)
 
 - Add a strict bounded diagnostic-only admission model, connection/endpoint fact binding, local scope, monotonic expiry, terminal revocation/disconnect and bounded replay history. 210 XCTest (12 new) and Swift 6 dual-architecture type checks passed. No live transport, real authentication, GUI execution, production installation or release. [Evidence](docs/validation/AGENT_IPC_ADMISSION_A06_20261214.md).
