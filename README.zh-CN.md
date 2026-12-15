@@ -12,6 +12,7 @@ XYZLCU 让终端或支持 MCP 的客户端操作一个 macOS 窗口，同时你�
 
 | 渠道 | 版本 | 当前状态 |
 | --- | --- | --- |
+| [IPC 传输 A06](docs/validation/AGENT_IPC_TRANSPORT_A06_20261215.md) | 0.15.0-dev.1，隔离传输 | 220 项 XCTest、实际 socketpair 帧传输；跨进程认证及发布待完成 |
 | [IPC 准入 A06](docs/validation/AGENT_IPC_ADMISSION_A06_20261214.md) | 0.15.0-dev.1，隔离模型 | 210 项 XCTest、Swift 6 双架构类型检查通过；真实传输与系统对端认证待完成 |
 | [Core 录屏撤销保护 A05](docs/validation/CORE_CAPTURE_PERMISSION_A05_20261214.md) | 0.15.0-dev.1，隔离构建 | 198 项 XCTest、110 自检、68 断言、25 传输通过；真实撤销及独立授权待验收 |
 | [独立 Agent 原型 A02/A03](docs/validation/AGENT_PROBE_V5_20261214.md) | 0.15.0 dev.1 隔离验证 | 新签名 v5 的 14 项及离屏源码组件 1 项通过；真实授权及可见界面待验收 |
