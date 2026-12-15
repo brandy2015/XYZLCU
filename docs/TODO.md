@@ -4,6 +4,8 @@
 
 ## 当前接续检查点（2026-12-14）
 
+- 0.15.0（2026-12-15 M4）：按用户指定数字版本发布预发行，标签 v0.15.0 对应 6b53cca；228 XCTest、110 自检、68 断言、25 传输、安装器、10 项异常包及实际解压安装通过；已发布资产重新下载校验一致。独立 Agent 与 Lab 未打包，生产安装仍保持原状，稳定版 0.14.1 不变。见[发行验收](validation/RELEASE_0.15.0_20261215.md)。继续开发须使用新版本，不复用标签。
+
 - 开发机 M4；源码分支 dev/0.15.0-agent-identity；独立 worktree 为 ~/Developer/XYZLCU-0.15.0-agent-identity。0.14.3 生产安装未替换，main 保留原有版本基线；接手先 git fetch、核对分支与工作区，禁止重置未提交修改。
 - 实现基线 863d9385757fa4611471d8d91a62172885f41b79（独立 Probe 权限引导）。M4 实际 Xcode 27.2 / Swift 6.4.2、Swift 6 语言模式、macOS 27.2.1，最低部署 macOS 13.0。v4 Probe arm64+x86_64 编译、Apple Development 严格签名和指定要求验证成功，权限策略 mock 自检退出码 0。实际产物位于 ~/Developer/XYZLCU-Agent-Probe-20261214-v4；构建日志 ~/Developer/XYZLCU-Agent-Probe-build-20261214-v4.log。
 - v2 实测相同签名身份：直接执行三个 preflight 为 true，Launch Services 独立启动三个为 false；不证明真实独立 Agent TCC 授权。v4 引导新增显式 AX/录屏按钮、被动检查、输入监控仅显示状态。Swift 6 导入 C 常量错误已用最小 C 桥接修复，未关闭并发检查。

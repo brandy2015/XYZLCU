@@ -4,7 +4,7 @@
 
 XYZLCU lets a terminal or a Model Context Protocol (MCP) client read and operate one macOS window while you use the mouse in another app. Focus mode uses the selected window's Accessibility controls for background edits, clicks and scrolling. An optional animated border shows which window is selected. Requires macOS 13 or later.
 
-Development-only 0.15.0: the independently signed Agent identity probe and opt-in permission guide have compiled on M4 and passed mocked permission-policy checks. Actual independent grants, AX/capture, IPC and production integration are still open. See [probe](Integrations/AgentIdentityProbe/README.md), [backlog](todolist.md) and [handoff](codex.md). This is not a release or replacement for the installed client.
+Published opt-in 0.15.0 preview: the independently signed Agent identity probe and opt-in permission guide have compiled on M4 and passed mocked permission-policy checks. Actual independent grants, AX/capture, IPC and production integration are still open. See [probe](Integrations/AgentIdentityProbe/README.md), [backlog](todolist.md) and [handoff](codex.md). The CLI/Core preview is available for isolated QA, not a stable upgrade.
 
 ## Project status · 2026-12-09
 
@@ -12,6 +12,7 @@ Updated 2026-12-09: the integrated RC9 / independent Lab 0.1.10 combines the M6-
 
 | Channel | Version | Status |
 | --- | --- | --- |
+| [Current preview](https://github.com/brandy2015/XYZLCU/releases/tag/v0.15.0) | 0.15.0 | Published and re-downloaded, 228 XCTest, universal CLI/Core; Agent/Lab excluded. [Acceptance](docs/validation/RELEASE_0.15.0_20261215.md) |
 | [IPC receipt lifecycle A06](docs/validation/AGENT_IPC_RECEIPT_A06_20261215.md) | 0.15.0-dev.1, isolated process fixture | 228 XCTest, 4 real child-process cases; synthetic identity, production authentication and publication open |
 | [IPC transport A06](docs/validation/AGENT_IPC_TRANSPORT_A06_20261215.md) | 0.15.0-dev.1, isolated transport | 220 XCTest, real socketpair framing; cross-process authentication and publication open |
 | [IPC admission A06](docs/validation/AGENT_IPC_ADMISSION_A06_20261214.md) | 0.15.0-dev.1, isolated model | 210 XCTest; Swift 6 dual-architecture type checks passed; no live transport or OS peer authentication |
@@ -22,7 +23,7 @@ Updated 2026-12-09: the integrated RC9 / independent Lab 0.1.10 combines the M6-
 | Historical M4 Safari Lab receipt candidate | Lab 0.1.6 / native 1.1.6 | Unsigned build; routing 40/40, journal policy 9/9, real disposable WebKit journal/reload 15/15, existing WebKit 32/32, packaged UI 72/72; live Safari extension-origin lifecycle unverified |
 | Historical M4 Safari Lab binding candidate | Lab 0.1.7 / native 1.1.7 | 9/9 binding lifecycle, 34/34 actual owned WebKit, 74/74 packaged UI; unsigned build, not installed |
 | [Stable release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.1) | 0.14.1 | Universal Release and upgrade checks passed; see release acceptance for scope |
-| [Current pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.9) | 0.14.2-rc.9 | Published 2026-12-09T15:15:11Z; verified universal archive; known Safari multiline failures remain |
+| [Historical pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.9) | 0.14.2-rc.9 | Published 2026-12-09T15:15:11Z; verified universal archive; known Safari multiline failures remain |
 | [Previous pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.7) | 0.14.2-rc.7 | Historical scheduler checkpoint release |
 | [Historical pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.6) | 0.14.2-rc.6 | Published 2026-12-09; downloaded universal package, signatures and isolated installer regression verified |
 | [Historical pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.5) | 0.14.2-rc.5 | Published 2026-12-09; universal archive checksum and signatures verified; Safari multiline acceptance failed |

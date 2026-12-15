@@ -4,7 +4,7 @@
 
 XYZLCU 让终端或支持 MCP 的客户端操作一个 macOS 窗口，同时你可以在别的应用里继续用鼠标。专注模式通过所选窗口的辅助功能控件读取文字、编辑、点击和滚动。可选的紫青色跑边标出当前目标。需要 macOS 13 或更高版本。
 
-0.15.0 开发分支：M4 独立签名 Agent 原型和主动授权引导已编译、模拟权限策略自检通过；真实独立授权、AX/截图、IPC 和正式接入仍未完成。见[原型](Integrations/AgentIdentityProbe/README.md)、[未完成清单](todolist.md)及[交接](codex.md)，不是正式发行或已安装客户端替代品。
+0.15.0 已发布预发行：M4 独立签名 Agent 原型和主动授权引导已编译、模拟权限策略自检通过；真实独立授权、AX/截图、IPC 和正式接入仍未完成。见[原型](Integrations/AgentIdentityProbe/README.md)、[未完成清单](todolist.md)及[交接](codex.md)，CLI/Core 预发行包用于隔离验收，不是稳定升级。
 
 ## 项目状态 · 2026-12-09
 
@@ -12,6 +12,7 @@ XYZLCU 让终端或支持 MCP 的客户端操作一个 macOS 窗口，同时你�
 
 | 渠道 | 版本 | 当前状态 |
 | --- | --- | --- |
+| [当前预发行](https://github.com/brandy2015/XYZLCU/releases/tag/v0.15.0) | 0.15.0 | 已发布及重新下载验证，228 项 XCTest、通用 CLI/Core；不含 Agent/Lab。[验收](docs/validation/RELEASE_0.15.0_20261215.md) |
 | [IPC 回执生命周期 A06](docs/validation/AGENT_IPC_RECEIPT_A06_20261215.md) | 0.15.0-dev.1，隔离进程测试 | 228 项 XCTest、4 组实际子进程通信；模拟身份，生产认证及输出发布待完成 |
 | [IPC 传输 A06](docs/validation/AGENT_IPC_TRANSPORT_A06_20261215.md) | 0.15.0-dev.1，隔离传输 | 220 项 XCTest、实际 socketpair 帧传输；跨进程认证及发布待完成 |
 | [IPC 准入 A06](docs/validation/AGENT_IPC_ADMISSION_A06_20261214.md) | 0.15.0-dev.1，隔离模型 | 210 项 XCTest、Swift 6 双架构类型检查通过；真实传输与系统对端认证待完成 |
@@ -22,7 +23,7 @@ XYZLCU 让终端或支持 MCP 的客户端操作一个 macOS 窗口，同时你�
 | M4 历史 Safari Lab 回执候选 | Lab 0.1.6 / 原生 1.1.6 | 未签名构建；路由 40/40、记录策略 9/9、自有真实 WebKit 数据库与重载 15/15、原有 WebKit 32/32、打包界面 72/72；真实 Safari 扩展生命周期待验收 |
 | M4 历史 Safari Lab 绑定候选 | Lab 0.1.7 / 原生 1.1.7 | 生命周期 9/9、实际自有 WebKit 34/34、打包界面 74/74；未签名构建，未安装 |
 | [正式发行](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.1) | 0.14.1 | 通用 Release 与升级专项已验收；具体范围见发行报告 |
-| [当前预发行版](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.9) | 0.14.2-rc.9 | 已发布，真实重新下载校验通过；Safari 多行限制仍存在 |
+| [历史预发行版](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.9) | 0.14.2-rc.9 | 已发布，真实重新下载校验通过；Safari 多行限制仍存在 |
 | [上一预发行版](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.7) | 0.14.2-rc.7 | 历史调度检查点候选 |
 | [历史预发行版](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.6) | 0.14.2-rc.6 | 2026-12-09 已发布；重新下载的通用发行包、签名和隔离安装回归已验证 |
 | [历史预发行版](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.5) | 0.14.2-rc.5 | 2026-12-09 已发布；通用发行包校验值和签名已验证；Safari 多行文本验收失败 |
