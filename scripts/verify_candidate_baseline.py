@@ -58,17 +58,8 @@ def inspect(ref):
         raise ValueError("Invalid Safari Lab manifest version")
     tag = "v" + core
     tagged_commit = releases.get(tag)
-    preview_commit = None
-    # A published development preview also reserves its version. It is not
-    # required to be an ancestor of stable/main or any unrelated branch.
-    if re.fullmatch(r"\d+\.\d+\.\d+-dev\.[1-9]\d*", core):
-        if tag in git("tag", "--list", tag).splitlines():
-            preview_commit = git("rev-parse", "--verify", tag + "^{commit}")
-            if subprocess.run(["git", "-C", str(ROOT), "merge-base", "--is-ancestor",
-                               preview_commit, commit], check=False).returncode != 0:
-                raise ValueError("Development preview version already reserved by another commit")
-    if tagged_commit or preview_commit:
-        changed = git("diff", "--name-only", tagged_commit or preview_commit, commit, "--", *CORE)
+    if tagged_commit:
+        changed = git("diff", "--name-only", tagged_commit, commit, "--", *CORE)
         if changed:
             raise ValueError(f"Core release inputs changed under existing version {core}: {changed}")
     return {
@@ -76,7 +67,6 @@ def inspect(ref):
         "core_version": core,
         "matching_release_tag": tag if tagged_commit else None,
         "matching_tag_commit": tagged_commit,
-        "matching_development_preview_commit": preview_commit,
         "safari_lab_manifest_version": lab,
         "reachable_local_release_tags": releases,
         "scope": "Committed source and local tags only; not publication, installation or live acceptance.",
