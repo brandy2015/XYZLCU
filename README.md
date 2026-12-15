@@ -12,6 +12,7 @@ Updated 2026-12-09: the integrated RC9 / independent Lab 0.1.10 combines the M6-
 
 | Channel | Version | Status |
 | --- | --- | --- |
+| [IPC receipt lifecycle A06](docs/validation/AGENT_IPC_RECEIPT_A06_20261215.md) | 0.15.0-dev.1, isolated process fixture | 228 XCTest, 4 real child-process cases; synthetic identity, production authentication and publication open |
 | [IPC transport A06](docs/validation/AGENT_IPC_TRANSPORT_A06_20261215.md) | 0.15.0-dev.1, isolated transport | 220 XCTest, real socketpair framing; cross-process authentication and publication open |
 | [IPC admission A06](docs/validation/AGENT_IPC_ADMISSION_A06_20261214.md) | 0.15.0-dev.1, isolated model | 210 XCTest; Swift 6 dual-architecture type checks passed; no live transport or OS peer authentication |
 | [Core capture A05](docs/validation/CORE_CAPTURE_PERMISSION_A05_20261214.md) | 0.15.0-dev.1, isolated build | 198 XCTest, 110 selftests, 68 assertions and 25 transport checks passed; actual revocation/Agent permissions open |
