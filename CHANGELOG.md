@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15.0 — published opt-in preview (2026-12-15)
+
+- Numeric version preview, 228 XCTest, 110 selftests, 68 assertions, 25 transport checks, paired installer and universal archive verification passed. Published assets re-downloaded and verified. Not stable; independent Agent and Safari Lab excluded, actual authorization/production IPC remain open. [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.15.0) · [Evidence](docs/validation/RELEASE_0.15.0_20261215.md).
+
 ## 0.15.0-dev.1 — A06 once-only diagnostic receipt consumption (development only)
 
 - Add a single-flight client receipt ledger and disposable independent process fixture. 228 XCTest, 8 new ledger cases, 4 cross-process cases and Swift 6 dual-architecture type checks passed. Synthetic endpoint identity only; authenticated production transport and actual publication remain open. [Evidence](docs/validation/AGENT_IPC_RECEIPT_A06_20261215.md).
