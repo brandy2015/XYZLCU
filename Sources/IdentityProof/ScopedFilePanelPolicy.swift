@@ -9,6 +9,28 @@ public enum ScopedFilePanelPolicy {
         distinctWindow && visibleOwnedWindow
     }
 
+    public enum ContentMode: Equatable {
+        case outline, singleColumn, unsupported
+    }
+
+    public static func contentMode(listViewCount: Int, columnViewCount: Int,
+                                   columnListCount: Int) -> ContentMode {
+        if listViewCount == 1 && columnViewCount == 0 && columnListCount == 0 { return .outline }
+        if listViewCount == 0 && columnViewCount == 1 && columnListCount == 1 { return .singleColumn }
+        return .unsupported
+    }
+
+    /// Resolve a provider file-reference URL through Foundation. Never infer
+    /// a path from a displayed name. Refuse nonlocal or unresolved references.
+    public static func providerFilePath(_ url: URL) -> String? {
+        guard url.isFileURL, url.host == nil || url.host == "" || url.host == "localhost",
+              let pathURL = (url as NSURL).filePathURL,
+              pathURL.isFileURL else { return nil }
+        let path = pathURL.standardizedFileURL.path
+        guard path.hasPrefix("/"), !path.hasPrefix("/.file/id=") else { return nil }
+        return path
+    }
+
     /// Inspection status only; confirmation still independently proves the exact
     /// expected regular-file path, ownership, action and enabled state.
     public static func selectionState(selectedCount: Int, pathCount: Int,

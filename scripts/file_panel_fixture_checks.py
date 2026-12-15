@@ -1,5 +1,6 @@
 """Owned AppKit panel acceptance; no actual user files, no global input."""
 import base64
+import subprocess
 from pathlib import Path
 
 # A tiny valid PNG solely for the disposable local test.
@@ -23,6 +24,9 @@ def check_file_panel(core, env, work, fixture, command, state, row, wait_for, pa
             wait_for(lambda: command("refresh").get("filePanelVisible"), "fixture panel did not open")
             result, before = parsed([core, "file-panel"], allow_failure=True)
             if result.returncode:
+                tree = subprocess.run([core, "ax", "--depth", "16"], env=env,
+                                      capture_output=True, text=True, timeout=10)
+                (Path(work) / "file-panel-ax.txt").write_text(tree.stdout)
                 row("fixture open panel ownership", "FAIL", str(before))
                 return
             assert before["verified"], before

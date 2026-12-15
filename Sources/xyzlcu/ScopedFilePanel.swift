@@ -81,6 +81,18 @@ private struct ScopedFilePanel {
     }
 
     func rows(_ outline: AXUIElement) throws -> [AXUIElement] {
+        // Column view exposes file items as direct AXGroup children of a
+        // proven AXList, not outline rows. Do not search sibling columns.
+        if str(outline, kAXRoleAttribute) == "AXList" {
+            guard owns(outline), axSettable(outline, "AXSelectedChildren") else {
+                try refuseFocusScope("Column list is no longer writable and owned.")
+            }
+            let items = children(outline)
+            guard items.count <= 6000 else {
+                try refuseFocusScope("Column item search exceeded its bounded budget.")
+            }
+            return items.filter { str($0, kAXRoleAttribute) == "AXGroup" && owns($0) }
+        }
         var queue = linkedChildren(outline).filter { str($0, kAXRoleAttribute) == "AXRow" }
         var seen = Set<AXUIElement>(), result: [AXUIElement] = [], head = 0
         while head < queue.count {
@@ -143,7 +155,52 @@ private struct ScopedFilePanel {
         return match
     }
 
+    /// Only the existing ListView outline or a single proven column is
+    /// supported. Multiple columns and unfamiliar layouts are refused.
+    func fileContents() throws -> AXUIElement {
+        let all = try nodes()
+        let listViews = all.filter {
+            str($0, kAXRoleAttribute) == "AXOutline" && str($0, "AXIdentifier") == "ListView"
+        }
+        let browsers = all.filter {
+            str($0, kAXRoleAttribute) == "AXBrowser" && str($0, "AXIdentifier") == "ColumnView"
+        }
+        let columns: [AXUIElement]
+        if browsers.count == 1, let browser = browsers.first, owns(browser) {
+            columns = try nodes(from: browser).filter {
+                str($0, kAXRoleAttribute) == "AXList"
+            }
+        } else {
+            columns = []
+        }
+        let mode = ScopedFilePanelPolicy.contentMode(
+            listViewCount: listViews.count, columnViewCount: browsers.count,
+            columnListCount: columns.count)
+        if mode == .outline, let outline = listViews.first,
+           owns(outline), axSettable(outline, "AXSelectedRows") {
+            return outline
+        }
+        if mode == .singleColumn, let column = columns.first,
+           owns(column), axSettable(column, "AXSelectedChildren") {
+            return column
+        }
+        try refuseFocusScope("Expected one owned writable ListView outline or a single ColumnView list; other layouts remain unsupported.")
+    }
+
+    func selectionAttribute(_ list: AXUIElement) -> String {
+        str(list, kAXRoleAttribute) == "AXList" ? "AXSelectedChildren" : "AXSelectedRows"
+    }
+
     func rowName(_ row: AXUIElement) -> String? {
+        if str(row, kAXRoleAttribute) == "AXGroup" {
+            guard owns(row), let parent = axElement(attr(row, kAXParentAttribute)),
+                  str(parent, kAXRoleAttribute) == "AXList",
+                  children(parent).contains(where: { CFEqual($0, row) }) else { return nil }
+            let names = children(row).filter {
+                str($0, kAXRoleAttribute) == "AXTextField" && owns($0)
+            }.compactMap { axStringValue($0) }
+            return names.count == 1 ? names.first : nil
+        }
         guard str(row, kAXRoleAttribute) == "AXRow" else { return nil }
         // First cell is the name column. Never match another column, partial
         // label, or metadata text such as file size or modification date.
@@ -164,7 +221,7 @@ private struct ScopedFilePanel {
     }
 
     func selected(_ outline: AXUIElement) -> [AXUIElement] {
-        (attr(outline, "AXSelectedRows") as? [AXUIElement]) ?? []
+        (attr(outline, selectionAttribute(outline)) as? [AXUIElement]) ?? []
     }
 
     func selectRow(_ outline: AXUIElement, _ row: AXUIElement,
@@ -180,9 +237,19 @@ private struct ScopedFilePanel {
         guard owns(row), try rows(outline).contains(where: { CFEqual($0, row) }) else {
             try refuseFocusScope("Row is not a proven member of the current outline.")
         }
+        let attribute = selectionAttribute(outline)
+        guard axSettable(outline, attribute) else {
+            try refuseFocusScope("Selection attribute is no longer writable.")
+        }
+        if attribute == "AXSelectedChildren" {
+            guard CFEqual(try fileContents(), outline),
+                  attr(outline, attribute) as? [AXUIElement] != nil else {
+                try refuseFocusScope("Column identity or selection readback is unavailable.")
+            }
+        }
         let activity = try transaction.check()
-        let result = AXUIElementSetAttributeValue(outline, "AXSelectedRows" as CFString, [row] as CFArray)
-        guard result == .success else { try fail("AXSelectedRows failed: \(result.rawValue)", code: 5) }
+        let result = AXUIElementSetAttributeValue(outline, attribute as CFString, [row] as CFArray)
+        guard result == .success else { try fail("\(attribute) failed: \(result.rawValue)", code: 5) }
         return activity
     }
 
@@ -198,23 +265,31 @@ private struct ScopedFilePanel {
                 ["AXStaticText", "AXTextField", "AXImage"].contains(str($0, kAXRoleAttribute) ?? "")
             }
         }
+        if str(node, kAXRoleAttribute) == "AXGroup" {
+            candidates += children(node).filter { str($0, kAXRoleAttribute) == "AXTextField" }
+        }
         var paths = Set<String>()
         for candidate in candidates where owns(candidate) {
             for key in ["AXURL", "AXDocument"] {
                 guard let raw = attr(candidate, key) else { continue }
-                if let url = raw as? URL, url.isFileURL {
-                    paths.insert(url.standardizedFileURL.path)
-                } else if let value = raw as? String, let url = URL(string: value), url.isFileURL {
-                    paths.insert(url.standardizedFileURL.path)
-                }
+                let url = (raw as? URL) ?? (raw as? String).flatMap { URL(string: $0) }
+                guard let url, url.isFileURL,
+                      let path = ScopedFilePanelPolicy.providerFilePath(url) else { continue }
+                paths.insert(path)
             }
         }
         return paths.count == 1 ? paths.first : nil
     }
 
     func inspect() throws -> [String: Any] {
-        let outline = try outlines(sidebar: false)
+        let outline = try fileContents()
         let chosen = selected(outline)
+        if selectionAttribute(outline) == "AXSelectedChildren" {
+            guard attr(outline, "AXSelectedChildren") as? [AXUIElement] != nil,
+                  chosen.allSatisfy({ owns($0) && str($0, kAXRoleAttribute) == "AXGroup" }) else {
+                try refuseFocusScope("Column selection cannot be verified.")
+            }
+        }
         let button = try unique(id: "OKButton", role: "AXButton")
         func state(_ node: AXUIElement) -> [String: Any] {
             var attributes: CFArray?
@@ -240,7 +315,8 @@ private struct ScopedFilePanel {
         let names = chosen.compactMap(rowName)
         let paths = chosen.compactMap(urlEvidence)
         return ["verified": true, "panelWindowId": Int(sheetID),
-                "location": try location(), "selectedNames": names,
+                "location": try location(), "selectionAttribute": selectionAttribute(outline),
+                "selectedNames": names,
                 "selectedPaths": paths, "confirmEnabled": enabled,
                 "selectionState": ScopedFilePanelPolicy.selectionState(
                     selectedCount: chosen.count, pathCount: paths.count, confirmEnabled: enabled),
@@ -288,7 +364,10 @@ private struct ScopedFilePanel {
         guard values.isDirectory == true, values.isSymbolicLink != true else {
             try refuseFocusScope("Expected a non-symlink directory.")
         }
-        let outline = try outlines(sidebar: false)
+        let outline = try fileContents()
+        guard selectionAttribute(outline) == "AXSelectedRows" else {
+            try refuseFocusScope("Directory disclosure is supported only in ListView.")
+        }
         let before = try location()
         let row = try exactPathRow(outline, expected.path)
         if (attr(row, "AXDisclosing") as? NSNumber)?.boolValue == true {
@@ -322,10 +401,25 @@ private struct ScopedFilePanel {
     /// Only use a provider-proven regular file, with no other selected row.
     func selectFile(_ name: String, absolutePath: String? = nil, useRowSelection: Bool = false) throws -> [String: Any] {
         let transaction = try ScopedAXTransaction(target: target, session: session, additionalWindows: [sheetID])
-        let outline = try outlines(sidebar: false)
+        let outline = try fileContents()
         let before = try location()
         let selection = selected(outline)
+        if selectionAttribute(outline) == "AXSelectedChildren" {
+            guard let absolutePath, !useRowSelection,
+                  attr(outline, "AXSelectedChildren") as? [AXUIElement] != nil else {
+                try refuseFocusScope("Column selection requires an exact absolute path and AXSelectedChildren.")
+            }
+            let values = try URL(fileURLWithPath: absolutePath).resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+            guard values.isRegularFile == true, values.isSymbolicLink != true else {
+                try refuseFocusScope("Column selection requires a regular non-symlink file.")
+            }
+        }
         let row = try absolutePath.map { try exactPathRow(outline, $0) } ?? exactRow(outline, name)
+        if selectionAttribute(outline) == "AXSelectedChildren" {
+            guard selection.isEmpty || (selection.count == 1 && CFEqual(selection[0], row)) else {
+                try refuseFocusScope("Column selection would replace a different file.")
+            }
+        }
         let activity: String
         if useRowSelection {
             guard let absolutePath, urlEvidence(row) == absolutePath,
@@ -356,12 +450,12 @@ private struct ScopedFilePanel {
             guard try current.location() == before else {
                 try refuseFocusScope("Directory changed during selection.")
             }
-            let currentOutline = try current.outlines(sidebar: false)
+            let currentOutline = try current.fileContents()
             let chosen = current.selected(currentOutline)
             if chosen.count == 1, current.rowName(chosen[0]) == name, current.owns(chosen[0]),
                absolutePath == nil || current.urlEvidence(chosen[0]) == absolutePath {
                 var result = try current.inspect()
-                result["action"] = useRowSelection ? "AXSelected" : "AXSelectedRows"
+                result["action"] = useRowSelection ? "AXSelected" : current.selectionAttribute(currentOutline)
                 result["scopedActivity"] = activity
                 // Selection is not an upload. Do not press OK automatically.
                 return result
@@ -404,9 +498,10 @@ private struct ScopedFilePanel {
         guard values.isRegularFile == true, values.isSymbolicLink != true else {
             try refuseFocusScope("Expected file is not a regular non-symlink file.")
         }
-        let outline = try outlines(sidebar: false)
+        let outline = try fileContents()
         let chosen = selected(outline)
-        guard chosen.count == 1, owns(chosen[0]),
+        guard attr(outline, selectionAttribute(outline)) as? [AXUIElement] != nil,
+              chosen.count == 1, owns(chosen[0]),
               ScopedFilePanelPolicy.permitsConfirmation(expectedPath: expected.path,
                 name: rowName(chosen[0]), selectedPaths: chosen.map(urlEvidence),
                 regularFile: values.isRegularFile == true, symbolicLink: values.isSymbolicLink == true) else {
@@ -416,6 +511,7 @@ private struct ScopedFilePanel {
         _ = try checkWrite(button, transaction: transaction)
         guard (attr(button, kAXEnabledAttribute) as? NSNumber)?.boolValue == true,
               axActions(button).contains("AXPress"),
+              CFEqual(try fileContents(), outline),
               selected(outline).count == 1,
               selected(outline).first.map({ CFEqual($0, chosen[0]) }) == true,
               urlEvidence(chosen[0]) == expected.path else {

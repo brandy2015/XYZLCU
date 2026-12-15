@@ -3010,15 +3010,34 @@ func runSelftest() throws {
     try check(!contentionDetected(beforePid: 1, afterPid: 1, before: still, after: still), "unchanged input context")
     try check(contentionDetected(beforePid: 1, afterPid: 2, before: still, after: still), "frontmost contention")
     try check(contentionDetected(beforePid: 1, afterPid: 1, before: still, after: CGPoint(x: -100, y: 30.5)), "fractional pointer contention")
+    // Session-bound commands deliberately do not expose the legacy foreground
+    // or global-input overrides. Verify their exact schemas rather than adding
+    // those overrides merely to satisfy the generic tool assertion.
+    let scopedSchemas: [String: Set<String>] = [
+        "focus_status": [],
+        "focus": ["action", "app", "pid", "window_id", "no_border"],
+        "worker_status": ["task_id"],
+        "file_panel": ["location", "filename", "select_path", "row_select_path", "expand_path", "confirm_path", "cancel", "assert_no_contention"],
+        "range_control": ["range_id", "expected_value", "set_value"],
+        "web_choice": ["group", "item", "before_title", "after_title"],
+        "table_rows": ["table_id", "row_offset", "row_limit", "select_index", "expected_cell", "scroll_fraction"]
+    ]
+    try check(Set(scopedSchemas.keys).isSubset(of: Set(names)), "MCP scoped tools exposed")
     for tool in tools {
-        let props = (tool["inputSchema"] as? [String: Any])?["properties"] as? [String: Any] ?? [:]
-        if tool["name"] as? String == "focus_status" {
-            try check(props.isEmpty && (tool["annotations"] as? [String: Bool])?["readOnlyHint"] == true,
-                      "MCP focus status takes no actions or parameters")
-        } else if tool["name"] as? String == "focus" {
-            try check(props["action"] != nil && props["allow_foreground"] == nil, "MCP focus session has no foreground override")
+        let name = tool["name"] as? String ?? ""
+        let schema = tool["inputSchema"] as? [String: Any] ?? [:]
+        let props = schema["properties"] as? [String: Any] ?? [:]
+        if let expected = scopedSchemas[name] {
+            let annotations = tool["annotations"] as? [String: Bool] ?? [:]
+            let readOnly = name == "focus_status" || name == "worker_status"
+            try check(Set(props.keys) == expected &&
+                      schema["additionalProperties"] as? Bool == false &&
+                      annotations["readOnlyHint"] == readOnly &&
+                      annotations["destructiveHint"] == !readOnly,
+                      "MCP exact scoped schema: \(name)")
         } else {
-            try check(props["assert_no_contention"] != nil && props["allow_foreground"] != nil, "MCP contention/foreground policy exposed")
+            try check(props["assert_no_contention"] != nil && props["allow_foreground"] != nil,
+                      "MCP contention/foreground policy exposed: \(name)")
         }
     }
 
