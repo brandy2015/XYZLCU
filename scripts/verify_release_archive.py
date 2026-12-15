@@ -13,7 +13,6 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = re.compile(r"\d+\.\d+\.\d+(?:-rc\.\d+)?")
-DEVELOPMENT_VERSION = re.compile(r"\d+\.\d+\.\d+-dev\.[1-9]\d*")
 FILES = ("xyzlcu", "xyzlcu-core", "install_pair.py", "LICENSE", "RELEASE_NOTES.md")
 LIMIT = 32 * 1024 * 1024
 
@@ -35,9 +34,8 @@ def unique_json_object(pairs):
     return result
 
 
-def inspect_archive(path, sums, version, commit, *, development_preview=False):
-    version_pattern = DEVELOPMENT_VERSION if development_preview else VERSION
-    if not version_pattern.fullmatch(version) or not re.fullmatch(r"[a-f0-9]{40}", commit):
+def inspect_archive(path, sums, version, commit):
+    if not VERSION.fullmatch(version) or not re.fullmatch(r"[a-f0-9]{40}", commit):
         raise ValueError("Expected exact version and full source SHA")
     stem = f"xyzlcu-v{version}-macos-universal"
     if path.name != stem + ".zip" or not path.is_file() or path.stat().st_size > LIMIT:
@@ -112,13 +110,11 @@ def main():
     parser.add_argument("--checksums", required=True, type=Path)
     parser.add_argument("--version", required=True)
     parser.add_argument("--commit", required=True)
-    parser.add_argument("--development-preview", action="store_true", help="Explicitly verify a dev-only preview, never a stable or RC archive")
     a = parser.parse_args()
     try:
-        payload, hashes = inspect_archive(a.archive, a.checksums, a.version, a.commit, development_preview=a.development_preview)
+        payload, hashes = inspect_archive(a.archive, a.checksums, a.version, a.commit)
         verify_native(payload)
         print(json.dumps({"verified": True, "version": a.version, "source_commit": a.commit,
-                          "development_preview": a.development_preview,
                           "payload_sha256": hashes, "architectures": ["arm64", "x86_64"],
                           "scope": "Checksum, exact source files, ZIP layout, signature validity and signing identifiers; not publisher trust or notarization."},
                          indent=2))
