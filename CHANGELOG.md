@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.15.1-dev.1 — Agent control center, dry-run/guide, compact `#N` contract (development only)
+
+- Add a separately signed development menu-bar Agent app with session/window/action/result status, Allow/Deny/Take over/Emergency stop, double-Esc halt, and bilingual first-launch readiness backed by `doctor --mcp`.
+- Add dry-run preview and guide/point-only modes that re-check compact `#N` identity and highlight the target without mutating it.
+- Publish structured observe `elements` and `act` with pre-action role/bounds/pid/window re-check plus read-back. Existing CLI/MCP commands remain compatible.
+- Add `scripts/local-identity.sh` so local rebuilds can keep a stable signing identity. Not a Developer ID, notarization, or production Agent acceptance. Linux policy checks passed; macOS UI/AX verification remains for the owner. [Notes](docs/validation/AGENT_CONTROL_CENTER_0.15.1_DEV1.md).
+
 ## 0.15.0 — published opt-in preview (2026-12-15)
 
 - Numeric version preview, 228 XCTest, 110 selftests, 68 assertions, 25 transport checks, paired installer and universal archive verification passed. Published assets re-downloaded and verified. Not stable; independent Agent and Safari Lab excluded, actual authorization/production IPC remain open. [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.15.0) · [Evidence](docs/validation/RELEASE_0.15.0_20261215.md).

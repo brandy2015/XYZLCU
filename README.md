@@ -6,6 +6,8 @@ XYZLCU lets a terminal or a Model Context Protocol (MCP) client read and operate
 
 Published opt-in 0.15.0 preview: the independently signed Agent identity probe and opt-in permission guide have compiled on M4 and passed mocked permission-policy checks. Actual independent grants, AX/capture, IPC and production integration are still open. See [probe](Integrations/AgentIdentityProbe/README.md), [backlog](todolist.md) and [handoff](codex.md). The CLI/Core preview is available for isolated QA, not a stable upgrade.
 
+Development 0.15.1-dev.1 on this branch adds a menu-bar Agent control center, dry-run/guide preview, compact `#N` re-check/read-back, and a stable local signing helper. These are not in the published 0.15.0 ZIP. See [Agent control center](Integrations/AgentControlCenter/README.md) and [development notes](docs/validation/AGENT_CONTROL_CENTER_0.15.1_DEV1.md).
+
 ## Project status · 2026-12-09
 
 Updated 2026-12-09: the integrated RC9 / independent Lab 0.1.10 combines the M6-2, M6-1 and M4 work; MBP historical branches are already ancestors. Stable 0.14.1 remains recommended. [Unified validation](docs/validation/UNIFIED_RC9_20261209.md).
@@ -90,6 +92,7 @@ XYZLCU is a local macOS CLI/MCP accessibility controller, not a general remote d
 | Capture and resource management | On-demand window screenshots, full/thumbnail diff baselines committed after successful output; maximum four retained pixel baselines and 96 MiB per process; synchronized frame publication/stop/fail, late-frame rejection, allocation failure cleanup | [Release notes](docs/RELEASE_NOTES_0.13.0.md), [validation](docs/validation/RELEASE_0.13.0.md) |
 | Packaging | Paired client/core installer, checksum, upgrade/rollback and reconnect guidance; ad-hoc signed universal binary | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.13.0) |
 | MCP readiness | Development command `xyzlcu doctor --mcp`. Reports the core binary and signature, the stdio handshake, one read-only `focus_status` call, and Codex or plugin registration. Exit 1 when the binary or handshake fails. A missing registration exits 0 with a warning. macOS execution of this command is not recorded yet. | [MCP doctor](docs/validation/MCP_DOCTOR.md) |
+| Agent control center (dev) | 0.15.1-dev.1 menu-bar app, dry-run/guide, `#N` re-check. Unpublished; macOS UI unverified on this Linux run. | [Development notes](docs/validation/AGENT_CONTROL_CENTER_0.15.1_DEV1.md) |
 
 ### Multi-agent quick start
 

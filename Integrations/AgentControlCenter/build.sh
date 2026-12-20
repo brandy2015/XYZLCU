@@ -1,0 +1,51 @@
+#!/bin/bash
+# Build the separately signed development Agent control center.
+# Usage:
+#   XYZLCU_AGENT_SIGN_IDENTITY='<identity or SHA-1>' ./build.sh /absolute/new/output
+#   XYZLCU_AGENT_STABLE=1 ./build.sh /absolute/new/output
+set -euo pipefail
+cd "$(dirname "$0")"
+if [[ $# -ne 1 || "$1" != /* ]]; then
+  echo "usage: ./build.sh /absolute/new/output-directory" >&2
+  exit 2
+fi
+if [[ -e "$1" ]]; then
+  echo "Refusing existing output." >&2
+  exit 2
+fi
+ROOT="$(cd ../.. && pwd)"
+IDENTITY="${XYZLCU_AGENT_SIGN_IDENTITY:-}"
+if [[ "${XYZLCU_AGENT_STABLE:-}" == "1" ]]; then
+  IDENTITY="$("$ROOT/scripts/local-identity.sh")"
+fi
+: "${IDENTITY:?Set XYZLCU_AGENT_SIGN_IDENTITY or XYZLCU_AGENT_STABLE=1}"
+if [[ "$IDENTITY" == "-" ]]; then
+  echo "Refusing ad-hoc signing for the Agent control center." >&2
+  exit 2
+fi
+out="$1"
+mkdir -m 700 "$out"
+app="$out/XYZLCU Agent.app"
+mkdir -p "$app/Contents/MacOS"
+cp Info.plist "$app/Contents/Info.plist"
+plutil -lint "$app/Contents/Info.plist"
+PROOF=(
+  "$ROOT/Sources/IdentityProof/CompactElementContract.swift"
+  "$ROOT/Sources/IdentityProof/ActionPreviewPolicy.swift"
+  "$ROOT/Sources/IdentityProof/EmergencyStopPolicy.swift"
+  "$ROOT/Sources/IdentityProof/AgentControlCenterState.swift"
+  "$ROOT/Sources/IdentityProof/AgentReadiness.swift"
+)
+for arch in arm64 x86_64; do
+  xcrun swiftc -swift-version 6 -parse-as-library -O -target "$arch-apple-macos13" \
+    -import-objc-header PermissionRequestBridge.h \
+    main.swift ControlCenter.swift Onboarding.swift EscapeMonitor.swift "${PROOF[@]}" \
+    -framework AppKit -framework ApplicationServices -framework CoreGraphics \
+    -o "$out/agent-$arch"
+done
+lipo -create "$out/agent-arm64" "$out/agent-x86_64" -output "$app/Contents/MacOS/XYZLCUAgent"
+codesign --force --sign "$IDENTITY" --identifier com.xyztech.xyzlcu.agent.control "$app"
+codesign --verify --strict --verbose=2 "$app"
+lipo -archs "$app/Contents/MacOS/XYZLCUAgent"
+codesign -dr - "$app"
+echo "$app"
