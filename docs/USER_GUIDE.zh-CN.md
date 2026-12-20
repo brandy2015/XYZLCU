@@ -26,6 +26,9 @@ codex mcp get xyzlcu
 | 列出文本编辑的窗口 | `windows` | `{"app":"com.apple.TextEdit"}` |
 | 选中其中一扇窗口 | `focus` | `{"action":"start","window_id":123}`，把 123 换成返回的 `id` |
 | 只读查看控件 | `observe` | `{"snapshot":true}` |
+| 预览编号控件 | `dry_run` | `{"ref":"#1","action":"press"}` |
+| 只指向控件、不操作 | `guide` | `{"ref":"#1","label":"正文","circle":true}` |
+| 按编号操作并读回 | `act` | `{"ref":"#1","action":"press"}` |
 | 替换测试文稿的正文 | `set_text` | `{"role":"AXTextArea","text":"周四 15:00 开会"}` |
 | 等待界面出现指定文字 | `wait_text` | `{"text":"周四 15:00 开会","timeout":5}` |
 | 结束专注 | `focus` | `{"action":"stop"}` |

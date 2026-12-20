@@ -18,6 +18,7 @@
 | 0.14.2-rc.9 | Current published opt-in pre-release | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.9), [integrated and distribution acceptance](validation/UNIFIED_RC9_20261209.md); exact tag b880300; stable gates remain open |
 | 0.14.3 | Previous published opt-in pre-release | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.3), [acceptance](validation/RELEASE_0.14.3.md) |
 | 0.15.0 | Published opt-in development preview, development branch | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.15.0), [actual distribution verification](validation/RELEASE_0.15.0_20261215.md); stable gates remain open |
+| 0.15.1-dev.1 | Unpublished development continuation on `dev/0.15.0-agent-identity` | [Control-center notes](validation/AGENT_CONTROL_CENTER_0.15.1_DEV1.md); not a release, tag, or production Agent |
 
 RC5 was published at 2026-12-09T04:55:57Z. The audited main baseline 41da2a8f99dd791f9d1aec690882cc9ce804efbe includes the tagged core and subsequent Lab commits. At that historical baseline, core Sources, Package.swift, Tests, build.sh and scripts/install_pair.py matched the RC5 tag. The RC6 baseline was separately versioned and published at 2026-12-09T06:02:34Z. The RC5 and RC6 archives and tags are unchanged. Do not relabel the existing release artifact as a later main build.
 

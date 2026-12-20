@@ -6,6 +6,8 @@ XYZLCU 让终端或支持 MCP 的客户端操作一个 macOS 窗口，同时你�
 
 0.15.0 已发布预发行：M4 独立签名 Agent 原型和主动授权引导已编译、模拟权限策略自检通过；真实独立授权、AX/截图、IPC 和正式接入仍未完成。见[原型](Integrations/AgentIdentityProbe/README.md)、[未完成清单](todolist.md)及[交接](codex.md)，CLI/Core 预发行包用于隔离验收，不是稳定升级。
 
+本分支的开发版 0.15.1-dev.1 增加菜单栏 Agent 操作中心、dry-run/guide 预览、紧凑 `#N` 复核与读回，以及稳定本地签名脚本。这些内容不在已发布的 0.15.0 安装包中。见 [Agent 操作中心](Integrations/AgentControlCenter/README.md) 与[开发说明](docs/validation/AGENT_CONTROL_CENTER_0.15.1_DEV1.md)。
+
 ## 项目状态 · 2026-12-09
 
 2026-12-09 更新：RC9 与独立 Lab 0.1.10 整合 M6-2、M6-1、M4 开发成果；MBP 历史提交均已包含。正式版仍推荐 0.14.1。详见[统一整合验收](docs/validation/UNIFIED_RC9_20261209.md)。
@@ -90,6 +92,7 @@ XYZLCU 是本地 macOS CLI/MCP 辅助功能控制器，不是通用远程桌面�
 | 截图及资源治理 | 按需窗口截图、原图/缩略图差分、成功导出才提交基准；每进程最多四份差分像素基准且 96 MiB 预算；帧发布/停止/失败状态同步、拒绝迟到帧及分配失败清理 | [发行说明](docs/RELEASE_NOTES_0.13.0.md)、[验收](docs/validation/RELEASE_0.13.0.md) |
 | 安装与回滚 | 客户端和核心配对安装、SHA256、升级与回滚、重连指引；ad-hoc 签名通用包 | [正式发行](https://github.com/brandy2015/XYZLCU/releases/tag/v0.13.0) |
 | MCP 就绪检查 | 开发命令 `xyzlcu doctor --mcp`。报告核心二进制与签名、stdio 握手、一次只读 `focus_status`，以及 Codex 或插件注册。二进制或握手失败时退出码为 1。未注册时退出码为 0 并给出警告。这项命令尚未在 macOS 上记录运行结果。 | [MCP doctor](docs/validation/MCP_DOCTOR.md) |
+| Agent 操作中心（开发） | 0.15.1-dev.1 菜单栏应用、dry-run/guide、`#N` 复核。尚未发布；本次 Linux 环境未做 macOS 界面验收。 | [开发说明](docs/validation/AGENT_CONTROL_CENTER_0.15.1_DEV1.md) |
 
 ### 二、多智能体独立控制
 

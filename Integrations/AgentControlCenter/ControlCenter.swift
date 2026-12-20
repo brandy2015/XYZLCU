@@ -1,0 +1,123 @@
+import AppKit
+import ApplicationServices
+import Foundation
+
+@MainActor
+final class ControlCenterDelegate: NSObject, NSApplicationDelegate {
+    private var statusItem: NSStatusItem?
+    private var onboarding: OnboardingController?
+    private var monitor = EscapeMonitor()
+    private var timer: Timer?
+    private let stateLabel = NSMenuItem(title: "会话 / Session: —", action: nil, keyEquivalent: "")
+    private let windowLabel = NSMenuItem(title: "窗口 / Window: —", action: nil, keyEquivalent: "")
+    private let actionLabel = NSMenuItem(title: "动作 / Action: —", action: nil, keyEquivalent: "")
+    private let resultLabel = NSMenuItem(title: "结果 / Result: —", action: nil, keyEquivalent: "")
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.setActivationPolicy(.accessory)
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        item.button?.title = "XYZLCU"
+        item.button?.setAccessibilityLabel("XYZLCU Agent 操作中心 / Agent Control Center")
+        let menu = NSMenu()
+        menu.addItem(stateLabel)
+        menu.addItem(windowLabel)
+        menu.addItem(actionLabel)
+        menu.addItem(resultLabel)
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "允许下一次 / Allow next", action: #selector(allow), keyEquivalent: "")
+        menu.addItem(withTitle: "拒绝后续 / Deny", action: #selector(deny), keyEquivalent: "")
+        menu.addItem(withTitle: "人工接管 / Take over", action: #selector(takeover), keyEquivalent: "")
+        menu.addItem(withTitle: "紧急停止 / Emergency stop", action: #selector(emergencyStop), keyEquivalent: "")
+        menu.addItem(withTitle: "恢复派发 / Resume", action: #selector(resume), keyEquivalent: "")
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "就绪检查 / Readiness…", action: #selector(showOnboarding), keyEquivalent: "")
+        menu.addItem(withTitle: "退出 / Quit", action: #selector(quit), keyEquivalent: "q")
+        item.menu = menu
+        statusItem = item
+        monitor.onEmergencyStop = { [weak self] in self?.emergencyStop() }
+        monitor.start(accessibilityGranted: AXIsProcessTrusted())
+        refresh()
+        timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.refresh() }
+        }
+        if !UserDefaults.standard.bool(forKey: "xyzlcu.agent.onboarding.seen") {
+            showOnboarding()
+            UserDefaults.standard.set(true, forKey: "xyzlcu.agent.onboarding.seen")
+        }
+    }
+
+    @objc private func allow() { send("allow") }
+    @objc private func deny() { send("deny") }
+    @objc private func takeover() { send("takeover") }
+    @objc private func emergencyStop() { send("emergency-stop") }
+    @objc private func resume() { send("resume") }
+
+    @objc private func showOnboarding() {
+        if onboarding == nil {
+            let controller = OnboardingController()
+            controller.corePath = locateCore()
+            onboarding = controller
+        }
+        onboarding?.refreshReadiness()
+        onboarding?.showWindow(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    @objc private func quit() { NSApp.terminate(nil) }
+
+    private func send(_ command: String) {
+        if let core = locateCore() {
+            let task = Process()
+            task.executableURL = URL(fileURLWithPath: core)
+            task.arguments = ["agent-control", command]
+            try? task.run()
+            task.waitUntilExit()
+        } else {
+            writeLocal(command)
+        }
+        refresh()
+    }
+
+    private func writeLocal(_ command: String) {
+        let current = readRecord()
+        guard let next = AgentControlCenterState.apply(command, to: current, now: Int(Date().timeIntervalSince1970)),
+              let data = try? JSONSerialization.data(withJSONObject: next.object, options: [.sortedKeys]) else { return }
+        let path = controlPath()
+        try? FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent,
+                                                 withIntermediateDirectories: true,
+                                                 attributes: [.posixPermissions: 0o700])
+        try? data.write(to: URL(fileURLWithPath: path), options: .atomic)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path)
+    }
+
+    private func refresh() {
+        let record = readRecord()
+        stateLabel.title = "会话 / Session: \(record.session.isEmpty ? "—" : record.session)  [\(record.mode.rawValue)]"
+        windowLabel.title = "窗口 / Window: \(record.app.isEmpty ? "—" : record.app) \(record.windowID.map(String.init) ?? "")"
+        actionLabel.title = "动作 / Action: \(record.lastAction.isEmpty ? "—" : record.lastAction) \(record.lastRef)"
+        resultLabel.title = "结果 / Result: \(record.lastResult.isEmpty ? "—" : record.lastResult)"
+        statusItem?.button?.title = record.mode == .stopped ? "XYZLCU ■" : "XYZLCU"
+        monitor.start(accessibilityGranted: AXIsProcessTrusted())
+    }
+
+    private func readRecord() -> AgentControlRecord {
+        let path = controlPath()
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let record = AgentControlRecord.parse(object) else { return AgentControlRecord() }
+        return record
+    }
+
+    private func controlPath() -> String {
+        NSHomeDirectory() + "/.xyzlcu/agent-control.json"
+    }
+
+    private func locateCore() -> String? {
+        let candidates = [
+            ProcessInfo.processInfo.environment["XYZLCU_CORE"],
+            NSHomeDirectory() + "/.local/bin/xyzlcu-core",
+            Bundle.main.bundlePath + "/../../../build/xyzlcu-core",
+        ].compactMap { $0 }
+        return candidates.first { FileManager.default.isExecutableFile(atPath: $0) }
+    }
+}
