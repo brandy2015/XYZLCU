@@ -15,8 +15,10 @@ if [[ -e "$1" ]]; then
 fi
 ROOT="$(cd ../.. && pwd)"
 IDENTITY="${XYZLCU_AGENT_SIGN_IDENTITY:-}"
+SIGN_ARGS=()
 if [[ "${XYZLCU_AGENT_STABLE:-}" == "1" ]]; then
   IDENTITY="$("$ROOT/scripts/local-identity.sh")"
+  SIGN_ARGS=(--keychain "$HOME/Library/Keychains/xyzlcu-signing.keychain-db")
 fi
 : "${IDENTITY:?Set XYZLCU_AGENT_SIGN_IDENTITY or XYZLCU_AGENT_STABLE=1}"
 if [[ "$IDENTITY" == "-" ]]; then
@@ -44,7 +46,7 @@ for arch in arm64 x86_64; do
     -o "$out/agent-$arch"
 done
 lipo -create "$out/agent-arm64" "$out/agent-x86_64" -output "$app/Contents/MacOS/XYZLCUAgent"
-codesign --force --sign "$IDENTITY" --identifier com.xyztech.xyzlcu.agent.control "$app"
+codesign "${SIGN_ARGS[@]}" --force --sign "$IDENTITY" --identifier com.xyztech.xyzlcu.agent.control "$app"
 codesign --verify --strict --verbose=2 "$app"
 lipo -archs "$app/Contents/MacOS/XYZLCUAgent"
 codesign -dr - "$app"

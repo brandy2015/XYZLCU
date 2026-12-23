@@ -264,6 +264,7 @@ func executeFocus(_ args: [String]) throws {
             cleanupReleasedReservation($0, appGateAlreadyHeld: $0.pid == target.pid)
         } : nil
         axRefs.removeAll()
+        axRefSnapshots.removeAll()
         axRefsPid = 0
         if #available(macOS 14.0, *) { for stream in liveStreams.values { (stream as? LiveStream)?.stop() } }
         liveStreams.removeAll()

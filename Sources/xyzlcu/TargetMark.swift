@@ -1,6 +1,9 @@
 import AppKit
 import Darwin
 import QuartzCore
+#if SWIFT_PACKAGE
+import IdentityProof
+#endif
 
 /// Display-only highlight for dry-run and guide. The panel never becomes key
 /// and never receives clicks, matching the focus-border input policy.
@@ -101,8 +104,10 @@ func highlightCompactTarget(_ snapshot: CompactElementSnapshot, circle: Bool, la
         try child.run()
         var fd = pollfd(fd: signal.fileHandleForReading.fileDescriptor, events: Int16(POLLIN), revents: 0)
         var byte: UInt8 = 0
-        _ = poll(&fd, 1, 1500)
-        _ = Darwin.read(fd.fileHandleForReading.fileDescriptor, &byte, 1)
+        let ready = poll(&fd, 1, 1500)
+        if ready > 0 && (fd.revents & Int16(POLLIN)) != 0 {
+            _ = Darwin.read(fd.fd, &byte, 1)
+        }
     } catch {
         // Highlight is advisory. A failed overlay does not authorize a mutation
         // and does not hide the planned target metadata.

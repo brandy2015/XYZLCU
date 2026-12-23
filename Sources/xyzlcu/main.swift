@@ -3295,7 +3295,10 @@ func runSelftest() throws {
         "file_panel": ["location", "filename", "select_path", "row_select_path", "open_path", "expand_path", "confirm_path", "cancel", "assert_no_contention"],
         "range_control": ["range_id", "expected_value", "set_value"],
         "web_choice": ["group", "item", "before_title", "after_title"],
-        "table_rows": ["table_id", "row_offset", "row_limit", "select_index", "expected_cell", "scroll_fraction"]
+        "table_rows": ["table_id", "row_offset", "row_limit", "select_index", "expected_cell", "scroll_fraction"],
+        "act": ["ref", "action", "text"],
+        "dry_run": ["ref", "action", "label"],
+        "guide": ["ref", "label", "circle"]
     ]
     try check(Set(scopedSchemas.keys).isSubset(of: Set(names)), "MCP scoped tools exposed")
     for tool in tools {
@@ -3304,7 +3307,7 @@ func runSelftest() throws {
         let props = schema["properties"] as? [String: Any] ?? [:]
         if let expected = scopedSchemas[name] {
             let annotations = tool["annotations"] as? [String: Bool] ?? [:]
-            let readOnly = name == "focus_status" || name == "worker_status"
+            let readOnly = name == "focus_status" || name == "worker_status" || name == "dry_run" || name == "guide"
             try check(Set(props.keys) == expected &&
                       schema["additionalProperties"] as? Bool == false &&
                       annotations["readOnlyHint"] == readOnly &&
@@ -3789,6 +3792,7 @@ func publishFocusedRead(_ focus: LockInfo, _ read: () throws -> Void) throws {
     let previous = outBuf
     let previouslyEmitted = inputResultEmitted
     let previousRefs = axRefs, previousPID = axRefsPid
+    let savedSnapshots = axRefSnapshots
     outBuf = ""
     do {
         try read()
@@ -3798,6 +3802,7 @@ func publishFocusedRead(_ focus: LockInfo, _ read: () throws -> Void) throws {
         inputResultEmitted = previouslyEmitted
         axRefs = previousRefs
         axRefsPid = previousPID
+        axRefSnapshots = savedSnapshots
         throw error
     }
     let verified = outBuf ?? ""
@@ -3886,6 +3891,7 @@ func execute(_ argv: [String]) throws {
     // executeCommand verifies the captured binding after route-specific refusals.
     if axRefsFocusSession != commandFocusLock?.focusSession {
         axRefs.removeAll()
+        axRefSnapshots.removeAll()
         axRefsPid = 0
         axRefsFocusSession = commandFocusLock?.focusSession
     }

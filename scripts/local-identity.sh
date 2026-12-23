@@ -25,6 +25,8 @@ NAME="XYZLCU Local Signing"
 KC="$HOME/Library/Keychains/xyzlcu-signing.keychain-db"
 SUPPORT="$HOME/Library/Application Support/XYZLCU"
 PASSFILE="$SUPPORT/signing-keychain.pass"
+# The protected-app policy loader refuses this directory unless it is private (0700).
+if [ -d "$SUPPORT" ]; then chmod 700 "$SUPPORT"; fi
 
 identity() { security find-certificate -c "$NAME" -Z "$KC" 2>/dev/null | awk '/SHA-1/{print $3; exit}'; }
 
@@ -59,6 +61,7 @@ openssl pkcs12 -export -legacy -inkey "$WORK/key.pem" -in "$WORK/cert.pem" -name
     -out "$WORK/id.p12" -passout "pass:$P12PASS"
 
 mkdir -p "$SUPPORT"
+chmod 700 "$SUPPORT"
 ( umask 077; openssl rand -hex 24 > "$PASSFILE" )
 KCPASS="$(cat "$PASSFILE")"
 security create-keychain -p "$KCPASS" "$KC"
