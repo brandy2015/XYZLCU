@@ -30,6 +30,7 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate {
         (.normal, "常规 / Normal"),
         (.fast, "快速 / Fast"),
         (.turbo, "极速 / Turbo"),
+        (.instant, "瞬时 / Instant"),
     ]
 
     func applicationDidFinishLaunching(_ notification: Notification) {
