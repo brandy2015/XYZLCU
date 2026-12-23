@@ -73,12 +73,16 @@ scoped_schemas = {
     'range_control': {'range_id', 'expected_value', 'set_value'},
     'web_choice': {'group', 'item', 'before_title', 'after_title'},
     'table_rows': {'table_id', 'row_offset', 'row_limit', 'select_index', 'expected_cell', 'scroll_fraction'},
+    # Compact #N tools are bound to the focused session and take no pid selector.
+    'act': {'ref', 'action', 'text'},
+    'dry_run': {'ref', 'action', 'label'},
+    'guide': {'ref', 'label', 'circle'},
 }
 for name, expected in scoped_schemas.items():
     schema = tools[name]['inputSchema']
     assert set(schema['properties']) == expected, (name, schema)
     assert schema.get('additionalProperties') is False, (name, schema)
-for name in new:
+for name in new - {'act', 'dry_run', 'guide'}:
     assert 'pid' in tools[name]['inputSchema']['properties'], name
 for name, expected in {'press': {'nth', 'list', 'async'}, 'screenshot': {'max_side'}, 'type_text': {'allow_global', 'allow_foreground', 'assert_no_contention', 'expect_front'}, 'lock': {'unsafe'}}.items():
     assert expected <= tools[name]['inputSchema']['properties'].keys()

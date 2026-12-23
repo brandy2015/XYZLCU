@@ -68,7 +68,7 @@ func executeActCommand(_ argv: [String]) throws {
         var forwarded: [String]
         if plan.action == .setText {
             guard !text.isEmpty else { try fail("act --action set_text requires replacement text") }
-            forwarded = ["set-text", "--ref", String(ref.index), "--", text]
+            forwarded = ["set-text", "pid:\(axRefsPid)", "--ref", String(ref.index), "--", text]
         } else {
             forwarded = ["click-el", "--ref", String(ref.index)]
         }
@@ -85,7 +85,7 @@ func executeActCommand(_ argv: [String]) throws {
         let nested = outBuf ?? ""
         outBuf = previousOut
         let live = axRefs.indices.contains(ref.index - 1)
-            ? liveCompactSnapshot(axRefs[ref.index - 1], ref: ref, pid: axRefsPid, windowID: planned.windowID)
+            ? liveCompactSnapshot(axRefs[ref.index - 1], ref: ref, planned: planned)
             : nil
         var readback: [String: Any] = ["role": live?.role ?? "", "title": live?.title ?? ""]
         if let frame = live?.frame { readback["frame"] = frame.object }

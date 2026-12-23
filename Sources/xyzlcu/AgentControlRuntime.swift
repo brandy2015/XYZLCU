@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 #if SWIFT_PACKAGE
 import IdentityProof
 #endif
@@ -11,15 +12,61 @@ func agentStatusPath() -> String {
     (socketPath() as NSString).deletingLastPathComponent + "/agent-status.json"
 }
 
-func readAgentControlRecord() -> AgentControlRecord {
-    let path = agentControlPath()
-    guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
+/// The account-wide control file written by the control center for the default session.
+func globalAgentControlPath() -> String {
+    NSHomeDirectory() + "/.xyzlcu/agent-control.json"
+}
+
+enum AgentControlFileState {
+    case missing
+    case valid(AgentControlRecord)
+    /// The file exists (or its presence cannot be ruled out) but cannot be
+    /// trusted: unreadable, oversized, or not a valid control record.
+    case corrupt
+}
+
+func loadAgentControlFile(_ path: String) -> AgentControlFileState {
+    var info = stat()
+    if lstat(path, &info) != 0 {
+        return errno == ENOENT ? .missing : .corrupt
+    }
+    guard (info.st_mode & S_IFMT) == S_IFREG, info.st_size <= 8_192,
+          let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
           data.count <= 8_192,
           let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
           let record = AgentControlRecord.parse(object) else {
-        return AgentControlRecord()
+        return .corrupt
     }
-    return record
+    return .valid(record)
+}
+
+/// Missing file means the default open state. A corrupt file is reported as
+/// stopped so status never claims the agent is open when control is unreadable.
+func readAgentControlRecord() -> AgentControlRecord {
+    switch loadAgentControlFile(agentControlPath()) {
+    case .missing: return AgentControlRecord()
+    case .valid(let record): return record
+    case .corrupt: return AgentControlRecord(mode: .stopped)
+    }
+}
+
+/// Serialize read-modify-write of agent-control.json across processes with an
+/// exclusive flock on the sibling agent-control.lock file.
+func withAgentControlLock<T>(_ body: () throws -> T) throws -> T {
+    let directory = (agentControlPath() as NSString).deletingLastPathComponent
+    try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true,
+                                            attributes: [.posixPermissions: 0o700])
+    let fd = open(directory + "/agent-control.lock", O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0o600)
+    guard fd >= 0 else {
+        throw XErr(msg: "Cannot open the agent control lock.", code: 6, policyCode: "AGENT_CONTROL_LOCK_UNAVAILABLE")
+    }
+    defer { _ = flock(fd, LOCK_UN); close(fd) }
+    while flock(fd, LOCK_EX) != 0 {
+        guard errno == EINTR else {
+            throw XErr(msg: "Cannot lock the agent control state.", code: 6, policyCode: "AGENT_CONTROL_LOCK_UNAVAILABLE")
+        }
+    }
+    return try body()
 }
 
 func writeAgentControlRecord(_ record: AgentControlRecord) throws {
@@ -31,32 +78,83 @@ func writeAgentControlRecord(_ record: AgentControlRecord) throws {
 }
 
 func publishAgentStatus(session: String, windowID: Int?, app: String, action: String, result: String, ref: String) {
-    var record = readAgentControlRecord()
-    record.session = String(session.prefix(80))
-    record.windowID = windowID
-    record.app = String(app.prefix(80))
-    record.lastAction = String(action.prefix(40))
-    record.lastResult = String(result.prefix(80))
-    record.lastRef = String(ref.prefix(16))
-    record.updatedAt = Int(Date().timeIntervalSince1970)
-    try? writeAgentControlRecord(record)
-    if let data = try? JSONSerialization.data(withJSONObject: record.object, options: [.sortedKeys, .prettyPrinted]) {
+    var published: AgentControlRecord? = nil
+    try? withAgentControlLock {
+        var record: AgentControlRecord
+        switch loadAgentControlFile(agentControlPath()) {
+        case .missing: record = AgentControlRecord()
+        case .valid(let existing): record = existing
+        // Never replace an existing control file that cannot be read or parsed:
+        // rewriting it as open would silently clear a stop, denial or takeover.
+        case .corrupt: return
+        }
+        record.session = String(session.prefix(80))
+        record.windowID = windowID
+        record.app = String(app.prefix(80))
+        record.lastAction = String(action.prefix(40))
+        record.lastResult = String(result.prefix(80))
+        record.lastRef = String(ref.prefix(16))
+        record.updatedAt = Int(Date().timeIntervalSince1970)
+        try writeAgentControlRecord(record)
+        published = record
+    }
+    if let record = published,
+       let data = try? JSONSerialization.data(withJSONObject: record.object, options: [.sortedKeys, .prettyPrinted]) {
         try? publishPrivateRecord(data, to: agentStatusPath())
     }
 }
 
 var skipAgentAdmission = false
 
+func agentControlUnreadable(_ path: String) -> XErr {
+    XErr(msg: "Agent control state at \(path) exists but cannot be read or parsed; mutations are refused until it is repaired or reset with agent-control resume. / 操作中心状态文件存在但无法读取或解析，已拒绝修改操作。",
+         code: 6, policyCode: "AGENT_CONTROL_UNREADABLE")
+}
+
+/// Named sessions (and isolated custom sockets) keep their own control file.
+/// The account-wide file still applies to them when it stops, denies, hands
+/// over, or cannot be trusted, so a global emergency stop reaches every session.
+func guardGlobalAgentControl(localPath: String) throws {
+    let globalPath = globalAgentControlPath()
+    let canonical: (String) -> String = { path in
+        URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath().path
+    }
+    guard canonical(localPath) != canonical(globalPath) else { return }
+    let named = namedAgentSession != nil
+    let customSocket = ProcessInfo.processInfo.environment["XYZLCU_SOCKET"] != nil
+    guard named || customSocket else { return }
+    switch loadAgentControlFile(globalPath) {
+    case .missing:
+        return
+    case .corrupt:
+        throw agentControlUnreadable(globalPath)
+    case .valid(let record):
+        guard [.stopped, .denied, .takeover].contains(record.mode) else { return }
+        if case .refuse(let code) = AgentControlCenterState.admit(mutation: true, record: record) {
+            throw XErr(msg: agentAdmissionMessage(code), code: 6, policyCode: code)
+        }
+    }
+}
+
 func guardAgentMutationAdmission() throws {
     if skipAgentAdmission { return }
-    let record = readAgentControlRecord()
-    switch AgentControlCenterState.admit(mutation: true, record: record) {
-    case .allow:
-        if record.mode == .confirm {
-            try writeAgentControlRecord(AgentControlCenterState.consumeAllow(record))
+    try withAgentControlLock {
+        let path = agentControlPath()
+        let record: AgentControlRecord
+        switch loadAgentControlFile(path) {
+        case .missing: record = AgentControlRecord()
+        case .valid(let existing): record = existing
+        case .corrupt: throw agentControlUnreadable(path)
         }
-    case .refuse(let code):
-        throw XErr(msg: agentAdmissionMessage(code), code: 6, policyCode: code)
+        try guardGlobalAgentControl(localPath: path)
+        switch AgentControlCenterState.admit(mutation: true, record: record) {
+        case .allow:
+            if record.mode == .confirm {
+                try writeAgentControlRecord(AgentControlCenterState.consumeAllow(record))
+            }
+        case .refuse(let code):
+            throw XErr(msg: agentAdmissionMessage(code), code: 6, policyCode: code)
+        }
     }
 }
 
@@ -78,18 +176,23 @@ func agentAdmissionMessage(_ code: String) -> String {
 func executeAgentControl(_ argv: [String]) throws {
     let command = argv.first ?? "status"
     if command == "status" {
-        guard argv.count == 1 else { try fail("agent-control status takes no extra arguments") }
+        guard argv.count <= 1 else { try fail("agent-control status takes no extra arguments") }
         out(readAgentControlRecord().object)
         return
     }
-    guard argv.count == 1, let next = AgentControlCenterState.apply(command, to: readAgentControlRecord(),
-                                                                    now: Int(Date().timeIntervalSince1970)) else {
-        try fail("agent-control accepts status|allow|deny|takeover|stop|emergency-stop|resume|confirm-on")
+    try withAgentControlLock {
+        // An explicit user command may replace a corrupt file (for example
+        // resume or stop); status updates never do.
+        let current = readAgentControlRecord()
+        guard argv.count == 1, let next = AgentControlCenterState.apply(command, to: current,
+                                                                        now: Int(Date().timeIntervalSince1970)) else {
+            try fail("agent-control accepts status|allow|deny|takeover|stop|emergency-stop|resume|confirm-on")
+        }
+        try writeAgentControlRecord(next)
+        if command == "stop" || command == "emergency-stop" {
+            out(EmergencyStopPolicy.receipt(triggeredBy: command, haltedSubsequent: true).merging(next.object) { _, new in new })
+            return
+        }
+        out(next.object)
     }
-    try writeAgentControlRecord(next)
-    if command == "stop" || command == "emergency-stop" {
-        out(EmergencyStopPolicy.receipt(triggeredBy: command, haltedSubsequent: true).merging(next.object) { _, new in new })
-        return
-    }
-    out(next.object)
 }

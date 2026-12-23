@@ -66,26 +66,48 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate {
     @objc private func quit() { NSApp.terminate(nil) }
 
     private func send(_ command: String) {
+        var delivered = false
         if let core = locateCore() {
             let task = Process()
             task.executableURL = URL(fileURLWithPath: core)
             task.arguments = ["agent-control", command]
-            try? task.run()
-            task.waitUntilExit()
-        } else {
+            do {
+                try task.run()
+                task.waitUntilExit()
+                // An older installed core exits non-zero ("未知命令: agent-control").
+                delivered = task.terminationReason == .exit && task.terminationStatus == 0
+            } catch {
+                delivered = false
+            }
+        }
+        if !delivered {
             writeLocal(command)
         }
         refresh()
     }
 
     private func writeLocal(_ command: String) {
+        let path = controlPath()
+        let directory = (path as NSString).deletingLastPathComponent
+        try? FileManager.default.createDirectory(atPath: directory,
+                                                 withIntermediateDirectories: true,
+                                                 attributes: [.posixPermissions: 0o700])
+        // Serialize the read-modify-write with xyzlcu-core status updates via an
+        // advisory lock on ~/.xyzlcu/agent-control.lock.
+        let lockFD = open(directory + "/agent-control.lock", O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
+        var locked = false
+        if lockFD >= 0 {
+            locked = flock(lockFD, LOCK_EX) == 0
+        }
+        defer {
+            if lockFD >= 0 {
+                if locked { flock(lockFD, LOCK_UN) }
+                close(lockFD)
+            }
+        }
         let current = readRecord()
         guard let next = AgentControlCenterState.apply(command, to: current, now: Int(Date().timeIntervalSince1970)),
               let data = try? JSONSerialization.data(withJSONObject: next.object, options: [.sortedKeys]) else { return }
-        let path = controlPath()
-        try? FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent,
-                                                 withIntermediateDirectories: true,
-                                                 attributes: [.posixPermissions: 0o700])
         try? data.write(to: URL(fileURLWithPath: path), options: .atomic)
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path)
     }
@@ -113,10 +135,13 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func locateCore() -> String? {
+        // Prefer an explicit override, then the adjacent repo build, and only
+        // then the installed core (which may be an older release without
+        // the agent-control command).
         let candidates = [
             ProcessInfo.processInfo.environment["XYZLCU_CORE"],
-            NSHomeDirectory() + "/.local/bin/xyzlcu-core",
             Bundle.main.bundlePath + "/../../../build/xyzlcu-core",
+            NSHomeDirectory() + "/.local/bin/xyzlcu-core",
         ].compactMap { $0 }
         return candidates.first { FileManager.default.isExecutableFile(atPath: $0) }
     }
