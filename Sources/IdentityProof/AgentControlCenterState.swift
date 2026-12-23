@@ -22,10 +22,15 @@ public struct AgentControlRecord: Equatable {
     public var lastResult: String
     public var lastRef: String
     public var updatedAt: Int
+    /// Speed profile chosen in the Agent control center UI (normal / fast / turbo).
+    /// nil when the file has no (or an unknown) `speed` field: older files stay valid
+    /// and speed resolution falls through to the default normal profile.
+    public var speed: SpeedProfile?
 
     public init(schema: String = AgentControlCenterState.schema, mode: AgentControlMode = .open,
                 allowOnce: Bool = false, session: String = "", windowID: Int? = nil, app: String = "",
-                lastAction: String = "", lastResult: String = "", lastRef: String = "", updatedAt: Int = 0) {
+                lastAction: String = "", lastResult: String = "", lastRef: String = "", updatedAt: Int = 0,
+                speed: SpeedProfile? = nil) {
         self.schema = schema
         self.mode = mode
         self.allowOnce = allowOnce
@@ -36,6 +41,7 @@ public struct AgentControlRecord: Equatable {
         self.lastResult = lastResult
         self.lastRef = lastRef
         self.updatedAt = updatedAt
+        self.speed = speed
     }
 
     public var object: [String: Any] {
@@ -51,6 +57,9 @@ public struct AgentControlRecord: Equatable {
             "updatedAt": updatedAt,
         ]
         if let windowID { result["windowId"] = windowID }
+        // Only written once the UI (or agent-control speed) selected a profile, so
+        // untouched files keep exactly their previous shape.
+        if let speed { result["speed"] = speed.rawValue }
         return result
     }
 
@@ -68,7 +77,8 @@ public struct AgentControlRecord: Equatable {
             lastAction: clip(object["lastAction"] as? String ?? "", 40),
             lastResult: clip(object["lastResult"] as? String ?? "", 80),
             lastRef: clip(object["lastRef"] as? String ?? "", 16),
-            updatedAt: object["updatedAt"] as? Int ?? 0
+            updatedAt: object["updatedAt"] as? Int ?? 0,
+            speed: SpeedProfile.parse(object["speed"] as? String)
         )
     }
 
@@ -116,6 +126,23 @@ public enum AgentControlCenterState {
         default:
             return nil
         }
+    }
+
+    /// Menu command prefix used by the control center for the speed switch.
+    public static let speedCommandPrefix = "speed-"
+
+    /// The profile a `speed-normal|speed-fast|speed-turbo` command selects, else nil.
+    public static func speedSelection(_ command: String) -> SpeedProfile? {
+        guard command.hasPrefix(speedCommandPrefix) else { return nil }
+        return SpeedProfile.parse(String(command.dropFirst(speedCommandPrefix.count)))
+    }
+
+    /// Store the UI speed selection without touching the control mode or allow-once flag.
+    public static func setSpeed(_ profile: SpeedProfile, in record: AgentControlRecord, now: Int) -> AgentControlRecord {
+        var next = record
+        next.speed = profile
+        next.updatedAt = now
+        return next
     }
 
     public static func admit(mutation: Bool, record: AgentControlRecord) -> AgentControlAdmission {

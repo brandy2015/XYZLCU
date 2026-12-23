@@ -12,6 +12,14 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate {
     private let windowLabel = NSMenuItem(title: "窗口 / Window: —", action: nil, keyEquivalent: "")
     private let actionLabel = NSMenuItem(title: "动作 / Action: —", action: nil, keyEquivalent: "")
     private let resultLabel = NSMenuItem(title: "结果 / Result: —", action: nil, keyEquivalent: "")
+    private let speedLabel = NSMenuItem(title: "速度 / Speed: —", action: nil, keyEquivalent: "")
+    /// Speed switch entries, one per profile; the active one carries a checkmark.
+    private var speedItems: [(profile: SpeedProfile, item: NSMenuItem)] = []
+    private static let speedTitles: [(SpeedProfile, String)] = [
+        (.normal, "常规 / Normal"),
+        (.fast, "快速 / Fast"),
+        (.turbo, "极速 / Turbo"),
+    ]
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -23,6 +31,16 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(windowLabel)
         menu.addItem(actionLabel)
         menu.addItem(resultLabel)
+        menu.addItem(.separator())
+        menu.addItem(speedLabel)
+        for (profile, title) in Self.speedTitles {
+            let entry = NSMenuItem(title: title, action: #selector(selectSpeed(_:)), keyEquivalent: "")
+            entry.target = self
+            entry.representedObject = profile.rawValue
+            entry.indentationLevel = 1
+            menu.addItem(entry)
+            speedItems.append((profile, entry))
+        }
         menu.addItem(.separator())
         menu.addItem(withTitle: "允许下一次 / Allow next", action: #selector(allow), keyEquivalent: "")
         menu.addItem(withTitle: "拒绝后续 / Deny", action: #selector(deny), keyEquivalent: "")
@@ -51,6 +69,57 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate {
     @objc private func takeover() { send("takeover") }
     @objc private func emergencyStop() { send("emergency-stop") }
     @objc private func resume() { send("resume") }
+
+    @objc private func selectSpeed(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let profile = SpeedProfile.parse(raw) else { return }
+        var delivered = false
+        if let core = locateCore() {
+            let task = Process()
+            task.executableURL = URL(fileURLWithPath: core)
+            task.arguments = ["agent-control", "speed", profile.rawValue]
+            do {
+                try task.run()
+                task.waitUntilExit()
+                // An older installed core does not know "agent-control speed".
+                delivered = task.terminationReason == .exit && task.terminationStatus == 0
+            } catch {
+                delivered = false
+            }
+        }
+        if !delivered { writeLocalSpeed(profile) }
+        refresh()
+    }
+
+    /// Direct write used when no core with `agent-control speed` is available.
+    /// Mirrors writeLocal: same file, same advisory lock, same atomic private write.
+    private func writeLocalSpeed(_ profile: SpeedProfile) {
+        let path = controlPath()
+        let directory = (path as NSString).deletingLastPathComponent
+        try? FileManager.default.createDirectory(atPath: directory,
+                                                 withIntermediateDirectories: true,
+                                                 attributes: [.posixPermissions: 0o700])
+        let lockFD = open(directory + "/agent-control.lock", O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
+        var locked = false
+        if lockFD >= 0 { locked = flock(lockFD, LOCK_EX) == 0 }
+        defer {
+            if lockFD >= 0 {
+                if locked { flock(lockFD, LOCK_UN) }
+                close(lockFD)
+            }
+        }
+        // Never rewrite an existing control file that cannot be read: that could clear a stop.
+        if FileManager.default.fileExists(atPath: path), readRecordIfValid() == nil { return }
+        let next = AgentControlCenterState.setSpeed(profile, in: readRecord(), now: Int(Date().timeIntervalSince1970))
+        guard let data = try? JSONSerialization.data(withJSONObject: next.object, options: [.sortedKeys]) else { return }
+        try? data.write(to: URL(fileURLWithPath: path), options: .atomic)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path)
+    }
+
+    private func readRecordIfValid() -> AgentControlRecord? {
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: controlPath())),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        return AgentControlRecord.parse(object)
+    }
 
     @objc private func showOnboarding() {
         if onboarding == nil {
@@ -118,6 +187,10 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate {
         windowLabel.title = "窗口 / Window: \(record.app.isEmpty ? "—" : record.app) \(record.windowID.map(String.init) ?? "")"
         actionLabel.title = "动作 / Action: \(record.lastAction.isEmpty ? "—" : record.lastAction) \(record.lastRef)"
         resultLabel.title = "结果 / Result: \(record.lastResult.isEmpty ? "—" : record.lastResult)"
+        let speed = record.speed ?? .normal
+        let speedTitle = Self.speedTitles.first { $0.0 == speed }?.1 ?? speed.rawValue
+        speedLabel.title = "速度 / Speed: \(speedTitle)"
+        for entry in speedItems { entry.item.state = entry.profile == speed ? .on : .off }
         statusItem?.button?.title = record.mode == .stopped ? "XYZLCU ■" : "XYZLCU"
         monitor.start(accessibilityGranted: AXIsProcessTrusted())
     }

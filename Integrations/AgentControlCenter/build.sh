@@ -35,6 +35,7 @@ PROOF=(
   "$ROOT/Sources/IdentityProof/CompactElementContract.swift"
   "$ROOT/Sources/IdentityProof/ActionPreviewPolicy.swift"
   "$ROOT/Sources/IdentityProof/EmergencyStopPolicy.swift"
+  "$ROOT/Sources/IdentityProof/SpeedProfile.swift"
   "$ROOT/Sources/IdentityProof/AgentControlCenterState.swift"
   "$ROOT/Sources/IdentityProof/AgentReadiness.swift"
 )

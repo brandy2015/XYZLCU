@@ -88,17 +88,65 @@ func rejectUnknownOptions(_ cmd: String) throws {
 func need(_ n: Int, _ usage: String) throws { if args.count < n { try fail("用法: xyzlcu \(usage)") } }
 func sleepMs(_ ms: Int) { if ms > 0 { usleep(useconds_t(ms * 1000)) } }
 /// 事件之间的间隔（毫秒），可用 --delay N 或环境变量 XYZLCU_DELAY 调整
-var stepDelay: Int = Int(ProcessInfo.processInfo.environment["XYZLCU_DELAY"] ?? "") ?? 2
-/// 每条命令重新读取配置，守护进程里不会把上一次的 --hold 留给下一次。
+/// 事件间隔：未显式指定时取当前速度档位的默认值（normal 为 2）。每条命令重新计算，守护进程不会残留上一次的值。
+var stepDelay: Int = 2
+var inheritedStepDelay: Int? = nil   // 守护进程收到的客户端 XYZLCU_DELAY（req["delay"]）
+var batchStepDelay: Int? = nil       // batch/run 外层的 --delay
+var batchSpeedProfile: SpeedProfile? = nil  // batch/run 外层的 --speed 档位
+/// 每条命令重新读取配置，守护进程里不会把上一次的 --hold / --speed 留给下一次。
 var clickHoldMs = 60, keyHoldMs = 30
-let hoverDelayMs = 75
-func configureHold(_ raw: String?) throws {
-    let envHold = Int(envv("XYZLCU_CLICK_HOLD") ?? "") ?? 60
-    clickHoldMs = min(60_000, max(0, envHold)); keyHoldMs = 30
-    if let raw = raw {
-        guard let n = Int(raw), (0...60_000).contains(n) else { try fail("--hold requires milliseconds from 0 to 60000") }
-        clickHoldMs = n; keyHoldMs = n
+var hoverDelayMs = 75
+var doubleClickGapMs = 40
+var activeSpeedProfile: SpeedProfile = .normal
+
+/// 当前命令之前的第一个位置参数（跳过前面的选项及其值），用于判断 replay。
+func speedCommandVerb(_ argv: [String]) -> String? {
+    let valued: Set<String> = ["--app", "--at", "--delay", "--hold", "--pid", "--speed", "--via", "--expect-front", "--timeout", "--window", "--window-title", "--out", "-o"]
+    let end = argv.firstIndex(of: "--") ?? argv.count
+    var i = 0
+    while i < end {
+        let a = argv[i]
+        if a.count > 1 && a.hasPrefix("-") && Double(a) == nil {
+            i += valued.contains(a) ? 2 : 1
+        } else { return a }
     }
+    return nil
+}
+
+/// 取出 --speed normal|fast|turbo；replay 的数字 --speed N 留给 replay 自己解析。
+func takeSpeedProfileOption(_ argv: [String]) throws -> SpeedProfile? {
+    guard let i = argumentOptionIndex("--speed"), i + 1 < args.count else { return nil }
+    let raw = args[i + 1]
+    switch SpeedProfile.disposition(of: raw, commandIsReplay: speedCommandVerb(argv) == "replay") {
+    case .profile(let p): args.removeSubrange(i...i+1); return p
+    case .replayMultiplier: return nil
+    case .invalid: try fail(SpeedProfile.invalidMessage(raw))
+    }
+}
+
+func configureTiming(_ argv: [String]) throws {
+    let cliProfile = try takeSpeedProfileOption(argv)
+    // The control-center speed switch is only consulted when nothing above selected a profile.
+    let uiProfile = (cliProfile == nil && batchSpeedProfile == nil) ? agentControlUISpeed() : nil
+    guard let profile = SpeedProfile.resolve(cli: cliProfile, inherited: batchSpeedProfile, env: envv("XYZLCU_SPEED"), ui: uiProfile) else {
+        try fail("XYZLCU_SPEED=\(envv("XYZLCU_SPEED") ?? ""): 速度档位只能是 \(SpeedProfile.names)")
+    }
+    activeSpeedProfile = profile
+    let holdRaw = option("--hold")
+    var explicitHold: Int? = nil
+    if let raw = holdRaw {
+        guard let n = Int(raw), (0...60_000).contains(n) else { try fail("--hold requires milliseconds from 0 to 60000") }
+        explicitHold = n
+    }
+    let envHold = Int(envv("XYZLCU_CLICK_HOLD") ?? "")
+    var explicitDelay: Int? = nil
+    if let d = option("--delay") { explicitDelay = Int(try dbl(d)) }
+    else if let d = batchStepDelay { explicitDelay = d }
+    else if let d = inheritedStepDelay { explicitDelay = d }
+    else if let d = Int(envv("XYZLCU_DELAY") ?? "") { explicitDelay = d }
+    let t = SpeedProfile.timing(profile: profile, explicitDelay: explicitDelay, explicitEnvHold: envHold, explicitHold: explicitHold)
+    stepDelay = t.stepDelayMs; clickHoldMs = t.clickHoldMs; keyHoldMs = t.keyHoldMs
+    hoverDelayMs = t.hoverDelayMs; doubleClickGapMs = t.doubleClickGapMs
 }
 let eventSource = CGEventSource(stateID: .hidSystemState)
 
@@ -171,7 +219,7 @@ func click(_ p: CGPoint, right: Bool, double: Bool) throws {
     let (down, up, btn): (CGEventType, CGEventType, CGMouseButton) = right ? (.rightMouseDown, .rightMouseUp, .right) : (.leftMouseDown, .leftMouseUp, .left)
     try mouse(.mouseMoved, p); sleepMs(max(stepDelay, hoverDelayMs))
     try mouse(down, p, btn, clicks: 1); sleepMs(clickHoldMs); try mouse(up, p, btn, clicks: 1)
-    if double { sleepMs(max(stepDelay, 40)); try mouse(down, p, btn, clicks: 2); sleepMs(clickHoldMs); try mouse(up, p, btn, clicks: 2) }
+    if double { sleepMs(max(stepDelay, doubleClickGapMs)); try mouse(down, p, btn, clicks: 2); sleepMs(clickHoldMs); try mouse(up, p, btn, clicks: 2) }
     showCursorHighlight(.click, from: highlightFrom, to: p, ripple: true,
                         button: CursorHighlightPolicy.button(right: right),
                         clicks: CursorHighlightPolicy.clickCount(double: double))
@@ -877,7 +925,7 @@ func windowTitle(of el: AXUIElement) -> String? {
 var envOverlay: [String: String] = [:]
 func envv(_ k: String) -> String? { daemonMode ? envOverlay[k] : ProcessInfo.processInfo.environment[k] }
 // 改这个列表时同时改 Sources/client/xyzlcu.c 里的 FORWARDED_ENV
-let forwardedEnv = ["XYZLCU_EVENTS_HEALTH", "XYZLCU_TAP_THRESHOLD_MS", "XYZLCU_TYPE_VIA", "XYZLCU_KEY_VIA", "XYZLCU_PROBE", "XYZLCU_PNG", "XYZLCU_PNG_LEVEL", "XYZLCU_BACKGROUND", "XYZLCU_CLICK_HOLD", "XYZLCU_BATCH_TIMEOUT_MS", "XYZLCU_COMMAND_TIMEOUT_MS", "XYZLCU_READ_ISOLATION_MS", "XYZLCU_CURSOR_HIGHLIGHT"]
+let forwardedEnv = ["XYZLCU_EVENTS_HEALTH", "XYZLCU_TAP_THRESHOLD_MS", "XYZLCU_TYPE_VIA", "XYZLCU_KEY_VIA", "XYZLCU_PROBE", "XYZLCU_PNG", "XYZLCU_PNG_LEVEL", "XYZLCU_BACKGROUND", "XYZLCU_CLICK_HOLD", "XYZLCU_BATCH_TIMEOUT_MS", "XYZLCU_COMMAND_TIMEOUT_MS", "XYZLCU_READ_ISOLATION_MS", "XYZLCU_CURSOR_HIGHLIGHT", "XYZLCU_SPEED"]
 
 struct TapInfo { let pid: pid_t; let process: String; let enabled: Bool; let listenOnly: Bool; let mask: UInt64; let avgMs: Double; let maxMs: Double }
 func eventTaps() -> [TapInfo] {
@@ -2777,7 +2825,7 @@ func pidMouse(_ t: BGTarget, _ g: CGPoint, right: Bool, double: Bool) throws {
     ev(.mouseMoved, 0); sleepMs(max(stepDelay, hoverDelayMs))
     try checkCommandDeadline()
     ev(down, 1); sleepMs(clickHoldMs); ev(up, 1)
-    if double { sleepMs(max(stepDelay, 40)); try checkCommandDeadline(); ev(down, 2); sleepMs(clickHoldMs); ev(up, 2) }
+    if double { sleepMs(max(stepDelay, doubleClickGapMs)); try checkCommandDeadline(); ev(down, 2); sleepMs(clickHoldMs); ev(up, 2) }
 }
 let pressableRoles: Set<String> = ["AXButton", "AXLink", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXMenuButton", "AXMenuItem", "AXTab",
                                    "AXDisclosureTriangle", "AXSwitch", "AXToggle", "AXIncrementor", "AXCell", "AXRow", "AXImage", "AXStaticText"]
@@ -3709,6 +3757,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
   AX 目标可用 --pid N 替代应用名；输入结果带 frontmostBefore / frontmostAfter
   输入安全: 无锁全局输入须 --allow-global 或 --app/--pid 已在前台；每次事件前复核，失败 lock 后须 unlock/重新 lock
   输入时序: --hold ms（点击默认 60，按键默认 30）；XYZLCU_CLICK_HOLD；移动后 hover 等待 75 ms
+  速度档位: --speed normal|fast|turbo（默认 normal，也可用 XYZLCU_SPEED）；fast: hover 15 / 点击 20 / 按键 10 ms，turbo: hover 5 / 点击 10 / 按键 5 ms，光标高亮移动动画同步加快；显式 --hold / --delay 优先；replay --speed N 仍是数字倍率
   截图大小: screenshot --max-side N（限制最长像素边）
   screenshot [path] [--scale 0.5] [--display N] [--format png|jpg|heic] [--quality 0.7] [--fast] [--cli]
              [--window "App" [--title 标题] | --window-id N] [--region x,y,w,h]   （N 来自 windows 的 id）      （--fast = jpg、质量 0.6、缩放 0.5，给智能体用最快）
@@ -3771,7 +3820,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
                              绑定当前或指定窗口，默认显示动态边框。
   mcp-config                 输出 MCP 客户端 JSON 配置，不修改任何配置文件
   doctor --mcp               检查 MCP 四层就绪：二进制与签名、stdio 握手、只读 focus_status、Codex 或插件注册。二进制或握手失败时退出码为 1；未注册或被停用只警告，退出码仍为 0
-  通用选项: --delay N  事件间隔毫秒（默认 2，也可用环境变量 XYZLCU_DELAY）
+  通用选项: --delay N  事件间隔毫秒（默认 2，也可用环境变量 XYZLCU_DELAY）；--speed normal|fast|turbo  速度档位（默认 normal，也可用 XYZLCU_SPEED）
   环境变量: XYZLCU_DAEMON=0 不用守护进程；=1 必须用守护进程
             XYZLCU_EVENTS_HEALTH=bad 模拟事件流卡住（测试备用路径）；XYZLCU_TAP_THRESHOLD_MS 卡住阈值（默认 1000）
             XYZLCU_PREWARM=1 守护进程启动时预开主屏截图流（默认关闭）；XYZLCU_PREWARM_SCALES 预开哪些缩放（默认 1,0.5）
@@ -3787,7 +3836,7 @@ let startedAt = Date()
 
 func commandVerb(_ argv: [String]) -> String? {
     var i = 0
-    while i < argv.count && ["--hold", "--delay"].contains(argv[i]) { i += 2 }
+    while i < argv.count && ["--hold", "--delay", "--speed"].contains(argv[i]) { i += 2 }
     return i < argv.count ? argv[i] : nil
 }
 // Full AX dumps emit lines during traversal. Hold this command's output until
@@ -3983,8 +4032,7 @@ commandTargetPid = nil; keyTargetPid = nil; explicitGlobalApp = nil; verifiedGlo
 allowGlobalInput = false; expectedFrontName = nil; commandHasLock = false
 try validateOptionValues(argv)
 if let i = argumentOptionIndex("--app") { explicitGlobalApp = args[i + 1] }
-try configureHold(option("--hold"))
-if let d = option("--delay") { stepDelay = Int(try dbl(d)) }
+try configureTiming(argv)
 guard !args.isEmpty else { return }
 let cmd = args.removeFirst()
 commandTargetPid = nil; keyTargetPid = nil
@@ -5307,6 +5355,13 @@ func parseScript(_ text: String) -> [[String]] {
 /// batch/run 的选项：--delay N、--continue-on-error，剩下的是脚本文件（batch）或脚本文本（run）
 func batchOptions(_ rest: [String]) throws -> (rest: [String], delay: Int?, coe: Bool) {
     var r = rest, d: Int? = nil, coe = false
+    batchSpeedProfile = nil
+    if let i = r.firstIndex(of: "--speed"), i < (r.firstIndex(of: "--") ?? r.endIndex) {
+        guard i + 1 < r.count, let p = SpeedProfile.parse(r[i + 1]) else {
+            throw XErr(msg: SpeedProfile.invalidMessage(i + 1 < r.count ? r[i + 1] : ""), code: 1, policyCode: "ARGUMENT_ERROR")
+        }
+        batchSpeedProfile = p; r.removeSubrange(i...i+1)
+    }
     if let i = r.firstIndex(of: "--continue-on-error") { coe = true; r.remove(at: i) }
     if let i = r.firstIndex(of: "--delay") {
         guard i + 1 < r.count, !r[i + 1].isEmpty, !r[i + 1].hasPrefix("--") else {
@@ -5336,9 +5391,9 @@ func runMain(_ top: [String], stdinText: () -> String, err: (String) -> Void) ->
     do {
         if top[0] == "batch" || top[0] == "run" {
             if namedAgentSession != nil { try refuseFocusScope("Named sessions require individual verified operations.") }
-            inBatch = true; defer { inBatch = false }
+            inBatch = true; defer { inBatch = false; batchStepDelay = nil; batchSpeedProfile = nil }
             let (rest, d, coe) = try batchOptions(Array(top.dropFirst()))
-            if let d = d { stepDelay = d }
+            batchStepDelay = d
             let text: String
             if top[0] == "run" { text = rest.joined(separator: " ") }
             else if let f = rest.first { guard let t = try? String(contentsOfFile: f, encoding: .utf8) else { try fail("读不到脚本: \(f)") }; text = t }
@@ -5588,8 +5643,9 @@ func handle(_ data: Data) -> (Data, Bool) {
         _ = FileManager.default.changeCurrentDirectoryPath(previousDirectory)
     }
     if let cwd = req["cwd"] as? String { FileManager.default.changeCurrentDirectoryPath(cwd) }
-    let saved = stepDelay
-    if let d = req["delay"] as? Int { stepDelay = d }
+    let savedInheritedDelay = inheritedStepDelay
+    inheritedStepDelay = req["delay"] as? Int
+    defer { inheritedStepDelay = savedInheritedDelay; batchStepDelay = nil; batchSpeedProfile = nil }
     envOverlay = req["env"] as? [String: String] ?? [:]
     let r: RunResult
     if commandVerb(argv).map(ReadIsolationPolicy.commands.contains) == true, let raw = envOverlay["XYZLCU_READ_ISOLATION_MS"] {
@@ -5597,7 +5653,7 @@ func handle(_ data: Data) -> (Data, Bool) {
     } else {
         r = runCaptured(argv, stdin: req["stdin"] as? String ?? "")
     }
-    stepDelay = saved
+    inheritedStepDelay = savedInheritedDelay
     if proto >= 2 { return (encodeFrame(r), false) }
     var resp: [String: Any] = ["code": Int(r.code), "out": r.out, "err": r.err]
     if let b = r.bin { resp["bin"] = b.base64EncodedString() }
@@ -5847,9 +5903,9 @@ func mcpTools() -> [[String: Any]] {
          ]], "annotations": ["readOnlyHint": false, "destructiveHint": true]],
         t("scroll_to", "Reveal a matching control using AX scrolling and bounded traversal.", ["role": s, "title": s, "contains": b, "window": s, "index": integer]),
         t("wait_text", "Poll AX text/value until substring appears, or disappears with gone.", ["text": s, "timeout": n, "gone": b], ["text"], readOnly: true),
-        t("click", "Click x,y. Locked coordinates are window-relative; AX/pid routes preserve pointer.", ["x": n, "y": n, "right": b, "double": b, "hold": n, "via": s], ["x", "y"]),
+        t("click", "Click x,y. Locked coordinates are window-relative; AX/pid routes preserve pointer.", ["x": n, "y": n, "right": b, "double": b, "hold": n, "via": s, "speed": s], ["x", "y"]),
         t("type_text", "Insert Unicode text. Background text fields prefer focused AX writes with readback.", ["text": s, "window": s, "via": s], ["text"]),
-        t("key", "Press combos, e.g. cmd+s. Background prefers AX menus then pid events.", ["keys": ["type": "array", "items": s], "via": s, "hold": n], ["keys"]),
+        t("key", "Press combos, e.g. cmd+s. Background prefers AX menus then pid events.", ["keys": ["type": "array", "items": s], "via": s, "hold": n, "speed": s], ["keys"]),
         t("activate", "Bring an app to the front.", ["app": s], ["app"]),
         t("batch", "Run command strings in sequence; returns each result. Stops on error by default.", ["steps": ["type": "array", "items": s], "continue_on_error": b], ["steps"]),
         t("xyzlcu", "Run CLI arguments. Use screenshot for images; serve/record/replay are unavailable.", ["args": ["type": "array", "items": s]], ["args"]),
@@ -6142,7 +6198,7 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
     if on("allow_foreground") { common.append("--allow-foreground") }
     if on("assert_no_contention") { common.append("--assert-no-contention") }
     if let v = str("expect_front") { common += ["--expect-front", v] }
-    for k in ["hold", "via"] { if let v = str(k) { common += ["--\(k)", v] } }
+    for k in ["hold", "via", "speed"] { if let v = str(k) { common += ["--\(k)", v] } }
     argv.insert(contentsOf: common, at: argv.firstIndex(of: "--") ?? argv.endIndex)
     let r = mcpRunSelf(argv)
     if name == "screenshot", r.code == 0 { return ["content": mcpImageContent(r), "isError": false] }

@@ -173,11 +173,66 @@ func agentAdmissionMessage(_ code: String) -> String {
     }
 }
 
+/// The speed profile selected in the XYZLCU Agent control center, read fresh for
+/// every command from the account-wide ~/.xyzlcu/agent-control.json so a change in
+/// the menu bar applies to the very next command, including inside the daemon.
+/// A missing, corrupt, or field-less record yields nil (callers fall back to normal).
+func agentControlUISpeed() -> SpeedProfile? {
+    if case .valid(let record) = loadAgentControlFile(globalAgentControlPath()) { return record.speed }
+    return nil
+}
+
+func agentControlStatusObject() -> [String: Any] {
+    var object = readAgentControlRecord().object
+    object["speed"] = (agentControlUISpeed() ?? .normal).rawValue
+    return object
+}
+
+/// `agent-control speed <normal|fast|turbo>` stores the UI speed switch in the
+/// account-wide control file (the one the menu-bar app reads and writes).
+func executeAgentControlSpeed(_ argv: [String]) throws {
+    guard argv.count == 2, let profile = SpeedProfile.parse(argv[1]) else {
+        try fail("agent-control speed requires one of \(SpeedProfile.names)")
+    }
+    let path = globalAgentControlPath()
+    let directory = (path as NSString).deletingLastPathComponent
+    try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true,
+                                            attributes: [.posixPermissions: 0o700])
+    let fd = open(directory + "/agent-control.lock", O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0o600)
+    guard fd >= 0 else {
+        throw XErr(msg: "Cannot open the agent control lock.", code: 6, policyCode: "AGENT_CONTROL_LOCK_UNAVAILABLE")
+    }
+    defer { _ = flock(fd, LOCK_UN); close(fd) }
+    while flock(fd, LOCK_EX) != 0 {
+        guard errno == EINTR else {
+            throw XErr(msg: "Cannot lock the agent control state.", code: 6, policyCode: "AGENT_CONTROL_LOCK_UNAVAILABLE")
+        }
+    }
+    var current: AgentControlRecord
+    switch loadAgentControlFile(path) {
+    case .missing: current = AgentControlRecord()
+    case .valid(let record): current = record
+    case .corrupt:
+        // Same rule as status updates: never rewrite an unreadable control file as open.
+        throw agentControlUnreadable(path)
+    }
+    let next = AgentControlCenterState.setSpeed(profile, in: current, now: Int(Date().timeIntervalSince1970))
+    let data = try JSONSerialization.data(withJSONObject: next.object, options: [.sortedKeys])
+    try publishPrivateRecord(data, to: path)
+    var object = next.object
+    object["speed"] = profile.rawValue
+    out(object)
+}
+
 func executeAgentControl(_ argv: [String]) throws {
     let command = argv.first ?? "status"
     if command == "status" {
         guard argv.count <= 1 else { try fail("agent-control status takes no extra arguments") }
-        out(readAgentControlRecord().object)
+        out(agentControlStatusObject())
+        return
+    }
+    if command == "speed" {
+        try executeAgentControlSpeed(argv)
         return
     }
     try withAgentControlLock {
@@ -186,7 +241,7 @@ func executeAgentControl(_ argv: [String]) throws {
         let current = readAgentControlRecord()
         guard argv.count == 1, let next = AgentControlCenterState.apply(command, to: current,
                                                                         now: Int(Date().timeIntervalSince1970)) else {
-            try fail("agent-control accepts status|allow|deny|takeover|stop|emergency-stop|resume|confirm-on")
+            try fail("agent-control accepts status|allow|deny|takeover|stop|emergency-stop|resume|confirm-on|speed normal|fast|turbo")
         }
         try writeAgentControlRecord(next)
         if command == "stop" || command == "emergency-stop" {
