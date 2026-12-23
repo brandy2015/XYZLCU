@@ -2621,6 +2621,8 @@ final class BGTarget {
     }()
 }
 var bgCaptureOnly = false
+/// 后台 AX 读写（type / ax / value）可以作用于别的桌面空间上的窗口：辅助功能不要求窗口在当前屏幕上
+var bgAllowOffscreenAX = false
 var bgCache: BGTarget? = nil
 // A command keeps the exact session it started with, even if another process
 // stops focus or replaces the lock while AX/SCK is resolving the window.
@@ -2660,9 +2662,14 @@ func cgBounds(_ w: [String: Any]) -> CGRect {
 }
 /// 应用里和 CGWindowID 对应的 AX 窗口：先用 _AXUIElementGetWindow，读不到再按位置 + 尺寸 + 标题比对
 func axWindowFor(_ axApp: AXUIElement, _ wid: CGWindowID, frame r: CGRect, title: String) -> AXUIElement? {
-    guard let wins = try? boundedLegacyAttribute(axApp, kAXWindowsAttribute, remaining: LegacyAXBudget.children,
-                                                 width: LegacyAXBudget.children, operation: "AX window resolution"),
-          (try? checkCommandDeadline()) != nil else { return nil }
+    var wins = (try? boundedLegacyAttribute(axApp, kAXWindowsAttribute, remaining: LegacyAXBudget.children,
+                                            width: LegacyAXBudget.children, operation: "AX window resolution")) ?? []
+    guard (try? checkCommandDeadline()) != nil else { return nil }
+    // 别的桌面空间上的窗口可能不在 AXWindows 里，但仍是应用的焦点 / 主窗口
+    for name in [kAXFocusedWindowAttribute, kAXMainWindowAttribute] {
+        if let w = axElement(attr(axApp, name)), !wins.contains(where: { CFEqual($0, w) }) { wins.append(w) }
+    }
+    if wins.isEmpty { return nil }
     var exact: [AXUIElement] = [], geometric: [AXUIElement] = [], seen = Set<AXUIElement>()
     var pid: pid_t = 0
     guard AXUIElementGetPid(axApp, &pid) == .success, pid > 0 else { return nil }
@@ -2687,7 +2694,22 @@ func axWindowFor(_ axApp: AXUIElement, _ wid: CGWindowID, frame r: CGRect, title
 func pickWindow(_ app: NSRunningApplication, title: String?, id: Int?) throws -> (CGWindowID, CGRect, String) {
     let options: CGWindowListOption = bgCaptureOnly ? [.optionAll, .excludeDesktopElements] : [.optionOnScreenOnly, .excludeDesktopElements]
     let list = (CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]]) ?? []
-    let candidates = id == nil ? rankedCaptureWindows(list, pid: Int(app.processIdentifier), title: title) : list
+    var candidates = id == nil ? rankedCaptureWindows(list, pid: Int(app.processIdentifier), title: title) : list
+    if id == nil, bgAllowOffscreenAX, candidates.isEmpty {
+        // 没有在当前屏幕上的窗口：退回到别的桌面空间上的窗口（最小化的稍后用 AXMinimized 排除）
+        candidates = list.filter { w in
+            (w[kCGWindowOwnerPID as String] as? Int) == Int(app.processIdentifier)
+                && (w[kCGWindowLayer as String] as? Int ?? 0) == 0
+                && (w[kCGWindowAlpha as String] as? Double ?? 1) > 0
+                && cgBounds(w).width >= 40 && cgBounds(w).height >= 40
+                && (title == nil || (w[kCGWindowName as String] as? String ?? "").localizedCaseInsensitiveContains(title!))
+        }.sorted { a, b in
+            let at = !(a[kCGWindowName as String] as? String ?? "").isEmpty, bt = !(b[kCGWindowName as String] as? String ?? "").isEmpty
+            if at != bt { return at }
+            let ar = cgBounds(a), br = cgBounds(b)
+            return ar.width * ar.height > br.width * br.height
+        }
+    }
     for w in candidates {
         let num = w[kCGWindowNumber as String] as? Int ?? 0
         if let id = id, num != id { continue }
@@ -2743,6 +2765,9 @@ func bgTarget(appHint: String? = nil, titleHint: String? = nil, windowIdHint: In
     guard let app = findApp(a) else { try fail("找不到应用: \(a)", code: 4) }
     let (wid, r, t) = try pickWindow(app, title: titleHint, id: windowIdHint)
     let t2 = BGTarget(pid: app.processIdentifier, app: app, appName: app.xName ?? a, windowId: wid, frame: r, title: t, locked: false)
+    if bgAllowOffscreenAX, let w = t2.axWin, (attr(w, kAXMinimizedAttribute) as? Bool) == true {
+        try fail("\(t2.appName) 的窗口「\(t)」已最小化到 Dock；先恢复窗口再用后台输入", code: 4)
+    }
     bgCache = t2; return t2
 }
 func frontPid() -> pid_t { drainRunLoop(); return NSWorkspace.shared.frontmostApplication?.processIdentifier ?? -1 }
@@ -3057,25 +3082,98 @@ func bgEnsureKeyWindow(_ t: BGTarget) throws {
     for _ in 0..<20 where !isMain() { sleepMs(10) }
     if !isMain() { try fail("锁定的窗口「\(t.title)」不是 \(t.appName) 的焦点窗口，设不过去；按键会进别的窗口，已拒绝", code: 4) }
 }
-func bgType(_ t: BGTarget, _ text: String, via: String) throws -> (String, [String: Any]) {
+/// 后台 type 最近一次实际写入的输入框位置（全局点坐标），给小键盘分身定位用
+var bgTypeAnchorFrame: CGRect? = nil
+func bgElementRect(_ el: AXUIElement) -> CGRect? {
+    guard let f = frame(el), let w = f["w"], let h = f["h"], w > 0, h > 0 else { return nil }
+    return CGRect(x: f["x"] ?? 0, y: f["y"] ?? 0, width: w, height: h)
+}
+func bgElementEditable(_ el: AXUIElement) -> Bool {
+    let role = str(el, kAXRoleAttribute)
+    let enabled = (attr(el, kAXEnabledAttribute) as? Bool) ?? true
+    return BackgroundTypeTargetPolicy.focusedIsEditable(role: role, enabled: enabled,
+        valueSettable: axSettable(el, kAXValueAttribute), selectedTextSettable: axSettable(el, kAXSelectedTextAttribute))
+}
+/// 在后台目标窗口里找可输入的文本框：AXTextArea / AXTextField / AXComboBox / AXSearchField（含网页里的可编辑区）
+func bgFindEditableText(_ t: BGTarget) throws -> (AXUIElement, String)? {
+    guard let win = t.axWin else { return nil }
+    var queue: [(AXUIElement, Int)] = [(win, 0)], head = 0, visited = 0
+    var seen = Set<AXUIElement>()
+    var els: [AXUIElement] = [], cands: [BackgroundTypeTargetPolicy.Candidate] = []
+    while head < queue.count, visited < BackgroundTypeTargetPolicy.maxVisitedNodes {
+        try checkCommandDeadline()
+        let (el, depth) = queue[head]; head += 1
+        guard seen.insert(el).inserted else { continue }
+        visited += 1
+        let role = str(el, kAXRoleAttribute) ?? ""
+        if BackgroundTypeTargetPolicy.isStandardTextRole(role), sameWindow(el, t) {
+            let r = bgElementRect(el) ?? .zero
+            let labelText = [kAXTitleAttribute, kAXDescriptionAttribute, "AXPlaceholderValue", "AXIdentifier"]
+                .compactMap { str(el, $0) }.joined(separator: " ")
+            els.append(el)
+            cands.append(.init(role: role, enabled: (attr(el, kAXEnabledAttribute) as? Bool) ?? true,
+                               focused: (attr(el, kAXFocusedAttribute) as? Bool) ?? false,
+                               settable: axSettable(el, kAXValueAttribute) || axSettable(el, kAXSelectedTextAttribute),
+                               width: Double(r.width), height: Double(r.height), label: labelText))
+            if els.count >= BackgroundTypeTargetPolicy.maxCandidates { break }
+        }
+        if depth < 60 { for c in children(el) { queue.append((c, depth + 1)) } }
+    }
+    guard let i = BackgroundTypeTargetPolicy.bestCandidate(cands) else { return nil }
+    return (els[i], "fallback-scan")
+}
+/// 后台 type 的输入框：--ref > --role/--title/--id > 应用焦点元素（必须可输入）> 窗口里自动找到的输入框
+func bgTypeTargetElement(_ t: BGTarget, role: String?, subrole: String?, title: String?, ref: String?, index: Int, contains: Bool) throws -> (AXUIElement, String) {
+    if ref != nil || role != nil || subrole != nil || title != nil {
+        let (el, _) = try inputTarget("pid:\(t.pid)", role: role, subrole: subrole, title: title, window: nil, index: index, contains: contains, ref: ref)
+        guard sameWindow(el, t) else { try fail("Text target is outside the locked window", code: 4) }
+        return (el, ref != nil ? "ref" : "selector")
+    }
+    let focused = axElement(attr(t.axApp, kAXFocusedUIElementAttribute))
+    if let f = focused, sameWindow(f, t), bgElementEditable(f) { return (f, "focused") }
+    // 焦点可能落在输入框里面的子元素上：向上找最近的文本框
+    if let f = focused, sameWindow(f, t) {
+        var cur = axElement(attr(f, kAXParentAttribute))
+        for _ in 0..<6 {
+            guard let c = cur else { break }
+            if bgElementEditable(c), BackgroundTypeTargetPolicy.isStandardTextRole(str(c, kAXRoleAttribute)) { return (c, "focused-ancestor") }
+            cur = axElement(attr(c, kAXParentAttribute))
+        }
+    }
+    if let (el, how) = try bgFindEditableText(t) { return (el, how) }
+    let roleName = focused.flatMap { str($0, kAXRoleAttribute) } ?? "无"
+    try fail("没有焦点输入框（当前焦点元素：\(roleName)），窗口里也没找到可输入的文本框；用 --role/--title 或 --ref 指定输入框", code: 4)
+}
+func bgType(_ t: BGTarget, _ text0: String, via: String, role: String? = nil, subrole: String? = nil, title: String? = nil,
+            ref: String? = nil, index: Int = 1, contains: Bool = false,
+            mode: BackgroundTypeTargetPolicy.Mode = .insert) throws -> (String, [String: Any]) {
     guard ["auto", "ax", "pid", "paste", "events", "hid"].contains(via) else { try fail("后台模式下 --via 只能是 auto、ax、pid、paste、events、hid") }
     // Refuse forbidden routes before changing AX focus or reading the pasteboard.
     if via == "events" || via == "hid" { try guardGlobalInput(targetPid: t.pid) }
     if via == "paste" && inputPolicy.strict && !inputPolicy.permitsGlobal { try refuseGlobal("Shared pasteboard requires --allow-global in locked mode") }
     try bgEnsureKeyWindow(t)
-    let (el, _) = try inputTarget("pid:\(t.pid)", role: nil, subrole: nil, title: nil, window: nil, index: 1)
-    guard sameWindow(el, t) else { try fail("Text target is outside the locked window", code: 4) }
-    var info: [String: Any] = ["element": describe(el)]
+    let (el, targetSource) = try bgTypeTargetElement(t, role: role, subrole: subrole, title: title, ref: ref, index: index, contains: contains)
+    bgTypeAnchorFrame = bgElementRect(el)
+    var info: [String: Any] = ["element": describe(el), "targetSource": targetSource, "mode": mode.rawValue]
+    if let r = bgTypeAnchorFrame { info["elementFrame"] = ["x": Int(r.minX), "y": Int(r.minY), "w": Int(r.width), "h": Int(r.height)] }
+    var replaceAll = mode == .replace
     if via == "events" || via == "hid" {
         let before = axStringValue(el)
-        keyTargetPid = nil; try typeText(text)
-        let verified = waitValueChange(el, from: before, contains: text, ms: 600) == true
+        keyTargetPid = nil; try typeText(text0)
+        let verified = waitValueChange(el, from: before, contains: text0, ms: 600) == true
         info["verified"] = verified
         if !verified { info["reason"] = "HID was explicitly permitted but no matching AX text change was observed" }
         return ("events-hid", info)
     }
-    let result = try writeText("pid:\(t.pid)", el, text, replaceAll: false, via: via)
+    // --append：整体写成「原内容 + 新文字」，不依赖光标位置（应用聚焦时可能把光标放到开头）
+    var text = text0
+    if mode == .append, let v = axStringValue(el) {
+        text = v + text0; replaceAll = true
+        info["mode"] = "append"
+    }
+    let result = try writeText("pid:\(t.pid)", el, text, replaceAll: replaceAll, via: via)
     info.merge(result) { _, b in b }
+    if let v = axStringValue(el) { info["valueAfter"] = String(v.prefix(500)) }
     return (result["route"] as? String ?? "pid-keys", info)
 }
 
@@ -3816,6 +3914,8 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
              [--diff]  只返回和上一次 --diff 截图相比变了的区域（没变就不出图；需要守护进程）
   click x y [--right] [--double] | move x y | drag x1 y1 x2 y2 | scroll dx dy
   type "文字" [--app "App"] [--window 标题] [--via auto|ax|events|pid|paste]   （输出 JSON，path = 实际走的路）
+       后台：type --background --pid PID "文字" [--role AXTextArea] [--title 标题] [--contains] [--index N] [--ref N] [--append | --replace]
+       （没指定输入框时先用应用焦点输入框；焦点不是可输入元素时自动找窗口里的 AXTextArea/AXTextField/AXComboBox/AXSearchField。默认在光标处插入，--append 追加到末尾，--replace 整体替换）
   key cmd+shift+4 [--app "App"] [--via auto|events|menu|pid]    （auto：事件流卡住时改按对应菜单项 / 直接投递给进程）
   insert "App" "文字" | settext "App" [--role R] [--title T|--id I] [--window 窗口] "文字" | value "App" [...]
                         （辅助功能直接写值，不经过键盘事件；--via paste = 剪贴板 + 菜单「粘贴」，会恢复剪贴板）
@@ -4114,6 +4214,8 @@ bgMode = bgFlag || envv("XYZLCU_BACKGROUND") == "1" || (!noLock && heldLock != n
 inputPolicy = InputPolicy(background: bgMode, unsafeLock: !noLock && (heldLock?.unsafe ?? false),
                           allowGlobal: allowGlobalInput, allowForeground: allowForeground)
 bgCaptureOnly = false
+bgAllowOffscreenAX = bgMode && ["type", "ax", "value"].contains(cmd)
+if bgAllowOffscreenAX { bgCaptureOnly = true }
 assertNoContention = flag("--assert-no-contention")
 let actionCommands: Set<String> = ["click", "click-el", "move", "drag", "scroll", "type", "key", "set-text", "settext", "insert", "menu", "press", "select", "file-panel", "scroll-to", "activate", "open", "hide", "movewin", "replay", "request", "__ax-press"]
 if let expected = commandFocusLock, actionCommands.contains(cmd), !statusRequest {
@@ -4625,11 +4727,23 @@ case "type", "key":
     if bgMode {
         let via = (option("--via") ?? envv(cmd == "type" ? "XYZLCU_TYPE_VIA" : "XYZLCU_KEY_VIA") ?? "auto").lowercased()
         let t = try bgTarget(appHint: appOpt, titleHint: option("--window-title") ?? option("--window"))
-        try rejectUnknownOptions(cmd)
-        try need(1, cmd == "type" ? "type \"文字\" [--via auto|ax|pid|paste]" : "key cmd+a [--via auto|pid|menu]")
+        var typeRole: String? = nil, typeSubrole: String? = nil, typeTitle: String? = nil, typeRef: String? = nil
+        var typeIndex = 1, typeContains = false
+        var typeMode = BackgroundTypeTargetPolicy.Mode.insert
         if cmd == "type" {
-            let (route, info) = try bgType(t, args.joined(separator: " "), via: via)
-            KeyboardHighlight.notifyType(args.joined(separator: " "), pid: t.pid)
+            typeRole = option("--role"); typeSubrole = option("--subrole"); typeTitle = option("--title") ?? option("--id")
+            typeRef = option("--ref")
+            typeIndex = try legacyAXPositiveInt(option("--index") ?? "1", maximum: LegacyAXBudget.findNodes)
+            typeContains = flag("--contains")
+            typeMode = BackgroundTypeTargetPolicy.mode(append: flag("--append"), replace: flag("--replace"))
+        }
+        try rejectUnknownOptions(cmd)
+        try need(1, cmd == "type" ? "type \"文字\" [--via auto|ax|pid|paste] [--role R] [--title T] [--ref N] [--append | --replace]" : "key cmd+a [--via auto|pid|menu]")
+        if cmd == "type" {
+            bgTypeAnchorFrame = nil
+            let (route, info) = try bgType(t, args.joined(separator: " "), via: via, role: typeRole, subrole: typeSubrole, title: typeTitle,
+                                           ref: typeRef, index: typeIndex, contains: typeContains, mode: typeMode)
+            KeyboardHighlight.notifyType(args.joined(separator: " "), pid: t.pid, windowFrame: t.frame, anchorFrame: bgTypeAnchorFrame)
             bgOut(t, route, info)
         } else {
             if via == "events" || via == "hid" {
