@@ -44,3 +44,36 @@ final class AgentControlCenterStateTests: XCTestCase {
         XCTAssertEqual(parsed?.lastRef, "#3")
     }
 }
+
+extension AgentControlCenterStateTests {
+    func testSpeedFieldAbsentDefaultsToNormalAndKeepsOldShape() throws {
+        let legacy: [String: Any] = ["schema": AgentControlCenterState.schema, "mode": "open"]
+        let record = try XCTUnwrap(AgentControlRecord.parse(legacy))
+        XCTAssertNil(record.speed)
+        XCTAssertEqual(record.speed ?? .normal, .normal)
+        XCTAssertNil(record.object["speed"], "untouched records do not gain a speed key")
+        let unknown = try XCTUnwrap(AgentControlRecord.parse(["schema": AgentControlCenterState.schema, "mode": "open", "speed": "warp"]))
+        XCTAssertNil(unknown.speed)
+        let wrongType = try XCTUnwrap(AgentControlRecord.parse(["schema": AgentControlCenterState.schema, "mode": "open", "speed": 2]))
+        XCTAssertNil(wrongType.speed)
+    }
+
+    func testSpeedSelectionRoundTripsAndSurvivesControlCommands() throws {
+        for profile in SpeedProfile.allCases {
+            let command = AgentControlCenterState.speedCommandPrefix + profile.rawValue
+            XCTAssertEqual(AgentControlCenterState.speedSelection(command), profile)
+        }
+        XCTAssertNil(AgentControlCenterState.speedSelection("speed-warp"))
+        XCTAssertNil(AgentControlCenterState.speedSelection("resume"))
+        let stopped = try XCTUnwrap(AgentControlCenterState.apply("emergency-stop", to: AgentControlRecord(), now: 1))
+        let fast = AgentControlCenterState.setSpeed(.fast, in: stopped, now: 2)
+        XCTAssertEqual(fast.mode, .stopped, "changing speed never changes the control mode")
+        XCTAssertEqual(fast.speed, .fast)
+        XCTAssertEqual(fast.object["speed"] as? String, "fast")
+        let parsed = try XCTUnwrap(AgentControlRecord.parse(fast.object))
+        XCTAssertEqual(parsed, fast)
+        let resumed = try XCTUnwrap(AgentControlCenterState.apply("resume", to: fast, now: 3))
+        XCTAssertEqual(resumed.speed, .fast, "control commands preserve the UI speed")
+        XCTAssertEqual(AgentControlCenterState.consumeAllow(fast).speed, .fast)
+    }
+}

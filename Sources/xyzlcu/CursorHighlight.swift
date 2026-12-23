@@ -225,6 +225,7 @@ private struct CursorMarkState {
     var ripple: Bool
     var button: CursorHighlightPolicy.Button
     var clicks: Int
+    var speed: SpeedProfile
 }
 
 private func cursorMarkDirectory() -> String { NSHomeDirectory() + "/.xyzlcu" }
@@ -240,10 +241,12 @@ private func readCursorMarkState() -> CursorMarkState? {
     // Fields 9 and 10 (button, clicks) were added later; older writers default to left single.
     let button = CursorHighlightPolicy.parseButton(f.count > 8 ? String(f[8]) : nil)
     let clicks = CursorHighlightPolicy.parseClicks(f.count > 9 ? String(f[9]) : nil)
+    // Field 11 (speed profile) was added later; older writers default to normal.
+    let speed = SpeedProfile.parseStateField(f.count > 10 ? String(f[10]) : nil)
     return CursorMarkState(seq: seq, kind: kind, follow: f[2] == "1",
                            from: CGPoint(x: fx, y: fy), to: CGPoint(x: tx, y: ty),
                            ripple: f[7].trimmingCharacters(in: .whitespacesAndNewlines) == "1",
-                           button: button, clicks: clicks)
+                           button: button, clicks: clicks, speed: speed)
 }
 
 private func liveCursorQuartz() -> CGPoint {
@@ -316,7 +319,7 @@ func runCursorMarkHelper() -> Int32 {
             position = liveCursorQuartz()
             arrivedAt = nil
         } else {
-            let duration = CursorHighlightPolicy.travelDuration(fromX: segmentFrom.x, fromY: segmentFrom.y, toX: state.to.x, toY: state.to.y)
+            let duration = CursorHighlightPolicy.travelDuration(fromX: segmentFrom.x, fromY: segmentFrom.y, toX: state.to.x, toY: state.to.y, profile: state.speed)
             let t = duration <= 0 ? 1 : (now - segmentStart) / duration
             let p = CursorHighlightPolicy.interpolate(fromX: segmentFrom.x, fromY: segmentFrom.y, toX: state.to.x, toY: state.to.y, progress: t)
             position = CGPoint(x: p.x, y: p.y)
@@ -391,7 +394,7 @@ func showCursorHighlight(_ kind: CursorHighlightPolicy.Kind, from: CGPoint, to: 
     try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     cursorMarkSeq += 1
     let n = min(2, max(1, clicks))
-    let line = "\(cursorMarkSeq) \(kind.rawValue) \(follow ? 1 : 0) \(Double(from.x)) \(Double(from.y)) \(Double(to.x)) \(Double(to.y)) \(ripple ? 1 : 0) \(button.rawValue) \(n)\n"
+    let line = "\(cursorMarkSeq) \(kind.rawValue) \(follow ? 1 : 0) \(Double(from.x)) \(Double(from.y)) \(Double(to.x)) \(Double(to.y)) \(ripple ? 1 : 0) \(button.rawValue) \(n) \(activeSpeedProfile.rawValue)\n"
     let tmp = cursorMarkStatePath() + ".tmp\(getpid())"
     guard (try? line.write(toFile: tmp, atomically: false, encoding: .utf8)) != nil else { return }
     chmod(tmp, 0o600)

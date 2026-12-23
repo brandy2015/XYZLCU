@@ -22,7 +22,7 @@
 #define REPLY_MAX (128U * 1024U * 1024U)
 // 和 main.swift 里的 forwardedEnv 保持一致
 static const char *FORWARDED_ENV[] = {"XYZLCU_EVENTS_HEALTH", "XYZLCU_TAP_THRESHOLD_MS", "XYZLCU_TYPE_VIA", "XYZLCU_KEY_VIA",
-                                      "XYZLCU_PROBE", "XYZLCU_PNG", "XYZLCU_PNG_LEVEL", "XYZLCU_BACKGROUND", "XYZLCU_CLICK_HOLD", "XYZLCU_BATCH_TIMEOUT_MS", "XYZLCU_COMMAND_TIMEOUT_MS", "XYZLCU_READ_ISOLATION_MS", "XYZLCU_CURSOR_HIGHLIGHT", NULL};
+                                      "XYZLCU_PROBE", "XYZLCU_PNG", "XYZLCU_PNG_LEVEL", "XYZLCU_BACKGROUND", "XYZLCU_CLICK_HOLD", "XYZLCU_BATCH_TIMEOUT_MS", "XYZLCU_COMMAND_TIMEOUT_MS", "XYZLCU_READ_ISOLATION_MS", "XYZLCU_CURSOR_HIGHLIGHT", "XYZLCU_SPEED", NULL};
 
 static char **g_argv;
 
@@ -191,7 +191,7 @@ int main(int argc, char **argv) {
         return 0;
     }
     int verb_index = 1;
-    while (verb_index < argc && (!strcmp(argv[verb_index], "--hold") || !strcmp(argv[verb_index], "--delay"))) verb_index += 2;
+    while (verb_index < argc && (!strcmp(argv[verb_index], "--hold") || !strcmp(argv[verb_index], "--delay") || !strcmp(argv[verb_index], "--speed"))) verb_index += 2;
     const char *verb = verb_index < argc ? argv[verb_index] : "";
     const int isolate = getenv("XYZLCU_READ_ISOLATION_MS") != NULL &&
         (!strcmp(verb, "wait-text") || !strcmp(verb, "find") || !strcmp(verb, "value") || !strcmp(verb, "wait"));

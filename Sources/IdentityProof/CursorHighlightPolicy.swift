@@ -75,9 +75,19 @@ public enum CursorHighlightPolicy {
 
     /// Travel time grows mildly with distance but stays short.
     public static func travelDuration(fromX: Double, fromY: Double, toX: Double, toY: Double) -> Double {
+        travelDuration(fromX: fromX, fromY: fromY, toX: toX, toY: toY, profile: .normal)
+    }
+
+    /// Travel time for a speed profile: the normal duration scaled by the
+    /// profile and clamped to the profile's bounds (fast 0.08...0.22 s, turbo 0.05...0.12 s).
+    public static func travelDuration(fromX: Double, fromY: Double, toX: Double, toY: Double,
+                                      profile: SpeedProfile) -> Double {
         let d = hypot(toX - fromX, toY - fromY)
         if d < 2 { return 0 }
-        return min(0.6, max(0.18, travelSeconds * (0.6 + d / 900)))
+        let base = min(0.6, max(0.18, travelSeconds * (0.6 + d / 900)))
+        if profile == .normal { return base }
+        let bounds = profile.highlightTravelBounds
+        return min(bounds.max, max(bounds.min, base * profile.highlightTravelScale))
     }
 
     public static func parseKind(_ raw: String) -> Kind? { Kind(rawValue: raw) }
