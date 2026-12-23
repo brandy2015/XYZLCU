@@ -167,10 +167,14 @@ func mouse(_ type: CGEventType, _ p: CGPoint, _ btn: CGMouseButton = .left, clic
     try post(e, checkDeadline: !release)
 }
 func click(_ p: CGPoint, right: Bool, double: Bool) throws {
+    let highlightFrom = cursorPos()
     let (down, up, btn): (CGEventType, CGEventType, CGMouseButton) = right ? (.rightMouseDown, .rightMouseUp, .right) : (.leftMouseDown, .leftMouseUp, .left)
     try mouse(.mouseMoved, p); sleepMs(max(stepDelay, hoverDelayMs))
     try mouse(down, p, btn, clicks: 1); sleepMs(clickHoldMs); try mouse(up, p, btn, clicks: 1)
     if double { sleepMs(max(stepDelay, 40)); try mouse(down, p, btn, clicks: 2); sleepMs(clickHoldMs); try mouse(up, p, btn, clicks: 2) }
+    showCursorHighlight(.click, from: highlightFrom, to: p, ripple: true,
+                        button: CursorHighlightPolicy.button(right: right),
+                        clicks: CursorHighlightPolicy.clickCount(double: double))
 }
 
 // MARK: - 键盘
@@ -873,7 +877,7 @@ func windowTitle(of el: AXUIElement) -> String? {
 var envOverlay: [String: String] = [:]
 func envv(_ k: String) -> String? { daemonMode ? envOverlay[k] : ProcessInfo.processInfo.environment[k] }
 // 改这个列表时同时改 Sources/client/xyzlcu.c 里的 FORWARDED_ENV
-let forwardedEnv = ["XYZLCU_EVENTS_HEALTH", "XYZLCU_TAP_THRESHOLD_MS", "XYZLCU_TYPE_VIA", "XYZLCU_KEY_VIA", "XYZLCU_PROBE", "XYZLCU_PNG", "XYZLCU_PNG_LEVEL", "XYZLCU_BACKGROUND", "XYZLCU_CLICK_HOLD", "XYZLCU_BATCH_TIMEOUT_MS", "XYZLCU_COMMAND_TIMEOUT_MS", "XYZLCU_READ_ISOLATION_MS"]
+let forwardedEnv = ["XYZLCU_EVENTS_HEALTH", "XYZLCU_TAP_THRESHOLD_MS", "XYZLCU_TYPE_VIA", "XYZLCU_KEY_VIA", "XYZLCU_PROBE", "XYZLCU_PNG", "XYZLCU_PNG_LEVEL", "XYZLCU_BACKGROUND", "XYZLCU_CLICK_HOLD", "XYZLCU_BATCH_TIMEOUT_MS", "XYZLCU_COMMAND_TIMEOUT_MS", "XYZLCU_READ_ISOLATION_MS", "XYZLCU_CURSOR_HIGHLIGHT"]
 
 struct TapInfo { let pid: pid_t; let process: String; let enabled: Bool; let listenOnly: Bool; let mask: UInt64; let avgMs: Double; let maxMs: Double }
 func eventTaps() -> [TapInfo] {
@@ -4331,8 +4335,10 @@ case "move":
     var p = CGPoint(x: try dbl(args[0]), y: try dbl(args[1]))
     if let t = bgT { p = try bgGlobal(t, p.x, p.y); try bgForeground(t) }
     try guardGlobalInput(targetPid: bgT?.pid)
+    let highlightFrom = cursorPos()
     CGWarpMouseCursorPosition(p); CGAssociateMouseAndMouseCursorPosition(1)
     try mouse(.mouseMoved, p)
+    showCursorHighlight(.move, from: highlightFrom, to: p)
     if let t = bgT { bgOut(t, "events-hid-foreground") } else { emit("ok") }
 case "drag":
     try guardUnlocked()
@@ -4344,6 +4350,9 @@ case "drag":
     if let t = bgT { a = try bgGlobal(t, a.x, a.y); b = try bgGlobal(t, b.x, b.y); try bgForeground(t) }
     try guardGlobalInput(targetPid: bgT?.pid)
     let dd = max(stepDelay, 8)  // 拖拽需要一点时间让应用识别
+    let highlightFrom = cursorPos()
+    showCursorHighlight(.drag, from: highlightFrom, to: a, follow: true)
+    defer { showCursorHighlight(.drag, from: cursorPos(), to: cursorPos()) }
     try mouse(.mouseMoved, a); sleepMs(dd); try mouse(.leftMouseDown, a); sleepMs(dd)
     var last = a
     do {
@@ -6241,6 +6250,9 @@ if top.first == "__focus-border" {
 }
 if top.first == "__target-mark" {
     exit(runTargetMarkHelper(Array(top.dropFirst())))
+}
+if top.first == "__cursor-mark" {
+    exit(runCursorMarkHelper())
 }
 if top.first == "serve" {
     let rest = Array(top.dropFirst())
