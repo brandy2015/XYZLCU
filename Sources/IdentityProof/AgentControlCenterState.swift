@@ -22,7 +22,7 @@ public struct AgentControlRecord: Equatable {
     public var lastResult: String
     public var lastRef: String
     public var updatedAt: Int
-    /// Speed profile chosen in the Agent control center UI (normal / fast / turbo).
+    /// Speed profile chosen in the Agent control center UI (normal / fast / turbo / instant).
     /// nil when the file has no (or an unknown) `speed` field: older files stay valid
     /// and speed resolution falls through to the default normal profile.
     public var speed: SpeedProfile?
@@ -131,7 +131,7 @@ public enum AgentControlCenterState {
     /// Menu command prefix used by the control center for the speed switch.
     public static let speedCommandPrefix = "speed-"
 
-    /// The profile a `speed-normal|speed-fast|speed-turbo` command selects, else nil.
+    /// The profile a `speed-normal|speed-fast|speed-turbo|speed-instant` command selects, else nil.
     public static func speedSelection(_ command: String) -> SpeedProfile? {
         guard command.hasPrefix(speedCommandPrefix) else { return nil }
         return SpeedProfile.parse(String(command.dropFirst(speedCommandPrefix.count)))

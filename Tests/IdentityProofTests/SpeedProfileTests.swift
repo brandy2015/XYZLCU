@@ -6,6 +6,8 @@ final class SpeedProfileTests: XCTestCase {
         XCTAssertEqual(SpeedProfile.parse("normal"), .normal)
         XCTAssertEqual(SpeedProfile.parse("fast"), .fast)
         XCTAssertEqual(SpeedProfile.parse(" TURBO\n"), .turbo)
+        XCTAssertEqual(SpeedProfile.parse(" Instant "), .instant)
+        XCTAssertEqual(SpeedProfile.allCases, [.normal, .fast, .turbo, .instant])
         XCTAssertNil(SpeedProfile.parse("2"))
         XCTAssertNil(SpeedProfile.parse("quick"))
         XCTAssertNil(SpeedProfile.parse(nil))
@@ -21,7 +23,8 @@ final class SpeedProfileTests: XCTestCase {
         XCTAssertEqual(SpeedProfile.disposition(of: "0.5", commandIsReplay: true), .replayMultiplier)
         XCTAssertEqual(SpeedProfile.disposition(of: "2", commandIsReplay: false), .invalid)
         XCTAssertEqual(SpeedProfile.disposition(of: "quick", commandIsReplay: true), .invalid)
-        for n in ["normal", "fast", "turbo"] { XCTAssertTrue(SpeedProfile.invalidMessage("quick").contains(n)) }
+        XCTAssertEqual(SpeedProfile.disposition(of: "instant", commandIsReplay: false), .profile(.instant))
+        for n in ["normal", "fast", "turbo", "instant"] { XCTAssertTrue(SpeedProfile.invalidMessage("quick").contains(n)) }
     }
 
     func testTimingValuesPerProfile() {
@@ -34,6 +37,41 @@ final class SpeedProfileTests: XCTestCase {
         XCTAssertEqual(SpeedProfile.normal.highlightTravelScale, 1.0)
         XCTAssertEqual(SpeedProfile.fast.highlightTravelScale, 0.4, accuracy: 0.0001)
         XCTAssertEqual(SpeedProfile.turbo.highlightTravelScale, 0.25, accuracy: 0.0001)
+        let i = SpeedProfile.timing(profile: .instant, explicitDelay: nil, explicitEnvHold: nil, explicitHold: nil)
+        XCTAssertEqual([i.hoverDelayMs, i.clickHoldMs, i.keyHoldMs, i.doubleClickGapMs, i.stepDelayMs], [0, 2, 2, 8, 0])
+        XCTAssertEqual(SpeedProfile.instant.highlightTravelScale, 0.1, accuracy: 0.0001)
+        // Each faster tier is never slower than the one before it.
+        let order: [SpeedProfile] = [.normal, .fast, .turbo, .instant]
+        for (a, b) in zip(order, order.dropFirst()) {
+            XCTAssertGreaterThanOrEqual(a.hoverDelayMs, b.hoverDelayMs)
+            XCTAssertGreaterThanOrEqual(a.clickHoldMs, b.clickHoldMs)
+            XCTAssertGreaterThanOrEqual(a.keyHoldMs, b.keyHoldMs)
+            XCTAssertGreaterThanOrEqual(a.doubleClickGapMs, b.doubleClickGapMs)
+            XCTAssertGreaterThanOrEqual(a.stepDelayMs, b.stepDelayMs)
+            XCTAssertGreaterThanOrEqual(a.dragStepDelayMs, b.dragStepDelayMs)
+        }
+    }
+
+    func testDragStepDelayPerProfileKeepsNormalAtEight() {
+        XCTAssertEqual([SpeedProfile.normal, .fast, .turbo, .instant].map(\.dragStepDelayMs), [8, 5, 3, 1])
+        // Default step delay of each profile: identical to the old max(stepDelay, 8) for normal.
+        for p in SpeedProfile.allCases {
+            XCTAssertEqual(SpeedProfile.dragStepDelay(profile: p, stepDelay: p.stepDelayMs), p.dragStepDelayMs, p.rawValue)
+        }
+        XCTAssertEqual(SpeedProfile.dragStepDelay(profile: .normal, stepDelay: 2), 8)
+        // An explicit larger --delay still wins; a smaller one never drops below the profile floor.
+        XCTAssertEqual(SpeedProfile.dragStepDelay(profile: .normal, stepDelay: 20), 20)
+        XCTAssertEqual(SpeedProfile.dragStepDelay(profile: .normal, stepDelay: 0), 8)
+        XCTAssertEqual(SpeedProfile.dragStepDelay(profile: .instant, stepDelay: 4), 4)
+        XCTAssertEqual(SpeedProfile.dragStepDelay(profile: .turbo, stepDelay: 1), 3)
+    }
+
+    func testExplicitOverridesWinOverInstantProfile() {
+        let d = SpeedProfile.timing(profile: .instant, explicitDelay: 3, explicitEnvHold: nil, explicitHold: 9)
+        XCTAssertEqual(d.stepDelayMs, 3)
+        XCTAssertEqual(d.clickHoldMs, 9)
+        XCTAssertEqual(d.keyHoldMs, 9)
+        XCTAssertEqual(d.hoverDelayMs, 0)
     }
 
     func testExplicitOverridesWinOverProfile() {
@@ -69,14 +107,20 @@ final class SpeedProfileTests: XCTestCase {
             let ns = P.travelDuration(fromX: 0, fromY: 0, toX: dx, toY: 0, profile: .normal)
             let f = P.travelDuration(fromX: 0, fromY: 0, toX: dx, toY: 0, profile: .fast)
             let t = P.travelDuration(fromX: 0, fromY: 0, toX: dx, toY: 0, profile: .turbo)
+            let i = P.travelDuration(fromX: 0, fromY: 0, toX: dx, toY: 0, profile: .instant)
             XCTAssertEqual(n, ns, label)
             XCTAssertTrue((0.18...0.60).contains(n), "\(label) normal \(n)")
             XCTAssertTrue((0.08...0.22).contains(f), "\(label) fast \(f)")
             XCTAssertTrue((0.05...0.12).contains(t), "\(label) turbo \(t)")
+            XCTAssertTrue((0.02...0.05).contains(i), "\(label) instant \(i)")
+            XCTAssertLessThan(i, t, label)
             XCTAssertLessThan(t, f, label); XCTAssertLessThan(f, n, label)
         }
         XCTAssertEqual(P.travelDuration(fromX: 0, fromY: 0, toX: 5000, toY: 0, profile: .fast), 0.22, accuracy: 1e-9)
         XCTAssertEqual(P.travelDuration(fromX: 0, fromY: 0, toX: 5000, toY: 0, profile: .turbo), 0.12, accuracy: 1e-9)
+        XCTAssertEqual(P.travelDuration(fromX: 0, fromY: 0, toX: 5000, toY: 0, profile: .instant), 0.05, accuracy: 1e-9)
+        XCTAssertEqual(P.travelDuration(fromX: 0, fromY: 0, toX: 10, toY: 0, profile: .instant), 0.02, accuracy: 1e-9)
+        XCTAssertEqual(P.travelDuration(fromX: 5, fromY: 5, toX: 5, toY: 5, profile: .instant), 0)
     }
 
     func testUISettingFallbackPrecedence() {
@@ -90,6 +134,8 @@ final class SpeedProfileTests: XCTestCase {
         XCTAssertEqual(SpeedProfile.resolve(cli: .fast, inherited: .turbo, env: "turbo", ui: .normal), .fast)
         XCTAssertNil(SpeedProfile.resolve(cli: nil, inherited: nil, env: "warp", ui: .fast), "invalid env still fails")
         XCTAssertEqual(SpeedProfile.resolve(cli: nil, inherited: nil, env: nil, ui: nil), .normal)
+        XCTAssertEqual(SpeedProfile.resolve(cli: nil, inherited: nil, env: nil, ui: .instant), .instant)
+        XCTAssertEqual(SpeedProfile.resolve(cli: nil, inherited: nil, env: "instant", ui: .turbo), .instant)
         // Existing three-argument callers keep their previous behavior.
         XCTAssertEqual(SpeedProfile.resolve(cli: nil, inherited: nil, env: nil), .normal)
     }
@@ -98,6 +144,7 @@ final class SpeedProfileTests: XCTestCase {
         XCTAssertEqual(SpeedProfile.parseStateField(nil), .normal)
         XCTAssertEqual(SpeedProfile.parseStateField("fast"), .fast)
         XCTAssertEqual(SpeedProfile.parseStateField("turbo"), .turbo)
+        XCTAssertEqual(SpeedProfile.parseStateField("instant"), .instant)
         XCTAssertEqual(SpeedProfile.parseStateField("garbage"), .normal)
     }
 }

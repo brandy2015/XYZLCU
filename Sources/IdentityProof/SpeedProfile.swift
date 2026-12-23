@@ -1,40 +1,45 @@
 import Foundation
 
-/// Input-timing speed profiles selected with `--speed normal|fast|turbo`, `XYZLCU_SPEED`,
+/// Input-timing speed profiles selected with `--speed normal|fast|turbo|instant`, `XYZLCU_SPEED`,
 /// or the speed switch in the XYZLCU Agent control center.
 ///
 /// A profile only supplies the *defaults* for one command. Explicit `--delay` /
 /// `XYZLCU_DELAY` and `--hold` / `XYZLCU_CLICK_HOLD` still override their own values.
 /// `replay --speed N` keeps its numeric playback multiplier.
 public enum SpeedProfile: String, CaseIterable, Equatable, Sendable {
-    case normal, fast, turbo
+    case normal, fast, turbo, instant
 
     public static let defaultProfile: SpeedProfile = .normal
-    public static let names = "normal, fast, turbo"
+    public static let names = "normal, fast, turbo, instant"
 
     /// Wait after moving the pointer onto the target, before pressing.
     public var hoverDelayMs: Int {
-        switch self { case .normal: return 75; case .fast: return 15; case .turbo: return 5 }
+        switch self { case .normal: return 75; case .fast: return 15; case .turbo: return 5; case .instant: return 0 }
     }
     /// Default mouse button hold (overridable by --hold / XYZLCU_CLICK_HOLD).
     public var clickHoldMs: Int {
-        switch self { case .normal: return 60; case .fast: return 20; case .turbo: return 10 }
+        switch self { case .normal: return 60; case .fast: return 20; case .turbo: return 10; case .instant: return 2 }
     }
     /// Default key hold (overridable by --hold).
     public var keyHoldMs: Int {
-        switch self { case .normal: return 30; case .fast: return 10; case .turbo: return 5 }
+        switch self { case .normal: return 30; case .fast: return 10; case .turbo: return 5; case .instant: return 2 }
     }
     /// Gap between the two clicks of a double click (never below the step delay).
     public var doubleClickGapMs: Int {
-        switch self { case .normal: return 40; case .fast: return 25; case .turbo: return 15 }
+        switch self { case .normal: return 40; case .fast: return 25; case .turbo: return 15; case .instant: return 8 }
     }
     /// Default delay between input events (overridable by --delay / XYZLCU_DELAY).
     public var stepDelayMs: Int {
-        switch self { case .normal: return 2; case .fast: return 1; case .turbo: return 0 }
+        switch self { case .normal: return 2; case .fast: return 1; case .turbo: return 0; case .instant: return 0 }
+    }
+    /// Delay between drag steps (move, press, each interpolated drag point).
+    /// An explicit --delay / XYZLCU_DELAY larger than this still wins (see dragStepDelay).
+    public var dragStepDelayMs: Int {
+        switch self { case .normal: return 8; case .fast: return 5; case .turbo: return 3; case .instant: return 1 }
     }
     /// Multiplier applied to the cursor highlight travel animation.
     public var highlightTravelScale: Double {
-        switch self { case .normal: return 1.0; case .fast: return 0.4; case .turbo: return 0.25 }
+        switch self { case .normal: return 1.0; case .fast: return 0.4; case .turbo: return 0.25; case .instant: return 0.1 }
     }
     /// Lower / upper bounds of the highlight travel animation, in seconds.
     public var highlightTravelBounds: (min: Double, max: Double) {
@@ -42,6 +47,7 @@ public enum SpeedProfile: String, CaseIterable, Equatable, Sendable {
         case .normal: return (0.18, 0.60)
         case .fast: return (0.08, 0.22)
         case .turbo: return (0.05, 0.12)
+        case .instant: return (0.02, 0.05)
         }
     }
 
@@ -112,5 +118,12 @@ public enum SpeedProfile: String, CaseIterable, Equatable, Sendable {
         return Timing(profile: profile, hoverDelayMs: profile.hoverDelayMs, clickHoldMs: clickHold,
                       keyHoldMs: keyHold, doubleClickGapMs: profile.doubleClickGapMs,
                       stepDelayMs: explicitDelay ?? profile.stepDelayMs)
+    }
+
+    /// Drag step delay for the active profile. Previously `max(stepDelay, 8)`; with the
+    /// normal profile's drag delay of 8 this is unchanged unless an explicit --delay /
+    /// XYZLCU_DELAY (which sets stepDelay) asks for more.
+    public static func dragStepDelay(profile: SpeedProfile, stepDelay: Int) -> Int {
+        max(stepDelay, profile.dragStepDelayMs)
     }
 }

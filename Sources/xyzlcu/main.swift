@@ -113,7 +113,7 @@ func speedCommandVerb(_ argv: [String]) -> String? {
     return nil
 }
 
-/// 取出 --speed normal|fast|turbo；replay 的数字 --speed N 留给 replay 自己解析。
+/// 取出 --speed normal|fast|turbo|instant；replay 的数字 --speed N 留给 replay 自己解析。
 func takeSpeedProfileOption(_ argv: [String]) throws -> SpeedProfile? {
     guard let i = argumentOptionIndex("--speed"), i + 1 < args.count else { return nil }
     let raw = args[i + 1]
@@ -3757,7 +3757,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
   AX 目标可用 --pid N 替代应用名；输入结果带 frontmostBefore / frontmostAfter
   输入安全: 无锁全局输入须 --allow-global 或 --app/--pid 已在前台；每次事件前复核，失败 lock 后须 unlock/重新 lock
   输入时序: --hold ms（点击默认 60，按键默认 30）；XYZLCU_CLICK_HOLD；移动后 hover 等待 75 ms
-  速度档位: --speed normal|fast|turbo（默认 normal，也可用 XYZLCU_SPEED）；fast: hover 15 / 点击 20 / 按键 10 ms，turbo: hover 5 / 点击 10 / 按键 5 ms，光标高亮移动动画同步加快；显式 --hold / --delay 优先；replay --speed N 仍是数字倍率
+  速度档位: --speed normal|fast|turbo|instant（默认 normal，也可用 XYZLCU_SPEED）；fast: hover 15 / 点击 20 / 按键 10 ms，turbo: hover 5 / 点击 10 / 按键 5 ms，instant: hover 0 / 点击 2 / 按键 2 ms（拖拽步进 normal 8 / fast 5 / turbo 3 / instant 1 ms），光标高亮移动动画同步加快；显式 --hold / --delay 优先；replay --speed N 仍是数字倍率
   截图大小: screenshot --max-side N（限制最长像素边）
   screenshot [path] [--scale 0.5] [--display N] [--format png|jpg|heic] [--quality 0.7] [--fast] [--cli]
              [--window "App" [--title 标题] | --window-id N] [--region x,y,w,h]   （N 来自 windows 的 id）      （--fast = jpg、质量 0.6、缩放 0.5，给智能体用最快）
@@ -3812,7 +3812,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
                  drag / move / activate 等需要前台的命令会被拒绝，除非加 --allow-foreground；--no-lock 让单条命令忽略锁定
   --background / XYZLCU_BACKGROUND=1   不锁定也走后台路线（目标：--app App [--window-title 标题]）
   cursor | version | taps（诊断输入卡顿） | check（权限 + 各输入路径健康状态）
-  batch [--continue-on-error] [--speed normal|fast|turbo] [脚本文件 | -c '步骤; 步骤']
+  batch [--continue-on-error] [--speed normal|fast|turbo|instant] [脚本文件 | -c '步骤; 步骤']
         （从 stdin、文件或 -c/--command 内联步骤逐行读取命令，一次调用执行多步；可重复 -c。
          连续动作请打包进一次 batch，例如 xyzlcu batch -c 'open Safari' -c 'key cmd+l; type example.com; key return'）
   守护进程: 没有守护进程时第一条命令会自动在后台启动常驻守护进程（XYZLCU_AUTOSTART=0 关闭）；serve --status / --stop
@@ -3825,7 +3825,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
                              绑定当前或指定窗口，默认显示动态边框。
   mcp-config                 输出 MCP 客户端 JSON 配置，不修改任何配置文件
   doctor --mcp               检查 MCP 四层就绪：二进制与签名、stdio 握手、只读 focus_status、Codex 或插件注册。二进制或握手失败时退出码为 1；未注册或被停用只警告，退出码仍为 0
-  通用选项: --delay N  事件间隔毫秒（默认 2，也可用环境变量 XYZLCU_DELAY）；--speed normal|fast|turbo  速度档位（默认 normal，也可用 XYZLCU_SPEED）
+  通用选项: --delay N  事件间隔毫秒（默认 2，也可用环境变量 XYZLCU_DELAY）；--speed normal|fast|turbo|instant  速度档位（默认 normal，也可用 XYZLCU_SPEED）
   环境变量: XYZLCU_DAEMON=0 不用守护进程；=1 必须用守护进程
             XYZLCU_EVENTS_HEALTH=bad 模拟事件流卡住（测试备用路径）；XYZLCU_TAP_THRESHOLD_MS 卡住阈值（默认 1000）
             XYZLCU_PREWARM=1 守护进程启动时预开主屏截图流（默认关闭）；XYZLCU_PREWARM_SCALES 预开哪些缩放（默认 1,0.5）
@@ -4404,7 +4404,7 @@ case "drag":
     var a = CGPoint(x: try dbl(args[0]), y: try dbl(args[1])), b = CGPoint(x: try dbl(args[2]), y: try dbl(args[3]))
     if let t = bgT { a = try bgGlobal(t, a.x, a.y); b = try bgGlobal(t, b.x, b.y); try bgForeground(t) }
     try guardGlobalInput(targetPid: bgT?.pid)
-    let dd = max(stepDelay, 8)  // 拖拽需要一点时间让应用识别
+    let dd = SpeedProfile.dragStepDelay(profile: activeSpeedProfile, stepDelay: stepDelay)  // 拖拽需要一点时间让应用识别（normal 为 8 ms）
     let highlightFrom = cursorPos()
     showCursorHighlight(.drag, from: highlightFrom, to: a, follow: true)
     defer { showCursorHighlight(.drag, from: cursorPos(), to: cursorPos()) }
@@ -5934,7 +5934,7 @@ func mcpTools() -> [[String: Any]] {
         t("type_text", "Insert Unicode text. Background text fields prefer focused AX writes with readback.", ["text": s, "window": s, "via": s], ["text"]),
         t("key", "Press combos, e.g. cmd+s. Background prefers AX menus then pid events.", ["keys": ["type": "array", "items": s], "via": s, "hold": n, "speed": s], ["keys"]),
         t("activate", "Bring an app to the front.", ["app": s], ["app"]),
-        t("batch", "Run command strings in sequence; returns each result. Stops on error by default. Pack sequential actions (open, move, click, type, key, scroll, wait, ax, observe, screenshot, cursor, windows) into one batch call instead of one round trip per step. Each step honours --speed / XYZLCU_SPEED / the menu-bar speed. Read the AX text tree (ax compact / observe) before taking screenshots.", ["steps": ["type": "array", "items": s], "continue_on_error": b], ["steps"]),
+        t("batch", "Run command strings in sequence; returns each result. Stops on error by default. Pack sequential actions (open, move, click, type, key, scroll, wait, ax, observe, screenshot, cursor, windows) into one batch call instead of one round trip per step. Each step honours --speed normal|fast|turbo|instant / XYZLCU_SPEED / the menu-bar speed. Read the AX text tree (ax compact / observe) before taking screenshots.", ["steps": ["type": "array", "items": s], "continue_on_error": b], ["steps"]),
         t("xyzlcu", "Run CLI arguments. Use screenshot for images; serve/record/replay are unavailable.", ["args": ["type": "array", "items": s]], ["args"]),
     ]
 }
