@@ -8,6 +8,8 @@ XYZLCU 让终端或支持 MCP 的客户端操作一个 macOS 窗口，同时你�
 
 本分支的开发版 0.15.1-dev.1 增加菜单栏 Agent 操作中心、dry-run/guide 预览、紧凑 `#N` 复核与读回，以及稳定本地签名脚本。这些内容不在已发布的 0.15.0 安装包中。见 [Agent 操作中心](Integrations/AgentControlCenter/README.md) 与[开发说明](docs/validation/AGENT_CONTROL_CENTER_0.15.1_DEV1.md)。
 
+开发版 0.15.2-dev.1 吸收了截图不可见覆盖层、用户接管保护、循环熔断、六段延迟遥测、单窗口私有截图、可选会话范围和混合路由策略。尚未发布；macOS 界面验收仍待完成。见[吸收升级说明](docs/ABSORBED_UPGRADE.md)与[验收说明](docs/validation/ABSORBED_UPGRADE_0.15.2_DEV1.md)。
+
 ## 项目状态 · 2026-12-09
 
 2026-12-09 更新：RC9 与独立 Lab 0.1.10 整合 M6-2、M6-1、M4 开发成果；MBP 历史提交均已包含。正式版仍推荐 0.14.1。详见[统一整合验收](docs/validation/UNIFIED_RC9_20261209.md)。
@@ -93,6 +95,7 @@ XYZLCU 是本地 macOS CLI/MCP 辅助功能控制器，不是通用远程桌面�
 | 安装与回滚 | 客户端和核心配对安装、SHA256、升级与回滚、重连指引；ad-hoc 签名通用包 | [正式发行](https://github.com/brandy2015/XYZLCU/releases/tag/v0.13.0) |
 | MCP 就绪检查 | 开发命令 `xyzlcu doctor --mcp`。报告核心二进制与签名、stdio 握手、一次只读 `focus_status`，以及 Codex 或插件注册。二进制或握手失败时退出码为 1。未注册时退出码为 0 并给出警告。这项命令尚未在 macOS 上记录运行结果。 | [MCP doctor](docs/validation/MCP_DOCTOR.md) |
 | Agent 操作中心（开发） | 0.15.1-dev.1 菜单栏应用、dry-run/guide、`#N` 复核。尚未发布；本次 Linux 环境未做 macOS 界面验收。 | [开发说明](docs/validation/AGENT_CONTROL_CENTER_0.15.1_DEV1.md) |
+| 吸收升级（开发） | 0.15.2-dev.1 覆盖层对截图隐藏、接管/循环保护、延迟基准、私有截图、会话范围。尚未发布；本次仅完成 Linux 策略测试。 | [吸收升级](docs/ABSORBED_UPGRADE.md) |
 
 ### 二、多智能体独立控制
 

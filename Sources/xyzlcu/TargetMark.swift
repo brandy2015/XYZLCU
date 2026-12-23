@@ -77,6 +77,7 @@ func runTargetMarkHelper(_ argv: [String]) -> Int32 {
     panel.ignoresMouseEvents = true
     panel.level = .statusBar
     panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+    applyOverlayCaptureSharing(panel)
     panel.contentView = TargetMarkView(frame: NSRect(origin: .zero, size: appKit.size), circle: circle, label: label)
     panel.orderFrontRegardless()
     FileHandle.standardOutput.write(Data([1]))

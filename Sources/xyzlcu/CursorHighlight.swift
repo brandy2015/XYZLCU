@@ -585,6 +585,7 @@ private final class CloneOverlayController {
         panel.animationBehavior = .none
         panel.level = .screenSaver
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .stationary]
+        applyOverlayCaptureSharing(panel)
         panel.setAccessibilityElement(false)
         let view = CursorMarkView(frame: NSRect(x: 0, y: 0, width: size, height: size))
         panel.contentView = view
