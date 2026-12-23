@@ -249,7 +249,8 @@ func mouse(_ type: CGEventType, _ p: CGPoint, _ btn: CGMouseButton = .left, clic
     e?.setIntegerValueField(.mouseEventClickState, value: clicks)
     try post(e, checkDeadline: !release)
 }
-func click(_ p: CGPoint, right: Bool, double: Bool) throws {
+func click(_ p: CGPoint, right: Bool, double: Bool,
+           clone: CursorHighlightPolicy.CloneIdentity = .default) throws {
     let highlightFrom = cursorPos()
     let (down, up, btn): (CGEventType, CGEventType, CGMouseButton) = right ? (.rightMouseDown, .rightMouseUp, .right) : (.leftMouseDown, .leftMouseUp, .left)
     try mouse(.mouseMoved, p); sleepMs(max(stepDelay, hoverDelayMs))
@@ -257,14 +258,16 @@ func click(_ p: CGPoint, right: Bool, double: Bool) throws {
     if double { sleepMs(max(stepDelay, doubleClickGapMs)); try mouse(down, p, btn, clicks: 2); sleepMs(clickHoldMs); try mouse(up, p, btn, clicks: 2) }
     showCursorHighlight(.click, from: highlightFrom, to: p, ripple: true,
                         button: CursorHighlightPolicy.button(right: right),
-                        clicks: CursorHighlightPolicy.clickCount(double: double))
+                        clicks: CursorHighlightPolicy.clickCount(double: double),
+                        clone: clone)
 }
 /// Display-only: mint scroll-wheel highlight at the scroll target. Advisory and
 /// non-blocking (writes the state file and returns); zero deltas show nothing.
-func showScrollHighlight(at p: CGPoint, dx: Double, dy: Double) {
+func showScrollHighlight(at p: CGPoint, dx: Double, dy: Double,
+                         clone: CursorHighlightPolicy.CloneIdentity = .default) {
     let direction = CursorHighlightPolicy.scrollDirection(dx: dx, dy: dy)
     guard direction != .none else { return }
-    showCursorHighlight(.scroll, from: p, to: p, ripple: false, scroll: direction)
+    showCursorHighlight(.scroll, from: p, to: p, ripple: false, scroll: direction, clone: clone)
 }
 /// Center of an AX element's global frame (Quartz coordinates), if readable.
 func axFrameCenter(_ el: AXUIElement?) -> CGPoint? {
@@ -4411,10 +4414,14 @@ case "click":
         let g = try bgGlobal(t, try dbl(args[0]), try dbl(args[1]))
         if via == "hid" || via == "events" {
             try guardGlobalInput(targetPid: t.pid)
-            try click(g, right: right, double: double)
+            try click(g, right: right, double: double, clone: cursorClone(for: t))
             bgOut(t, "events-hid", ["global": ["x": Int(g.x), "y": Int(g.y)]]); break
         }
         let (route, info) = try bgClick(t, g, right: right, double: double, via: via)
+        showCursorHighlight(.click, from: g, to: g, ripple: true,
+                            button: CursorHighlightPolicy.button(right: right),
+                            clicks: CursorHighlightPolicy.clickCount(double: double),
+                            clone: cursorClone(for: t))
         bgOut(t, route, info); break
     }
     let clickApp = option("--app")
@@ -4424,7 +4431,8 @@ case "click":
     try rejectUnknownOptions("click")
     try need(2, "click x y [--right] [--double] [--app App]")
     try guardGlobalInput(targetPid: clickPid)
-    try click(CGPoint(x: try dbl(args[0]), y: try dbl(args[1])), right: right, double: double)
+    try click(CGPoint(x: try dbl(args[0]), y: try dbl(args[1])), right: right, double: double,
+              clone: clickPid.map(cursorClone(forPid:)) ?? cursorCloneForCommandTarget())
     var result: [String: Any] = ["ok": true, "route": "events-hid"]
     if let p = clickPid { result["pid"] = Int(p) }
     out(result)
@@ -4440,7 +4448,8 @@ case "move":
     let highlightFrom = cursorPos()
     CGWarpMouseCursorPosition(p); CGAssociateMouseAndMouseCursorPosition(1)
     try mouse(.mouseMoved, p)
-    showCursorHighlight(.move, from: highlightFrom, to: p)
+    showCursorHighlight(.move, from: highlightFrom, to: p,
+                        clone: bgT.map(cursorClone(for:)) ?? cursorCloneForCommandTarget())
     if let t = bgT { bgOut(t, "events-hid-foreground") } else { emit("ok") }
 case "drag":
     try guardUnlocked()
@@ -4453,8 +4462,9 @@ case "drag":
     try guardGlobalInput(targetPid: bgT?.pid)
     let dd = SpeedProfile.dragStepDelay(profile: activeSpeedProfile, stepDelay: stepDelay)  // 拖拽需要一点时间让应用识别（normal 为 8 ms）
     let highlightFrom = cursorPos()
-    showCursorHighlight(.drag, from: highlightFrom, to: a, follow: true)
-    defer { showCursorHighlight(.drag, from: cursorPos(), to: cursorPos()) }
+    let dragClone = bgT.map(cursorClone(for:)) ?? cursorCloneForCommandTarget()
+    showCursorHighlight(.drag, from: highlightFrom, to: a, follow: true, clone: dragClone)
+    defer { showCursorHighlight(.drag, from: cursorPos(), to: cursorPos(), clone: dragClone) }
     try mouse(.mouseMoved, a); sleepMs(dd); try mouse(.leftMouseDown, a); sleepMs(dd)
     var last = a
     do {
@@ -4539,7 +4549,8 @@ case "scroll":
             try fail("No settable AX scrollbar for this target; no mouse or scroll event was sent", code: 5)
         }
         result["pid"] = Int(context.app.processIdentifier); result["route"] = "ax-scrollbar"
-        showScrollHighlight(at: highlightAt ?? axFrameCenter(element) ?? axFrameCenter(target) ?? cursorPos(), dx: dx, dy: dy)
+        showScrollHighlight(at: highlightAt ?? axFrameCenter(element) ?? axFrameCenter(target) ?? cursorPos(), dx: dx, dy: dy,
+                            clone: context.background.map(cursorClone(for:)) ?? cursorClone(for: context.app))
         lastInputAt = Date()
         if let t = context.background { bgOut(t, "ax-scrollbar", result) } else { out(result) }
         break
@@ -4578,12 +4589,12 @@ case "scroll":
                         }
                     }
                 }
-                showScrollHighlight(at: g, dx: sdx, dy: sdy)
+                showScrollHighlight(at: g, dx: sdx, dy: sdy, clone: cursorClone(for: t))
                 lastInputAt = Date(); bgOut(t, "ax-scrollbar", r); break
             }
             if var r = try bgAXScroll(t, g, dx: sdx, dy: sdy) {
                 r["at"] = ["x": Int(lx), "y": Int(ly)]
-                showScrollHighlight(at: g, dx: sdx, dy: sdy)
+                showScrollHighlight(at: g, dx: sdx, dy: sdy, clone: cursorClone(for: t))
                 lastInputAt = Date(); bgOut(t, "ax-scrollbar", r); break
             }
             if via == "ax" && commandFocusLock == nil { try fail("这个位置下面没有可设置的 AX 滚动条（试 --via pid）", code: 5) }
@@ -4596,7 +4607,7 @@ case "scroll":
         e?.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(t.windowId))
         try checkCommandDeadline()
         lastInputAt = Date(); e?.postToPid(t.pid)
-        showScrollHighlight(at: g, dx: sdx, dy: sdy)
+        showScrollHighlight(at: g, dx: sdx, dy: sdy, clone: cursorClone(for: t))
         bgOut(t, "pid-scroll", ["at": ["x": Int(lx), "y": Int(ly)], "verified": false, "reason": "Event/action dispatched; no target state change was verified"]); break
     }
     try rejectUnknownOptions("scroll")
@@ -4605,7 +4616,7 @@ case "scroll":
     globalEventsCreated += 1
     let fdx = try dbl(args[0]), fdy = try dbl(args[1])
     try post(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 2, wheel1: Int32(fdy), wheel2: Int32(fdx), wheel3: 0))
-    showScrollHighlight(at: cursorPos(), dx: fdx, dy: fdy)
+    showScrollHighlight(at: cursorPos(), dx: fdx, dy: fdy, clone: cursorCloneForCommandTarget())
     emit("ok")
 case "type", "key":
     try guardUnlocked()
@@ -4811,6 +4822,7 @@ case "click-el":
         }
         guard let n = observationNode(el), n.role != "?" else { try fail("编号 \(ref) 的控件已经不在了，重新 ax --compact", code: 4) }
         var how = "AXPress"
+        var refClickedViaMouse = false
         if let session = commandFocusLock {
             how = try focusClickElement(el, target: bgTarget(appHint: args.first), session: session,
                                        right: right, double: double, mouseRequired: forceClick)
@@ -4818,7 +4830,15 @@ case "click-el":
             guard let f = n.frame else { try fail("元素没有位置信息，无法点击") }
             let c = CGPoint(x: f["x"]! + f["w"]! / 2, y: f["y"]! + f["h"]! / 2)
             if bgMode { let t = try bgTarget(); try bgEnsureKeyWindow(t); try pidMouse(t, c, right: right, double: double); how = "pid-mouse" }
-            else { try guardGlobalInput(targetPid: axRefsPid); try click(c, right: right, double: double); how = "click" }
+            else { try guardGlobalInput(targetPid: axRefsPid); try click(c, right: right, double: double, clone: cursorClone(forPid: axRefsPid)); how = "click"; refClickedViaMouse = true }
+        }
+        if !refClickedViaMouse, let f = n.frame {
+            let c = CGPoint(x: f["x"]! + f["w"]! / 2, y: f["y"]! + f["h"]! / 2)
+            let clone = bgMode ? ((try? bgTarget()).map(cursorClone(for:)) ?? cursorClone(forPid: axRefsPid)) : cursorClone(forPid: axRefsPid)
+            showCursorHighlight(.click, from: c, to: c, ripple: true,
+                                button: CursorHighlightPolicy.button(right: right),
+                                clicks: CursorHighlightPolicy.clickCount(double: double),
+                                clone: clone)
         }
         if bgMode {
             let t = try bgTarget(); coordOrigin = t.frame.origin
@@ -4843,13 +4863,22 @@ case "click-el":
     guard let el = r.els.first else { try fail("找不到元素（搜索了 \(r.visited) 个节点）", code: 4) }
     if let t = bgT, !sameWindow(el, t) { try fail("AX target is outside the locked process/window", code: 4) }
     var how = "AXPress"
+    var elClickedViaMouse = false
     if let session = commandFocusLock {
         guard let target = bgT else { try refuseFocusScope("无法核对目标窗口。") }
         how = try focusClickElement(el, target: target, session: session, right: right, double: double, mouseRequired: forceClick)
     } else if try forceClick || right || double || !performOptionalAXAction(kAXPressAction, on: el) {
         guard let c = r.matches[0]["center"] as? [String: Int] else { try fail("元素没有位置信息，无法点击") }
         if let t = bgT { try bgEnsureKeyWindow(t); try pidMouse(t, CGPoint(x: c["x"]!, y: c["y"]!), right: right, double: double); how = "pid-mouse" }
-        else { try guardGlobalInput(targetPid: r.app.processIdentifier); try click(CGPoint(x: c["x"]!, y: c["y"]!), right: right, double: double); how = "click" }
+        else { try guardGlobalInput(targetPid: r.app.processIdentifier); try click(CGPoint(x: c["x"]!, y: c["y"]!), right: right, double: double, clone: cursorClone(for: r.app)); how = "click"; elClickedViaMouse = true }
+    }
+    if !elClickedViaMouse, let c = r.matches[0]["center"] as? [String: Int] {
+        let pt = CGPoint(x: c["x"]!, y: c["y"]!)
+        let clone = bgT.map(cursorClone(for:)) ?? cursorClone(for: r.app)
+        showCursorHighlight(.click, from: pt, to: pt, ripple: true,
+                            button: CursorHighlightPolicy.button(right: right),
+                            clicks: CursorHighlightPolicy.clickCount(double: double),
+                            clone: clone)
     }
     if let t = bgT {
         coordOrigin = t.frame.origin

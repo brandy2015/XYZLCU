@@ -264,9 +264,179 @@ public enum CursorHighlightPolicy {
         return xs.allSatisfy { $0 >= 0 && $0 <= panelSize } && ys.allSatisfy { $0 >= 0 && $0 <= panelSize }
     }
 
-    /// Parsed `~/.xyzlcu/cursor-highlight.state` line. Fields 9-11 (button, clicks,
-    /// speed) and field 12 (scroll direction) were added over time; missing
-    /// trailing fields fall back to left / single / normal / none.
+    /// Deterministic RGB color in sRGB 0...1 range.
+    public struct RGBColor: Equatable, Sendable {
+        public var r: Double
+        public var g: Double
+        public var b: Double
+        public init(r: Double, g: Double, b: Double) { self.r = r; self.g = g; self.b = b }
+    }
+
+    /// High-contrast accent palette for an app-specific cursor clone.
+    public struct ClonePalette: Equatable, Sendable {
+        public var name: String
+        public var main: RGBColor
+        public var accent: RGBColor
+        public init(name: String, main: RGBColor, accent: RGBColor) {
+            self.name = name; self.main = main; self.accent = accent
+        }
+    }
+
+    /// 8 vibrant, high-contrast macOS dark/light-friendly accents.
+    public static let clonePalettes: [ClonePalette] = [
+        ClonePalette(name: "sky",       main: RGBColor(r: 0.00, g: 0.85, b: 1.00), accent: RGBColor(r: 0.42, g: 0.95, b: 1.00)),
+        ClonePalette(name: "coral",     main: RGBColor(r: 1.00, g: 0.34, b: 0.52), accent: RGBColor(r: 1.00, g: 0.62, b: 0.72)),
+        ClonePalette(name: "violet",    main: RGBColor(r: 0.68, g: 0.45, b: 1.00), accent: RGBColor(r: 0.82, g: 0.68, b: 1.00)),
+        ClonePalette(name: "amber",     main: RGBColor(r: 1.00, g: 0.72, b: 0.16), accent: RGBColor(r: 1.00, g: 0.86, b: 0.48)),
+        ClonePalette(name: "emerald",   main: RGBColor(r: 0.20, g: 0.88, b: 0.62), accent: RGBColor(r: 0.54, g: 0.96, b: 0.78)),
+        ClonePalette(name: "cobalt",    main: RGBColor(r: 0.36, g: 0.58, b: 1.00), accent: RGBColor(r: 0.64, g: 0.78, b: 1.00)),
+        ClonePalette(name: "tangerine", main: RGBColor(r: 1.00, g: 0.52, b: 0.22), accent: RGBColor(r: 1.00, g: 0.74, b: 0.52)),
+        ClonePalette(name: "teal",      main: RGBColor(r: 0.14, g: 0.82, b: 0.82), accent: RGBColor(r: 0.50, g: 0.94, b: 0.94)),
+    ]
+
+    public static let defaultCloneKey = "default"
+    public static let defaultCloneHoldSeconds: Double = 5.5
+    public static let minCloneHoldSeconds: Double = 1.0
+    public static let maxCloneHoldSeconds: Double = 60.0
+
+    /// Compact App Name Badge geometry (shown on app-targeted clones).
+    public static let appBadgeHeight: Double = 22
+    public static let appBadgeFontSize: Double = 11.0
+    public static let appBadgeDotDiameter: Double = 6.5
+    public static let appBadgeLeadingPadding: Double = 8
+    public static let appBadgeDotTextGap: Double = 5
+    public static let appBadgeTrailingPadding: Double = 9
+    public static let appBadgeGap: Double = 6
+
+    /// Identity of a cursor clone (either the untargeted default cursor or an app-specific clone).
+    public struct CloneIdentity: Equatable, Sendable {
+        public var cloneKey: String
+        public var appLabel: String?
+        public var colorIndex: Int
+        public var isAppClone: Bool { cloneKey != CursorHighlightPolicy.defaultCloneKey }
+        public var palette: ClonePalette {
+            let palettes = CursorHighlightPolicy.clonePalettes
+            let idx = ((colorIndex % palettes.count) + palettes.count) % palettes.count
+            return palettes[idx]
+        }
+        public init(cloneKey: String, appLabel: String?, colorIndex: Int) {
+            self.cloneKey = cloneKey
+            self.appLabel = appLabel
+            self.colorIndex = colorIndex
+        }
+        public static let `default` = CloneIdentity(cloneKey: CursorHighlightPolicy.defaultCloneKey, appLabel: nil, colorIndex: 0)
+    }
+
+    /// Sanitizes an arbitrary clone key into a safe lowercase filename stem (<= 64 chars).
+    public static func sanitizeCloneKey(_ raw: String?) -> String {
+        guard let raw else { return defaultCloneKey }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if trimmed.isEmpty || trimmed == defaultCloneKey { return defaultCloneKey }
+        var out = ""
+        var prevDash = false
+        for scalar in trimmed.unicodeScalars {
+            let v = scalar.value
+            let ok = (v >= 0x61 && v <= 0x7A) || (v >= 0x30 && v <= 0x39) || v == 0x2E || v == 0x5F || v == 0x2D
+            if ok {
+                if v == 0x2D {
+                    if !prevDash && !out.isEmpty { out.append("-"); prevDash = true }
+                } else {
+                    out.unicodeScalars.append(scalar)
+                    prevDash = false
+                }
+            } else if !prevDash && !out.isEmpty {
+                out.append("-")
+                prevDash = true
+            }
+            if out.count >= 64 { break }
+        }
+        let cleaned = out.trimmingCharacters(in: CharacterSet(charactersIn: "-."))
+        return cleaned.isEmpty ? defaultCloneKey : cleaned
+    }
+
+    /// Builds a deterministic clone key from target app metadata.
+    public static func makeCloneKey(bundleId: String?, appName: String?, pid: Int32?) -> String {
+        if let b = bundleId?.trimmingCharacters(in: .whitespacesAndNewlines), !b.isEmpty {
+            return sanitizeCloneKey("app-\(b)")
+        }
+        if let n = appName?.trimmingCharacters(in: .whitespacesAndNewlines), !n.isEmpty {
+            let key = sanitizeCloneKey("app-\(n)")
+            if key != defaultCloneKey && key != "app" { return key }
+        }
+        if let p = pid, p > 0 { return "pid-\(p)" }
+        return defaultCloneKey
+    }
+
+    /// Formats a concise app name badge label (strips verbose suffixes, truncates to <= maxChars).
+    public static func formatAppLabel(_ raw: String?, maxChars: Int = 12) -> String? {
+        guard var s = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty else { return nil }
+        for suffix in ["浏览器", " Browser", " browser", ".app"] {
+            if s.hasSuffix(suffix) && s.count > suffix.count {
+                s = String(s.dropLast(suffix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+        }
+        guard !s.isEmpty else { return nil }
+        let limit = max(2, maxChars)
+        if s.count > limit {
+            return String(s.prefix(limit - 1)) + "…"
+        }
+        return s
+    }
+
+    /// Stable FNV-1a 64-bit hash so the same app gets the same accent color across processes.
+    public static func deterministicColorIndex(for cloneKey: String) -> Int {
+        var hash: UInt64 = 14695981039346656037
+        for byte in cloneKey.utf8 {
+            hash ^= UInt64(byte)
+            hash &*= 1099511628211
+        }
+        return Int(hash % UInt64(clonePalettes.count))
+    }
+
+    public static func clonePalette(for cloneKey: String) -> ClonePalette {
+        clonePalettes[deterministicColorIndex(for: cloneKey)]
+    }
+
+    public static func cloneIdentity(bundleId: String?, appName: String?, pid: Int32?) -> CloneIdentity {
+        let key = makeCloneKey(bundleId: bundleId, appName: appName, pid: pid)
+        guard key != defaultCloneKey else { return .default }
+        let label = formatAppLabel(appName) ?? formatAppLabel(bundleId?.split(separator: ".").last.map(String.init)) ?? (pid.map { "PID \($0)" })
+        return CloneIdentity(cloneKey: key, appLabel: label, colorIndex: deterministicColorIndex(for: key))
+    }
+
+    /// Idle hold duration before fade-out. Untargeted default highlights keep `holdSeconds`;
+    /// app clones linger longer (default 5.5 s, overridable via `XYZLCU_CURSOR_CLONE_TTL`)
+    /// so multiple simultaneous clones stay visibly present on screen while working.
+    public static func cloneHoldSeconds(envValue: String?, isAppClone: Bool) -> Double {
+        guard isAppClone else { return holdSeconds }
+        guard let raw = envValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !raw.isEmpty, let v = Double(raw), v.isFinite, v > 0 else {
+            return defaultCloneHoldSeconds
+        }
+        return min(maxCloneHoldSeconds, max(minCloneHoldSeconds, v))
+    }
+
+    private static let labelAllowed: CharacterSet = {
+        var cs = CharacterSet.alphanumerics
+        cs.insert(charactersIn: "-._~")
+        return cs
+    }()
+
+    public static func encodeAppLabel(_ label: String?) -> String {
+        guard let label, !label.isEmpty else { return "-" }
+        return label.addingPercentEncoding(withAllowedCharacters: labelAllowed) ?? "-"
+    }
+
+    public static func decodeAppLabel(_ token: String?) -> String? {
+        guard let raw = token?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty, raw != "-" else { return nil }
+        let decoded = raw.removingPercentEncoding ?? raw
+        return decoded.isEmpty ? nil : decoded
+    }
+
+    /// Parsed `~/.xyzlcu/cursor-highlight.state` or `~/.xyzlcu/cursor-clones/<key>.state` line.
+    /// Fields 9-11 (button, clicks, speed), field 12 (scroll direction), and fields 13-14
+    /// (cloneKey, percent-encoded appLabel) were added over time; missing trailing fields
+    /// fall back to left / single / normal / none / default / nil.
     public struct StateFields: Equatable, Sendable {
         public var seq: Int
         public var kind: Kind
@@ -280,9 +450,21 @@ public enum CursorHighlightPolicy {
         public var clicks: Int
         public var speed: String?
         public var scroll: ScrollDirection
+        public var cloneKey: String
+        public var appLabel: String?
+
+        public init(seq: Int, kind: Kind, follow: Bool, fromX: Double, fromY: Double, toX: Double, toY: Double,
+                    ripple: Bool, button: Button, clicks: Int, speed: String?, scroll: ScrollDirection,
+                    cloneKey: String = CursorHighlightPolicy.defaultCloneKey, appLabel: String? = nil) {
+            self.seq = seq; self.kind = kind; self.follow = follow
+            self.fromX = fromX; self.fromY = fromY; self.toX = toX; self.toY = toY
+            self.ripple = ripple; self.button = button; self.clicks = clicks
+            self.speed = speed; self.scroll = scroll
+            self.cloneKey = cloneKey; self.appLabel = appLabel
+        }
     }
 
-    /// Parses 8- to 12-field state lines (extra trailing fields are ignored).
+    /// Parses 8- to 14-field state lines (extra trailing fields are ignored).
     public static func parseStateLine(_ text: String) -> StateFields? {
         let f = text.split(separator: " ")
         guard f.count >= 8, let seq = Int(f[0]), let kind = parseKind(String(f[1])),
@@ -292,22 +474,32 @@ public enum CursorHighlightPolicy {
         // A scroll line without a usable direction still lights the wheel.
         if kind == .scroll && scroll == .none { scroll = .down }
         if kind != .scroll { scroll = .none }
+        let cloneKey = f.count > 12 ? sanitizeCloneKey(String(f[12])) : defaultCloneKey
+        let appLabel = f.count > 13 ? decodeAppLabel(String(f[13])) : nil
         return StateFields(seq: seq, kind: kind, follow: f[2] == "1",
                            fromX: fx, fromY: fy, toX: tx, toY: ty,
                            ripple: f[7].trimmingCharacters(in: .whitespacesAndNewlines) == "1",
                            button: parseButton(f.count > 8 ? String(f[8]) : nil),
                            clicks: parseClicks(f.count > 9 ? String(f[9]) : nil),
                            speed: f.count > 10 ? String(f[10]).trimmingCharacters(in: .whitespacesAndNewlines) : nil,
-                           scroll: scroll)
+                           scroll: scroll, cloneKey: cloneKey, appLabel: appLabel)
     }
 
-    /// Serializes a state line. Non-scroll highlights keep the legacy 11-field
-    /// form; scroll highlights append the direction as the 12th field.
+    /// Serializes a state line. Untargeted default highlights keep the legacy 11/12-field
+    /// format; app-specific clones append scroll, cloneKey, and percent-encoded appLabel.
     public static func stateLine(seq: Int, kind: Kind, follow: Bool, fromX: Double, fromY: Double,
                                  toX: Double, toY: Double, ripple: Bool, button: Button, clicks: Int,
-                                 speed: String, scroll: ScrollDirection = .none) -> String {
+                                 speed: String, scroll: ScrollDirection = .none,
+                                 cloneKey: String = CursorHighlightPolicy.defaultCloneKey,
+                                 appLabel: String? = nil) -> String {
+        let key = sanitizeCloneKey(cloneKey)
         var line = "\(seq) \(kind.rawValue) \(follow ? 1 : 0) \(fromX) \(fromY) \(toX) \(toY) \(ripple ? 1 : 0) \(button.rawValue) \(min(2, max(1, clicks))) \(speed)"
-        if kind == .scroll { line += " \(scroll.rawValue)" }
+        if key != defaultCloneKey || (appLabel != nil && !appLabel!.isEmpty) {
+            let scrollToken: ScrollDirection = kind == .scroll ? (scroll == .none ? .down : scroll) : .none
+            line += " \(scrollToken.rawValue) \(key) \(encodeAppLabel(appLabel))"
+        } else if kind == .scroll {
+            line += " \(scroll.rawValue)"
+        }
         return line + "\n"
     }
     public static func clickCount(double: Bool) -> Int { double ? 2 : 1 }
@@ -324,24 +516,28 @@ public enum CursorHighlightPolicy {
         public var litButton: Button
         /// Double clicks pulse the lit half twice, in sync with the two ripples.
         public var pulsesLitButton: Bool
+        /// Whether the miniature mouse's button half is lit (false for move & scroll).
+        public var lightsButton: Bool
         /// Lights the miniature mouse's center scroll wheel (mint) instead of a button half.
         public var lightsWheel: Bool
         /// Direction of the rolling wheel notches and the arrow badge.
         public var scrollDirection: ScrollDirection
         public init(theme: Theme, rippleCount: Int, badge: String?, showsPill: Bool = true,
                     litButton: Button = .left, pulsesLitButton: Bool = false,
+                    lightsButton: Bool = true,
                     lightsWheel: Bool = false, scrollDirection: ScrollDirection = .none) {
             self.theme = theme; self.rippleCount = rippleCount; self.badge = badge
             self.showsPill = showsPill; self.litButton = litButton; self.pulsesLitButton = pulsesLitButton
+            self.lightsButton = lightsButton
             self.lightsWheel = lightsWheel; self.scrollDirection = scrollDirection
         }
     }
 
     public static func style(kind: Kind, button: Button = .left, clicks: Int = 1,
-                             scroll: ScrollDirection = .none) -> Style {
+                             scroll: ScrollDirection = .none, isAppClone: Bool = false) -> Style {
         switch kind {
         case .move:
-            return Style(theme: .cyan, rippleCount: 0, badge: nil, showsPill: false)
+            return Style(theme: .cyan, rippleCount: 0, badge: nil, showsPill: isAppClone, lightsButton: false)
         case .drag:
             return Style(theme: .cyan, rippleCount: 0, badge: "拖拽", litButton: .left)
         case .scroll:
@@ -395,6 +591,37 @@ public enum CursorHighlightPolicy {
     /// True when the badge stays fully inside the panel canvas.
     public static func badgeFits(_ label: String?, panelSize: Double = panelSize) -> Bool {
         let r = badgeRect(label: label, panelSize: panelSize)
+        return r.x >= 0 && r.y >= 0 && r.x + r.w <= panelSize && r.y + r.h <= panelSize
+    }
+
+    /// Estimated width of the compact App Name Badge pill (colored dot + app name).
+    public static func estimatedAppBadgeWidth(_ appLabel: String) -> Double {
+        var text = 0.0
+        for s in appLabel.unicodeScalars { text += s.value > 0x2E80 ? appBadgeFontSize : appBadgeFontSize * 0.64 }
+        return appBadgeLeadingPadding + appBadgeDotDiameter + appBadgeDotTextGap + text + appBadgeTrailingPadding
+    }
+
+    /// App Name Badge rectangle inside the panel (AppKit view coordinates, origin bottom-left).
+    /// Sits directly below the mouse pill, or above it when scrolling downward so downward
+    /// Wi-Fi waves never collide with the label.
+    public static func appBadgeRect(appLabel: String, badgeLabel: String? = nil,
+                                    scrollDirection: ScrollDirection = .none,
+                                    panelSize: Double = panelSize) -> (x: Double, y: Double, w: Double, h: Double) {
+        let pill = badgeRect(label: badgeLabel, panelSize: panelSize)
+        let w = min(panelSize - 16, estimatedAppBadgeWidth(appLabel))
+        let h = appBadgeHeight
+        let rawX = pill.x
+        let x = min(max(8, rawX), panelSize - w - 8)
+        let rawY = scrollDirection == .down ? (pill.y + pill.h + appBadgeGap) : (pill.y - appBadgeGap - h)
+        let y = min(max(8, rawY), panelSize - h - 8)
+        return (x, y, w, h)
+    }
+
+    /// True when the App Name Badge stays fully inside the panel canvas.
+    public static func appBadgeFits(_ appLabel: String, badgeLabel: String? = nil,
+                                    scrollDirection: ScrollDirection = .none,
+                                    panelSize: Double = panelSize) -> Bool {
+        let r = appBadgeRect(appLabel: appLabel, badgeLabel: badgeLabel, scrollDirection: scrollDirection, panelSize: panelSize)
         return r.x >= 0 && r.y >= 0 && r.x + r.w <= panelSize && r.y + r.h <= panelSize
     }
 }

@@ -204,4 +204,87 @@ final class KeyboardHighlightPolicyTests: XCTestCase {
         XCTAssertGreaterThan(P.glideProgress(0.5), 0.5)
         XCTAssertEqual(P.glideSeconds, 0.12)
     }
+
+    func testSharedCloneIdentityAndPaletteParityWithMouseClone() {
+        let apps: [(String?, String?, Int32?)] = [
+            ("com.apple.Safari", "Safari 浏览器", 101),
+            ("com.github.GitHubClient", "GitHub Desktop", 202),
+            ("com.apple.finder", "访达", 303),
+            (nil, nil, nil)
+        ]
+        for (bundle, name, pid) in apps {
+            let kb = P.cloneIdentity(bundleId: bundle, appName: name, pid: pid)
+            let cur = CursorHighlightPolicy.cloneIdentity(bundleId: bundle, appName: name, pid: pid)
+            XCTAssertEqual(kb, cur)
+            XCTAssertEqual(P.clonePalette(for: kb.cloneKey), CursorHighlightPolicy.clonePalette(for: cur.cloneKey))
+        }
+        let safari = P.cloneIdentity(bundleId: "com.apple.Safari", appName: "Safari 浏览器", pid: 101)
+        XCTAssertTrue(safari.isAppClone)
+        XCTAssertEqual(safari.appLabel, "Safari")
+        let def = P.cloneIdentity(bundleId: nil, appName: nil, pid: nil)
+        XCTAssertFalse(def.isAppClone)
+        XCTAssertEqual(def.cloneKey, P.defaultCloneKey)
+    }
+
+    func testKeyboardHighlightStateEncodeDecodeWithAndWithoutCloneMetadata() throws {
+        // App clone round-trip
+        let cloneState = KeyboardHighlightState(
+            seq: 42, kind: .type, label: "hello", steps: [["h"], ["e"]],
+            x: 100, y: 200, ax: 120, ay: 240, aw: 10, ah: 18,
+            anchorSource: "window", cloneKey: "app-com.apple.safari", appLabel: "Safari"
+        )
+        let data = try XCTUnwrap(cloneState.encodeJSON())
+        let decoded = try XCTUnwrap(KeyboardHighlightState.decodeJSON(data))
+        XCTAssertEqual(decoded, cloneState)
+        XCTAssertTrue(decoded.isAppClone)
+
+        // Legacy JSON without cloneKey / appLabel decodes cleanly as default clone
+        let legacyJSON = #"{"seq":7,"kind":"key","label":"⌘C","steps":[["cmd","c"]],"x":50,"y":60,"ax":55,"ay":65,"aw":2,"ah":16}"#
+        let legacyDecoded = try XCTUnwrap(KeyboardHighlightState.decodeJSON(Data(legacyJSON.utf8)))
+        XCTAssertEqual(legacyDecoded.seq, 7)
+        XCTAssertEqual(legacyDecoded.cloneKey, P.defaultCloneKey)
+        XCTAssertNil(legacyDecoded.appLabel)
+        XCTAssertFalse(legacyDecoded.isAppClone)
+    }
+
+    func testKeyboardCloneTTLParsingAndEffectiveHold() {
+        XCTAssertEqual(P.cloneHoldSeconds(env: nil), P.defaultCloneHoldSeconds)
+        XCTAssertEqual(P.cloneHoldSeconds(env: ""), P.defaultCloneHoldSeconds)
+        XCTAssertEqual(P.cloneHoldSeconds(env: "invalid"), P.defaultCloneHoldSeconds)
+        XCTAssertEqual(P.cloneHoldSeconds(env: "-3"), P.defaultCloneHoldSeconds)
+        XCTAssertEqual(P.cloneHoldSeconds(env: "0.2"), P.minCloneHoldSeconds)
+        XCTAssertEqual(P.cloneHoldSeconds(env: "8.5"), 8.5, accuracy: 0.001)
+        XCTAssertEqual(P.cloneHoldSeconds(env: "999"), P.maxCloneHoldSeconds)
+        XCTAssertEqual(P.effectiveHoldSeconds(isAppClone: false, env: "8.5"), P.holdSeconds)
+        XCTAssertEqual(P.effectiveHoldSeconds(isAppClone: true, env: "8.5"), 8.5, accuracy: 0.001)
+    }
+
+    func testHeaderPillFramesNeverOverlap() throws {
+        // Default untargeted: label only, centered
+        let onlyLabel = P.headerPillFrames(appBadgeDesiredWidth: nil, labelDesiredWidth: 100)
+        XCTAssertNil(onlyLabel.appBadge)
+        let centeredLabel = try XCTUnwrap(onlyLabel.label)
+        XCTAssertEqual(centeredLabel.x + centeredLabel.w / 2, P.chassisRect.x + P.chassisRect.w / 2, accuracy: 0.01)
+
+        // App clone with both badge and wide label: side-by-side without overlap, within chassis
+        let both = P.headerPillFrames(appBadgeDesiredWidth: 96, labelDesiredWidth: 260)
+        let badge = try XCTUnwrap(both.appBadge)
+        let label = try XCTUnwrap(both.label)
+        XCTAssertGreaterThanOrEqual(badge.x, P.chassisRect.x - 0.01)
+        XCTAssertLessThanOrEqual(badge.x + badge.w + P.headerPillGap, label.x + 0.01)
+        XCTAssertLessThanOrEqual(label.x + label.w, P.chassisRect.x + P.chassisRect.w + 0.01)
+    }
+
+    func testPerAppWindowAnchorSeparatesMultiAppKeyboards() {
+        let leftWin = P.Rect(x: 40, y: 80, w: 700, h: 600)
+        let rightWin = P.Rect(x: 900, y: 120, w: 700, h: 600)
+        let aLeft = P.fallbackAnchor(elementQuartz: nil, windowQuartz: leftWin, pointerQuartz: (500, 500))
+        let aRight = P.fallbackAnchor(elementQuartz: P.Rect(x: 900, y: 120, w: 700, h: 600), windowQuartz: rightWin, pointerQuartz: (500, 500))
+        XCTAssertEqual(aLeft.source, .window)
+        XCTAssertEqual(aRight.source, .window)
+        XCTAssertLessThan(aLeft.rect.x, aRight.rect.x)
+        let oLeft = P.anchorOrigin(anchorAppKit: P.appKitRect(quartz: aLeft.rect, primaryHeight: 1329), visibleDisplay: Self.primaryVisible)
+        let oRight = P.anchorOrigin(anchorAppKit: P.appKitRect(quartz: aRight.rect, primaryHeight: 1329), visibleDisplay: Self.primaryVisible)
+        XCTAssertLessThan(oLeft.x + P.panelWidth, oRight.x)
+    }
 }
