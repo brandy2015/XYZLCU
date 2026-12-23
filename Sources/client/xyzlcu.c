@@ -264,7 +264,10 @@ int main(int argc, char **argv) {
         int hasFile = 0;
         for (int i = 2; i < argc; i++) {
             if (strcmp(argv[i], "--continue-on-error") == 0) continue;
-            if (strcmp(argv[i], "--delay") == 0) { i++; continue; }
+            if (strcmp(argv[i], "--delay") == 0 || strcmp(argv[i], "--speed") == 0) { i++; continue; }
+            // -c/--command 内联步骤：脚本在参数里，不读标准输入
+            if (strcmp(argv[i], "-c") == 0 || strcmp(argv[i], "--command") == 0) { hasFile = 1; i++; continue; }
+            if (strncmp(argv[i], "--command=", 10) == 0) { hasFile = 1; continue; }
             hasFile = 1;
         }
         if (!hasFile) {
