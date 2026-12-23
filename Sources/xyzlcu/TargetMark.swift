@@ -91,7 +91,7 @@ func runTargetMarkHelper(_ argv: [String]) -> Int32 {
 func highlightCompactTarget(_ snapshot: CompactElementSnapshot, circle: Bool, label: String?, holdMs: Int) {
     guard let frame = snapshot.frame, frame.isUsable else { return }
     let child = Process()
-    child.executableURL = URL(fileURLWithPath: pathOf(getpid()))
+    child.executableURL = URL(fileURLWithPath: selfExecutablePath())
     var arguments = ["__target-mark", String(frame.x), String(frame.y), String(frame.w), String(frame.h),
                      String(max(200, min(holdMs, 15_000))), circle ? "1" : "0"]
     if let label, !label.isEmpty { arguments.append(label) }

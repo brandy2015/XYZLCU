@@ -4,7 +4,7 @@ import Darwin
 import IdentityProof
 #endif
 
-/// Display-only cursor highlight for agent-driven move / click / drag. The
+/// Display-only cursor highlight for agent-driven move / click / drag / scroll. The
 /// panel never becomes key, never receives clicks and never creates events.
 private final class CursorMarkPanel: NSPanel {
     override var canBecomeKey: Bool { false }
@@ -27,9 +27,16 @@ private struct CursorMarkPalette {
             main = NSColor(srgbRed: 1.0, green: 0.58, blue: 0.12, alpha: 1)
             accent = NSColor(srgbRed: 1.0, green: 0.80, blue: 0.36, alpha: 1)
             button = NSColor(srgbRed: 1.0, green: 149.0 / 255.0, blue: 0.0, alpha: 1)  // rgb(255, 149, 0)
+        case .mint:
+            main = NSColor(srgbRed: 60.0 / 255.0, green: 230.0 / 255.0, blue: 160.0 / 255.0, alpha: 1)   // rgb(60, 230, 160)
+            accent = NSColor(srgbRed: 150.0 / 255.0, green: 1.0, blue: 205.0 / 255.0, alpha: 1)
+            button = NSColor(srgbRed: 60.0 / 255.0, green: 230.0 / 255.0, blue: 160.0 / 255.0, alpha: 1)
         }
     }
 }
+
+/// Mint/emerald used for the lit center scroll wheel and its arrow badge.
+private let cursorMarkWheelMint = NSColor(srgbRed: 60.0 / 255.0, green: 230.0 / 255.0, blue: 160.0 / 255.0, alpha: 1)
 
 private final class CursorMarkView: NSView {
     var ripples: [Double] = []           // progress 0...1 of each expanding click ripple
@@ -38,6 +45,8 @@ private final class CursorMarkView: NSView {
     var theme: CursorHighlightPolicy.Theme = .cyan
     var pill: CursorHighlightPolicy.Style? = nil
     var buttonFlash: Double = 0          // 0...1 extra brightness of the lit mouse-button half
+    var wheelPhase: Double = 0           // 0..<1 rolling position of the lit scroll-wheel notches
+    var wifiPhase: Double = 0            // 0..<1 outward progression of the scroll Wi-Fi arcs
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -46,6 +55,8 @@ private final class CursorMarkView: NSView {
     }
     required init?(coder: NSCoder) { nil }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    /// Not flipped: y grows upward, so scroll-up treads move toward higher y.
+    override var isFlipped: Bool { false }
 
     private func circle(_ c: NSPoint, _ r: CGFloat) -> NSBezierPath {
         NSBezierPath(ovalIn: NSRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2))
@@ -56,6 +67,13 @@ private final class CursorMarkView: NSView {
         let c = NSPoint(x: bounds.midX, y: bounds.midY)
         let pal = CursorMarkPalette(theme)
         let main = pal.main
+        if let pill, pill.lightsWheel {
+            // Scroll: no circular halo, ring, glow or click ripple around the pointer.
+            // Only a minimal cursor point, the compact mouse pill, and Wi-Fi arcs.
+            drawScrollCursorPoint(c)
+            if pill.showsPill { drawBadge(pill, center: c, palette: pal) }
+            return
+        }
         let dark = NSColor(srgbRed: 0.04, green: 0.05, blue: 0.12, alpha: 0.9)
         let ring = CGFloat(22 + pulse * 2.5)
 
@@ -89,9 +107,58 @@ private final class CursorMarkView: NSView {
         if let pill, pill.showsPill { drawBadge(pill, center: c, palette: pal) }
     }
 
+    /// Minimal cursor point for scroll highlights (no ring that could read as a click).
+    private func drawScrollCursorPoint(_ c: NSPoint) {
+        let dark = NSColor(srgbRed: 0.04, green: 0.05, blue: 0.12, alpha: 0.9)
+        dark.setFill(); circle(c, 5.0).fill()
+        NSColor.white.setFill(); circle(c, 3.8).fill()
+        cursorMarkWheelMint.setFill(); circle(c, 2.6).fill()
+    }
+
+    /// Wi-Fi-style arcs radiating outward from the miniature mouse in the scroll
+    /// direction: above the mouse for up, below for down, left/right beside it.
+    /// Drawn in the overlay canvas outside the pill, so nothing clips them.
+    private func drawScrollWifiWaves(mouse box: NSRect, direction: CursorHighlightPolicy.ScrollDirection, phase: Double) {
+        let mint = cursorMarkWheelMint
+        let center = NSPoint(x: box.midX, y: box.midY)
+        let mid = CursorHighlightPolicy.wifiArcCenterAngleDeg(direction)
+        let half = CursorHighlightPolicy.wifiArcHalfSweepDeg
+        let start = CGFloat(CursorHighlightPolicy.wifiArcStartRadius(direction))
+        for i in 0..<CursorHighlightPolicy.wifiWaveCount {
+            let w = CursorHighlightPolicy.wifiWaveSample(index: i, phase: phase)
+            guard w.alpha > 0.01 else { continue }
+            let radius = start + CGFloat(w.radiusOffset)
+            let path = NSBezierPath()
+            path.appendArc(withCenter: center, radius: radius,
+                           startAngle: CGFloat(mid - half), endAngle: CGFloat(mid + half))
+            path.lineCapStyle = .round
+            let a = CGFloat(w.alpha)
+            // Soft mint glow, then a dark hairline underneath for contrast on light pages, then the mint arc.
+            NSGraphicsContext.saveGraphicsState()
+            let glow = NSShadow()
+            glow.shadowColor = mint.withAlphaComponent(0.9 * a)
+            glow.shadowBlurRadius = 5
+            glow.shadowOffset = .zero
+            glow.set()
+            NSColor(srgbRed: 0.02, green: 0.08, blue: 0.06, alpha: 0.45 * a).setStroke()
+            path.lineWidth = CGFloat(w.lineWidth) + 1.4
+            path.stroke()
+            mint.withAlphaComponent(a).setStroke()
+            path.lineWidth = CGFloat(w.lineWidth)
+            path.stroke()
+            NSGraphicsContext.restoreGraphicsState()
+        }
+        // Small Wi-Fi source dot just outside the mouse edge in the scroll direction.
+        let m = CGFloat(mid * Double.pi / 180)
+        let dot = NSPoint(x: center.x + cos(m) * (start - 1.2), y: center.y + sin(m) * (start - 1.2))
+        mint.withAlphaComponent(0.95).setFill()
+        circle(dot, 1.5).fill()
+    }
+
     /// Crisp miniature mouse: rounded vertical capsule, upper ~42% split into
     /// left/right button halves, with the active half lit in the theme color.
-    private func drawMouseIcon(in box: NSRect, lit: CursorHighlightPolicy.Button, palette pal: CursorMarkPalette, flash: Double) {
+    private func drawMouseIcon(in box: NSRect, lit: CursorHighlightPolicy.Button, palette pal: CursorMarkPalette, flash: Double,
+                               wheel: CursorHighlightPolicy.ScrollDirection? = nil, wheelPhase: Double = 0) {
         let radius = box.width / 2
         let capsule = NSBezierPath(roundedRect: box, xRadius: radius, yRadius: radius)
         let stroke = NSColor.white.withAlphaComponent(0.92)
@@ -113,6 +180,10 @@ private final class CursorMarkView: NSView {
         dim.setFill()
         NSRect(x: inner.minX, y: waistY, width: inner.width, height: inner.maxY - waistY).fill()
 
+        if wheel != nil {
+            // Scroll: neither button half is lit; the center wheel below carries the mint glow.
+            NSGraphicsContext.restoreGraphicsState()
+        } else {
         // Lit half.
         let litRect = lit == .left
             ? NSRect(x: inner.minX, y: waistY, width: midX - inner.minX, height: inner.maxY - waistY)
@@ -133,6 +204,7 @@ private final class CursorMarkView: NSView {
             litRect.fill()
         }
         NSGraphicsContext.restoreGraphicsState()
+        }
 
         // Dividers: vertical split between buttons and horizontal waist line.
         let divider = NSColor(srgbRed: 0.05, green: 0.06, blue: 0.10, alpha: 0.85)
@@ -147,17 +219,93 @@ private final class CursorMarkView: NSView {
 
         // Tiny scroll-wheel tick centered on the vertical divider.
         let wheelH: CGFloat = 4.6, wheelW: CGFloat = 1.8
-        let wheel = NSRect(x: midX - wheelW / 2, y: waistY + (top - waistY) * 0.5 - wheelH / 2 + 0.4, width: wheelW, height: wheelH)
-        NSColor(srgbRed: 0.05, green: 0.06, blue: 0.10, alpha: 0.9).setFill()
-        NSBezierPath(roundedRect: wheel.insetBy(dx: -0.7, dy: -0.7), xRadius: 1.6, yRadius: 1.6).fill()
-        stroke.setFill()
-        NSBezierPath(roundedRect: wheel, xRadius: wheelW / 2, yRadius: wheelW / 2).fill()
+        let wheelRect = NSRect(x: midX - wheelW / 2, y: waistY + (top - waistY) * 0.5 - wheelH / 2 + 0.4, width: wheelW, height: wheelH)
+        if let wheel {
+            drawLitScrollWheel(wheelRect, direction: wheel, phase: wheelPhase)
+        } else {
+            NSColor(srgbRed: 0.05, green: 0.06, blue: 0.10, alpha: 0.9).setFill()
+            NSBezierPath(roundedRect: wheelRect.insetBy(dx: -0.7, dy: -0.7), xRadius: 1.6, yRadius: 1.6).fill()
+            stroke.setFill()
+            NSBezierPath(roundedRect: wheelRect, xRadius: wheelW / 2, yRadius: wheelW / 2).fill()
+        }
 
         // Crisp outline on top.
         stroke.setStroke()
         let outline = NSBezierPath(roundedRect: box.insetBy(dx: 0.55, dy: 0.55), xRadius: radius - 0.55, yRadius: radius - 0.55)
         outline.lineWidth = CGFloat(CursorHighlightPolicy.mouseStrokeWidth)
         outline.stroke()
+    }
+
+    /// Center scroll wheel lit in mint green inside a dark wheel well, with
+    /// high-contrast rolling treads and a cylindrical shading so it reads as a
+    /// physical wheel spinning in the scroll direction. The view is not flipped
+    /// (AppKit y grows upward), so `.up` moves the treads toward higher y.
+    private func drawLitScrollWheel(_ base: NSRect, direction: CursorHighlightPolicy.ScrollDirection, phase: Double) {
+        let mint = cursorMarkWheelMint
+        // Larger wheel while scrolling so the rolling treads are readable at a glance.
+        let wheel = NSRect(x: base.midX - 2.7, y: base.midY - 5.1, width: 5.4, height: 10.2)
+        let radius = wheel.width / 2
+        let well = NSColor(srgbRed: 0.02, green: 0.03, blue: 0.07, alpha: 0.96)
+
+        // Dark wheel well / slot around the wheel.
+        well.setFill()
+        let slot = wheel.insetBy(dx: -1.1, dy: -1.1)
+        NSBezierPath(roundedRect: slot, xRadius: slot.width / 2, yRadius: slot.height / 2).fill()
+
+        // Bright mint body with a crisp glow.
+        NSGraphicsContext.saveGraphicsState()
+        let glow = NSShadow()
+        glow.shadowColor = mint.withAlphaComponent(1.0)
+        glow.shadowBlurRadius = 5
+        glow.shadowOffset = .zero
+        glow.set()
+        mint.setFill()
+        NSBezierPath(roundedRect: wheel, xRadius: radius, yRadius: radius).fill()
+        NSGraphicsContext.restoreGraphicsState()
+
+        let motion = CursorHighlightPolicy.scrollMotionVector(direction)
+        let vertical = motion.y != 0
+        NSGraphicsContext.saveGraphicsState()
+        NSBezierPath(roundedRect: wheel, xRadius: radius, yRadius: radius).addClip()
+
+        // Rolling treads: 4 crisp ridges evenly spaced, gliding along the motion axis.
+        let count = 4
+        let treadDark = NSColor(srgbRed: 0.0, green: 0.16, blue: 0.10, alpha: 0.88)
+        let treadLight = NSColor.white.withAlphaComponent(0.55)
+        for i in 0..<count {
+            let f = CGFloat(CursorHighlightPolicy.wheelTreadPosition(index: i, count: count, phase: phase))
+            if vertical {
+                let length = wheel.height
+                // f = 0 at the trailing edge, 1 at the leading edge, along the motion direction.
+                let y = motion.y > 0 ? wheel.minY + f * length : wheel.maxY - f * length
+                treadDark.setFill()
+                NSRect(x: wheel.minX, y: y - 0.55, width: wheel.width, height: 1.1).fill()
+                treadLight.setFill()
+                NSRect(x: wheel.minX, y: y + 0.55, width: wheel.width, height: 0.45).fill()
+            } else if motion.x != 0 {
+                let length = wheel.width
+                let x = motion.x > 0 ? wheel.minX + f * length : wheel.maxX - f * length
+                treadDark.setFill()
+                NSRect(x: x - 0.5, y: wheel.minY, width: 1.0, height: wheel.height).fill()
+                treadLight.setFill()
+                NSRect(x: x + 0.5, y: wheel.minY, width: 0.4, height: wheel.height).fill()
+            }
+        }
+
+        // 3D cylinder shading: brighter across the middle, darker toward the ends
+        // of the capsule along the rolling axis.
+        let edge = NSColor(srgbRed: 0.0, green: 0.10, blue: 0.07, alpha: 0.55)
+        let mid = NSColor.white.withAlphaComponent(0.30)
+        if let shade = NSGradient(colors: [edge, mid, edge], atLocations: [0, 0.5, 1], colorSpace: .sRGB) {
+            shade.draw(in: wheel, angle: vertical ? 90 : 0)
+        }
+        NSGraphicsContext.restoreGraphicsState()
+
+        // Crisp rim.
+        NSColor.white.withAlphaComponent(0.9).setStroke()
+        let rim = NSBezierPath(roundedRect: wheel.insetBy(dx: 0.3, dy: 0.3), xRadius: radius - 0.3, yRadius: radius - 0.3)
+        rim.lineWidth = 0.7
+        rim.stroke()
     }
 
     /// Dark-glass pill with a miniature mouse icon (and optional ×2 / 拖拽 text),
@@ -168,7 +316,7 @@ private final class CursorMarkView: NSView {
         let text: NSAttributedString? = label.map {
             NSAttributedString(string: $0, attributes: [
                 .font: font,
-                .foregroundColor: $0 == "×2" ? pal.button : NSColor.white.withAlphaComponent(0.96),
+                .foregroundColor: $0 == "×2" ? pal.button : (style.lightsWheel ? cursorMarkWheelMint : NSColor.white.withAlphaComponent(0.96)),
                 .kern: 0.3])
         }
         let ts = text?.size() ?? .zero
@@ -208,45 +356,44 @@ private final class CursorMarkView: NSView {
 
         let iconBox = NSRect(x: rect.minX + lead, y: rect.midY - iconH / 2, width: iconW, height: iconH)
         drawMouseIcon(in: iconBox, lit: style.litButton, palette: pal,
-                      flash: style.pulsesLitButton ? buttonFlash : 0)
+                      flash: style.pulsesLitButton ? buttonFlash : 0,
+                      wheel: style.lightsWheel ? style.scrollDirection : nil, wheelPhase: wheelPhase)
+
+        if style.lightsWheel {
+            drawScrollWifiWaves(mouse: iconBox, direction: style.scrollDirection, phase: wifiPhase)
+        }
 
         if let text {
-            text.draw(at: NSPoint(x: iconBox.maxX + gap, y: rect.midY - ts.height / 2))
+            var origin = NSPoint(x: iconBox.maxX + gap, y: rect.midY - ts.height / 2)
+            if style.lightsWheel {
+                // Glide the arrow in the scroll direction, synchronized with the wheel roll, fading at the wrap.
+                let motion = CursorHighlightPolicy.scrollMotionVector(style.scrollDirection)
+                let glide = CursorHighlightPolicy.scrollArrowGlide(phase: wheelPhase, amplitude: 3.2)
+                let alpha = CGFloat(glide.alpha)
+                let travel = CGFloat(glide.offset)
+                let mint = cursorMarkWheelMint
+                origin.x += CGFloat(motion.x) * travel
+                origin.y += CGFloat(motion.y) * travel
+                let gliding = NSAttributedString(string: text.string, attributes: [
+                    .font: font, .foregroundColor: mint.withAlphaComponent(0.35 + 0.65 * alpha), .kern: 0.3])
+                NSGraphicsContext.saveGraphicsState()
+                pillPath.addClip()
+                gliding.draw(at: origin)
+                NSGraphicsContext.restoreGraphicsState()
+            } else {
+                text.draw(at: origin)
+            }
         }
     }
-}
-
-private struct CursorMarkState {
-    var seq: Int
-    var kind: CursorHighlightPolicy.Kind
-    var follow: Bool
-    var from: CGPoint
-    var to: CGPoint
-    var ripple: Bool
-    var button: CursorHighlightPolicy.Button
-    var clicks: Int
-    var speed: SpeedProfile
 }
 
 private func cursorMarkDirectory() -> String { NSHomeDirectory() + "/.xyzlcu" }
 private func cursorMarkStatePath() -> String { cursorMarkDirectory() + "/cursor-highlight.state" }
 private func cursorMarkLockPath() -> String { cursorMarkDirectory() + "/cursor-highlight.lock" }
 
-private func readCursorMarkState() -> CursorMarkState? {
+private func readCursorMarkState() -> CursorHighlightPolicy.StateFields? {
     guard let text = try? String(contentsOfFile: cursorMarkStatePath(), encoding: .utf8) else { return nil }
-    let f = text.split(separator: " ")
-    guard f.count >= 8, let seq = Int(f[0]), let kind = CursorHighlightPolicy.parseKind(String(f[1])),
-          let fx = Double(f[3]), let fy = Double(f[4]), let tx = Double(f[5]), let ty = Double(f[6]),
-          [fx, fy, tx, ty].allSatisfy({ $0.isFinite }) else { return nil }
-    // Fields 9 and 10 (button, clicks) were added later; older writers default to left single.
-    let button = CursorHighlightPolicy.parseButton(f.count > 8 ? String(f[8]) : nil)
-    let clicks = CursorHighlightPolicy.parseClicks(f.count > 9 ? String(f[9]) : nil)
-    // Field 11 (speed profile) was added later; older writers default to normal.
-    let speed = SpeedProfile.parseStateField(f.count > 10 ? String(f[10]) : nil)
-    return CursorMarkState(seq: seq, kind: kind, follow: f[2] == "1",
-                           from: CGPoint(x: fx, y: fy), to: CGPoint(x: tx, y: ty),
-                           ripple: f[7].trimmingCharacters(in: .whitespacesAndNewlines) == "1",
-                           button: button, clicks: clicks, speed: speed)
+    return CursorHighlightPolicy.parseStateLine(text)
 }
 
 private func liveCursorQuartz() -> CGPoint {
@@ -288,10 +435,10 @@ func runCursorMarkHelper() -> Int32 {
 
     let start = CFAbsoluteTimeGetCurrent()
     var segmentStart = start
-    var segmentFrom = state.from
+    var segmentFrom = CGPoint(x: state.fromX, y: state.fromY)
     var arrivedAt: Double? = nil
     var rippleStart: Double? = nil
-    var position = state.from
+    var position = CGPoint(x: state.fromX, y: state.fromY)
     var lastDraw: (String, Bool) = ("", false)
     place(position)
     panel.alphaValue = 1
@@ -309,7 +456,7 @@ func runCursorMarkHelper() -> Int32 {
             if !panel.isVisible { panel.orderFrontRegardless() }
         }
         primaryTop = NSScreen.screens.first?.frame.maxY ?? primaryTop
-        let style = CursorHighlightPolicy.style(kind: state.kind, button: state.button, clicks: state.clicks)
+        let style = CursorHighlightPolicy.style(kind: state.kind, button: state.button, clicks: state.clicks, scroll: state.scroll)
         view.dragging = state.kind == .drag && state.follow
         view.theme = style.theme
         // The drag badge is only shown while the drag is in progress.
@@ -319,12 +466,12 @@ func runCursorMarkHelper() -> Int32 {
             position = liveCursorQuartz()
             arrivedAt = nil
         } else {
-            let duration = CursorHighlightPolicy.travelDuration(fromX: segmentFrom.x, fromY: segmentFrom.y, toX: state.to.x, toY: state.to.y, profile: state.speed)
+            let duration = CursorHighlightPolicy.travelDuration(fromX: segmentFrom.x, fromY: segmentFrom.y, toX: state.toX, toY: state.toY, profile: SpeedProfile.parseStateField(state.speed))
             let t = duration <= 0 ? 1 : (now - segmentStart) / duration
-            let p = CursorHighlightPolicy.interpolate(fromX: segmentFrom.x, fromY: segmentFrom.y, toX: state.to.x, toY: state.to.y, progress: t)
+            let p = CursorHighlightPolicy.interpolate(fromX: segmentFrom.x, fromY: segmentFrom.y, toX: state.toX, toY: state.toY, progress: t)
             position = CGPoint(x: p.x, y: p.y)
             if t >= 1 {
-                position = state.to
+                position = CGPoint(x: state.toX, y: state.toY)
                 if arrivedAt == nil {
                     arrivedAt = now
                     if state.ripple && style.rippleCount > 0 { rippleStart = now }
@@ -338,8 +485,11 @@ func runCursorMarkHelper() -> Int32 {
             if elapsed >= CursorHighlightPolicy.rippleSpan(count: style.rippleCount) { rippleStart = nil; view.ripples = [] }
         } else { view.ripples = [] }
         view.buttonFlash = style.pulsesLitButton ? CursorHighlightPolicy.litButtonFlash(rippleProgresses: view.ripples) : 0
-        view.pulse = 0.5 + 0.5 * sin((now - start) * 6)
-        let key = view.ripples.map { String(format: "%.3f", $0) }.joined(separator: ",") + "|" + (view.pill?.badge ?? "") + "|" + String(view.pill?.showsPill ?? false) + "|" + String(format: "%.2f", view.buttonFlash) + "|" + view.theme.rawValue
+        view.wheelPhase = style.lightsWheel ? CursorHighlightPolicy.wheelRollPhase(elapsed: now - (rippleStart ?? arrivedAt ?? segmentStart)) : 0
+        view.wifiPhase = style.lightsWheel ? CursorHighlightPolicy.wheelTreadOffset(phase: (now - (arrivedAt ?? segmentStart)) / 0.9) : 0
+        // Scroll keeps a steady halo (no breathing pulse that could read as a click).
+        view.pulse = style.lightsWheel ? 0.5 : 0.5 + 0.5 * sin((now - start) * 6)
+        let key = view.ripples.map { String(format: "%.3f", $0) }.joined(separator: ",") + "|" + (view.pill?.badge ?? "") + "|" + String(view.pill?.showsPill ?? false) + "|" + String(format: "%.2f", view.buttonFlash) + "|" + view.theme.rawValue + "|" + String(format: "%.3f", view.wheelPhase) + "|" + style.scrollDirection.rawValue
         if key != lastDraw.0 || view.dragging != lastDraw.1 || arrivedAt != nil { view.needsDisplay = true }
         lastDraw = (key, view.dragging)
 
@@ -388,20 +538,23 @@ private func cursorHighlightRunning() -> Bool {
 /// Advisory only: any failure here is ignored and never changes the command result.
 func showCursorHighlight(_ kind: CursorHighlightPolicy.Kind, from: CGPoint, to: CGPoint,
                          follow: Bool = false, ripple: Bool = false,
-                         button: CursorHighlightPolicy.Button = .left, clicks: Int = 1) {
+                         button: CursorHighlightPolicy.Button = .left, clicks: Int = 1,
+                         scroll: CursorHighlightPolicy.ScrollDirection = .none) {
     guard cursorHighlightEnabled(), from.x.isFinite, from.y.isFinite, to.x.isFinite, to.y.isFinite else { return }
     let dir = cursorMarkDirectory()
     try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     cursorMarkSeq += 1
-    let n = min(2, max(1, clicks))
-    let line = "\(cursorMarkSeq) \(kind.rawValue) \(follow ? 1 : 0) \(Double(from.x)) \(Double(from.y)) \(Double(to.x)) \(Double(to.y)) \(ripple ? 1 : 0) \(button.rawValue) \(n) \(activeSpeedProfile.rawValue)\n"
+    let line = CursorHighlightPolicy.stateLine(seq: cursorMarkSeq, kind: kind, follow: follow,
+                                               fromX: Double(from.x), fromY: Double(from.y), toX: Double(to.x), toY: Double(to.y),
+                                               ripple: ripple, button: button, clicks: clicks,
+                                               speed: activeSpeedProfile.rawValue, scroll: scroll)
     let tmp = cursorMarkStatePath() + ".tmp\(getpid())"
     guard (try? line.write(toFile: tmp, atomically: false, encoding: .utf8)) != nil else { return }
     chmod(tmp, 0o600)
     guard rename(tmp, cursorMarkStatePath()) == 0 else { unlink(tmp); return }
     if cursorHighlightRunning() { return }
     let child = Process()
-    child.executableURL = URL(fileURLWithPath: pathOf(getpid()))
+    child.executableURL = URL(fileURLWithPath: selfExecutablePath())
     child.arguments = ["__cursor-mark"]
     child.standardInput = FileHandle.nullDevice
     child.standardOutput = FileHandle.nullDevice
