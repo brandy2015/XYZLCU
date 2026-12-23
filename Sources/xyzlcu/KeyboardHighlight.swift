@@ -735,7 +735,7 @@ private func writeKeyboardStateAtomically(_ data: Data, to path: String) -> Bool
 /// Advisory only: any failure here is ignored and never changes the command result.
 private func showKeyboardHighlight(kind: KeyboardHighlightPolicy.Kind, label: String, steps: [[String]],
                                    pid: pid_t?, windowFrame: CGRect? = nil,
-                                   clone: CursorHighlightPolicy.CloneIdentity = .default) {
+                                   clone: CursorHighlightPolicy.CloneIdentity = .default, anchorFrame: CGRect? = nil) {
     guard keyboardHighlightEnabled(), !steps.isEmpty || !label.isEmpty else { return }
     let dir = keyboardMarkDirectory()
     let clonesDir = keyboardMarkClonesDirectory()
@@ -745,7 +745,15 @@ private func showKeyboardHighlight(kind: KeyboardHighlightPolicy.Kind, label: St
     let nowSeq = Int(CFAbsoluteTimeGetCurrent() * 1_000_000) % 1_000_000_000
     keyboardMarkSeq = max(keyboardMarkSeq + 1, nowSeq)
     let p = currentPointerQuartz()
-    let anchor = resolveKeyboardAnchor(pid: pid, windowFrame: windowFrame)
+    let anchor: (rect: CGRect, source: KeyboardHighlightPolicy.AnchorSource)
+    if let anchorFrame, [anchorFrame.minX, anchorFrame.minY, anchorFrame.width, anchorFrame.height].allSatisfy({ $0.isFinite }),
+       anchorFrame.width > 0, anchorFrame.height > 0 {
+        // The command already resolved the exact input element (e.g. background type
+        // into a field that is not the app's AX focus); anchor beside that field.
+        anchor = (anchorFrame, .element)
+    } else {
+        anchor = resolveKeyboardAnchor(pid: pid, windowFrame: windowFrame)
+    }
     let st = KeyboardHighlightPolicy.State(
         seq: keyboardMarkSeq, kind: kind, label: label, steps: steps,
         x: Double(p.x), y: Double(p.y),
@@ -801,10 +809,11 @@ enum KeyboardHighlight {
 
     /// Show the mini keyboard typing wave for xyzlcu type text (after it was typed).
     static func notifyType(_ text: String, pid: pid_t? = nil, windowFrame: CGRect? = nil,
-                           clone: CursorHighlightPolicy.CloneIdentity? = nil) {
+                           clone: CursorHighlightPolicy.CloneIdentity? = nil, anchorFrame: CGRect? = nil) {
         showKeyboardHighlight(kind: .type, label: KeyboardHighlightPolicy.typeLabel(text),
                               steps: KeyboardHighlightPolicy.typeSteps(text),
-                              pid: pid, windowFrame: windowFrame, clone: resolvedClone(pid: pid, explicit: clone))
+                              pid: pid, windowFrame: windowFrame, clone: resolvedClone(pid: pid, explicit: clone),
+                              anchorFrame: anchorFrame)
     }
 }
 
