@@ -58,7 +58,7 @@ func validateOptionValues(_ argv: [String]) throws {
     while i < end {
         if valued.contains(argv[i]) {
             guard i + 1 < end, !argv[i + 1].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                  !argv[i + 1].hasPrefix("--"), !argv[i + 1].hasPrefix("-") || Double(argv[i + 1]) != nil else {
+                  CLIOptionValuePolicy.accepts(option: argv[i], value: argv[i + 1]) else {
                 throw XErr(msg: "argument error: \(argv[i]) requires a non-empty value", code: 1, policyCode: "ARGUMENT_ERROR")
             }
             i += 2
@@ -3761,6 +3761,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
   截图大小: screenshot --max-side N（限制最长像素边）
   screenshot [path] [--scale 0.5] [--display N] [--format png|jpg|heic] [--quality 0.7] [--fast] [--cli]
              [--window "App" [--title 标题] | --window-id N] [--region x,y,w,h]   （N 来自 windows 的 id）      （--fast = jpg、质量 0.6、缩放 0.5，给智能体用最快）
+             [--compact]  （--compact = jpg、质量 0.7、最长边 1280 像素，体积小、传输快，给智能体看）
              [--base64 | --stdout] [--out path] [--timing]   --base64/--stdout 在内存里出图（默认 jpg），不写文件
              [--diff]  只返回和上一次 --diff 截图相比变了的区域（没变就不出图；需要守护进程）
   click x y [--right] [--double] | move x y | drag x1 y1 x2 y2 | scroll dx dy
@@ -3811,7 +3812,11 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
                  drag / move / activate 等需要前台的命令会被拒绝，除非加 --allow-foreground；--no-lock 让单条命令忽略锁定
   --background / XYZLCU_BACKGROUND=1   不锁定也走后台路线（目标：--app App [--window-title 标题]）
   cursor | version | taps（诊断输入卡顿） | check（权限 + 各输入路径健康状态）
-  batch [--continue-on-error] [脚本文件]  （从 stdin 或文件逐行读取命令，一次启动执行多步）
+  batch [--continue-on-error] [--speed normal|fast|turbo] [脚本文件 | -c '步骤; 步骤']
+        （从 stdin、文件或 -c/--command 内联步骤逐行读取命令，一次调用执行多步；可重复 -c。
+         连续动作请打包进一次 batch，例如 xyzlcu batch -c 'open Safari' -c 'key cmd+l; type example.com; key return'）
+  守护进程: 没有守护进程时第一条命令会自动在后台启动常驻守护进程（XYZLCU_AUTOSTART=0 关闭）；serve --status / --stop
+  读取界面: 先用 ax --compact / observe（无障碍文本树）判断，需要看像素时再用 screenshot --compact（jpg 质量 0.7，最长边 1280）
   run [--continue-on-error] 'click 10 20; type 你好; key return'
   serve [--background | --status | --stop]  常驻守护进程（~/.xyzlcu/sock），之后的命令自动转发给它，更快
                              （已经在运行时直接返回 0；--background 在后台启动并等它就绪）
@@ -4281,14 +4286,16 @@ case "whoami":
     out(["chain": chain, "responsiblePid": r.map { Int($0) } ?? -1, "responsiblePath": r.map { pathOf($0) } ?? "unknown", "daemon": daemonMode])
 case "screenshot":
     let fast = flag("--fast")
-    let scale = try option("--scale").map(dbl) ?? (fast ? 0.5 : nil)
+    // --compact：给智能体看的轻量截图（jpg 质量 0.7，最长边 1280 像素），通常比默认 PNG 小 5～10 倍以上
+    let compactShot = flag("--compact")
+    let scale = try option("--scale").map(dbl) ?? ((fast && !compactShot) ? 0.5 : nil)
     let maxSide = try option("--max-side").map { raw -> Int in
         guard let n = Int(raw), n > 0 else { try fail("--max-side requires a positive integer") }; return n
-    }
+    } ?? (compactShot ? 1280 : nil)
     let displayOption = option("--display")
     let display = Int(displayOption ?? "1") ?? 1
     let fmtOpt = try option("--format").map(ImgFormat.parse)
-    let quality = try option("--quality").map(dbl) ?? (fast ? 0.6 : 0.7)
+    let quality = try option("--quality").map(dbl) ?? ((fast && !compactShot) ? 0.6 : 0.7)
     let forceCLI = flag("--cli")
     let windowAppOption = option("--window"), windowIdOption = option("--window-id")
     if windowAppOption != nil && windowIdOption != nil { try fail("screenshot: choose --window or --window-id, not both", code: 4) }
@@ -4342,7 +4349,7 @@ case "screenshot":
     if let g = given, g.hasPrefix("-") { try fail("screenshot: 未知选项 \(g)（输出路径用 --out / -o 给出；以 - 开头的文件名写成 ./\(g)）") }
     if args.count > 1 { try fail("screenshot: 多余的参数 \(args.dropFirst().joined(separator: " "))") }
     // 格式：--format > 文件扩展名 > --fast / 内存出图用 jpg > png（无损，多线程编码）
-    let format = fmtOpt ?? given.flatMap(ImgFormat.fromPath) ?? ((fast || ((b64 || toStdout) && given == nil)) ? .jpeg : .png)
+    let format = fmtOpt ?? given.flatMap(ImgFormat.fromPath) ?? ((compactShot || fast || ((b64 || toStdout) && given == nil)) ? .jpeg : .png)
     let path = given ?? ((b64 || toStdout) ? nil : NSTemporaryDirectory() + "xyzlcu-\(Int(Date().timeIntervalSince1970 * 1000)).\(format.ext)")
     try rejectUnknownOptions("screenshot")
     try screenshot(path: path, scale: scale, display: display, region: region, window: winApp2.map { ($0, bgMode ? nil : targetTitle) },
@@ -5352,8 +5359,9 @@ func parseScript(_ text: String) -> [[String]] {
     return cmds
 }
 
-/// batch/run 的选项：--delay N、--continue-on-error，剩下的是脚本文件（batch）或脚本文本（run）
-func batchOptions(_ rest: [String]) throws -> (rest: [String], delay: Int?, coe: Bool) {
+/// batch/run 的选项：--delay N、--continue-on-error、--speed 档位、batch 的 -c/--command 内联步骤，
+/// 剩下的是脚本文件（batch）或脚本文本（run）。inline 非空时 batch 不读文件和标准输入。
+func batchOptions(_ rest: [String], allowInline: Bool = false) throws -> (rest: [String], delay: Int?, coe: Bool, inline: [String]) {
     var r = rest, d: Int? = nil, coe = false
     batchSpeedProfile = nil
     if let i = r.firstIndex(of: "--speed"), i < (r.firstIndex(of: "--") ?? r.endIndex) {
@@ -5362,14 +5370,32 @@ func batchOptions(_ rest: [String]) throws -> (rest: [String], delay: Int?, coe:
         }
         batchSpeedProfile = p; r.removeSubrange(i...i+1)
     }
-    if let i = r.firstIndex(of: "--continue-on-error") { coe = true; r.remove(at: i) }
+    while let i = r.firstIndex(of: "--continue-on-error") { coe = true; r.remove(at: i) }
+    var inline: [String] = []
+    if allowInline {
+        var kept: [String] = [], i = 0, literal = false
+        while i < r.count {
+            let a = r[i]
+            if !literal && a == "--" { literal = true; kept.append(a); i += 1; continue }
+            if !literal && (a == "-c" || a == "--command") {
+                guard i + 1 < r.count else { throw XErr(msg: "argument error: \(a) requires a step string", code: 1, policyCode: "ARGUMENT_ERROR") }
+                inline.append(r[i + 1]); i += 2; continue
+            }
+            if !literal && a.hasPrefix("--command=") { inline.append(String(a.dropFirst("--command=".count))); i += 1; continue }
+            kept.append(a); i += 1
+        }
+        r = kept
+        if !inline.isEmpty && !r.isEmpty {
+            throw XErr(msg: "batch: -c/--command 不能和脚本文件同时使用", code: 1, policyCode: "ARGUMENT_ERROR")
+        }
+    }
     if let i = r.firstIndex(of: "--delay") {
         guard i + 1 < r.count, !r[i + 1].isEmpty, !r[i + 1].hasPrefix("--") else {
             throw XErr(msg: "argument error: --delay requires a non-empty value", code: 1, policyCode: "ARGUMENT_ERROR")
         }
         d = Int(try dbl(r[i + 1])); r.removeSubrange(i...i+1)
     }
-    return (r, d, coe)
+    return (r, d, coe, inline)
 }
 
 /// 执行一次完整的命令行（单条命令或 batch/run），返回退出码。CLI 和守护进程共用
@@ -5392,10 +5418,11 @@ func runMain(_ top: [String], stdinText: () -> String, err: (String) -> Void) ->
         if top[0] == "batch" || top[0] == "run" {
             if namedAgentSession != nil { try refuseFocusScope("Named sessions require individual verified operations.") }
             inBatch = true; defer { inBatch = false; batchStepDelay = nil; batchSpeedProfile = nil }
-            let (rest, d, coe) = try batchOptions(Array(top.dropFirst()))
+            let (rest, d, coe, inline) = try batchOptions(Array(top.dropFirst()), allowInline: top[0] == "batch")
             batchStepDelay = d
             let text: String
             if top[0] == "run" { text = rest.joined(separator: " ") }
+            else if !inline.isEmpty { text = inline.joined(separator: "\n") }
             else if let f = rest.first { guard let t = try? String(contentsOfFile: f, encoding: .utf8) else { try fail("读不到脚本: \(f)") }; text = t }
             else { text = stdinText() }
             var worst: Int32 = 0
@@ -5577,7 +5604,7 @@ func requestRestartingStale(_ argv: [String], stdin: String?) -> RunResult? {
 /// 客户端：把整条命令转发给守护进程。守护进程不在或版本不一致时返回 nil（改为进程内执行）
 func forward(_ top: [String]) -> Int32? {
     var stdin: String? = nil
-    if top.first == "batch", let bo = try? batchOptions(Array(top.dropFirst())), bo.rest.isEmpty {
+    if top.first == "batch", let bo = try? batchOptions(Array(top.dropFirst()), allowInline: true), bo.rest.isEmpty, bo.inline.isEmpty {
         // 先确认守护进程在，再读标准输入（不在的话标准输入要留给进程内执行）
         guard let fd = connectDaemonWaiting(socketPath()) else { return nil }
         close(fd)
@@ -5846,9 +5873,9 @@ func mcpTools() -> [[String: Any]] {
         t("lock", "Lock one window for background AX actions. unlock releases; status inspects.", ["window_title": s, "window_id": integer, "unsafe": b, "unlock": b, "status": b]),
         t("check", "Read one permission and its responsible host. Omit permission for all permissions and input diagnostics.",
           ["permission": ["type": "string", "enum": MacPermission.allCases.map(\.rawValue)]], readOnly: true),
-        t("screenshot", "Capture JPEG at half scale by default. max_side caps pixels. Metadata maps pixels to points.",
+        t("screenshot", "Capture JPEG at half scale by default. max_side caps pixels. Metadata maps pixels to points. Prefer the AX text tree (ax with compact, observe) first; take a screenshot only when pixels are needed, and use max_side=1280 for a compact image.",
           ["window": s, "title": s, "window_id": integer, "region": s, "display": integer, "scale": n, "quality": n, "max_side": integer, "diff": b], readOnly: true),
-        t("observe", "Read the live AX summary and numbered #N elements. Use snapshot=true initially and since=<snapshot> on repeat reads to omit identical text.", ["max": integer, "snapshot": b, "since": s], readOnly: true),
+        t("observe", "Preferred before screenshots: read text instead of pixels. Read the live AX summary and numbered #N elements. Use snapshot=true initially and since=<snapshot> on repeat reads to omit identical text.", ["max": integer, "snapshot": b, "since": s], readOnly: true),
         ["name": "act",
          "description": "Re-check compact #N identity, dispatch one scoped action, then read back role/title/frame. Does not replay uncertain results.",
          "inputSchema": ["type": "object", "additionalProperties": false, "required": ["ref"],
@@ -5867,7 +5894,7 @@ func mcpTools() -> [[String: Any]] {
         t("apps", "List GUI apps and the frontmost pid.", readOnly: true),
         t("windows", "List on-screen windows. Filter by pid or exact app name or bundle ID. Set all to include other window layers.", ["app": s, "pid": integer, "all": b], readOnly: true),
         t("cursor", "Read pointer position in global points.", readOnly: true),
-        t("ax", "Read AX tree. compact yields numbered controls with enabled/focused states.",
+        t("ax", "Read AX tree (text; prefer this over screenshots). compact yields numbered controls with enabled/focused states.",
           ["depth": integer, "compact": b, "menu": b, "text": b, "max": integer, "focus": ["type": "string", "enum": ["content", "window", "web"]]], readOnly: true),
         t("find", "Find by role/title. Returns frame, enabled and focused.", selectors.filter { $0.key != "ref" }, readOnly: true),
         t("click_element", "AXPress a control by ref or selector; fallback click stays in target process when locked.", selectors),
@@ -5907,7 +5934,7 @@ func mcpTools() -> [[String: Any]] {
         t("type_text", "Insert Unicode text. Background text fields prefer focused AX writes with readback.", ["text": s, "window": s, "via": s], ["text"]),
         t("key", "Press combos, e.g. cmd+s. Background prefers AX menus then pid events.", ["keys": ["type": "array", "items": s], "via": s, "hold": n, "speed": s], ["keys"]),
         t("activate", "Bring an app to the front.", ["app": s], ["app"]),
-        t("batch", "Run command strings in sequence; returns each result. Stops on error by default.", ["steps": ["type": "array", "items": s], "continue_on_error": b], ["steps"]),
+        t("batch", "Run command strings in sequence; returns each result. Stops on error by default. Pack sequential actions (open, move, click, type, key, scroll, wait, ax, observe, screenshot, cursor, windows) into one batch call instead of one round trip per step. Each step honours --speed / XYZLCU_SPEED / the menu-bar speed. Read the AX text tree (ax compact / observe) before taking screenshots.", ["steps": ["type": "array", "items": s], "continue_on_error": b], ["steps"]),
         t("xyzlcu", "Run CLI arguments. Use screenshot for images; serve/record/replay are unavailable.", ["args": ["type": "array", "items": s]], ["args"]),
     ]
 }
@@ -6337,6 +6364,14 @@ if namedAgentSession == nil, daemonEnv != "0", let verb = top.first,
    !localIdentityCommands.contains(verb),
    !top.contains(where: { ["--assurance", "--consumer", "--request-fd", "--proof-protocol", "--hmac-key-fd", "--thumbnails", "--show-all"].contains($0) }) {
     if let code = forward(top) { exit(code) }
+    // 常驻守护进程：没有守护进程在运行时，第一条命令顺手在后台把它拉起来，然后把这条命令也交给它执行，
+    // 之后的命令直接走守护进程（省掉每次启动 Swift 主程序的开销）。XYZLCU_AUTOSTART=0 关闭。
+    // 守护进程继承启动它的进程的授权（辅助功能 / 录屏），所以只在当前进程两项都有授权时才拉起。
+    if namedAgentSession == nil, daemonEnv != "0", ProcessInfo.processInfo.environment["XYZLCU_AUTOSTART"] != "0",
+       lockHolder(socketPath()) == nil, connectDaemon(socketPath()) == nil,
+       AXIsProcessTrusted(), CGPreflightScreenCaptureAccess(), serveBackground(quiet: true) == 0 {
+        if let code = forward(top) { exit(code) }
+    }
     if daemonEnv == "1" { errOut("error: 守护进程没有运行（先执行 xyzlcu serve --background）"); exit(5) }
 }
 exit(runMain(top, stdinText: { consumedStdin ?? String(data: FileHandle.standardInput.readDataToEndOfFile(), encoding: .utf8) ?? "" }, err: errOut))

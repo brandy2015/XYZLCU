@@ -15,6 +15,17 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate {
     private let speedLabel = NSMenuItem(title: "速度 / Speed: —", action: nil, keyEquivalent: "")
     /// Speed switch entries, one per profile; the active one carries a checkmark.
     private var speedItems: [(profile: SpeedProfile, item: NSMenuItem)] = []
+    private let daemonLabel = NSMenuItem(title: "守护进程 / Daemon: —", action: nil, keyEquivalent: "")
+    private let daemonKeepaliveItem = NSMenuItem(title: "自动保活 / Keep daemon running", action: #selector(toggleDaemonKeepalive), keyEquivalent: "")
+    private static let daemonKeepaliveKey = "xyzlcu.agent.daemonKeepalive"
+    /// Keepalive is on unless the user turned it off in this menu.
+    private var daemonKeepalive: Bool {
+        UserDefaults.standard.object(forKey: Self.daemonKeepaliveKey) as? Bool ?? true
+    }
+    private var daemonBusy = false
+    private var daemonTick = 0
+    private var daemonRunning: Bool? = nil
+    private var daemonAgentGranted = true
     private static let speedTitles: [(SpeedProfile, String)] = [
         (.normal, "常规 / Normal"),
         (.fast, "快速 / Fast"),
@@ -42,6 +53,11 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate {
             speedItems.append((profile, entry))
         }
         menu.addItem(.separator())
+        menu.addItem(daemonLabel)
+        daemonKeepaliveItem.target = self
+        daemonKeepaliveItem.indentationLevel = 1
+        menu.addItem(daemonKeepaliveItem)
+        menu.addItem(.separator())
         menu.addItem(withTitle: "允许下一次 / Allow next", action: #selector(allow), keyEquivalent: "")
         menu.addItem(withTitle: "拒绝后续 / Deny", action: #selector(deny), keyEquivalent: "")
         menu.addItem(withTitle: "人工接管 / Take over", action: #selector(takeover), keyEquivalent: "")
@@ -55,12 +71,74 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate {
         monitor.onEmergencyStop = { [weak self] in self?.emergencyStop() }
         monitor.start(accessibilityGranted: AXIsProcessTrusted())
         refresh()
+        checkDaemon(startIfMissing: daemonKeepalive)
         timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.refresh() }
+            Task { @MainActor in
+                guard let self else { return }
+                self.refresh()
+                self.daemonTick += 1
+                // Probe the daemon every 5 s; restart it only while keepalive is on.
+                if self.daemonTick % 5 == 0 { self.checkDaemon(startIfMissing: self.daemonKeepalive) }
+            }
         }
         if !UserDefaults.standard.bool(forKey: "xyzlcu.agent.onboarding.seen") {
             showOnboarding()
             UserDefaults.standard.set(true, forKey: "xyzlcu.agent.onboarding.seen")
+        }
+    }
+
+    @objc private func toggleDaemonKeepalive() {
+        let next = !daemonKeepalive
+        UserDefaults.standard.set(next, forKey: Self.daemonKeepaliveKey)
+        refresh()
+        checkDaemon(startIfMissing: next)
+    }
+
+    /// Ask the installed core whether the daemon is up (`serve --status`); start it in the
+    /// background (`serve --background`, idempotent) when it is missing and `startIfMissing`.
+    /// Runs off the main thread so the menu never blocks. A stale older daemon is left alone
+    /// here: the next xyzlcu command replaces it through the existing stale-restart path.
+    private func checkDaemon(startIfMissing: Bool) {
+        guard !daemonBusy, let core = locateCore() else { return }
+        daemonBusy = true
+        DispatchQueue.global(qos: .utility).async {
+            func run(_ args: [String]) -> (Int32, String) {
+                let task = Process()
+                task.executableURL = URL(fileURLWithPath: core)
+                task.arguments = args
+                let pipe = Pipe()
+                task.standardOutput = pipe
+                task.standardError = FileHandle.nullDevice
+                do { try task.run() } catch { return (-1, "") }
+                let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                task.waitUntilExit()
+                return (task.terminationStatus, String(decoding: data, as: UTF8.self))
+            }
+            func status() -> Bool {
+                let (_, out) = run(["serve", "--status"])
+                guard let data = out.data(using: .utf8),
+                      let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
+                return object["running"] as? Bool ?? false
+            }
+            var running = status()
+            // The daemon inherits the permissions of whoever starts it. Only start it from the
+            // Agent when the Agent itself holds Accessibility and Screen Recording; otherwise
+            // leave it to the first xyzlcu command, which starts it with the caller's grants.
+            let agentGranted = AXIsProcessTrusted() && CGPreflightScreenCaptureAccess()
+            if !running && startIfMissing && agentGranted {
+                _ = run(["serve", "--background"])
+                running = status()
+            }
+            let result = running
+            let granted = agentGranted
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self.daemonRunning = result
+                    self.daemonAgentGranted = granted
+                    self.daemonBusy = false
+                    self.refresh()
+                }
+            }
         }
     }
 
@@ -191,6 +269,10 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate {
         let speedTitle = Self.speedTitles.first { $0.0 == speed }?.1 ?? speed.rawValue
         speedLabel.title = "速度 / Speed: \(speedTitle)"
         for entry in speedItems { entry.item.state = entry.profile == speed ? .on : .off }
+        let daemonState = daemonRunning.map { $0 ? "运行中 / running" : "未运行 / stopped" } ?? "检查中 / checking"
+        let daemonNote = (daemonRunning == false && daemonKeepalive && !daemonAgentGranted) ? "（首条 xyzlcu 命令自动启动 / starts on first command）" : ""
+        daemonLabel.title = "守护进程 / Daemon: \(daemonState)\(daemonNote)"
+        daemonKeepaliveItem.state = daemonKeepalive ? .on : .off
         statusItem?.button?.title = record.mode == .stopped ? "XYZLCU ■" : "XYZLCU"
         monitor.start(accessibilityGranted: AXIsProcessTrusted())
     }
