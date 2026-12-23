@@ -14,6 +14,8 @@ final class OverlayCapturePolicyTests: XCTestCase {
             XCTAssertTrue(OverlayCapturePolicy.includeInCapture(value), value)
         }
         XCTAssertEqual(OverlayCapturePolicy.sharingTypeName(includeInCapture: true), "readOnly")
+        XCTAssertTrue(OverlayCapturePolicy.excludeHelperWindowsFromDisplayCapture(includeInCapture: false))
+        XCTAssertFalse(OverlayCapturePolicy.excludeHelperWindowsFromDisplayCapture(includeInCapture: true))
         let receipt = OverlayCapturePolicy.receipt(includeInCapture: false)
         XCTAssertEqual(receipt["sharingType"] as? String, "none")
         XCTAssertEqual(receipt["includeInCapture"] as? Bool, false)

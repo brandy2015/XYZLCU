@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import Darwin
+import ScreenCaptureKit
 #if SWIFT_PACKAGE
 import IdentityProof
 #endif
@@ -16,6 +17,31 @@ func absorbedStateDir() -> String {
 func applyOverlayCaptureSharing(_ panel: NSPanel) {
     let include = OverlayCapturePolicy.includeInCapture(envv("XYZLCU_OVERLAY_IN_CAPTURE"))
     panel.sharingType = include ? .readOnly : .none
+}
+
+func isXYZLCUHelperProcess(_ pid: pid_t) -> Bool {
+    let path = pathOf(pid)
+    let selfPath = selfExecutablePath()
+    return path == selfPath || path.hasSuffix("/xyzlcu-core") || path.hasSuffix("/xyzlcu")
+}
+
+/// Display/region ScreenCaptureKit filters must exclude XYZLCU helper windows.
+/// `sharingType = .none` is kept as defense-in-depth; SCK can still capture
+/// those windows on current macOS.
+func displayCaptureFilter(display: SCDisplay, content: SCShareableContent) -> SCContentFilter {
+    let include = OverlayCapturePolicy.includeInCapture(envv("XYZLCU_OVERLAY_IN_CAPTURE"))
+    guard OverlayCapturePolicy.excludeHelperWindowsFromDisplayCapture(includeInCapture: include) else {
+        return SCContentFilter(display: display, excludingWindows: [])
+    }
+    let apps = content.applications.filter { isXYZLCUHelperProcess($0.processID) }
+    if !apps.isEmpty {
+        return SCContentFilter(display: display, excludingApplications: apps, exceptingWindows: [])
+    }
+    let windows = content.windows.filter { window in
+        guard let pid = window.owningApplication?.processID else { return false }
+        return isXYZLCUHelperProcess(pid)
+    }
+    return SCContentFilter(display: display, excludingWindows: windows)
 }
 
 func stampPIDTarget(_ event: CGEvent?, pid: pid_t, windowId: CGWindowID?) {

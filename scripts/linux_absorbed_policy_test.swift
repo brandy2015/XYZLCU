@@ -20,7 +20,10 @@ enum LinuxAbsorbedPolicyTest {
         let start = UserTakeoverPolicy.Sample(x: 0, y: 0)
         let moved = UserTakeoverPolicy.Sample(x: 40, y: 0)
         check(UserTakeoverPolicy.evaluate(enabled: true, background: true, agentMovedPointer: false,
-                                          start: start, current: moved, lastAgent: nil) == .mouseOverride, "bg override")
+                                          start: start, current: moved, lastAgent: nil) == .allow, "bg keeps user mouse")
+        check(UserTakeoverPolicy.evaluate(enabled: true, background: false, agentMovedPointer: true,
+                                          start: start, current: moved, lastAgent: start) == .mouseOverride, "fg override")
+        check(OverlayCapturePolicy.excludeHelperWindowsFromDisplayCapture(includeInCapture: false), "exclude helpers")
 
         var detector = DoubleEscapeDetector(windowMilliseconds: 600)
         check(!detector.noteEscape(at: 1000), "first esc")
