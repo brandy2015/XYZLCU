@@ -18,15 +18,15 @@ public enum SpeedProfile: String, CaseIterable, Equatable, Sendable {
     }
     /// Default mouse button hold (overridable by --hold / XYZLCU_CLICK_HOLD).
     public var clickHoldMs: Int {
-        switch self { case .normal: return 60; case .fast: return 20; case .turbo: return 10; case .instant: return 2 }
+        switch self { case .normal: return 60; case .fast: return 20; case .turbo: return 10; case .instant: return 1 }
     }
     /// Default key hold (overridable by --hold).
     public var keyHoldMs: Int {
-        switch self { case .normal: return 30; case .fast: return 10; case .turbo: return 5; case .instant: return 2 }
+        switch self { case .normal: return 30; case .fast: return 10; case .turbo: return 5; case .instant: return 1 }
     }
     /// Gap between the two clicks of a double click (never below the step delay).
     public var doubleClickGapMs: Int {
-        switch self { case .normal: return 40; case .fast: return 25; case .turbo: return 15; case .instant: return 8 }
+        switch self { case .normal: return 40; case .fast: return 25; case .turbo: return 15; case .instant: return 3 }
     }
     /// Default delay between input events (overridable by --delay / XYZLCU_DELAY).
     public var stepDelayMs: Int {
@@ -35,11 +35,11 @@ public enum SpeedProfile: String, CaseIterable, Equatable, Sendable {
     /// Delay between drag steps (move, press, each interpolated drag point).
     /// An explicit --delay / XYZLCU_DELAY larger than this still wins (see dragStepDelay).
     public var dragStepDelayMs: Int {
-        switch self { case .normal: return 8; case .fast: return 5; case .turbo: return 3; case .instant: return 1 }
+        switch self { case .normal: return 8; case .fast: return 5; case .turbo: return 3; case .instant: return 0 }
     }
     /// Multiplier applied to the cursor highlight travel animation.
     public var highlightTravelScale: Double {
-        switch self { case .normal: return 1.0; case .fast: return 0.4; case .turbo: return 0.25; case .instant: return 0.1 }
+        switch self { case .normal: return 1.0; case .fast: return 0.4; case .turbo: return 0.25; case .instant: return 0.05 }
     }
     /// Lower / upper bounds of the highlight travel animation, in seconds.
     public var highlightTravelBounds: (min: Double, max: Double) {
@@ -47,7 +47,7 @@ public enum SpeedProfile: String, CaseIterable, Equatable, Sendable {
         case .normal: return (0.18, 0.60)
         case .fast: return (0.08, 0.22)
         case .turbo: return (0.05, 0.12)
-        case .instant: return (0.02, 0.05)
+        case .instant: return (0.008, 0.02)
         }
     }
 

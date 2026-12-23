@@ -8,7 +8,7 @@ Published opt-in 0.15.0 preview: the independently signed Agent identity probe a
 
 Development 0.15.1-dev.1 on this branch adds a menu-bar Agent control center, dry-run/guide preview, compact `#N` re-check/read-back, and a stable local signing helper. These are not in the published 0.15.0 ZIP. See [Agent control center](Integrations/AgentControlCenter/README.md) and [development notes](docs/validation/AGENT_CONTROL_CENTER_0.15.1_DEV1.md).
 
-Development 0.15.2-dev.1 absorbs capture-invisible overlays, user-takeover guards, loop breaking, six-stage latency telemetry, private window capture, optional session scope, and hybrid-route policy. Unpublished; macOS GUI acceptance remains open. See [absorbed upgrade](docs/ABSORBED_UPGRADE.md) and [validation notes](docs/validation/ABSORBED_UPGRADE_0.15.2_DEV1.md).
+Development 0.15.2-dev.1 absorbs capture-invisible overlays, user-takeover guards, loop breaking, six-stage latency telemetry, private window capture, optional session scope, and hybrid-route policy. The `instant` profile now uses 1 ms click/key hold, a 3 ms double-click gap, and a 0 ms drag step. Unpublished; macOS GUI acceptance remains open. See [absorbed upgrade](docs/ABSORBED_UPGRADE.md) and [validation notes](docs/validation/ABSORBED_UPGRADE_0.15.2_DEV1.md).
 
 ## Project status · 2026-12-09
 

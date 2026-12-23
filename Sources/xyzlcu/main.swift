@@ -3926,7 +3926,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
   AX 目标可用 --pid N 替代应用名；输入结果带 frontmostBefore / frontmostAfter
   输入安全: 无锁全局输入须 --allow-global 或 --app/--pid 已在前台；每次事件前复核，失败 lock 后须 unlock/重新 lock
   输入时序: --hold ms（点击默认 60，按键默认 30）；XYZLCU_CLICK_HOLD；移动后 hover 等待 75 ms
-  速度档位: --speed normal|fast|turbo|instant（默认 normal，也可用 XYZLCU_SPEED）；fast: hover 15 / 点击 20 / 按键 10 ms，turbo: hover 5 / 点击 10 / 按键 5 ms，instant: hover 0 / 点击 2 / 按键 2 ms（拖拽步进 normal 8 / fast 5 / turbo 3 / instant 1 ms），光标高亮移动动画同步加快；显式 --hold / --delay 优先；replay --speed N 仍是数字倍率
+  速度档位: --speed normal|fast|turbo|instant（默认 normal，也可用 XYZLCU_SPEED）；fast: hover 15 / 点击 20 / 按键 10 ms，turbo: hover 5 / 点击 10 / 按键 5 ms，instant: hover 0 / 点击 1 / 按键 1 ms（拖拽步进 normal 8 / fast 5 / turbo 3 / instant 0 ms），光标高亮移动动画同步加快；显式 --hold / --delay 优先；replay --speed N 仍是数字倍率
   截图大小: screenshot --max-side N（限制最长像素边）
   screenshot [path] [--scale 0.5] [--display N] [--format png|jpg|heic] [--quality 0.7] [--fast] [--cli]
              [--window "App" [--title 标题] | --window-id N] [--region x,y,w,h]   （N 来自 windows 的 id）      （--fast = jpg、质量 0.6、缩放 0.5，给智能体用最快）
