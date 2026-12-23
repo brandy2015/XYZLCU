@@ -2233,7 +2233,7 @@ func captureSCK(_ target: Target, scale: Double, request: SCKCaptureRequest, sta
             rect = { if case .region(_, let r) = target { return r }; return b }()
             cfg = config(rect.width * pps, rect.height * pps)
             if case .region(_, let r) = target { cfg.sourceRect = CGRect(x: r.minX - b.minX, y: r.minY - b.minY, width: r.width, height: r.height) }
-            filter = SCContentFilter(display: d, excludingWindows: [])
+            filter = displayCaptureFilter(display: d, content: content)
         case .window(let wid, let want):
             guard let w = content.windows.first(where: { $0.windowID == wid }) else { request.errorMessage = "Target window is not available to ScreenCaptureKit"; continue }
             if let expected = commandFocusLock, w.owningApplication?.processID != expected.pid { return nil }

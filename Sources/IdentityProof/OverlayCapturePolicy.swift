@@ -21,6 +21,13 @@ public enum OverlayCapturePolicy {
         includeInCapture ? "readOnly" : "none"
     }
 
+    /// ScreenCaptureKit may still capture `sharingType = .none` windows.
+    /// Display/region filters should exclude XYZLCU helper windows unless the
+    /// debug capture flag is set. Window-only filters already omit other PIDs.
+    public static func excludeHelperWindowsFromDisplayCapture(includeInCapture: Bool) -> Bool {
+        !includeInCapture
+    }
+
     public static func receipt(includeInCapture: Bool) -> [String: Any] {
         [
             "schema": schema,

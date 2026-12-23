@@ -47,21 +47,18 @@ public enum UserTakeoverPolicy {
         case disabled
     }
 
-    /// Background / lock mode never moves the shared cursor, so any >threshold
-    /// move from the command-start sample is a human takeover. Foreground
-    /// commands compare against the last agent-posted pointer when present.
+    /// Mouse override applies only after the agent itself moved the shared
+    /// pointer. Background, lock, and named sessions leave the user's pointer
+    /// alone, so ordinary mouse use must not abort those routes. Double-Esc
+    /// still stops later dispatch in every mode.
     public static func evaluate(enabled: Bool, background: Bool, agentMovedPointer: Bool,
                                 start: Sample, current: Sample, lastAgent: Sample?,
                                 threshold: Double = defaultMouseThresholdPx,
                                 doubleEscape: Bool = false) -> Decision {
         if doubleEscape { return .doubleEscape }
         guard enabled else { return .disabled }
-        let expected: Sample
-        if background || !agentMovedPointer {
-            expected = start
-        } else {
-            expected = lastAgent ?? start
-        }
+        if background || !agentMovedPointer { return .allow }
+        let expected = lastAgent ?? start
         if mouseMovedBeyond(fromX: expected.x, fromY: expected.y, toX: current.x, toY: current.y, threshold: threshold) {
             return .mouseOverride
         }

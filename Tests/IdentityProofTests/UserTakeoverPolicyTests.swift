@@ -8,16 +8,16 @@ final class UserTakeoverPolicyTests: XCTestCase {
         XCTAssertTrue(UserTakeoverPolicy.mouseMovedBeyond(fromX: 10, fromY: 10, toX: 10, toY: 41))
     }
 
-    func testBackgroundUsesCommandStartSample() {
+    func testBackgroundAllowsUserMouseMovement() {
         let start = UserTakeoverPolicy.Sample(x: 100, y: 100)
         let moved = UserTakeoverPolicy.Sample(x: 140, y: 100)
         XCTAssertEqual(
             UserTakeoverPolicy.evaluate(enabled: true, background: true, agentMovedPointer: false,
                                         start: start, current: moved, lastAgent: nil),
-            .mouseOverride)
+            .allow)
         XCTAssertEqual(
-            UserTakeoverPolicy.evaluate(enabled: true, background: true, agentMovedPointer: false,
-                                        start: start, current: start, lastAgent: nil),
+            UserTakeoverPolicy.evaluate(enabled: true, background: false, agentMovedPointer: false,
+                                        start: start, current: moved, lastAgent: nil),
             .allow)
     }
 

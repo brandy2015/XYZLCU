@@ -42,8 +42,10 @@ XYZLCU_SESSION=qa-absorb "$xyzlcu_core" observe --snapshot
 XYZLCU_SESSION=qa-absorb "$xyzlcu_core" guide --ref '#1' --label 'Look here'
 XYZLCU_SESSION=qa-absorb "$xyzlcu_core" screenshot --private --compact --out /tmp/xyzlcu-private.jpg
 
-# Takeover: start a background type, then move the physical mouse >30 px.
-# Later dispatch must fail with USER_MOUSE_OVERRIDE. Double-Esc must stop later mutations.
+# Takeover: background / lock / named sessions must keep working while the user
+# moves the mouse. After a foreground click that moved the shared pointer,
+# moving the mouse >30 px must fail later dispatch with USER_MOUSE_OVERRIDE.
+# Double-Esc must stop later mutations.
 # Repeat the same click three times; the third must fail with LOOP_IDENTICAL_CLICK.
 
 XYZLCU_MODE=guide XYZLCU_DAEMON=0 "$xyzlcu_core" click 10 10
@@ -54,4 +56,4 @@ Record PASS/SKIP/FAIL, macOS version, and whether Screen Recording / Accessibili
 
 ## Open gates
 
-Live `sharingType` exclusion in ScreenCaptureKit frames, physical mouse-override abort, daemon double-Esc without the Agent app, loop-breaker persistence across daemon restarts, and named-session refusal of the new mutating helpers remain for Mac acceptance.
+Live ScreenCaptureKit helper exclusion, foreground mouse-override abort, daemon double-Esc without the Agent app, loop-breaker persistence across daemon restarts, and named-session refusal of the new mutating helpers remain for Mac acceptance. Background sessions must not abort merely because the user moved the mouse.
