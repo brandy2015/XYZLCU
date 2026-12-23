@@ -19,7 +19,7 @@ final class AgentSessionPolicyTests: XCTestCase {
     }
 
     func testOnlyExplicitWindowAXCommandsArePermitted() {
-        for command in ["focus", "observe", "set-text", "press", "select", "file-panel", "scroll-to"] {
+        for command in ["focus", "observe", "set-text", "press", "select", "file-panel", "scroll-to", "bench"] {
             XCTAssertTrue(AgentSessionPolicy.permitsCommand(command), command)
         }
         for command in ["key", "type", "click", "move", "drag", "activate", "menu", "record", "replay", "lock", "unlock", "open", "bind-window", "serve", "request", "__ax-press"] {

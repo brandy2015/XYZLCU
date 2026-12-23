@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.15.2-dev.1 — absorbed upgrade: overlays, takeover guards, latency, private capture (development only)
+
+- Hide cursor/keyboard clones, target marks, and the focus border from screenshots by default (`sharingType = .none`); `XYZLCU_OVERLAY_IN_CAPTURE=1` keeps them visible for debug captures.
+- Add physical mouse-override abort (>30 px), daemon double-Esc halt, and duplicate click/type loop breaking. Already dispatched actions are not undone or replayed.
+- Record six-stage latency (`observe`, `transport`, `dispatch`, `appResponse`, `verify`, `total`) and print tables with `xyzlcu bench` and `xyzlcu replay --timing`. Event-stream replay is unchanged.
+- Add `screenshot --private`, `XYZLCU_MODE=guide`, optional `session-scope` allowlist/clipboard guard, public PID event target stamps, and hybrid-route policy that keeps named sessions AX-only.
+- Linux Foundation policy tests passed. macOS overlay pixels, Escape tap, and private-capture masking remain for owner acceptance. [Notes](docs/ABSORBED_UPGRADE.md) · [Validation](docs/validation/ABSORBED_UPGRADE_0.15.2_DEV1.md).
+
 ## 0.15.1-dev.1 — Agent control center, dry-run/guide, compact `#N` contract (development only)
 
 - Add a separately signed development menu-bar Agent app with session/window/action/result status, Allow/Deny/Take over/Emergency stop, double-Esc halt, and bilingual first-launch readiness backed by `doctor --mcp`.

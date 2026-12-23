@@ -2,6 +2,10 @@
 
 基线日期：2026-12-09。以仓库 main 的实际最新提交为准；本文记录接手时的已验证基线与尚未完成的任务，不是新版本发布声明。
 
+## 当前接续检查点（2026-12-23）
+
+- 0.15.2-dev.1 吸收升级：覆盖层默认对截图隐藏、鼠标接管/双 Esc/循环熔断、六段延迟 `bench`/`replay --timing`、`screenshot --private`、可选 `session-scope`、混合路由策略。未发布。Linux 策略测试通过。macOS 覆盖层像素、Esc 监听与私有截图仍待实机验收。见 `docs/ABSORBED_UPGRADE.md` 与 `docs/validation/ABSORBED_UPGRADE_0.15.2_DEV1.md`。
+
 ## 当前接续检查点（2026-12-20）
 
 - 0.15.1-dev.1 开发增量：独立签名菜单栏 Agent 操作中心、dry-run/guide、统一 `#N` → 动作 → 读回、首次启动 `doctor --mcp` 就绪界面、稳定本地签名脚本。未发布，不复用 v0.15.0。Linux 无法运行 AppKit/AX；策略自检通过。macOS 验收命令见 `docs/validation/AGENT_CONTROL_CENTER_0.15.1_DEV1.md`。A08/A09 真实界面与权限门禁仍 OPEN。

@@ -8,6 +8,8 @@ Published opt-in 0.15.0 preview: the independently signed Agent identity probe a
 
 Development 0.15.1-dev.1 on this branch adds a menu-bar Agent control center, dry-run/guide preview, compact `#N` re-check/read-back, and a stable local signing helper. These are not in the published 0.15.0 ZIP. See [Agent control center](Integrations/AgentControlCenter/README.md) and [development notes](docs/validation/AGENT_CONTROL_CENTER_0.15.1_DEV1.md).
 
+Development 0.15.2-dev.1 absorbs capture-invisible overlays, user-takeover guards, loop breaking, six-stage latency telemetry, private window capture, optional session scope, and hybrid-route policy. Unpublished; macOS GUI acceptance remains open. See [absorbed upgrade](docs/ABSORBED_UPGRADE.md) and [validation notes](docs/validation/ABSORBED_UPGRADE_0.15.2_DEV1.md).
+
 ## Project status · 2026-12-09
 
 Updated 2026-12-09: the integrated RC9 / independent Lab 0.1.10 combines the M6-2, M6-1 and M4 work; MBP historical branches are already ancestors. Stable 0.14.1 remains recommended. [Unified validation](docs/validation/UNIFIED_RC9_20261209.md).
@@ -93,6 +95,7 @@ XYZLCU is a local macOS CLI/MCP accessibility controller, not a general remote d
 | Packaging | Paired client/core installer, checksum, upgrade/rollback and reconnect guidance; ad-hoc signed universal binary | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.13.0) |
 | MCP readiness | Development command `xyzlcu doctor --mcp`. Reports the core binary and signature, the stdio handshake, one read-only `focus_status` call, and Codex or plugin registration. Exit 1 when the binary or handshake fails. A missing registration exits 0 with a warning. macOS execution of this command is not recorded yet. | [MCP doctor](docs/validation/MCP_DOCTOR.md) |
 | Agent control center (dev) | 0.15.1-dev.1 menu-bar app, dry-run/guide, `#N` re-check. Unpublished; macOS UI unverified on this Linux run. | [Development notes](docs/validation/AGENT_CONTROL_CENTER_0.15.1_DEV1.md) |
+| Absorbed upgrade (dev) | 0.15.2-dev.1 overlay capture hiding, takeover/loop guards, latency bench, private capture, session scope. Unpublished; Linux policy tests only. | [Absorbed upgrade](docs/ABSORBED_UPGRADE.md) |
 
 ### Multi-agent quick start
 

@@ -239,15 +239,17 @@ func mainDisplayHeight() -> CGFloat { CGDisplayBounds(CGMainDisplayID()).height 
 /// 键盘事件的目标：nil = 系统 HID 事件流（发给前台应用）；设了 pid 就直接投递给该进程（--app）
 var globalEventsCreated = 0, globalEventsPosted = 0
 var keyTargetPid: pid_t? = nil
-func post(_ e: CGEvent?, checkDeadline: Bool = true) throws { try guardGlobalInput(checkDeadline: checkDeadline); if e != nil { globalEventsPosted += 1 }; lastInputAt = Date(); e?.post(tap: .cghidEventTap) }
-func postKey(_ e: CGEvent?, checkDeadline: Bool = true) throws { if keyTargetPid == nil { try guardGlobalInput(checkDeadline: checkDeadline) }; lastInputAt = Date(); if let p = keyTargetPid { e?.postToPid(p) } else { if e != nil { globalEventsPosted += 1 }; e?.post(tap: .cghidEventTap) } }
+func post(_ e: CGEvent?, checkDeadline: Bool = true) throws { try guardUserTakeover(mutating: true); try guardGlobalInput(checkDeadline: checkDeadline); if e != nil { globalEventsPosted += 1 }; lastInputAt = Date(); e?.post(tap: .cghidEventTap) }
+func postKey(_ e: CGEvent?, checkDeadline: Bool = true) throws { try guardUserTakeover(mutating: true); if keyTargetPid == nil { try guardGlobalInput(checkDeadline: checkDeadline) }; lastInputAt = Date(); if let p = keyTargetPid { stampPIDTarget(e, pid: p, windowId: nil); e?.postToPid(p) } else { if e != nil { globalEventsPosted += 1 }; e?.post(tap: .cghidEventTap) } }
 func mouse(_ type: CGEventType, _ p: CGPoint, _ btn: CGMouseButton = .left, clicks: Int64 = 1) throws {
     let release = [.leftMouseUp, .rightMouseUp, .otherMouseUp].contains(type)
+    try guardUserTakeover(mutating: true)
     try guardGlobalInput(checkDeadline: !release)
     globalEventsCreated += 1
     let e = CGEvent(mouseEventSource: eventSource, mouseType: type, mouseCursorPosition: p, mouseButton: btn)
     e?.setIntegerValueField(.mouseEventClickState, value: clicks)
     try post(e, checkDeadline: !release)
+    noteAgentPointer(p)
 }
 func click(_ p: CGPoint, right: Bool, double: Bool,
            clone: CursorHighlightPolicy.CloneIdentity = .default) throws {
@@ -975,7 +977,7 @@ func windowTitle(of el: AXUIElement) -> String? {
 var envOverlay: [String: String] = [:]
 func envv(_ k: String) -> String? { daemonMode ? envOverlay[k] : ProcessInfo.processInfo.environment[k] }
 // 改这个列表时同时改 Sources/client/xyzlcu.c 里的 FORWARDED_ENV
-let forwardedEnv = ["XYZLCU_EVENTS_HEALTH", "XYZLCU_TAP_THRESHOLD_MS", "XYZLCU_TYPE_VIA", "XYZLCU_KEY_VIA", "XYZLCU_PROBE", "XYZLCU_PNG", "XYZLCU_PNG_LEVEL", "XYZLCU_BACKGROUND", "XYZLCU_CLICK_HOLD", "XYZLCU_BATCH_TIMEOUT_MS", "XYZLCU_COMMAND_TIMEOUT_MS", "XYZLCU_READ_ISOLATION_MS", "XYZLCU_CURSOR_HIGHLIGHT", "XYZLCU_KEYBOARD_HIGHLIGHT", "XYZLCU_SPEED"]
+let forwardedEnv = ["XYZLCU_EVENTS_HEALTH", "XYZLCU_TAP_THRESHOLD_MS", "XYZLCU_TYPE_VIA", "XYZLCU_KEY_VIA", "XYZLCU_PROBE", "XYZLCU_PNG", "XYZLCU_PNG_LEVEL", "XYZLCU_BACKGROUND", "XYZLCU_CLICK_HOLD", "XYZLCU_BATCH_TIMEOUT_MS", "XYZLCU_COMMAND_TIMEOUT_MS", "XYZLCU_READ_ISOLATION_MS", "XYZLCU_CURSOR_HIGHLIGHT", "XYZLCU_KEYBOARD_HIGHLIGHT", "XYZLCU_SPEED", "XYZLCU_OVERLAY_IN_CAPTURE", "XYZLCU_TAKEOVER_GUARD", "XYZLCU_TAKEOVER_PX", "XYZLCU_LOOP_BREAKER", "XYZLCU_MODE"]
 
 struct TapInfo { let pid: pid_t; let process: String; let enabled: Bool; let listenOnly: Bool; let mask: UInt64; let avgMs: Double; let maxMs: Double }
 func eventTaps() -> [TapInfo] {
@@ -1252,6 +1254,7 @@ func pasteWrite(_ appName: String?, _ el: AXUIElement?, _ text: String, replaceA
     try verifyFocus()
     let before = el.flatMap(axStringValue)
     if replaceAll { _ = try pressMenu(appName, menuSelectAll); sleepMs(50) }
+    try guardClipboardScope(write: true)
     let pb = NSPasteboard.general
     pb.clearContents(); pb.setString(text, forType: .string)
     try verifyFocus()
@@ -2362,6 +2365,9 @@ func screenshot(path: String?, scale: Double?, display: Int, region: CGRect?, wi
     var extra: [String: Any] = [:]
     let windowOnly = window != nil
     if windowOnly && forceCLI { try fail("Window screenshots require ScreenCaptureKit; --cli is unavailable for a window target", code: 4) }
+    if screenshotExtra?["private"] as? Bool == true && !windowOnly {
+        try fail("screenshot --private refuses display capture and display fallback", code: 4)
+    }
     if let (app, title) = window {
         let (wid, r, t) = try appWindow(app, title: title)
         target = .window(wid, r); cliArgs = ["-o", "-l", String(wid)]; rect = r
@@ -2459,6 +2465,13 @@ func screenshot(path: String?, scale: Double?, display: Int, region: CGRect?, wi
         if d["changed"] as? Bool == false {
             try request.requireCapturePermission()
             if timing { mark("total"); o["timingMs"] = marks }
+            appendLatencySample(.init(command: "screenshot",
+                                      observeMs: marks["resolved"].map(Double.init),
+                                      transportMs: 0,
+                                      dispatchMs: marks["captured"].map(Double.init),
+                                      appResponseMs: marks["encoded"].map(Double.init),
+                                      verifyMs: marks["written"].map(Double.init),
+                                      totalMs: marks["total"].map(Double.init) ?? Double(Int(Date().timeIntervalSince(t0) * 1000))))
             if toStdout {
                 let evidence = contentionEvidence(o)
                 if assertNoContention && observedContention { try fail("contention detected", code: 6) }
@@ -2486,6 +2499,13 @@ func screenshot(path: String?, scale: Double?, display: Int, region: CGRect?, wi
     o["format"] = format.rawValue; o["bytes"] = data.count
     if let path = path { o["path"] = path }
     if timing { mark("total"); o["timingMs"] = marks }
+    appendLatencySample(.init(command: "screenshot",
+                              observeMs: marks["resolved"].map(Double.init),
+                              transportMs: 0,
+                              dispatchMs: marks["captured"].map(Double.init),
+                              appResponseMs: marks["encoded"].map(Double.init),
+                              verifyMs: marks["written"].map(Double.init),
+                              totalMs: marks["total"].map(Double.init) ?? Double(Int(Date().timeIntervalSince(t0) * 1000))))
     if toStdout {
         let evidence = contentionEvidence(o)
         if assertNoContention && observedContention { try fail("contention detected", code: 6) }
@@ -2757,12 +2777,14 @@ func bgTarget(appHint: String? = nil, titleHint: String? = nil, windowIdHint: In
         if !bgCaptureOnly && (info[kCGWindowIsOnscreen as String] as? Bool) != true { try fail("锁定的窗口现在不在屏幕上（最小化了，或在别的桌面空间）。后台模式截不到也点不到它", code: 4) }
         let r = cgBounds(info), t = info[kCGWindowName as String] as? String ?? l.title
         if let title = titleHint, !t.localizedCaseInsensitiveContains(title) { try fail("Title conflicts with locked window; unlock before retargeting", code: 4) }
+        try guardSessionScope(bundleId: l.bundleId.isEmpty ? NSRunningApplication(processIdentifier: l.pid)?.bundleIdentifier : l.bundleId)
         let t2 = BGTarget(pid: l.pid, app: NSRunningApplication(processIdentifier: l.pid), appName: l.app, windowId: l.windowId, frame: r, title: t,
                           locked: true, exactAXWindow: l.focusSession != nil)
         bgCache = t2; return t2
     }
     guard let a = commandTargetPid.map({ "pid:\($0)" }) ?? appHint, !a.isEmpty else { try fail("后台模式需要目标窗口：先 xyzlcu lock --app App [--window-title 标题]，或给这条命令加 --app App", code: 4) }
     guard let app = findApp(a) else { try fail("找不到应用: \(a)", code: 4) }
+    try guardSessionScope(bundleId: app.bundleIdentifier)
     let (wid, r, t) = try pickWindow(app, title: titleHint, id: windowIdHint)
     let t2 = BGTarget(pid: app.processIdentifier, app: app, appName: app.xName ?? a, windowId: wid, frame: r, title: t, locked: false)
     if bgAllowOffscreenAX, let w = t2.axWin, (attr(w, kAXMinimizedAttribute) as? Bool) == true {
@@ -2892,10 +2914,10 @@ func pidMouse(_ t: BGTarget, _ g: CGPoint, right: Bool, double: Bool) throws {
     func ev(_ type: CGEventType, _ clicks: Int64) {
         guard let e = CGEvent(mouseEventSource: bgSource, mouseType: type, mouseCursorPosition: g, mouseButton: btn) else { return }
         e.setIntegerValueField(.mouseEventClickState, value: clicks)
-        e.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(t.windowId))
-        e.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(t.windowId))
+        stampPIDTarget(e, pid: t.pid, windowId: t.windowId)
         lastInputAt = Date(); e.postToPid(t.pid)
     }
+    try guardUserTakeover(mutating: true)
     try checkCommandDeadline()
     ev(.mouseMoved, 0); sleepMs(max(stepDelay, hoverDelayMs))
     try checkCommandDeadline()
@@ -3150,6 +3172,7 @@ func bgType(_ t: BGTarget, _ text0: String, via: String, role: String? = nil, su
     guard ["auto", "ax", "pid", "paste", "events", "hid"].contains(via) else { try fail("后台模式下 --via 只能是 auto、ax、pid、paste、events、hid") }
     // Refuse forbidden routes before changing AX focus or reading the pasteboard.
     if via == "events" || via == "hid" { try guardGlobalInput(targetPid: t.pid) }
+    if via == "paste" { try guardClipboardScope(write: true) }
     if via == "paste" && inputPolicy.strict && !inputPolicy.permitsGlobal { try refuseGlobal("Shared pasteboard requires --allow-global in locked mode") }
     try bgEnsureKeyWindow(t)
     let (el, targetSource) = try bgTypeTargetElement(t, role: role, subrole: subrole, title: title, ref: ref, index: index, contains: contains)
@@ -3192,8 +3215,7 @@ func typeTextBG(_ text: String, target: BGTarget) throws {
             let e = CGEvent(keyboardEventSource: bgSource, virtualKey: 0, keyDown: down)
             e?.flags = []
             e?.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: &chunk)
-            e?.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(target.windowId))
-            e?.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(target.windowId))
+            stampPIDTarget(e, pid: target.pid, windowId: target.windowId)
             lastInputAt = Date(); e?.postToPid(target.pid)
             if down { sleepMs(keyHoldMs) }
         }
@@ -3241,8 +3263,7 @@ func bgKeys(_ t: BGTarget, _ combos: [String], via: String) throws -> (String, [
             try checkCommandDeadline()
             for down in [true, false] {
                 let e = CGEvent(keyboardEventSource: bgSource, virtualKey: k, keyDown: down); e?.flags = f
-                e?.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(t.windowId))
-                e?.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(t.windowId))
+                stampPIDTarget(e, pid: t.pid, windowId: t.windowId)
                 lastInputAt = Date(); e?.postToPid(t.pid)
                 if down { sleepMs(keyHoldMs) }
             }
@@ -3910,7 +3931,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
   screenshot [path] [--scale 0.5] [--display N] [--format png|jpg|heic] [--quality 0.7] [--fast] [--cli]
              [--window "App" [--title 标题] | --window-id N] [--region x,y,w,h]   （N 来自 windows 的 id）      （--fast = jpg、质量 0.6、缩放 0.5，给智能体用最快）
              [--compact]  （--compact = jpg、质量 0.7、最长边 1280 像素，体积小、传输快，给智能体看）
-             [--base64 | --stdout] [--out path] [--timing]   --base64/--stdout 在内存里出图（默认 jpg），不写文件
+             [--base64 | --stdout] [--out path] [--timing] [--private]   --base64/--stdout 在内存里出图（默认 jpg），不写文件；--private 只截目标窗口
              [--diff]  只返回和上一次 --diff 截图相比变了的区域（没变就不出图；需要守护进程）
   click x y [--right] [--double] | move x y | drag x1 y1 x2 y2 | scroll dx dy
   type "文字" [--app "App"] [--window 标题] [--via auto|ax|events|pid|paste]   （输出 JSON，path = 实际走的路）
@@ -3934,6 +3955,15 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
   guide --ref #N [--label TEXT] [--circle]    只指向/圈出目标，不执行输入
   agent-control status|allow|deny|takeover|stop|resume|confirm-on
   emergency-stop             停止后续派发；已发出的动作不会撤回
+  bench [--runs N]           六段延迟表（observe/transport/dispatch/appResponse/verify/total）
+  replay --timing [latency.jsonl]  打印最近命令的六段延迟表；replay 录制文件 仍回放事件
+  session-scope status|allow BUNDLE...|clipboard on|off|clear
+                             可选应用白名单与剪贴板守卫，与 lock 叠加；空白名单表示不额外限制
+  screenshot --private ...   只截目标窗口，拒绝显示器裁剪回退；无关窗口不会进入画面
+  XYZLCU_MODE=guide          会话级 Guide：拒绝一切会改界面的命令
+  XYZLCU_OVERLAY_IN_CAPTURE=1  调试时让光标/键盘克隆出现在截图里（默认对截图隐藏）
+  XYZLCU_TAKEOVER_GUARD=0    关闭物理鼠标接管中止（默认：移动超过 30px 停止后续派发）
+  XYZLCU_LOOP_BREAKER=0      关闭重复点击/重复输入循环熔断
   wait "App" --title X [--role R] [--timeout 5] [--gone]   |   wait 毫秒 | sleep 毫秒
   range-control --range-id ID [--expected-value OLD --set-value NEW]
   web-choice --web-group NAME --item ITEM --before-title OLD --after-title NEW
@@ -3985,7 +4015,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
             XYZLCU_PNG=imageio 用系统 PNG 编码器；XYZLCU_PNG_LEVEL 压缩级别 1–9（默认 1）
             XYZLCU_CONNECT_WAIT_MS 守护进程正在启动时最多等多久（默认 3000）；XYZLCU_CORE 客户端调用的主程序路径
 """
-let version = "0.15.1-dev.1"
+let version = "0.15.2-dev.1"
 var inBatch = false
 let startedAt = Date()
 
@@ -4028,9 +4058,15 @@ func execute(_ argv: [String]) throws {
     observedContention = false; assertNoContention = false; actionProducesVerification = false
     try checkCommandDeadline()
     let verb = commandVerb(argv)
+    commandPointerStart = cursorPos()
+    lastAgentPostedPointer = nil
+    agentMovedSharedPointer = false
+    try guardGuideSession(verb)
     if let verb, !readOnlyCommands.contains(verb),
-       !["dry-run", "guide", "agent-control", "emergency-stop", "help"].contains(verb) {
+       !["dry-run", "guide", "agent-control", "emergency-stop", "help", "bench", "session-scope"].contains(verb) {
         try guardAgentMutationAdmission()
+        try guardUserTakeover(mutating: true)
+        try guardActionLoop(verb: verb, argv: argv)
     }
     if let verb, ReadIsolationPolicy.commands.contains(verb), envv("XYZLCU_READ_ISOLATION_MS") != nil {
         throw XErr(msg: "Explicit read isolation requires a current daemon and a supported standalone read; no local or batch fallback.",
@@ -4103,12 +4139,18 @@ func execute(_ argv: [String]) throws {
         axRefsPid = 0
         axRefsFocusSession = commandFocusLock?.focusSession
     }
+    let commandStarted = ProcessInfo.processInfo.systemUptime
     do {
         if let focus = commandFocusLock, let verb,
            ["ax", "observe", "find", "value", "wait", "wait-text"].contains(verb) {
             try publishFocusedRead(focus) { try executeCommand(argv, initialLock: initialLock, pendingBaseline: &pendingBaseline) }
         } else {
             try executeCommand(argv, initialLock: initialLock, pendingBaseline: &pendingBaseline)
+        }
+        let elapsed = (ProcessInfo.processInfo.systemUptime - commandStarted) * 1000
+        if let verb, !["screenshot", "selftest", "bench"].contains(verb) {
+            appendLatencySample(.init(command: verb, observeMs: nil, transportMs: daemonMode ? 0 : nil,
+                                      dispatchMs: elapsed, appResponseMs: nil, verifyMs: nil, totalMs: elapsed))
         }
     }
     catch {
@@ -4159,6 +4201,8 @@ if commandFocusLock != nil, let verb = commandVerb(argv) {
 if try handleIdentityCLI(argv) { return }
 if argv.first == "agent-control" { try executeAgentControl(Array(argv.dropFirst())); return }
 if argv.first == "emergency-stop" { try executeAgentControl(["emergency-stop"]); return }
+if argv.first == "bench" { try executeBenchCommand(Array(argv.dropFirst())); return }
+if argv.first == "session-scope" { try executeSessionScope(Array(argv.dropFirst())); return }
 if argv.first == "dry-run" { try executePreviewCommand(Array(argv.dropFirst()), mode: .dryRun); return }
 if argv.first == "guide" { try executePreviewCommand(Array(argv.dropFirst()), mode: .guide); return }
 if argv.first == "act" { try executeActCommand(Array(argv.dropFirst())); return }
@@ -4352,6 +4396,7 @@ case "lock":
     guard let a = appName else { try fail("用法: xyzlcu lock --app App [--window-title 标题 | --window-id N]  |  lock --status  |  unlock") }
     guard let app = findApp(a) else { try fail("找不到应用: \(a)", code: 4) }
     let (w, r, t) = try pickWindow(app, title: title, id: wid)
+    try guardSessionScope(bundleId: app.bundleIdentifier)
     try writeLock(LockInfo(pid: app.processIdentifier, app: app.xName ?? a, bundleId: app.bundleIdentifier ?? "", windowId: w, title: t, at: Date().timeIntervalSince1970, unsafe: unsafe))
     if !unsafe {
         if #available(macOS 14.0, *) { for value in liveStreams.values { (value as? LiveStream)?.stop() } }
@@ -4440,6 +4485,7 @@ case "screenshot":
     let fast = flag("--fast")
     // --compact：给智能体看的轻量截图（jpg 质量 0.7，最长边 1280 像素），通常比默认 PNG 小 5～10 倍以上
     let compactShot = flag("--compact")
+    let privateShot = flag("--private")
     let scale = try option("--scale").map(dbl) ?? ((fast && !compactShot) ? 0.5 : nil)
     let maxSide = try option("--max-side").map { raw -> Int in
         guard let n = Int(raw), n > 0 else { try fail("--max-side requires a positive integer") }; return n
@@ -4481,6 +4527,20 @@ case "screenshot":
     if !bgMode && winApp2 == nil { winApp2 = targetApp }
     if region != nil && (winApp2 != nil || targetApp != nil) { try fail("screenshot: --region cannot be combined with a window/app/pid target", code: 4) }
     if displayOption != nil && (bgMode || winApp2 != nil || region != nil) { try fail("screenshot: --display cannot be combined with a window/background/region target", code: 4) }
+    switch PrivateCapturePolicy.admit(privateMode: privateShot, hasWindowTarget: winApp2 != nil || bgMode || targetApp != nil,
+                                      hasDisplay: displayOption != nil, hasRegion: region != nil, usedDisplayFallback: false) {
+    case .failure(let error):
+        try fail("screenshot --private refused: \(error.rawValue)", code: 4)
+    case .success:
+        break
+    }
+    if privateShot {
+        if winApp2 == nil && !bgMode {
+            if let app = targetApp { winApp2 = app }
+            else { try fail("screenshot --private requires --window, --window-id, --app, --pid, or an active lock", code: 4) }
+        }
+        screenshotExtra = (screenshotExtra ?? [:]).merging(["private": true, "unrelatedWindowsMasked": true, "displayFallback": false]) { _, new in new }
+    }
     if bgMode {
         if region != nil { try fail("Window-only background capture refuses --region; unlock for a desktop-region capture", code: 4) }
         bgCaptureOnly = true
@@ -4495,7 +4555,7 @@ case "screenshot":
         let t = try bgTarget(appHint: targetApp, titleHint: targetTitle, windowIdHint: windowId)
         if let title = targetTitle, !t.title.localizedCaseInsensitiveContains(title) { try fail("screenshot: title selector conflicts with the locked/target window", code: 4) }
         winApp2 = "#\(t.windowId)"
-        screenshotExtra = ["route": "sck-window", "background": true, "coords": "window", "app": t.appName, "pid": Int(t.pid), "locked": t.locked]
+        screenshotExtra = (screenshotExtra ?? [:]).merging(["route": "sck-window", "background": true, "coords": "window", "app": t.appName, "pid": Int(t.pid), "locked": t.locked]) { _, new in new }
     }
     let given = try pathOption("--out", "-o") ?? args.first
     if let g = given, g.hasPrefix("-") { try fail("screenshot: 未知选项 \(g)（输出路径用 --out / -o 给出；以 - 开头的文件名写成 ./\(g)）") }
@@ -4705,8 +4765,7 @@ case "scroll":
         try bgEnsureKeyWindow(t)
         let e = CGEvent(scrollWheelEvent2Source: bgSource, units: .line, wheelCount: 2, wheel1: Int32(try dbl(args[1])), wheel2: Int32(try dbl(args[0])), wheel3: 0)
         e?.location = g
-        e?.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(t.windowId))
-        e?.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(t.windowId))
+        stampPIDTarget(e, pid: t.pid, windowId: t.windowId)
         try checkCommandDeadline()
         lastInputAt = Date(); e?.postToPid(t.pid)
         showScrollHighlight(at: g, dx: sdx, dy: sdy, clone: cursorClone(for: t))
@@ -4785,6 +4844,7 @@ case "insert", "settext", "set-text":
     if via == "ax-selection", namedAgentSession == nil || commandFocusLock == nil || !replaceAll {
         try refuseFocusScope("ax-selection requires a named background session and whole-field replacement.")
     }
+    if via == "paste" { try guardClipboardScope(write: true) }
     if via == "paste" && inputPolicy.strict && !inputPolicy.permitsGlobal { try refuseGlobal("Shared pasteboard requires --allow-global in locked mode") }
     let role = option("--role"), subrole = option("--subrole"), title = option("--title") ?? option("--id"), win = option("--window")
     let idx = try legacyAXPositiveInt(option("--index") ?? "1", maximum: LegacyAXBudget.findNodes)
@@ -5516,9 +5576,15 @@ case "record":
     try recordSession(outPath: outPath, duration: max(0.5, dur), moves: moves)
 case "replay":
     try guardUnlocked()
+    if flag("--timing") {
+        let path = args.first
+        try rejectUnknownOptions("replay")
+        try executeLatencyReplay(path)
+        break
+    }
     let speed = try option("--speed").map(dbl) ?? 1
     let force = flag("--force"), noKeys = flag("--no-keys")
-    try need(1, "replay 录制文件.jsonl [--speed 2] [--no-keys] [--force]")
+    try need(1, "replay 录制文件.jsonl [--speed 2] [--no-keys] [--force]  |  replay --timing [latency.jsonl]")
     try replaySession(path: args[0], speed: speed, force: force, noKeys: noKeys)
 case "__status":
     out(["running": daemonMode, "pid": Int(getpid()), "version": version, "uptimeSec": Int(Date().timeIntervalSince(startedAt)),
@@ -5608,7 +5674,7 @@ func batchOptions(_ rest: [String], allowInline: Bool = false) throws -> (rest: 
 /// 会改变界面的命令执行完记一下时间：之后的截图若取常驻流的帧，会等到这之后的新帧
 let readOnlyCommands: Set<String> = ["help", "-h", "--help", "version", "--version", "-v", "check", "whoami", "screenshot", "value", "cursor",
                                      "selftest", "doctor", "observe", "wait-text", "sleep", "wait", "find", "apps", "displays", "windows", "ax", "taps", "__status", "serve",
-                                     "dry-run", "guide", "agent-control", "emergency-stop"]
+                                     "dry-run", "guide", "agent-control", "emergency-stop", "bench", "session-scope"]
 func markIfMutating(_ argv: [String]) { if let c = argv.first, !readOnlyCommands.contains(c), argv != ["request"], argv != ["focus", "status"] { lastInputAt = Date() } }
 func runMain(_ top: [String], stdinText: () -> String, err: (String) -> Void) -> Int32 {
     func inputError(_ message: String, _ code: Int32, hint: String? = nil, policyCode: String? = nil) {
@@ -5640,7 +5706,7 @@ func runMain(_ top: [String], stdinText: () -> String, err: (String) -> Void) ->
                     return 75
                 }
                 defer { markIfMutating(c) }
-                do { try execute(c) } catch let e as XErr {
+                do { try guardUserTakeover(mutating: true); try execute(c) } catch let e as XErr {
                     err("error: 第 \(n + 1) 步（\(c.joined(separator: " "))）: \(e.msg)")
                     inputError(e.msg, e.code, hint: e.hint, policyCode: e.policyCode)
                     if !coe || e.code == 5 || e.code == 75 { return e.code }
@@ -5924,6 +5990,7 @@ func serve() throws -> Never {
     ftruncate(lockFd, 0); let pidLine = "\(getpid())\n"; _ = pidLine.withCString { write(lockFd, $0, strlen($0)) }
     daemonMode = true
     watchApps()
+    startDaemonSafetyMonitors()
     // 客户端提前断开（比如只是探测守护进程在不在）时，写回复会触发 SIGPIPE，不忽略的话守护进程会直接退出
     signal(SIGPIPE, SIG_IGN)
     for sig in [SIGINT, SIGTERM, SIGHUP] {
@@ -6569,7 +6636,7 @@ let daemonEnv = ProcessInfo.processInfo.environment["XYZLCU_DAEMON"]
 // record / replay 运行时间长，总在当前进程里执行，不占用守护进程
 let localIdentityCommands: Set<String> = ["capabilities", "identity-observe", "identity-check", "open-app", "bind-window"]
 if namedAgentSession == nil, daemonEnv != "0", let verb = top.first,
-   !["help", "-h", "--help", "record", "replay", "mcp-config", "selftest", "doctor", "agent-control", "emergency-stop"].contains(verb),
+   !["help", "-h", "--help", "record", "replay", "mcp-config", "selftest", "doctor", "agent-control", "emergency-stop", "bench"].contains(verb),
    !localIdentityCommands.contains(verb),
    !top.contains(where: { ["--assurance", "--consumer", "--request-fd", "--proof-protocol", "--hmac-key-fd", "--thumbnails", "--show-all"].contains($0) }) {
     if let code = forward(top) { exit(code) }
