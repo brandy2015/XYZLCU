@@ -37,12 +37,13 @@ PROOF=(
   "$ROOT/Sources/IdentityProof/EmergencyStopPolicy.swift"
   "$ROOT/Sources/IdentityProof/SpeedProfile.swift"
   "$ROOT/Sources/IdentityProof/AgentControlCenterState.swift"
+  "$ROOT/Sources/IdentityProof/AgentControlMenuPresentation.swift"
   "$ROOT/Sources/IdentityProof/AgentReadiness.swift"
 )
 for arch in arm64 x86_64; do
   xcrun swiftc -swift-version 6 -parse-as-library -O -target "$arch-apple-macos13" \
     -import-objc-header PermissionRequestBridge.h \
-    main.swift ControlCenter.swift Onboarding.swift EscapeMonitor.swift "${PROOF[@]}" \
+    main.swift ControlCenter.swift MenuViews.swift Onboarding.swift EscapeMonitor.swift "${PROOF[@]}" \
     -framework AppKit -framework ApplicationServices -framework CoreGraphics \
     -o "$out/agent-$arch"
 done
