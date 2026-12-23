@@ -925,7 +925,7 @@ func windowTitle(of el: AXUIElement) -> String? {
 var envOverlay: [String: String] = [:]
 func envv(_ k: String) -> String? { daemonMode ? envOverlay[k] : ProcessInfo.processInfo.environment[k] }
 // 改这个列表时同时改 Sources/client/xyzlcu.c 里的 FORWARDED_ENV
-let forwardedEnv = ["XYZLCU_EVENTS_HEALTH", "XYZLCU_TAP_THRESHOLD_MS", "XYZLCU_TYPE_VIA", "XYZLCU_KEY_VIA", "XYZLCU_PROBE", "XYZLCU_PNG", "XYZLCU_PNG_LEVEL", "XYZLCU_BACKGROUND", "XYZLCU_CLICK_HOLD", "XYZLCU_BATCH_TIMEOUT_MS", "XYZLCU_COMMAND_TIMEOUT_MS", "XYZLCU_READ_ISOLATION_MS", "XYZLCU_CURSOR_HIGHLIGHT", "XYZLCU_SPEED"]
+let forwardedEnv = ["XYZLCU_EVENTS_HEALTH", "XYZLCU_TAP_THRESHOLD_MS", "XYZLCU_TYPE_VIA", "XYZLCU_KEY_VIA", "XYZLCU_PROBE", "XYZLCU_PNG", "XYZLCU_PNG_LEVEL", "XYZLCU_BACKGROUND", "XYZLCU_CLICK_HOLD", "XYZLCU_BATCH_TIMEOUT_MS", "XYZLCU_COMMAND_TIMEOUT_MS", "XYZLCU_READ_ISOLATION_MS", "XYZLCU_CURSOR_HIGHLIGHT", "XYZLCU_KEYBOARD_HIGHLIGHT", "XYZLCU_SPEED"]
 
 struct TapInfo { let pid: pid_t; let process: String; let enabled: Bool; let listenOnly: Bool; let mask: UInt64; let avgMs: Double; let maxMs: Double }
 func eventTaps() -> [TapInfo] {
@@ -4562,15 +4562,18 @@ case "type", "key":
         try need(1, cmd == "type" ? "type \"文字\" [--via auto|ax|pid|paste]" : "key cmd+a [--via auto|pid|menu]")
         if cmd == "type" {
             let (route, info) = try bgType(t, args.joined(separator: " "), via: via)
+            KeyboardHighlight.notifyType(args.joined(separator: " "), pid: t.pid)
             bgOut(t, route, info)
         } else {
             if via == "events" || via == "hid" {
                 try guardGlobalInput(targetPid: t.pid)
                 var keys: [[String: Any]] = []
                 for combo in args { let (k, f, _) = try parseCombo(combo); keyTargetPid = nil; try postCombo(k, f); keys.append(["key": combo, "path": "events-hid"]) }
+                KeyboardHighlight.notifyKey(args, pid: t.pid)
                 bgOut(t, "events-hid", ["keys": keys])
             } else {
                 let (route, keys) = try bgKeys(t, args, via: via)
+                KeyboardHighlight.notifyKey(args, pid: t.pid)
                 bgOut(t, route, ["keys": keys, "verified": keys.allSatisfy { $0["verified"] as? Bool == true }, "verification": "See per-key AX state evidence; semantic outcome is application-defined"])
             }
         }
@@ -4581,12 +4584,16 @@ case "type", "key":
         let win = option("--window")
         try rejectUnknownOptions("type")
         try need(1, "type \"文字\" [--app App] [--window 窗口标题] [--via auto|ax|events|pid|paste]")
-        out(try typeChain(appOpt, args.joined(separator: " "), via: via, window: win))
+        let r = try typeChain(appOpt, args.joined(separator: " "), via: via, window: win)
+        KeyboardHighlight.notifyType(args.joined(separator: " "), pid: appOpt.flatMap { findApp($0)?.processIdentifier })
+        out(r)
     } else {
         let via = (option("--via") ?? envv("XYZLCU_KEY_VIA") ?? "auto").lowercased()
         try rejectUnknownOptions("key")
         try need(1, "key cmd+shift+4 [--app App] [--via auto|events|menu|pid]")
-        out(try keyChain(appOpt, args, via: via))
+        let r = try keyChain(appOpt, args, via: via)
+        KeyboardHighlight.notifyKey(args, pid: appOpt.flatMap { findApp($0)?.processIdentifier })
+        out(r)
     }
 case "insert", "settext", "set-text":
     // insert：在焦点处插入（写 AXSelectedText）；settext：整体替换（写 AXValue）。都不经过键盘事件
@@ -6336,6 +6343,9 @@ if top.first == "__target-mark" {
 }
 if top.first == "__cursor-mark" {
     exit(runCursorMarkHelper())
+}
+if top.first == "__keyboard-mark" {
+    exit(runKeyboardMarkHelper())
 }
 if top.first == "serve" {
     let rest = Array(top.dropFirst())
