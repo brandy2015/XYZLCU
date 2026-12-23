@@ -506,7 +506,7 @@ private func showKeyboardHighlight(kind: KeyboardHighlightPolicy.Kind, label: St
     guard rename(tmp, keyboardMarkStatePath()) == 0 else { unlink(tmp); return }
     if keyboardHighlightRunning() { return }
     let child = Process()
-    child.executableURL = URL(fileURLWithPath: pathOf(getpid()))
+    child.executableURL = URL(fileURLWithPath: selfExecutablePath())
     child.arguments = ["__keyboard-mark"]
     child.standardInput = FileHandle.nullDevice
     child.standardOutput = FileHandle.nullDevice

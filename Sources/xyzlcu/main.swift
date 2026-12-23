@@ -183,6 +183,41 @@ func responsiblePid(_ pid: pid_t) -> pid_t? {
     let f = unsafeBitCast(sym, to: RespFn.self)
     let r = f(pid); return r > 0 ? r : nil
 }
+/// Absolute, symlink-resolved path of this running executable that still exists
+/// on disk. proc_pidpath(getpid()) returns 0 once the installer's directory
+/// swap (renamex_np RENAME_SWAP) moves the running daemon's binary into a
+/// staging directory that is then deleted, so a daemon started before an
+/// upgrade reports "?". _NSGetExecutablePath keeps the launch path, which the
+/// installer keeps stable (~/.local/bin/.xyzlcu-install/active/xyzlcu-core),
+/// so it still resolves to the currently installed binary.
+func selfExecutablePath() -> String {
+    let fm = FileManager.default
+    func verified(_ raw: String?) -> String? {
+        guard var p = raw, !p.isEmpty, p != "?" else { return nil }
+        if !p.hasPrefix("/") {
+            if p.contains("/") { p = URL(fileURLWithPath: fm.currentDirectoryPath).appendingPathComponent(p).path }
+            else if let found = (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":")
+                .map({ URL(fileURLWithPath: String($0)).appendingPathComponent(p).path })
+                .first(where: { fm.isExecutableFile(atPath: $0) }) { p = found }
+            else { return nil }
+        }
+        if let r = realpath(p, nil) { p = String(cString: r); free(r) }
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: p, isDirectory: &isDir), !isDir.boolValue, fm.isExecutableFile(atPath: p) else { return nil }
+        return p
+    }
+    var size: UInt32 = 0
+    _ = _NSGetExecutablePath(nil, &size)
+    if size > 0 {
+        var buf = [CChar](repeating: 0, count: Int(size) + 1)
+        if _NSGetExecutablePath(&buf, &size) == 0, let p = verified(String(cString: buf)) { return p }
+    }
+    if let p = verified(pathOf(getpid())) { return p }
+    if let p = verified(Bundle.main.executablePath) { return p }
+    if let p = verified(CommandLine.arguments.first) { return p }
+    return "?"
+}
+
 func pathOf(_ pid: pid_t) -> String {
     var buf = [CChar](repeating: 0, count: 4096)
     let n = proc_pidpath(pid, &buf, UInt32(buf.count))
@@ -223,6 +258,18 @@ func click(_ p: CGPoint, right: Bool, double: Bool) throws {
     showCursorHighlight(.click, from: highlightFrom, to: p, ripple: true,
                         button: CursorHighlightPolicy.button(right: right),
                         clicks: CursorHighlightPolicy.clickCount(double: double))
+}
+/// Display-only: mint scroll-wheel highlight at the scroll target. Advisory and
+/// non-blocking (writes the state file and returns); zero deltas show nothing.
+func showScrollHighlight(at p: CGPoint, dx: Double, dy: Double) {
+    let direction = CursorHighlightPolicy.scrollDirection(dx: dx, dy: dy)
+    guard direction != .none else { return }
+    showCursorHighlight(.scroll, from: p, to: p, ripple: false, scroll: direction)
+}
+/// Center of an AX element's global frame (Quartz coordinates), if readable.
+func axFrameCenter(_ el: AXUIElement?) -> CGPoint? {
+    guard let el = el, let f = frame(el), let x = f["x"], let y = f["y"], let w = f["w"], let h = f["h"] else { return nil }
+    return CGPoint(x: CGFloat(x) + CGFloat(w) / 2, y: CGFloat(y) + CGFloat(h) / 2)
 }
 
 // MARK: - 键盘
@@ -4019,7 +4066,7 @@ if argv.first == "mcp-config" {
     guard argv.count == 1 else { try fail("mcp-config 不接受参数") }
     // Resolve this executable in the current process, never through a daemon:
     // exported configuration must not accidentally refer to a stale service.
-    let executable = pathOf(getpid())
+    let executable = selfExecutablePath()
     guard executable.hasPrefix("/") else { try fail("无法确定当前可执行文件的绝对路径") }
     var server: [String: Any] = ["command": executable, "args": ["mcp"]]
     if let name = namedAgentSession { server["env"] = ["XYZLCU_SESSION": name, "XYZLCU_DAEMON": "0"] }
@@ -4229,7 +4276,7 @@ case "check":
                                     backgroundHost: backgroundPermissionHost(host))
     o["responsibleProcessInfo"] = host
     o["responsibleProcess"] = responsiblePid(getpid()).map { pathOf($0) } ?? "unknown"
-    o["binary"] = pathOf(getpid()); o["version"] = version; o["daemon"] = daemonMode
+    o["binary"] = selfExecutablePath(); o["version"] = version; o["daemon"] = daemonMode
     if let commands = o["requestCommands"] as? [String: String], !commands.isEmpty {
         o["permissionDiagnostic"] = "Authorization host: \(host["name"] ?? "unknown"). Choose the command under requestCommands for the feature you need."
     } else if o["settingsGuidance"] != nil {
@@ -4442,6 +4489,7 @@ case "scroll":
         guard dx.isFinite && dy.isFinite else { try fail("Scroll deltas must be finite") }
         let context = try deepAXContext(appName, window: window)
         var element: AXUIElement? = nil
+        var highlightAt: CGPoint? = nil
         if let raw = ref {
             let checked = try resolveCheckedCompactRef(raw, requireEnabled: false)
             guard axRefsPid == context.app.processIdentifier else { try fail("--ref requires current compact AX references for this process", code: 4) }
@@ -4473,6 +4521,7 @@ case "scroll":
             }
             guard hit != nil else { try fail("No AX element at the requested scroll point", code: 4) }
             element = hit
+            highlightAt = global
             if let t = context.background, let hit = hit, !sameWindow(hit, t) { try fail("AX scroll point belongs to another window", code: 4) }
         }
         let area: AXUIElement?
@@ -4490,6 +4539,7 @@ case "scroll":
             try fail("No settable AX scrollbar for this target; no mouse or scroll event was sent", code: 5)
         }
         result["pid"] = Int(context.app.processIdentifier); result["route"] = "ax-scrollbar"
+        showScrollHighlight(at: highlightAt ?? axFrameCenter(element) ?? axFrameCenter(target) ?? cursorPos(), dx: dx, dy: dy)
         lastInputAt = Date()
         if let t = context.background { bgOut(t, "ax-scrollbar", result) } else { out(result) }
         break
@@ -4528,10 +4578,12 @@ case "scroll":
                         }
                     }
                 }
+                showScrollHighlight(at: g, dx: sdx, dy: sdy)
                 lastInputAt = Date(); bgOut(t, "ax-scrollbar", r); break
             }
             if var r = try bgAXScroll(t, g, dx: sdx, dy: sdy) {
                 r["at"] = ["x": Int(lx), "y": Int(ly)]
+                showScrollHighlight(at: g, dx: sdx, dy: sdy)
                 lastInputAt = Date(); bgOut(t, "ax-scrollbar", r); break
             }
             if via == "ax" && commandFocusLock == nil { try fail("这个位置下面没有可设置的 AX 滚动条（试 --via pid）", code: 5) }
@@ -4544,13 +4596,17 @@ case "scroll":
         e?.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(t.windowId))
         try checkCommandDeadline()
         lastInputAt = Date(); e?.postToPid(t.pid)
+        showScrollHighlight(at: g, dx: sdx, dy: sdy)
         bgOut(t, "pid-scroll", ["at": ["x": Int(lx), "y": Int(ly)], "verified": false, "reason": "Event/action dispatched; no target state change was verified"]); break
     }
     try rejectUnknownOptions("scroll")
     try need(2, "scroll dx dy  （正 dy 向上滚，单位：行）")
     try guardGlobalInput()
     globalEventsCreated += 1
-    try post(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 2, wheel1: Int32(try dbl(args[1])), wheel2: Int32(try dbl(args[0])), wheel3: 0)); emit("ok")
+    let fdx = try dbl(args[0]), fdy = try dbl(args[1])
+    try post(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 2, wheel1: Int32(fdy), wheel2: Int32(fdx), wheel3: 0))
+    showScrollHighlight(at: cursorPos(), dx: fdx, dy: fdy)
+    emit("ok")
 case "type", "key":
     try guardUnlocked()
     // --app "App"：目标应用（默认前台应用）。--via 选路，默认 auto：按事件流健康状态自动选择并逐条回退，输出 JSON 里的 path 是实际走的路

@@ -163,7 +163,7 @@ private func enableWebAccessibility(_ target: LockInfo) -> String? {
 
 private func startFocusBorder(session: String) throws -> (Process, String) {
     let child = Process()
-    child.executableURL = URL(fileURLWithPath: pathOf(getpid()))
+    child.executableURL = URL(fileURLWithPath: selfExecutablePath())
     child.arguments = ["__focus-border", session]
     child.standardInput = FileHandle.nullDevice
     child.standardError = FileHandle.nullDevice
