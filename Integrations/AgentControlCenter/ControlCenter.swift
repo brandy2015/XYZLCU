@@ -3,20 +3,15 @@ import ApplicationServices
 import Foundation
 
 @MainActor
-final class ControlCenterDelegate: NSObject, NSApplicationDelegate {
+final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem?
     private var onboarding: OnboardingController?
     private var monitor = EscapeMonitor()
     private var timer: Timer?
-    private let stateLabel = NSMenuItem(title: "会话 / Session: —", action: nil, keyEquivalent: "")
-    private let windowLabel = NSMenuItem(title: "窗口 / Window: —", action: nil, keyEquivalent: "")
-    private let actionLabel = NSMenuItem(title: "动作 / Action: —", action: nil, keyEquivalent: "")
-    private let resultLabel = NSMenuItem(title: "结果 / Result: —", action: nil, keyEquivalent: "")
-    private let speedLabel = NSMenuItem(title: "速度 / Speed: —", action: nil, keyEquivalent: "")
-    /// Speed switch entries, one per profile; the active one carries a checkmark.
-    private var speedItems: [(profile: SpeedProfile, item: NSMenuItem)] = []
-    private let daemonLabel = NSMenuItem(title: "守护进程 / Daemon: —", action: nil, keyEquivalent: "")
-    private let daemonKeepaliveItem = NSMenuItem(title: "自动保活 / Keep daemon running", action: #selector(toggleDaemonKeepalive), keyEquivalent: "")
+    private let statusHeader = StatusHeaderView()
+    private let speedControl = SpeedControlView()
+    private let daemonKeepaliveItem = NSMenuItem(title: "自动保活", action: #selector(toggleDaemonKeepalive), keyEquivalent: "")
+    private let restartDaemonItem = NSMenuItem(title: "重启守护进程", action: #selector(restartDaemon), keyEquivalent: "r")
     private static let daemonKeepaliveKey = "xyzlcu.agent.daemonKeepalive"
     /// Keepalive is on unless the user turned it off in this menu.
     private var daemonKeepalive: Bool {
@@ -26,12 +21,57 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate {
     private var daemonTick = 0
     private var daemonRunning: Bool? = nil
     private var daemonAgentGranted = true
-    private static let speedTitles: [(SpeedProfile, String)] = [
-        (.normal, "常规 / Normal"),
-        (.fast, "快速 / Fast"),
-        (.turbo, "极速 / Turbo"),
-        (.instant, "瞬时 / Instant"),
-    ]
+    private var daemonRestarting = false
+
+    private var daemonDisplayState: AgentDaemonDisplayState {
+        if daemonRestarting { return .restarting }
+        guard let running = daemonRunning else { return .checking }
+        return running ? .running : .stopped
+    }
+
+    // MARK: - Menu construction
+
+    private func sectionHeader(_ title: String) -> NSMenuItem {
+        if #available(macOS 14.0, *) {
+            return NSMenuItem.sectionHeader(title: title)
+        }
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        item.isEnabled = false
+        item.attributedTitle = NSAttributedString(string: title, attributes: [
+            .font: NSFont.systemFont(ofSize: 11, weight: .semibold),
+            .foregroundColor: NSColor.secondaryLabelColor,
+        ])
+        return item
+    }
+
+    private func symbol(_ name: String, description: String) -> NSImage? {
+        guard let image = NSImage(systemSymbolName: name, accessibilityDescription: description) else { return nil }
+        let configured = image.withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 13, weight: .regular)) ?? image
+        configured.isTemplate = true
+        return configured
+    }
+
+    /// macOS 27 hides symbol images in menu items under the automatic visibility default;
+    /// ask for them explicitly where the API exists.
+    private static func showImage(_ item: NSMenuItem) {
+        if #available(macOS 27.0, *) {
+            item.preferredImageVisibility = .visible
+        }
+    }
+
+    private func item(_ title: String, action: Selector, symbol name: String, key: String = "", tint: NSColor? = nil) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        item.target = self
+        item.image = symbol(name, description: title)
+        Self.showImage(item)
+        if let tint {
+            item.attributedTitle = NSAttributedString(string: title, attributes: [
+                .font: NSFont.menuFont(ofSize: 0),
+                .foregroundColor: tint,
+            ])
+        }
+        return item
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -39,34 +79,42 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate {
         item.button?.title = "XYZLCU"
         item.button?.setAccessibilityLabel("XYZLCU Agent 操作中心 / Agent Control Center")
         let menu = NSMenu()
-        menu.addItem(stateLabel)
-        menu.addItem(windowLabel)
-        menu.addItem(actionLabel)
-        menu.addItem(resultLabel)
-        menu.addItem(.separator())
-        menu.addItem(speedLabel)
-        for (profile, title) in Self.speedTitles {
-            let entry = NSMenuItem(title: title, action: #selector(selectSpeed(_:)), keyEquivalent: "")
-            entry.target = self
-            entry.representedObject = profile.rawValue
-            entry.indentationLevel = 1
-            menu.addItem(entry)
-            speedItems.append((profile, entry))
-        }
-        menu.addItem(.separator())
-        menu.addItem(daemonLabel)
+        menu.autoenablesItems = false
+        menu.delegate = self
+
+        let headerItem = NSMenuItem()
+        headerItem.view = statusHeader
+        headerItem.isEnabled = false
+        menu.addItem(headerItem)
+
+        menu.addItem(sectionHeader("速度档位"))
+        let speedItem = NSMenuItem()
+        speedItem.view = speedControl
+        menu.addItem(speedItem)
+        speedControl.segments.target = self
+        speedControl.segments.action = #selector(selectSpeedSegment(_:))
+
+        menu.addItem(sectionHeader("守护进程"))
         daemonKeepaliveItem.target = self
-        daemonKeepaliveItem.indentationLevel = 1
+        daemonKeepaliveItem.image = symbol("bolt.shield", description: "自动保活")
+        Self.showImage(daemonKeepaliveItem)
         menu.addItem(daemonKeepaliveItem)
+        restartDaemonItem.target = self
+        restartDaemonItem.image = symbol("arrow.clockwise", description: "重启守护进程")
+        Self.showImage(restartDaemonItem)
+        menu.addItem(restartDaemonItem)
+
+        menu.addItem(sectionHeader("控制"))
+        menu.addItem(self.item("允许下一次", action: #selector(allow), symbol: "checkmark.circle"))
+        menu.addItem(self.item("拒绝后续", action: #selector(deny), symbol: "xmark.circle"))
+        menu.addItem(self.item("人工接管", action: #selector(takeover), symbol: "hand.raised"))
+        menu.addItem(self.item("紧急停止", action: #selector(emergencyStop), symbol: "exclamationmark.octagon", tint: .systemRed))
+        menu.addItem(self.item("恢复派发", action: #selector(resume), symbol: "play.circle"))
+
         menu.addItem(.separator())
-        menu.addItem(withTitle: "允许下一次 / Allow next", action: #selector(allow), keyEquivalent: "")
-        menu.addItem(withTitle: "拒绝后续 / Deny", action: #selector(deny), keyEquivalent: "")
-        menu.addItem(withTitle: "人工接管 / Take over", action: #selector(takeover), keyEquivalent: "")
-        menu.addItem(withTitle: "紧急停止 / Emergency stop", action: #selector(emergencyStop), keyEquivalent: "")
-        menu.addItem(withTitle: "恢复派发 / Resume", action: #selector(resume), keyEquivalent: "")
-        menu.addItem(.separator())
-        menu.addItem(withTitle: "就绪检查 / Readiness…", action: #selector(showOnboarding), keyEquivalent: "")
-        menu.addItem(withTitle: "退出 / Quit", action: #selector(quit), keyEquivalent: "q")
+        menu.addItem(self.item("就绪检查…", action: #selector(showOnboarding), symbol: "stethoscope"))
+        menu.addItem(self.item("重启应用", action: #selector(restartApp), symbol: "arrow.triangle.2.circlepath"))
+        menu.addItem(self.item("退出 XYZLCU", action: #selector(quit), symbol: "power", key: "q"))
         item.menu = menu
         statusItem = item
         monitor.onEmergencyStop = { [weak self] in self?.emergencyStop() }
@@ -88,6 +136,13 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    func menuWillOpen(_ menu: NSMenu) {
+        refresh()
+        checkDaemon(startIfMissing: false)
+    }
+
+    // MARK: - Daemon
+
     @objc private func toggleDaemonKeepalive() {
         let next = !daemonKeepalive
         UserDefaults.standard.set(next, forKey: Self.daemonKeepaliveKey)
@@ -95,40 +150,46 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate {
         checkDaemon(startIfMissing: next)
     }
 
+    /// Run the installed core with a bounded wait; returns exit status and stdout.
+    nonisolated private static func runCore(_ core: String, _ args: [String], timeout: TimeInterval = 15) -> (Int32, String) {
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: core)
+        task.arguments = args
+        let pipe = Pipe()
+        task.standardOutput = pipe
+        task.standardError = FileHandle.nullDevice
+        do { try task.run() } catch { return (-1, "") }
+        let deadline = DispatchWorkItem { if task.isRunning { task.terminate() } }
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + timeout, execute: deadline)
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        task.waitUntilExit()
+        deadline.cancel()
+        return (task.terminationStatus, String(decoding: data, as: UTF8.self))
+    }
+
+    nonisolated private static func daemonStatus(_ core: String) -> Bool {
+        let (_, out) = runCore(core, ["serve", "--status"])
+        guard let data = out.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
+        return object["running"] as? Bool ?? false
+    }
+
     /// Ask the installed core whether the daemon is up (`serve --status`); start it in the
     /// background (`serve --background`, idempotent) when it is missing and `startIfMissing`.
     /// Runs off the main thread so the menu never blocks. A stale older daemon is left alone
     /// here: the next xyzlcu command replaces it through the existing stale-restart path.
     private func checkDaemon(startIfMissing: Bool) {
-        guard !daemonBusy, let core = locateCore() else { return }
+        guard !daemonBusy, !daemonRestarting, let core = locateCore() else { return }
         daemonBusy = true
         DispatchQueue.global(qos: .utility).async {
-            func run(_ args: [String]) -> (Int32, String) {
-                let task = Process()
-                task.executableURL = URL(fileURLWithPath: core)
-                task.arguments = args
-                let pipe = Pipe()
-                task.standardOutput = pipe
-                task.standardError = FileHandle.nullDevice
-                do { try task.run() } catch { return (-1, "") }
-                let data = pipe.fileHandleForReading.readDataToEndOfFile()
-                task.waitUntilExit()
-                return (task.terminationStatus, String(decoding: data, as: UTF8.self))
-            }
-            func status() -> Bool {
-                let (_, out) = run(["serve", "--status"])
-                guard let data = out.data(using: .utf8),
-                      let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
-                return object["running"] as? Bool ?? false
-            }
-            var running = status()
+            var running = Self.daemonStatus(core)
             // The daemon inherits the permissions of whoever starts it. Only start it from the
             // Agent when the Agent itself holds Accessibility and Screen Recording; otherwise
             // leave it to the first xyzlcu command, which starts it with the caller's grants.
             let agentGranted = AXIsProcessTrusted() && CGPreflightScreenCaptureAccess()
             if !running && startIfMissing && agentGranted {
-                _ = run(["serve", "--background"])
-                running = status()
+                _ = Self.runCore(core, ["serve", "--background"])
+                running = Self.daemonStatus(core)
             }
             let result = running
             let granted = agentGranted
@@ -143,14 +204,57 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Manual restart: stop the resident daemon (`serve --stop`, which also waits for its
+    /// socket lock to be released) and start a fresh one from the installed core with
+    /// `serve --background`. Runs off the main thread; the header shows 重启中… meanwhile.
+    @objc private func restartDaemon() {
+        guard !daemonRestarting, let core = locateCoreForRestart() else { return }
+        daemonRestarting = true
+        refresh()
+        DispatchQueue.global(qos: .utility).async {
+            if Self.daemonStatus(core) {
+                _ = Self.runCore(core, ["serve", "--stop"])
+                // Give a wedged daemon a moment to release the socket before starting anew.
+                for _ in 0..<30 where Self.daemonStatus(core) { Thread.sleep(forTimeInterval: 0.1) }
+            }
+            // Same rule as keepalive: the daemon inherits the permissions of whoever starts it.
+            // Only start it from the Agent when the Agent holds Accessibility and Screen Recording;
+            // otherwise the next xyzlcu command starts it with the caller's grants.
+            let grantedBefore = AXIsProcessTrusted() && CGPreflightScreenCaptureAccess()
+            if grantedBefore { _ = Self.runCore(core, ["serve", "--background"]) }
+            var running = Self.daemonStatus(core)
+            for _ in 0..<20 where !running {
+                Thread.sleep(forTimeInterval: 0.1)
+                running = Self.daemonStatus(core)
+            }
+            let result = running
+            let granted = AXIsProcessTrusted() && CGPreflightScreenCaptureAccess()
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self.daemonRunning = result
+                    self.daemonAgentGranted = granted
+                    self.daemonRestarting = false
+                    self.refresh()
+                }
+            }
+        }
+    }
+
+    // MARK: - Session controls
+
     @objc private func allow() { send("allow") }
     @objc private func deny() { send("deny") }
     @objc private func takeover() { send("takeover") }
     @objc private func emergencyStop() { send("emergency-stop") }
     @objc private func resume() { send("resume") }
 
-    @objc private func selectSpeed(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String, let profile = SpeedProfile.parse(raw) else { return }
+    @objc private func selectSpeedSegment(_ sender: NSSegmentedControl) {
+        let profiles = AgentControlMenuPresentation.speedOrder
+        guard profiles.indices.contains(sender.selectedSegment) else { return }
+        applySpeed(profiles[sender.selectedSegment])
+    }
+
+    private func applySpeed(_ profile: SpeedProfile) {
         var delivered = false
         if let core = locateCore() {
             let task = Process()
@@ -213,6 +317,25 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func quit() { NSApp.terminate(nil) }
 
+    /// Relaunch this app: a detached shell (own session) waits ~0.4 s, opens the bundle
+    /// again with `open -n`, and this instance quits.
+    @objc private func restartApp() {
+        let bundlePath = Bundle.main.bundlePath
+        var attr: posix_spawnattr_t? = nil
+        posix_spawnattr_init(&attr)
+        defer { posix_spawnattr_destroy(&attr) }
+        posix_spawnattr_setflags(&attr, Int16(POSIX_SPAWN_SETSID))
+        let args = [AgentControlMenuPresentation.relaunchShell] + AgentControlMenuPresentation.relaunchArguments(bundlePath: bundlePath)
+        let argv: [UnsafeMutablePointer<CChar>?] = args.map { strdup($0) } + [nil]
+        defer { for p in argv { free(p) } }
+        var pid: pid_t = 0
+        let rc = argv.withUnsafeBufferPointer { buffer in
+            posix_spawn(&pid, AgentControlMenuPresentation.relaunchShell, nil, &attr, buffer.baseAddress, environ)
+        }
+        guard rc == 0 else { NSSound.beep(); return }
+        NSApp.terminate(nil)
+    }
+
     private func send(_ command: String) {
         var delivered = false
         if let core = locateCore() {
@@ -262,18 +385,12 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate {
 
     private func refresh() {
         let record = readRecord()
-        stateLabel.title = "会话 / Session: \(record.session.isEmpty ? "—" : record.session)  [\(record.mode.rawValue)]"
-        windowLabel.title = "窗口 / Window: \(record.app.isEmpty ? "—" : record.app) \(record.windowID.map(String.init) ?? "")"
-        actionLabel.title = "动作 / Action: \(record.lastAction.isEmpty ? "—" : record.lastAction) \(record.lastRef)"
-        resultLabel.title = "结果 / Result: \(record.lastResult.isEmpty ? "—" : record.lastResult)"
-        let speed = record.speed ?? .normal
-        let speedTitle = Self.speedTitles.first { $0.0 == speed }?.1 ?? speed.rawValue
-        speedLabel.title = "速度 / Speed: \(speedTitle)"
-        for entry in speedItems { entry.item.state = entry.profile == speed ? .on : .off }
-        let daemonState = daemonRunning.map { $0 ? "运行中 / running" : "未运行 / stopped" } ?? "检查中 / checking"
-        let daemonNote = (daemonRunning == false && daemonKeepalive && !daemonAgentGranted) ? "（首条 xyzlcu 命令自动启动 / starts on first command）" : ""
-        daemonLabel.title = "守护进程 / Daemon: \(daemonState)\(daemonNote)"
+        statusHeader.update(record: record, daemon: daemonDisplayState,
+                            keepalive: daemonKeepalive, agentGranted: daemonAgentGranted)
+        speedControl.update(speed: record.speed ?? .normal)
         daemonKeepaliveItem.state = daemonKeepalive ? .on : .off
+        restartDaemonItem.isEnabled = !daemonRestarting
+        restartDaemonItem.title = daemonRestarting ? "重启中…" : "重启守护进程"
         statusItem?.button?.title = record.mode == .stopped ? "XYZLCU ■" : "XYZLCU"
         monitor.start(accessibilityGranted: AXIsProcessTrusted())
     }
@@ -300,5 +417,15 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate {
             NSHomeDirectory() + "/.local/bin/xyzlcu-core",
         ].compactMap { $0 }
         return candidates.first { FileManager.default.isExecutableFile(atPath: $0) }
+    }
+
+    /// Manual restart prefers the installed core so an upgrade is picked up, then falls
+    /// back to the same resolution the rest of the menu uses.
+    private func locateCoreForRestart() -> String? {
+        if let override = ProcessInfo.processInfo.environment["XYZLCU_CORE"],
+           FileManager.default.isExecutableFile(atPath: override) { return override }
+        let installed = NSHomeDirectory() + "/.local/bin/xyzlcu-core"
+        if FileManager.default.isExecutableFile(atPath: installed) { return installed }
+        return locateCore()
     }
 }
