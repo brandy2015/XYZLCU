@@ -502,5 +502,136 @@ final class CursorHighlightPolicyTests: XCTestCase {
             XCTAssertTrue(P.wifiWavesFit(direction: d, iconCenterX: iconCX, iconCenterY: iconCY), d.rawValue)
         }
     }
-}
 
+    // MARK: - Per-app multi-cursor clones
+
+    func testCloneKeySanitizationAndConstruction() {
+        typealias P = CursorHighlightPolicy
+        XCTAssertEqual(P.sanitizeCloneKey(nil), P.defaultCloneKey)
+        XCTAssertEqual(P.sanitizeCloneKey("   "), P.defaultCloneKey)
+        XCTAssertEqual(P.sanitizeCloneKey("default"), P.defaultCloneKey)
+        XCTAssertEqual(P.sanitizeCloneKey("app-com.apple.Safari"), "app-com.apple.safari")
+        XCTAssertEqual(P.sanitizeCloneKey("  App / My Cool App!! "), "app-my-cool-app")
+        XCTAssertLessThanOrEqual(P.sanitizeCloneKey(String(repeating: "a", count: 120)).count, 64)
+
+        XCTAssertEqual(P.makeCloneKey(bundleId: "com.apple.Safari", appName: "Safari", pid: 42), "app-com.apple.safari")
+        XCTAssertEqual(P.makeCloneKey(bundleId: nil, appName: "Notes", pid: 42), "app-notes")
+        XCTAssertEqual(P.makeCloneKey(bundleId: nil, appName: nil, pid: 2146), "pid-2146")
+        XCTAssertEqual(P.makeCloneKey(bundleId: nil, appName: nil, pid: nil), P.defaultCloneKey)
+    }
+
+    func testDeterministicPerAppColorAssignment() {
+        typealias P = CursorHighlightPolicy
+        XCTAssertGreaterThanOrEqual(P.clonePalettes.count, 6)
+        let safari1 = P.cloneIdentity(bundleId: "com.apple.Safari", appName: "Safari", pid: 100)
+        let safari2 = P.cloneIdentity(bundleId: "com.apple.Safari", appName: "Safari", pid: 999)
+        XCTAssertEqual(safari1.cloneKey, safari2.cloneKey)
+        XCTAssertEqual(safari1.colorIndex, safari2.colorIndex)
+        XCTAssertEqual(safari1.palette, safari2.palette)
+        XCTAssertTrue(safari1.isAppClone)
+        XCTAssertFalse(P.CloneIdentity.default.isAppClone)
+
+        // Palette indices are always in bounds and spread across distinct apps.
+        let apps = [
+            "com.apple.Safari", "com.apple.Notes", "com.apple.finder", "com.apple.Terminal",
+            "com.google.Chrome", "com.microsoft.VSCode", "com.apple.mail", "com.tinyspeck.slackmacgap",
+        ]
+        let indices = Set(apps.map { P.deterministicColorIndex(for: "app-\($0.lowercased())") })
+        for idx in indices { XCTAssertTrue((0..<P.clonePalettes.count).contains(idx)) }
+        XCTAssertGreaterThanOrEqual(indices.count, 4, "Distinct apps should spread across multiple accent colors")
+    }
+
+    func testAppLabelFormattingAndTruncation() {
+        typealias P = CursorHighlightPolicy
+        XCTAssertNil(P.formatAppLabel(nil))
+        XCTAssertNil(P.formatAppLabel("   "))
+        XCTAssertEqual(P.formatAppLabel("Safari浏览器"), "Safari")
+        XCTAssertEqual(P.formatAppLabel("Arc Browser"), "Arc")
+        XCTAssertEqual(P.formatAppLabel("Notes.app"), "Notes")
+        XCTAssertEqual(P.formatAppLabel("备忘录"), "备忘录")
+
+        let long = P.formatAppLabel("Visual Studio Code Insiders")
+        XCTAssertNotNil(long)
+        XCTAssertLessThanOrEqual(long!.count, 12)
+        XCTAssertTrue(long!.hasSuffix("…"))
+    }
+
+    func testMultiCloneStateSerializationAndLegacyCompatibility() {
+        typealias P = CursorHighlightPolicy
+        // Legacy 8-field and 11-field lines default to defaultCloneKey + nil appLabel.
+        let legacy8 = P.parseStateLine("12 click 0 10 20 30 40 1")
+        XCTAssertNotNil(legacy8)
+        XCTAssertEqual(legacy8?.cloneKey, P.defaultCloneKey)
+        XCTAssertNil(legacy8?.appLabel)
+
+        let legacy12 = P.parseStateLine("15 scroll 0 10 20 10 20 0 left 1 fast up")
+        XCTAssertNotNil(legacy12)
+        XCTAssertEqual(legacy12?.cloneKey, P.defaultCloneKey)
+        XCTAssertNil(legacy12?.appLabel)
+        XCTAssertEqual(legacy12?.scroll, .up)
+
+        // Default clone keeps exact legacy 11-field format for non-scroll.
+        let defaultLine = P.stateLine(seq: 7, kind: .click, follow: false, fromX: 1, fromY: 2, toX: 3, toY: 4,
+                                      ripple: true, button: .left, clicks: 1, speed: "normal")
+        XCTAssertEqual(defaultLine.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: " ").count, 11)
+
+        // App clone round-trips spaces and CJK labels cleanly without splitting fields.
+        let cloneLine = P.stateLine(seq: 99, kind: .click, follow: false, fromX: 100, fromY: 200, toX: 300, toY: 400,
+                                    ripple: true, button: .right, clicks: 2, speed: "fast", scroll: .none,
+                                    cloneKey: "app-com.apple.Notes", appLabel: "备忘录 Pro")
+        XCTAssertEqual(cloneLine.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: " ").count, 14)
+        let parsed = P.parseStateLine(cloneLine)
+        XCTAssertEqual(parsed?.seq, 99)
+        XCTAssertEqual(parsed?.kind, .click)
+        XCTAssertEqual(parsed?.button, .right)
+        XCTAssertEqual(parsed?.clicks, 2)
+        XCTAssertEqual(parsed?.scroll, P.ScrollDirection.none)
+        XCTAssertEqual(parsed?.cloneKey, "app-com.apple.notes")
+        XCTAssertEqual(parsed?.appLabel, "备忘录 Pro")
+
+        // App clone scroll preserves direction and clone metadata.
+        let scrollLine = P.stateLine(seq: 101, kind: .scroll, follow: false, fromX: 50, fromY: 60, toX: 50, toY: 60,
+                                     ripple: false, button: .left, clicks: 1, speed: "normal", scroll: .down,
+                                     cloneKey: "app-com.apple.Safari", appLabel: "Safari")
+        let parsedScroll = P.parseStateLine(scrollLine)
+        XCTAssertEqual(parsedScroll?.kind, .scroll)
+        XCTAssertEqual(parsedScroll?.scroll, .down)
+        XCTAssertEqual(parsedScroll?.cloneKey, "app-com.apple.safari")
+        XCTAssertEqual(parsedScroll?.appLabel, "Safari")
+    }
+
+    func testCloneHoldTTLAndMoveStyle() {
+        typealias P = CursorHighlightPolicy
+        XCTAssertEqual(P.cloneHoldSeconds(envValue: nil, isAppClone: false), P.holdSeconds)
+        XCTAssertEqual(P.cloneHoldSeconds(envValue: "12", isAppClone: false), P.holdSeconds)
+        XCTAssertEqual(P.cloneHoldSeconds(envValue: nil, isAppClone: true), P.defaultCloneHoldSeconds)
+        XCTAssertEqual(P.cloneHoldSeconds(envValue: "invalid", isAppClone: true), P.defaultCloneHoldSeconds)
+        XCTAssertEqual(P.cloneHoldSeconds(envValue: "8.5", isAppClone: true), 8.5, accuracy: 1e-9)
+        XCTAssertEqual(P.cloneHoldSeconds(envValue: "0.2", isAppClone: true), P.minCloneHoldSeconds)
+        XCTAssertEqual(P.cloneHoldSeconds(envValue: "999", isAppClone: true), P.maxCloneHoldSeconds)
+
+        // Default move hides the pill; app clone move shows the miniature mouse without lighting a button.
+        let defaultMove = P.style(kind: .move, isAppClone: false)
+        XCTAssertFalse(defaultMove.showsPill)
+        XCTAssertFalse(defaultMove.lightsButton)
+
+        let cloneMove = P.style(kind: .move, isAppClone: true)
+        XCTAssertTrue(cloneMove.showsPill)
+        XCTAssertFalse(cloneMove.lightsButton)
+    }
+
+    func testAppBadgeFitsPanelAndAvoidsDownwardWifiWaves() {
+        typealias P = CursorHighlightPolicy
+        for label in ["Safari", "Notes", "备忘录", "Visual Stud…"] {
+            for dir in P.ScrollDirection.allCases {
+                XCTAssertTrue(P.appBadgeFits(label, badgeLabel: nil, scrollDirection: dir), "\(label) \(dir)")
+                XCTAssertTrue(P.appBadgeFits(label, badgeLabel: "×2", scrollDirection: dir), "\(label) ×2 \(dir)")
+            }
+        }
+        let pill = P.badgeRect(label: nil)
+        let normalBadge = P.appBadgeRect(appLabel: "Safari", scrollDirection: .none)
+        let downBadge = P.appBadgeRect(appLabel: "Safari", scrollDirection: .down)
+        XCTAssertLessThan(normalBadge.y + normalBadge.h, pill.y)
+        XCTAssertGreaterThan(downBadge.y, pill.y + pill.h)
+    }
+}

@@ -372,7 +372,7 @@ public enum KeyboardHighlightPolicy {
     /// Duration of the glide between two anchor positions.
     public static let glideSeconds: Double = 0.12
 
-    public enum AnchorSource: String, Sendable { case caret, element, pointer }
+    public enum AnchorSource: String, Sendable { case caret, element, window, pointer }
 
     /// Converts a Quartz global rect (top-left origin at the primary display's
     /// top-left) to AppKit global coordinates (bottom-left origin).
@@ -386,13 +386,31 @@ public enum KeyboardHighlightPolicy {
         width > giantContainerWidth && height > giantContainerHeight
     }
 
+    /// Computes a compact virtual anchor near the lower-center of a target
+    /// window (in Quartz global coordinates) so per-app keyboard clones anchor
+    /// inside their own app's window when no text caret is focused.
+    public static func windowAnchorRect(windowQuartz w: Rect) -> Rect? {
+        guard [w.x, w.y, w.w, w.h].allSatisfy({ $0.isFinite }), w.w > 20, w.h > 20 else { return nil }
+        return Rect(x: w.x + w.w / 2, y: w.y + w.h * 0.72, w: 1, h: 1)
+    }
+
     /// Chooses the anchor when no caret bounds are available: the focused
-    /// element's frame, unless it is a giant container; then the pointer.
-    public static func fallbackAnchor(elementQuartz: Rect?, pointerQuartz: (x: Double, y: Double)) -> (rect: Rect, source: AnchorSource) {
+    /// element's frame (unless it is a giant container), then the target app's
+    /// window, then the pointer.
+    public static func fallbackAnchor(elementQuartz: Rect?, windowQuartz: Rect?, pointerQuartz: (x: Double, y: Double)) -> (rect: Rect, source: AnchorSource) {
+        if let e = elementQuartz, (e.w > 0 || e.h > 0), !isGiantContainer(width: e.w, height: e.h) {
+            return (e, .element)
+        }
+        if let w = windowQuartz, let wa = windowAnchorRect(windowQuartz: w) {
+            return (wa, .window)
+        }
         let pointer = Rect(x: pointerQuartz.x, y: pointerQuartz.y, w: 1, h: 1)
-        guard let e = elementQuartz, e.w > 0 || e.h > 0 else { return (pointer, .pointer) }
-        if isGiantContainer(width: e.w, height: e.h) { return (pointer, .pointer) }
-        return (e, .element)
+        return (pointer, .pointer)
+    }
+
+    /// Backwards-compatible 2-argument overload (element -> pointer).
+    public static func fallbackAnchor(elementQuartz: Rect?, pointerQuartz: (x: Double, y: Double)) -> (rect: Rect, source: AnchorSource) {
+        fallbackAnchor(elementQuartz: elementQuartz, windowQuartz: nil, pointerQuartz: pointerQuartz)
     }
 
     /// True when a caret rect is usable: finite, not the degenerate zero rect at
@@ -442,4 +460,154 @@ public enum KeyboardHighlightPolicy {
         let c = min(1, max(0, t))
         return 1 - pow(1 - c, 3)
     }
+
+    // MARK: Per-app keyboard clones (shared identity & palette with mouse clones)
+
+    public typealias CloneIdentity = CursorHighlightPolicy.CloneIdentity
+    public typealias ClonePalette = CursorHighlightPolicy.ClonePalette
+
+    public static let defaultCloneKey = CursorHighlightPolicy.defaultCloneKey
+    public static let defaultCloneHoldSeconds: Double = 5.0
+    public static let minCloneHoldSeconds: Double = 1.0
+    public static let maxCloneHoldSeconds: Double = 60.0
+
+    public static let headerPillGap: Double = 8
+    public static let appBadgeMinWidth: Double = 48
+    public static let appBadgeMaxWidth: Double = 120
+
+    public static func cloneIdentity(bundleId: String?, appName: String?, pid: Int32?) -> CloneIdentity {
+        CursorHighlightPolicy.cloneIdentity(bundleId: bundleId, appName: appName, pid: pid)
+    }
+
+    public static func clonePalette(for cloneKey: String) -> ClonePalette {
+        CursorHighlightPolicy.clonePalette(for: cloneKey)
+    }
+
+    /// Parses XYZLCU_KEYBOARD_CLONE_TTL, falling back to defaultCloneHoldSeconds
+    /// and clamping to [minCloneHoldSeconds, maxCloneHoldSeconds].
+    public static func cloneHoldSeconds(env: String?) -> Double {
+        guard let raw = env?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty,
+              let v = Double(raw), v.isFinite, v > 0 else {
+            return defaultCloneHoldSeconds
+        }
+        return min(maxCloneHoldSeconds, max(minCloneHoldSeconds, v))
+    }
+
+    public static func effectiveHoldSeconds(isAppClone: Bool, env: String?) -> Double {
+        isAppClone ? cloneHoldSeconds(env: env) : holdSeconds
+    }
+
+    /// Non-overlapping frames for the optional App Name Badge pill and the
+    /// optional typed-text / combo pill in the header row above the chassis
+    /// (panel view coordinates, origin bottom-left).
+    public static func headerPillFrames(appBadgeDesiredWidth: Double?, labelDesiredWidth: Double?)
+        -> (appBadge: Rect?, label: Rect?) {
+        let c = chassisRect
+        let y = c.y + c.h + pillGap
+        let h = pillHeight
+        let hasBadge = (appBadgeDesiredWidth ?? 0) > 0
+        let hasLabel = (labelDesiredWidth ?? 0) > 0
+        if !hasBadge && !hasLabel { return (nil, nil) }
+
+        if hasBadge && !hasLabel {
+            let bw = min(min(appBadgeMaxWidth, c.w), max(appBadgeMinWidth, appBadgeDesiredWidth!))
+            let bx = c.x + (c.w - bw) / 2
+            return (Rect(x: bx, y: y, w: bw, h: h), nil)
+        }
+        if !hasBadge && hasLabel {
+            let lw = min(pillMaxWidth, max(44, labelDesiredWidth!))
+            let lx = c.x + (c.w - lw) / 2
+            return (nil, Rect(x: lx, y: y, w: lw, h: h))
+        }
+
+        let maxBadge = min(appBadgeMaxWidth, c.w - headerPillGap - 44)
+        let bw = min(maxBadge, max(appBadgeMinWidth, appBadgeDesiredWidth!))
+        let maxLabel = max(44, c.w - bw - headerPillGap)
+        let lw = min(maxLabel, max(44, labelDesiredWidth!))
+        let total = bw + headerPillGap + lw
+        let startX = c.x + max(0, (c.w - total) / 2)
+        return (
+            Rect(x: startX, y: y, w: bw, h: h),
+            Rect(x: startX + bw + headerPillGap, y: y, w: lw, h: h)
+        )
+    }
+
+    /// Serializable state for a keyboard highlight (default or per-app clone).
+    public struct State: Equatable, Sendable {
+        public var seq: Int
+        public var kind: Kind
+        public var label: String
+        public var steps: [[String]]
+        public var x: Double
+        public var y: Double
+        public var ax: Double
+        public var ay: Double
+        public var aw: Double
+        public var ah: Double
+        public var anchorSource: String?
+        public var cloneKey: String
+        public var appLabel: String?
+
+        public var isAppClone: Bool { cloneKey != CursorHighlightPolicy.defaultCloneKey }
+
+        public init(seq: Int, kind: Kind, label: String, steps: [[String]],
+                    x: Double, y: Double, ax: Double, ay: Double, aw: Double, ah: Double,
+                    anchorSource: String? = nil,
+                    cloneKey: String = CursorHighlightPolicy.defaultCloneKey,
+                    appLabel: String? = nil) {
+            self.seq = seq
+            self.kind = kind
+            self.label = label
+            self.steps = steps
+            self.x = x; self.y = y
+            self.ax = ax; self.ay = ay; self.aw = aw; self.ah = ah
+            self.anchorSource = anchorSource
+            self.cloneKey = CursorHighlightPolicy.sanitizeCloneKey(cloneKey)
+            self.appLabel = appLabel
+        }
+
+        public func encodeJSON() -> Data? {
+            var o: [String: Any] = [
+                "seq": seq,
+                "kind": kind.rawValue,
+                "label": label,
+                "steps": steps,
+                "x": x, "y": y,
+                "ax": ax, "ay": ay, "aw": aw, "ah": ah
+            ]
+            if let anchorSource, !anchorSource.isEmpty { o["anchorSource"] = anchorSource }
+            let key = CursorHighlightPolicy.sanitizeCloneKey(cloneKey)
+            if key != CursorHighlightPolicy.defaultCloneKey {
+                o["cloneKey"] = key
+            }
+            if let appLabel, !appLabel.isEmpty {
+                o["appLabel"] = appLabel
+            }
+            return try? JSONSerialization.data(withJSONObject: o)
+        }
+
+        public static func decodeJSON(_ data: Data) -> State? {
+            guard let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                  let seq = o["seq"] as? Int,
+                  let kindRaw = o["kind"] as? String, let kind = Kind(rawValue: kindRaw),
+                  let steps = o["steps"] as? [[String]],
+                  let x = o["x"] as? Double, let y = o["y"] as? Double,
+                  x.isFinite, y.isFinite else { return nil }
+            var ax = x, ay = y, aw = 1.0, ah = 1.0
+            if let rx = o["ax"] as? Double, let ry = o["ay"] as? Double,
+               let rw = o["aw"] as? Double, let rh = o["ah"] as? Double,
+               [rx, ry, rw, rh].allSatisfy({ $0.isFinite }), rw >= 0, rh >= 0 {
+                ax = rx; ay = ry; aw = rw; ah = rh
+            }
+            let cloneKey = CursorHighlightPolicy.sanitizeCloneKey(o["cloneKey"] as? String)
+            let rawLabel = (o["appLabel"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let appLabel = (rawLabel?.isEmpty == false) ? rawLabel : nil
+            return State(seq: seq, kind: kind, label: (o["label"] as? String) ?? "", steps: steps,
+                         x: x, y: y, ax: ax, ay: ay, aw: aw, ah: ah,
+                         anchorSource: o["anchorSource"] as? String,
+                         cloneKey: cloneKey, appLabel: appLabel)
+        }
+    }
 }
+
+public typealias KeyboardHighlightState = KeyboardHighlightPolicy.State
