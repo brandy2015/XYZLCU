@@ -8,7 +8,7 @@ XYZLCU 让终端或支持 MCP 的客户端操作一个 macOS 窗口，同时你�
 
 本分支的开发版 0.15.1-dev.1 增加菜单栏 Agent 操作中心、dry-run/guide 预览、紧凑 `#N` 复核与读回，以及稳定本地签名脚本。这些内容不在已发布的 0.15.0 安装包中。见 [Agent 操作中心](Integrations/AgentControlCenter/README.md) 与[开发说明](docs/validation/AGENT_CONTROL_CENTER_0.15.1_DEV1.md)。
 
-开发版 0.15.2-dev.1 吸收了截图不可见覆盖层、用户接管保护、循环熔断、六段延迟遥测、单窗口私有截图、可选会话范围和混合路由策略。尚未发布；macOS 界面验收仍待完成。见[吸收升级说明](docs/ABSORBED_UPGRADE.md)与[验收说明](docs/validation/ABSORBED_UPGRADE_0.15.2_DEV1.md)。
+开发版 0.15.2-dev.1 吸收了截图不可见覆盖层、用户接管保护、循环熔断、六段延迟遥测、单窗口私有截图、可选会话范围和混合路由策略。`instant` 档现为点击/按键保持 1 ms、双击间隔 3 ms、拖拽步进 0 ms。尚未发布；macOS 界面验收仍待完成。见[吸收升级说明](docs/ABSORBED_UPGRADE.md)与[验收说明](docs/validation/ABSORBED_UPGRADE_0.15.2_DEV1.md)。
 
 ## 项目状态 · 2026-12-09
 

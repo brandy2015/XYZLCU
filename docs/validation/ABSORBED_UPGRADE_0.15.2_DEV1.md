@@ -15,6 +15,7 @@ Linux evidence from this run:
 
 - `swiftc -typecheck` of the new Foundation policy files: exit 0
 - `./scripts/linux_absorbed_policy_test.sh`: 25 passed, 0 failed
+- `instant` timing assertions compiled with `SpeedProfile.swift` and `CursorHighlightPolicy.swift` on Linux
 - `swift test --filter IdentityProofTests`: not runnable here (`xyzlcu.c` needs `mach-o/dyld.h`; IdentityProof imports ApplicationServices)
 
 The full `swift test --filter IdentityProofTests` suite still requires macOS because several existing IdentityProof files import ApplicationServices / CoreGraphics.

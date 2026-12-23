@@ -28,7 +28,7 @@ XYZLCU remains a local CLI + resident daemon + menu-bar Agent app. New policy li
 
 ## Intentionally unchanged
 
-- Four speed profiles and Agent menu-bar restart controls
+- Four speed profiles and Agent menu-bar restart controls. `instant` is now hover 0 / click 1 / key 1 / double-click gap 3 / drag step 0 ms; explicit `--hold` and `--delay` still override.
 - Resident daemon, `batch -c`, AX-first inspection, compact screenshots
 - Per-app cursor / keyboard clones, badges, click/scroll highlights
 - `type --background` target resolution

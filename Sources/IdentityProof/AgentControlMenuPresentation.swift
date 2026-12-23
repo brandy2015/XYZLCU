@@ -86,7 +86,7 @@ public enum AgentControlMenuPresentation {
         case .normal: return "常规 · 稳定节奏，便于观察"
         case .fast: return "快速 · 更快的输入与动画"
         case .turbo: return "极速 · 高频操作与低延迟"
-        case .instant: return "瞬时 · 几乎零延迟"
+        case .instant: return "瞬时 · 输入等待压到最短"
         }
     }
 
