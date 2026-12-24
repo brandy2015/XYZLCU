@@ -188,7 +188,7 @@ func agentControlStatusObject() -> [String: Any] {
     return object
 }
 
-/// `agent-control speed <normal|fast|turbo|instant>` stores the UI speed switch in the
+/// `agent-control speed <normal|fast|turbo|instant|hyper>` stores the UI speed switch in the
 /// account-wide control file (the one the menu-bar app reads and writes).
 func executeAgentControlSpeed(_ argv: [String]) throws {
     guard argv.count == 2, let profile = SpeedProfile.parse(argv[1]) else {
@@ -241,7 +241,7 @@ func executeAgentControl(_ argv: [String]) throws {
         let current = readAgentControlRecord()
         guard argv.count == 1, let next = AgentControlCenterState.apply(command, to: current,
                                                                         now: Int(Date().timeIntervalSince1970)) else {
-            try fail("agent-control accepts status|allow|deny|takeover|stop|emergency-stop|resume|confirm-on|speed normal|fast|turbo|instant")
+            try fail("agent-control accepts status|allow|deny|takeover|stop|emergency-stop|resume|confirm-on|speed normal|fast|turbo|instant|hyper")
         }
         try writeAgentControlRecord(next)
         if command == "stop" || command == "emergency-stop" {

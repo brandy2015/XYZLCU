@@ -18,6 +18,8 @@ public enum CLIOptionValuePolicy {
         "--platform", "--device", "--bundle", "--package", "--url", "--duration",
         "--query", "--x", "--y", "--x2", "--y2", "--browser", "--target-id",
         "--eval-js", "--ocr-text",
+        "--fps", "--target", "--verify-target", "--max-drift-pt", "--provider",
+        "--max-duration", "--jpeg-quality",
     ]
 
     /// True when `value` is two or more comma-separated finite numbers.

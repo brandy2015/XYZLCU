@@ -46,7 +46,7 @@ El rediseñado centro de control **XYZLCU Agent** en la barra de menús incluye 
 
 | Área | Aspectos destacados |
 | --- | --- |
-| **Daemon y Batch** | Demonio residente (`xyzlcu serve`), agrupación `batch` y 4 perfiles de velocidad (`safe` / `normal` / `fast` / `instant`). |
+| **Daemon y Batch** | Demonio residente (`xyzlcu serve`), agrupación `batch` y 5 perfiles de velocidad (`normal` / `fast` / `turbo` / `instant` / `hyper`). |
 | **Control en segundo plano** | `type`, `key`, `click` y `scroll --background` sin primer plano mediante APIs de Accesibilidad, con `--unminimize-restore` opcional. |
 | **Vision OCR local** | Apple Vision OCR en el dispositivo (`ocr`, `find --ocr`, `click --ocr`), sin depender de la nube. |
 | **Puente DOM del navegador** | Puente `dom` opcional para Chrome/Electron (CDP local) y Safari JavaScript habilitado explícitamente. |

@@ -46,7 +46,7 @@ Das neu gestaltete **XYZLCU Agent**-Menüleisten-Kontrollzentrum bietet ein nati
 
 | Bereich | Highlights |
 | --- | --- |
-| **Daemon & Batch** | Residenter Daemon (`xyzlcu serve`), `batch`-Befehlsbündelung und 4 Geschwindigkeitsprofile (`safe` / `normal` / `fast` / `instant`). |
+| **Daemon & Batch** | Residenter Daemon (`xyzlcu serve`), `batch`-Befehlsbündelung und 5 Geschwindigkeitsprofile (`normal` / `fast` / `turbo` / `instant` / `hyper`). |
 | **Hintergrundsteuerung** | Nicht-Vordergrund-`type`, `key`, `click` und `scroll --background` über Bedienungshilfen-APIs sowie optionales `--unminimize-restore`. |
 | **Lokales Vision OCR** | Natives Apple Vision OCR (`ocr`, `find --ocr`, `click --ocr`) vollständig auf dem Gerät ohne Cloud-Abhängigkeit. |
 | **Browser-DOM-Brücke** | Optionale `dom`-Brücke für Chrome/Electron (lokales CDP) und explizit aktiviertes Safari-JavaScript. |

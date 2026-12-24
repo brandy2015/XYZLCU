@@ -46,9 +46,10 @@ final class AgentControlMenuPresentationTests: XCTestCase {
     func testSpeedTitlesAndHintsCoverEveryTier() {
         XCTAssertEqual(AgentControlMenuPresentation.speedOrder, SpeedProfile.allCases)
         XCTAssertEqual(AgentControlMenuPresentation.speedOrder.map(AgentControlMenuPresentation.speedTitle),
-                       ["常规", "快速", "极速", "瞬时"])
+                       ["常规", "快速", "极速", "瞬时", "超瞬"])
         XCTAssertEqual(AgentControlMenuPresentation.speedHint(.turbo), "极速 · 高频操作与低延迟")
-        XCTAssertEqual(Set(SpeedProfile.allCases.map(AgentControlMenuPresentation.speedHint)).count, 4)
+        XCTAssertEqual(AgentControlMenuPresentation.speedHint(.hyper), "超瞬 · 机器速度，零等待")
+        XCTAssertEqual(Set(SpeedProfile.allCases.map(AgentControlMenuPresentation.speedHint)).count, 5)
     }
 
     func testRelaunchArgumentsKeepBundlePathAsSeparateArgument() {

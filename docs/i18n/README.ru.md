@@ -46,7 +46,7 @@
 
 | Область | Возможности |
 | --- | --- |
-| **Демон и пакеты** | Резидентный демон (`xyzlcu serve`), пакетное выполнение `batch` и 4 профиля скорости (`safe` / `normal` / `fast` / `instant`). |
+| **Демон и пакеты** | Резидентный демон (`xyzlcu serve`), пакетное выполнение `batch` и 5 профилей скорости (`normal` / `fast` / `turbo` / `instant` / `hyper`). |
 | **Фоновое управление** | `type`, `key`, `click` и `scroll --background` без вывода окна на передний план через API Универсального доступа, плюс опция `--unminimize-restore`. |
 | **Локальный Vision OCR** | Нативный Apple Vision OCR на устройстве (`ocr`, `find --ocr`, `click --ocr`), без облачных сервисов. |
 | **DOM-мост браузера** | Опциональный мост `dom` для Chrome/Electron (локальный CDP) и явно включённого Safari JavaScript. |

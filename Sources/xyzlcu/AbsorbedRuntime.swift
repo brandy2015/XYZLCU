@@ -163,6 +163,9 @@ func commandIsReadOnly(_ argv: [String]) -> Bool {
     let sub = argv.dropFirst().first { !$0.hasPrefix("-") }
     if verb == "dom" { return GuideSessionPolicy.readOnlyDOM.contains(sub ?? "status") }
     if verb == "mobile" { return GuideSessionPolicy.readOnlyMobile.contains(sub ?? "devices") }
+    if verb == "stream" { return ["status", "frame"].contains(sub ?? "status") }
+    if verb == "speed" { return sub == nil || sub == "get" || sub == "status" }
+    if verb == "status" { return true }
     return false
 }
 

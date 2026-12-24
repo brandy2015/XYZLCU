@@ -69,7 +69,7 @@ public enum AgentControlMenuPresentation {
     public static let idleText = "当前空闲 · 等待任务"
 
     /// Menu order of the speed tiers.
-    public static let speedOrder: [SpeedProfile] = [.normal, .fast, .turbo, .instant]
+    public static let speedOrder: [SpeedProfile] = [.normal, .fast, .turbo, .instant, .hyper]
 
     public static func speedTitle(_ profile: SpeedProfile) -> String {
         switch profile {
@@ -77,6 +77,7 @@ public enum AgentControlMenuPresentation {
         case .fast: return "快速"
         case .turbo: return "极速"
         case .instant: return "瞬时"
+        case .hyper: return "超瞬"
         }
     }
 
@@ -87,6 +88,7 @@ public enum AgentControlMenuPresentation {
         case .fast: return "快速 · 更快的输入与动画"
         case .turbo: return "极速 · 高频操作与低延迟"
         case .instant: return "瞬时 · 输入等待压到最短"
+        case .hyper: return "超瞬 · 机器速度，零等待"
         }
     }
 

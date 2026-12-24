@@ -43,10 +43,12 @@
 "speed.fast.title" = "Быстро";
 "speed.turbo.title" = "Турбо";
 "speed.instant.title" = "Миг";
+"speed.hyper.title" = "Гипер";
 "speed.normal.hint" = "Обычный · Ровный темп для наблюдения";
 "speed.fast.hint" = "Быстро · Ускоренный ввод и анимации";
 "speed.turbo.hint" = "Турбо · Высокая частота и малая задержка";
 "speed.instant.hint" = "Мгновенно · Минимальная задержка ввода";
+"speed.hyper.hint" = "Гипер · Машинная скорость, без пауз";
 "upgrade.mode_line" = "Режим · %@";
 "upgrade.mode.guide" = "Guide";
 "upgrade.mode.live" = "Live";
