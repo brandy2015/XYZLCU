@@ -80,6 +80,11 @@ func executeLocateCommand(click: Bool) throws {
     let windowTitle = option("--window-title")
     let appHint = option("--app") ?? explicitGlobalApp
     try rejectUnknownOptions(click ? "locate-click" : "locate")
+    if !bgMode {
+        bgFront0 = frontPid()
+        bgCur0 = cursorPos()
+        bgBt0 = Date()
+    }
     bgMode = true
     bgCaptureOnly = true
     bgAllowOffscreenAX = true

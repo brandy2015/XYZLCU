@@ -136,7 +136,7 @@ private func knownBindings() throws -> [String] {
 /// the application gate. A changed process birth is a different identity.
 func reserveFocusedWindow(_ target: LockInfo) throws {
     guard let session = target.focusSession, let birth = target.processStart,
-          focusWindowInfo(target) != nil else {
+          focusTargetAdmitted(target, restoreRequested: unminimizeRestoreFlag) else {
         try reservationError("The document window identity is no longer available.")
     }
     let desired = WindowReservation(pid: target.pid, windowID: target.windowId,

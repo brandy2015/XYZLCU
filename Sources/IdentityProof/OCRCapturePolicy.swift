@@ -39,7 +39,7 @@ public enum OCRCapturePolicy {
             padPixels: padPixels,
             upscale: 1.0,
             recognitionAccurate: true,
-            languageCorrection: false,
+            languageCorrection: true,
             privateMode: privateMode
         )
     }

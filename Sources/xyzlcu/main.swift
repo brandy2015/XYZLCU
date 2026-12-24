@@ -2626,6 +2626,8 @@ struct InputPolicy {
 }
 var inputPolicy = InputPolicy()
 var bgMode = false, allowForeground = false, noLock = false
+var bgFront0: pid_t = 0, bgCur0: CGPoint = .zero, bgBt0 = Date()
+func bgOut(_ t: BGTarget, _ route: String, _ extra: [String: Any] = [:]) { out(bgResult(t, route: route, front0: bgFront0, cur0: bgCur0, t0: bgBt0, extra)) }
 /// 本条命令解析出来的后台目标窗口
 final class BGTarget {
     let pid: pid_t, app: NSRunningApplication?, appName: String, windowId: CGWindowID
@@ -2684,7 +2686,9 @@ func axWindowId(_ el: AXUIElement) -> CGWindowID? {
 }
 func cgWindowInfo(_ wid: CGWindowID) -> [String: Any]? {
     let list = CGWindowListCopyWindowInfo([.optionIncludingWindow], wid) as? [[String: Any]] ?? []
-    return list.first { ($0[kCGWindowNumber as String] as? Int) == Int(wid) }
+    if let hit = list.first(where: { ($0[kCGWindowNumber as String] as? Int) == Int(wid) }) { return hit }
+    let all = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? []
+    return all.first { ($0[kCGWindowNumber as String] as? Int) == Int(wid) }
 }
 func cgBounds(_ w: [String: Any]) -> CGRect {
     let b = w[kCGWindowBounds as String] as? [String: Any] ?? [:]
@@ -3112,7 +3116,7 @@ func bgEnsureKeyWindow(_ t: BGTarget) throws {
         return false
     }
     if isMain() { return }
-    if commandFocusLock != nil { try refuseFocusScope("目标应用的键盘焦点已转至其他窗口，已停止本次操作。") }
+    if commandFocusLock != nil && !backgroundRestoreActive { try refuseFocusScope("目标应用的键盘焦点已转至其他窗口，已停止本次操作。") }
     _ = try optionalDeadlineAXSet(w, kAXMainAttribute as CFString, kCFBooleanTrue)
     _ = try optionalDeadlineAXSet(w, kAXFocusedAttribute as CFString, kCFBooleanTrue)
     for _ in 0..<20 where !isMain() { sleepMs(10) }
@@ -4136,6 +4140,8 @@ func execute(_ argv: [String]) throws {
         "set-text", "settext", "insert", "press", "select", "scroll-to", "file-panel", "table-rows", "web-choice", "range-control", "act",
         "locate-click", "locate_click"]
     let options = argv.prefix { $0 != "--" }
+    unminimizeRestoreFlag = options.contains("--unminimize-restore")
+    defer { unminimizeRestoreFlag = false }
     let readOnlyPanel = verb == "file-panel" &&
         Set(options).isDisjoint(with: ["--location", "--filename", "--select-path", "--row-select-path", "--open-path", "--expand-path", "--confirm-path", "--cancel"])
     let readOnlyTable = verb == "table-rows" && !options.contains("--select-index") && !options.contains("--scroll-fraction")
@@ -4340,7 +4346,10 @@ let rawVia = argumentOptionIndex("--via").map { args[$0 + 1].lowercased() }
 let hasNamedTarget = explicitGlobalApp != nil || commandTargetPid != nil
 // replay --timing only prints the read-only latency table; it never injects input.
 let replayTimingOnly = cmd == "replay" && argumentOptionIndex("--timing") != nil
-let globalCommand = ["move", "drag", "activate", "open", "movewin"].contains(cmd)
+let explicitBg = bgFlag || envv("XYZLCU_BACKGROUND") == "1"
+let globalCommand = ["move", "activate", "open", "movewin"].contains(cmd)
+    || (cmd == "drag" && !explicitBg)
+    || (cmd == "stroke" && !bgMode)
     || (cmd == "replay" && !replayTimingOnly)
     || (cmd == "request" && argumentOptionIndex("--open") != nil)
     || (cmd == "menu" && argumentOptionIndex("--activate") != nil)
@@ -4358,9 +4367,8 @@ if ["move", "drag", "activate", "open", "movewin", "replay"].contains(cmd) && !b
         }
     }
 }
-let front0 = bgMode ? frontPid() : 0, cur0 = bgMode ? cursorPos() : .zero, bt0 = Date()
-func bgOut(_ t: BGTarget, _ route: String, _ extra: [String: Any] = [:]) { out(bgResult(t, route: route, front0: front0, cur0: cur0, t0: bt0, extra)) }
-if bgMode && !statusRequest && ["activate", "open", "hide", "movewin", "replay", "request", "record", "move", "drag"].contains(cmd) { try bgRefuse(cmd) }
+bgFront0 = bgMode ? frontPid() : 0; bgCur0 = bgMode ? cursorPos() : .zero; bgBt0 = Date()
+if bgMode && !statusRequest && ["activate", "open", "hide", "movewin", "replay", "request", "record", "move"].contains(cmd) { try bgRefuse(cmd) }
 if bgMode && cmd == "menu" && argumentOptionIndex("--activate") != nil { try bgRefuse("menu --activate") }
 if bgMode && ["activate", "hide", "movewin"].contains(cmd) {
     let t = try bgTarget(appHint: args.first)

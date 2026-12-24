@@ -8,7 +8,7 @@ final class OCRCapturePolicyTests: XCTestCase {
         XCTAssertFalse(plan.reuseLiveFrame)
         XCTAssertEqual(plan.padPixels, 16)
         XCTAssertTrue(plan.recognitionAccurate)
-        XCTAssertFalse(plan.languageCorrection)
+        XCTAssertTrue(plan.languageCorrection)
         XCTAssertTrue(plan.privateMode)
     }
 
