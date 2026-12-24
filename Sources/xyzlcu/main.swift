@@ -2827,15 +2827,19 @@ func bgResult(_ t: BGTarget, route: String, front0: pid_t, cur0: CGPoint, t0: Da
     o.merge(extra) { a, _ in a }
     return o
 }
-/// 窗口内相对坐标 → 全局点坐标，越界报错
-func bgGlobal(_ t: BGTarget, _ x: Double, _ y: Double) throws -> CGPoint {
-    var frame = t.frame
+/// Live window bounds after `--unminimize-restore`; otherwise the cached target frame.
+func bgLiveFrame(_ t: BGTarget) -> CGRect {
     if backgroundRestoreActive,
        let list = CGWindowListCopyWindowInfo([.optionIncludingWindow], t.windowId) as? [[String: Any]],
        let w = list.first {
         let live = cgBounds(w)
-        if live.width >= 40, live.height >= 40 { frame = live }
+        if live.width >= 40, live.height >= 40 { return live }
     }
+    return t.frame
+}
+/// 窗口内相对坐标 → 全局点坐标，越界报错
+func bgGlobal(_ t: BGTarget, _ x: Double, _ y: Double) throws -> CGPoint {
+    let frame = bgLiveFrame(t)
     guard x >= 0, y >= 0, x < frame.width, y < frame.height else {
         try fail("坐标 (\(x), \(y)) 不在窗口里（锁定模式下坐标相对窗口左上角，窗口大小 \(Int(frame.width))x\(Int(frame.height))）", code: 4)
     }
