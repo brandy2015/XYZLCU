@@ -51,7 +51,7 @@ func isolatedWaitText(_ argv: [String], timeoutRaw: String) -> RunResult {
     // Honor a shorter command budget as well.
     let localMs = SocketExchangeBudget.timeoutMs(envv("XYZLCU_COMMAND_TIMEOUT_MS"))
     let end = min(deadline.milliseconds, now + Int64(localMs))
-    let executable = pathOf(getpid())
+    let executable = selfExecutablePath()
     guard executable.hasPrefix("/") else { return readIsolationError("READ_WORKER_LAUNCH_FAILED", "Cannot resolve current core executable.", code: 6) }
 
     var outPipe: [Int32] = [-1, -1], errPipe: [Int32] = [-1, -1]

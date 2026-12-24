@@ -60,7 +60,7 @@ private func launchScheduled(_ task: ScheduledCommand, index: Int, lock: LockInf
           let now = SocketExchangeBudget.monotonicMilliseconds(), now < end else {
         try fail("Scheduler binding or deadline unavailable.", code: 75)
     }
-    let executable = pathOf(getpid())
+    let executable = selfExecutablePath()
     guard executable.hasPrefix("/") else { try fail("Cannot resolve scheduler core.", code: 6) }
     var outPipe: [Int32] = [-1, -1], errPipe: [Int32] = [-1, -1]
     defer { for fd in outPipe + errPipe where fd >= 0 { close(fd) } }

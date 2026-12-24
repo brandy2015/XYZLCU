@@ -148,6 +148,7 @@ func runFocusBorder(pid: pid_t, windowID: CGWindowID, sessionIsCurrent: @escapin
     panel.isExcludedFromWindowsMenu = true
     panel.animationBehavior = .none
     panel.collectionBehavior = [.transient, .ignoresCycle, .fullScreenAuxiliary]
+    applyOverlayCaptureSharing(panel)
     panel.setAccessibilityElement(false)
     let border = FocusBorderView(frame: .zero)
     border.autoresizingMask = [.width, .height]

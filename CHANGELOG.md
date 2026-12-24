@@ -1,5 +1,51 @@
 # Changelog
 
+## 0.15.3-dev.1 — background control, Vision OCR, DOM bridge, Agent safety UI, mobile (development only)
+
+- Extend non-foreground control to `key --background`, selector-based background click (`AXPress` / `AXShowMenu` / `AXConfirm`), and background scroll. Dock-minimized windows stay refused unless `--unminimize-restore` temporarily restores, acts, and re-minimizes.
+- Add on-device `xyzlcu ocr` via `VNRecognizeTextRequest` with `zh-Hans` + `en-US`, confidence, and window/global boxes. `find --ocr` / `click --ocr` fall back only to a unique hit. Screenshots stay on-device.
+- Add opt-in `xyzlcu dom` for loopback Chrome/Electron CDP and explicitly enabled Safari JavaScript. Guide mode keeps read-only subcommands; session-scope still applies; `eval` needs `--allow-eval`.
+- Surface Guide mode, session-scope/clipboard guards, takeover/loop-breaker status, and latency p50/p95 in the Agent menu-bar control center without truncating the existing status pills.
+- Add unified `xyzlcu mobile` builders for `simctl` and `adb`. Public simctl has no HID input verbs, so iOS tap/swipe/type/key refuse unless optional `idb` is enabled.
+- Linux Foundation policy tests passed. Live AX, Vision, CDP, Safari, Agent UI, and device control remain for Mac acceptance. [Notes](docs/BREAKTHROUGH_UPGRADE_0.15.3.md).
+
+## 0.15.2-dev.1 — absorbed upgrade: overlays, takeover guards, latency, private capture (development only)
+
+- Speed up the `instant` profile: click/key hold 1 ms, double-click gap 3 ms, drag step 0 ms, and a shorter cursor-travel animation. Hover and step delay stay 0. Explicit `--hold` / `--delay` still override.
+
+- Hide cursor/keyboard clones, target marks, and the focus border from screenshots by default (`sharingType = .none`) and exclude those helper apps from ScreenCaptureKit display/region filters; `XYZLCU_OVERLAY_IN_CAPTURE=1` keeps them visible for debug captures.
+- Add physical mouse-override abort (>30 px) only after a foreground command moved the shared pointer, plus daemon double-Esc halt and duplicate click/type loop breaking. Background sessions keep working while the user moves the mouse. Already dispatched actions are not undone or replayed.
+- Record six-stage latency (`observe`, `transport`, `dispatch`, `appResponse`, `verify`, `total`) and print tables with `xyzlcu bench` and `xyzlcu replay --timing`. Event-stream replay is unchanged.
+- Add `screenshot --private`, `XYZLCU_MODE=guide`, optional `session-scope` allowlist/clipboard guard, public PID event target stamps, and hybrid-route policy that keeps named sessions AX-only.
+- Linux Foundation policy tests passed. macOS overlay pixels, Escape tap, and private-capture masking remain for owner acceptance. [Notes](docs/ABSORBED_UPGRADE.md) · [Validation](docs/validation/ABSORBED_UPGRADE_0.15.2_DEV1.md).
+
+## 0.15.1-dev.1 — Agent control center, dry-run/guide, compact `#N` contract (development only)
+
+- Add a separately signed development menu-bar Agent app with session/window/action/result status, Allow/Deny/Take over/Emergency stop, double-Esc halt, and bilingual first-launch readiness backed by `doctor --mcp`.
+- Add dry-run preview and guide/point-only modes that re-check compact `#N` identity and highlight the target without mutating it.
+- Publish structured observe `elements` and `act` with pre-action role/bounds/pid/window re-check plus read-back. Existing CLI/MCP commands remain compatible.
+- Add `scripts/local-identity.sh` so local rebuilds can keep a stable signing identity. Not a Developer ID, notarization, or production Agent acceptance. Linux policy checks passed; macOS UI/AX verification remains for the owner. [Notes](docs/validation/AGENT_CONTROL_CENTER_0.15.1_DEV1.md).
+
+## 0.15.0 — published opt-in preview (2026-12-15)
+
+- Numeric version preview, 228 XCTest, 110 selftests, 68 assertions, 25 transport checks, paired installer and universal archive verification passed. Published assets re-downloaded and verified. Not stable; independent Agent and Safari Lab excluded, actual authorization/production IPC remain open. [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.15.0) · [Evidence](docs/validation/RELEASE_0.15.0_20261215.md).
+
+## 0.15.0-dev.1 — A06 once-only diagnostic receipt consumption (development only)
+
+- Add a single-flight client receipt ledger and disposable independent process fixture. 228 XCTest, 8 new ledger cases, 4 cross-process cases and Swift 6 dual-architecture type checks passed. Synthetic endpoint identity only; authenticated production transport and actual publication remain open. [Evidence](docs/validation/AGENT_IPC_RECEIPT_A06_20261215.md).
+
+## 0.15.0-dev.1 — A06 local diagnostic framing (development only)
+
+- Add bounded socket framing, monotonic transport deadline and exact-request admission receipt. 220 XCTest including 10 new socketpair/receipt tests; Swift 6 dual-architecture type checks passed. Cross-process authentication, publication and production routing remain open. [Evidence](docs/validation/AGENT_IPC_TRANSPORT_A06_20261215.md).
+
+## 0.15.0-dev.1 — A06 IPC admission model (development only)
+
+- Add a strict bounded diagnostic-only admission model, connection/endpoint fact binding, local scope, monotonic expiry, terminal revocation/disconnect and bounded replay history. 210 XCTest (12 new) and Swift 6 dual-architecture type checks passed. No live transport, real authentication, GUI execution, production installation or release. [Evidence](docs/validation/AGENT_IPC_ADMISSION_A06_20261214.md).
+
+## 0.15.0-dev.1 — A05 capture permission guard (development only)
+
+- Remove the positive Screen Recording permission cache; refuse invalidated capture requests and clear retained stream/content/diff state on observed denial. Fresh preflight before acquisition and publication, without permission prompting. 198 XCTest, 110 core selftests, 68 protocol assertions, 25 transport checks, universal build and strict local signatures passed. Real OS revocation and independent Agent authorization remain open. [Evidence](docs/validation/CORE_CAPTURE_PERMISSION_A05_20261214.md).
+
 ## 0.14.3 — integrated distribution candidate
 
 - Version-only rebuild of unified RC9; 192 XCTest, 110 selftests, 68 assertions, 25 transport checks, installer regression and universal ad-hoc signatures verified. No Safari functional fix or stable promotion. [Acceptance](docs/validation/RELEASE_0.14.3.md).

@@ -20,7 +20,7 @@ func runMCPDoctor(_ argv: [String]) -> Int32 {
     guard argv == ["--mcp"] else {
         return doctorUsageError("doctor 只接受 --mcp。用法: xyzlcu doctor --mcp")
     }
-    let running = pathOf(getpid())
+    let running = selfExecutablePath()
     let choice = MCPDoctorPaths.preferredCore(runningPath: running, isExecutableFile: doctorExecutable)
     let executable = choice.source != "unresolved" && doctorExecutable(choice.path)
     var versionStdout: String?

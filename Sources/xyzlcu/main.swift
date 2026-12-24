@@ -52,13 +52,13 @@ func option(_ name: String) -> String? {
 }
 /// Validate before consuming any options: an absent/empty value must never eat the next flag.
 func validateOptionValues(_ argv: [String]) throws {
-    let valued: Set<String> = ["--app", "--at", "--delay", "--depth", "--display", "--duration", "--expect-front", "--focus", "--format", "--h", "--hold", "--id", "--index", "--item", "--label", "--limit", "--max", "--max-nodes", "--max-side", "--nth", "--path", "--permission", "--pid", "--popup", "--quality", "--ref", "--region", "--role", "--scale", "--since", "--speed", "--subrole", "--timeout", "--title", "--via", "--w", "--window", "--window-id", "--window-title", "--worker-window-id", "--location", "--filename", "--select-path", "--row-select-path", "--open-path", "--expand-path", "--confirm-path", "--ax-timeout-ms", "--range-id", "--expected-value", "--set-value", "--web-group", "--before-title", "--after-title", "--table-id", "--row-offset", "--row-limit", "--select-index", "--expected-cell", "--scroll-fraction", "--out", "-o"]
+    let valued: Set<String> = Set(["--app", "--at", "--delay", "--depth", "--display", "--duration", "--expect-front", "--focus", "--format", "--h", "--hold", "--id", "--index", "--item", "--label", "--limit", "--max", "--max-nodes", "--max-side", "--nth", "--path", "--permission", "--pid", "--popup", "--quality", "--ref", "--region", "--role", "--scale", "--since", "--speed", "--subrole", "--timeout", "--title", "--via", "--w", "--window", "--window-id", "--window-title", "--worker-window-id", "--location", "--filename", "--select-path", "--row-select-path", "--open-path", "--expand-path", "--confirm-path", "--ax-timeout-ms", "--range-id", "--expected-value", "--set-value", "--web-group", "--before-title", "--after-title", "--table-id", "--row-offset", "--row-limit", "--select-index", "--expected-cell", "--scroll-fraction", "--out", "-o", "--action", "--hint", "--hold-ms", "--text"]).union(CLIOptionValuePolicy.breakthroughValuedOptions)
     let end = argv.firstIndex(of: "--") ?? argv.endIndex
     var i = 1
     while i < end {
         if valued.contains(argv[i]) {
             guard i + 1 < end, !argv[i + 1].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                  !argv[i + 1].hasPrefix("--"), !argv[i + 1].hasPrefix("-") || Double(argv[i + 1]) != nil else {
+                  CLIOptionValuePolicy.accepts(option: argv[i], value: argv[i + 1]) else {
                 throw XErr(msg: "argument error: \(argv[i]) requires a non-empty value", code: 1, policyCode: "ARGUMENT_ERROR")
             }
             i += 2
@@ -88,29 +88,84 @@ func rejectUnknownOptions(_ cmd: String) throws {
 func need(_ n: Int, _ usage: String) throws { if args.count < n { try fail("用法: xyzlcu \(usage)") } }
 func sleepMs(_ ms: Int) { if ms > 0 { usleep(useconds_t(ms * 1000)) } }
 /// 事件之间的间隔（毫秒），可用 --delay N 或环境变量 XYZLCU_DELAY 调整
-var stepDelay: Int = Int(ProcessInfo.processInfo.environment["XYZLCU_DELAY"] ?? "") ?? 2
-/// 每条命令重新读取配置，守护进程里不会把上一次的 --hold 留给下一次。
+/// 事件间隔：未显式指定时取当前速度档位的默认值（normal 为 2）。每条命令重新计算，守护进程不会残留上一次的值。
+var stepDelay: Int = 2
+var inheritedStepDelay: Int? = nil   // 守护进程收到的客户端 XYZLCU_DELAY（req["delay"]）
+var batchStepDelay: Int? = nil       // batch/run 外层的 --delay
+var batchSpeedProfile: SpeedProfile? = nil  // batch/run 外层的 --speed 档位
+/// 每条命令重新读取配置，守护进程里不会把上一次的 --hold / --speed 留给下一次。
 var clickHoldMs = 60, keyHoldMs = 30
-let hoverDelayMs = 75
-func configureHold(_ raw: String?) throws {
-    let envHold = Int(envv("XYZLCU_CLICK_HOLD") ?? "") ?? 60
-    clickHoldMs = min(60_000, max(0, envHold)); keyHoldMs = 30
-    if let raw = raw {
-        guard let n = Int(raw), (0...60_000).contains(n) else { try fail("--hold requires milliseconds from 0 to 60000") }
-        clickHoldMs = n; keyHoldMs = n
+var hoverDelayMs = 75
+var doubleClickGapMs = 40
+var activeSpeedProfile: SpeedProfile = .normal
+
+/// 当前命令之前的第一个位置参数（跳过前面的选项及其值），用于判断 replay。
+func speedCommandVerb(_ argv: [String]) -> String? {
+    let valued: Set<String> = ["--app", "--at", "--delay", "--hold", "--pid", "--speed", "--via", "--expect-front", "--timeout", "--window", "--window-title", "--out", "-o"]
+    let end = argv.firstIndex(of: "--") ?? argv.count
+    var i = 0
+    while i < end {
+        let a = argv[i]
+        if a.count > 1 && a.hasPrefix("-") && Double(a) == nil {
+            i += valued.contains(a) ? 2 : 1
+        } else { return a }
     }
+    return nil
+}
+
+/// 取出 --speed normal|fast|turbo|instant；replay 的数字 --speed N 留给 replay 自己解析。
+func takeSpeedProfileOption(_ argv: [String]) throws -> SpeedProfile? {
+    guard let i = argumentOptionIndex("--speed"), i + 1 < args.count else { return nil }
+    let raw = args[i + 1]
+    switch SpeedProfile.disposition(of: raw, commandIsReplay: speedCommandVerb(argv) == "replay") {
+    case .profile(let p): args.removeSubrange(i...i+1); return p
+    case .replayMultiplier: return nil
+    case .invalid: try fail(SpeedProfile.invalidMessage(raw))
+    }
+}
+
+func configureTiming(_ argv: [String]) throws {
+    let cliProfile = try takeSpeedProfileOption(argv)
+    // The control-center speed switch is only consulted when nothing above selected a profile.
+    let uiProfile = (cliProfile == nil && batchSpeedProfile == nil) ? agentControlUISpeed() : nil
+    guard let profile = SpeedProfile.resolve(cli: cliProfile, inherited: batchSpeedProfile, env: envv("XYZLCU_SPEED"), ui: uiProfile) else {
+        try fail("XYZLCU_SPEED=\(envv("XYZLCU_SPEED") ?? ""): 速度档位只能是 \(SpeedProfile.names)")
+    }
+    activeSpeedProfile = profile
+    let holdRaw = option("--hold")
+    var explicitHold: Int? = nil
+    if let raw = holdRaw {
+        guard let n = Int(raw), (0...60_000).contains(n) else { try fail("--hold requires milliseconds from 0 to 60000") }
+        explicitHold = n
+    }
+    let envHold = Int(envv("XYZLCU_CLICK_HOLD") ?? "")
+    var explicitDelay: Int? = nil
+    if let d = option("--delay") { explicitDelay = Int(try dbl(d)) }
+    else if let d = batchStepDelay { explicitDelay = d }
+    else if let d = inheritedStepDelay { explicitDelay = d }
+    else if let d = Int(envv("XYZLCU_DELAY") ?? "") { explicitDelay = d }
+    let t = SpeedProfile.timing(profile: profile, explicitDelay: explicitDelay, explicitEnvHold: envHold, explicitHold: explicitHold)
+    stepDelay = t.stepDelayMs; clickHoldMs = t.clickHoldMs; keyHoldMs = t.keyHoldMs
+    hoverDelayMs = t.hoverDelayMs; doubleClickGapMs = t.doubleClickGapMs
 }
 let eventSource = CGEventSource(stateID: .hidSystemState)
 
 // MARK: - 权限
 func axTrusted() -> Bool { AXIsProcessTrusted() }
-/// CGPreflightScreenCaptureAccess 一次要 10 毫秒左右；守护进程里把「已授权」缓存 30 秒（没授权不缓存，授权后立刻生效）
-var screenTrustedAt = Date.distantPast
-func screenTrusted() -> Bool {
-    if daemonMode, Date().timeIntervalSince(screenTrustedAt) < 30 { return true }
-    let ok = CGPreflightScreenCaptureAccess()
-    if ok && daemonMode { screenTrustedAt = Date() }
-    return ok
+/// All capture admission is based on a fresh public Core Graphics preflight.
+private var capturePermissionEpoch = CapturePermissionEpoch()
+func observeScreenCapturePermission() -> UUID? {
+    let observation = capturePermissionEpoch.observe(granted: CGPreflightScreenCaptureAccess())
+    if observation == nil { invalidateScreenCaptureState() }
+    return observation
+}
+func screenTrusted() -> Bool { observeScreenCapturePermission() != nil }
+func screenCapturePermissionFailure() -> XErr {
+    let info = responsibleProcessInfo()
+    let host = info["name"] as? String ?? "当前宿主"
+    let hint = MacPermission.screenRecording.settingsGuidance(host: host)
+    return XErr(msg: "屏幕录制权限不可用或在本次截图期间发生变化，已拒绝继续。\(hint)", code: 2,
+                hint: hint, policyCode: "TCC_SCREEN_RECORDING_REQUIRED")
 }
 func screenLocked() -> Bool {
     guard let d = CGSessionCopyCurrentDictionary() as? [String: Any] else { return false }
@@ -128,6 +183,41 @@ func responsiblePid(_ pid: pid_t) -> pid_t? {
     let f = unsafeBitCast(sym, to: RespFn.self)
     let r = f(pid); return r > 0 ? r : nil
 }
+/// Absolute, symlink-resolved path of this running executable that still exists
+/// on disk. proc_pidpath(getpid()) returns 0 once the installer's directory
+/// swap (renamex_np RENAME_SWAP) moves the running daemon's binary into a
+/// staging directory that is then deleted, so a daemon started before an
+/// upgrade reports "?". _NSGetExecutablePath keeps the launch path, which the
+/// installer keeps stable (~/.local/bin/.xyzlcu-install/active/xyzlcu-core),
+/// so it still resolves to the currently installed binary.
+func selfExecutablePath() -> String {
+    let fm = FileManager.default
+    func verified(_ raw: String?) -> String? {
+        guard var p = raw, !p.isEmpty, p != "?" else { return nil }
+        if !p.hasPrefix("/") {
+            if p.contains("/") { p = URL(fileURLWithPath: fm.currentDirectoryPath).appendingPathComponent(p).path }
+            else if let found = (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":")
+                .map({ URL(fileURLWithPath: String($0)).appendingPathComponent(p).path })
+                .first(where: { fm.isExecutableFile(atPath: $0) }) { p = found }
+            else { return nil }
+        }
+        if let r = realpath(p, nil) { p = String(cString: r); free(r) }
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: p, isDirectory: &isDir), !isDir.boolValue, fm.isExecutableFile(atPath: p) else { return nil }
+        return p
+    }
+    var size: UInt32 = 0
+    _ = _NSGetExecutablePath(nil, &size)
+    if size > 0 {
+        var buf = [CChar](repeating: 0, count: Int(size) + 1)
+        if _NSGetExecutablePath(&buf, &size) == 0, let p = verified(String(cString: buf)) { return p }
+    }
+    if let p = verified(pathOf(getpid())) { return p }
+    if let p = verified(Bundle.main.executablePath) { return p }
+    if let p = verified(CommandLine.arguments.first) { return p }
+    return "?"
+}
+
 func pathOf(_ pid: pid_t) -> String {
     var buf = [CChar](repeating: 0, count: 4096)
     let n = proc_pidpath(pid, &buf, UInt32(buf.count))
@@ -149,21 +239,42 @@ func mainDisplayHeight() -> CGFloat { CGDisplayBounds(CGMainDisplayID()).height 
 /// 键盘事件的目标：nil = 系统 HID 事件流（发给前台应用）；设了 pid 就直接投递给该进程（--app）
 var globalEventsCreated = 0, globalEventsPosted = 0
 var keyTargetPid: pid_t? = nil
-func post(_ e: CGEvent?, checkDeadline: Bool = true) throws { try guardGlobalInput(checkDeadline: checkDeadline); if e != nil { globalEventsPosted += 1 }; lastInputAt = Date(); e?.post(tap: .cghidEventTap) }
-func postKey(_ e: CGEvent?, checkDeadline: Bool = true) throws { if keyTargetPid == nil { try guardGlobalInput(checkDeadline: checkDeadline) }; lastInputAt = Date(); if let p = keyTargetPid { e?.postToPid(p) } else { if e != nil { globalEventsPosted += 1 }; e?.post(tap: .cghidEventTap) } }
+func post(_ e: CGEvent?, checkDeadline: Bool = true) throws { try guardUserTakeover(mutating: true); try guardGlobalInput(checkDeadline: checkDeadline); if e != nil { globalEventsPosted += 1 }; lastInputAt = Date(); e?.post(tap: .cghidEventTap) }
+func postKey(_ e: CGEvent?, checkDeadline: Bool = true) throws { try guardUserTakeover(mutating: true); if keyTargetPid == nil { try guardGlobalInput(checkDeadline: checkDeadline) }; lastInputAt = Date(); if let p = keyTargetPid { stampPIDTarget(e, pid: p, windowId: nil); e?.postToPid(p) } else { if e != nil { globalEventsPosted += 1 }; e?.post(tap: .cghidEventTap) } }
 func mouse(_ type: CGEventType, _ p: CGPoint, _ btn: CGMouseButton = .left, clicks: Int64 = 1) throws {
     let release = [.leftMouseUp, .rightMouseUp, .otherMouseUp].contains(type)
+    try guardUserTakeover(mutating: true)
     try guardGlobalInput(checkDeadline: !release)
     globalEventsCreated += 1
     let e = CGEvent(mouseEventSource: eventSource, mouseType: type, mouseCursorPosition: p, mouseButton: btn)
     e?.setIntegerValueField(.mouseEventClickState, value: clicks)
     try post(e, checkDeadline: !release)
+    noteAgentPointer(p)
 }
-func click(_ p: CGPoint, right: Bool, double: Bool) throws {
+func click(_ p: CGPoint, right: Bool, double: Bool,
+           clone: CursorHighlightPolicy.CloneIdentity = .default) throws {
+    let highlightFrom = cursorPos()
     let (down, up, btn): (CGEventType, CGEventType, CGMouseButton) = right ? (.rightMouseDown, .rightMouseUp, .right) : (.leftMouseDown, .leftMouseUp, .left)
     try mouse(.mouseMoved, p); sleepMs(max(stepDelay, hoverDelayMs))
     try mouse(down, p, btn, clicks: 1); sleepMs(clickHoldMs); try mouse(up, p, btn, clicks: 1)
-    if double { sleepMs(max(stepDelay, 40)); try mouse(down, p, btn, clicks: 2); sleepMs(clickHoldMs); try mouse(up, p, btn, clicks: 2) }
+    if double { sleepMs(max(stepDelay, doubleClickGapMs)); try mouse(down, p, btn, clicks: 2); sleepMs(clickHoldMs); try mouse(up, p, btn, clicks: 2) }
+    showCursorHighlight(.click, from: highlightFrom, to: p, ripple: true,
+                        button: CursorHighlightPolicy.button(right: right),
+                        clicks: CursorHighlightPolicy.clickCount(double: double),
+                        clone: clone)
+}
+/// Display-only: mint scroll-wheel highlight at the scroll target. Advisory and
+/// non-blocking (writes the state file and returns); zero deltas show nothing.
+func showScrollHighlight(at p: CGPoint, dx: Double, dy: Double,
+                         clone: CursorHighlightPolicy.CloneIdentity = .default) {
+    let direction = CursorHighlightPolicy.scrollDirection(dx: dx, dy: dy)
+    guard direction != .none else { return }
+    showCursorHighlight(.scroll, from: p, to: p, ripple: false, scroll: direction, clone: clone)
+}
+/// Center of an AX element's global frame (Quartz coordinates), if readable.
+func axFrameCenter(_ el: AXUIElement?) -> CGPoint? {
+    guard let el = el, let f = frame(el), let x = f["x"], let y = f["y"], let w = f["w"], let h = f["h"] else { return nil }
+    return CGPoint(x: CGFloat(x) + CGFloat(w) / 2, y: CGFloat(y) + CGFloat(h) / 2)
 }
 
 // MARK: - 键盘
@@ -420,7 +531,7 @@ private let observationChildLimit = 256
 private let observationAttrs = (Array(nodeAttributeNames.prefix(8)) + [kAXEnabledAttribute, kAXFocusedAttribute]) as CFArray
 private let layoutAttrs = [kAXRoleAttribute, kAXPositionAttribute, kAXSizeAttribute] as CFArray
 
-private func observationNode(_ el: AXUIElement) -> AXNode? {
+func observationNode(_ el: AXUIElement) -> AXNode? {
     guard let v = axValues(el, observationAttrs) else { return nil }
     return AXNode(role: axs(clean(v[0])) ?? "?", sub: axs(clean(v[1])),
                   texts: [v[2], v[3], v[4], v[5]].map { axs(clean($0)) },
@@ -474,7 +585,7 @@ func contentRoots(_ win: AXUIElement, webOnly: Bool = false) -> (roots: [AXUIEle
     if let big = scrolls.max(by: { $0.1 < $1.1 }), windowArea > 0, big.1 >= 0.3 * windowArea { return ([big.0], partial) }
     return ([], partial)
 }
-func compactDump(_ roots: [AXUIElement], maxDepth: Int, maxItems: Int, withText: Bool = false, skip: [AXUIElement] = []) -> (lines: [String], visited: Int, partial: Bool, truncated: Bool) {
+func compactDump(_ roots: [AXUIElement], maxDepth: Int, maxItems: Int, withText: Bool = false, skip: [AXUIElement] = [], windowID: Int? = nil) -> (lines: [String], visited: Int, partial: Bool, truncated: Bool) {
     var lines: [String] = [], visited = 0
     var partial = false
     var budget = ObservationNodeBudget<AXUIElement>(limit: 5000)
@@ -503,6 +614,8 @@ func compactDump(_ roots: [AXUIElement], maxDepth: Int, maxItems: Int, withText:
         let hasText = n.texts.contains { $0 != nil }
         if visible && interactiveRoles.contains(n.role) && (n.role != "AXRow" || hasText) {
             axRefs.append(el)
+            rememberCompactSnapshot(role: n.role, title: (n.texts[0] ?? n.texts[1] ?? n.texts[3]).map { short($0, 60) } ?? "",
+                                    enabled: n.enabled, focused: n.focused, frame: n.frame, pid: axRefsPid, windowID: windowID)
             var line = "[\(axRefs.count)] \(n.role.dropFirst(2))"
             if let sub = n.sub, sub != "AXStandardWindow" { line += "(\(sub.dropFirst(2)))" }
             let label = n.texts[0] ?? n.texts[1] ?? n.texts[3]
@@ -864,7 +977,7 @@ func windowTitle(of el: AXUIElement) -> String? {
 var envOverlay: [String: String] = [:]
 func envv(_ k: String) -> String? { daemonMode ? envOverlay[k] : ProcessInfo.processInfo.environment[k] }
 // 改这个列表时同时改 Sources/client/xyzlcu.c 里的 FORWARDED_ENV
-let forwardedEnv = ["XYZLCU_EVENTS_HEALTH", "XYZLCU_TAP_THRESHOLD_MS", "XYZLCU_TYPE_VIA", "XYZLCU_KEY_VIA", "XYZLCU_PROBE", "XYZLCU_PNG", "XYZLCU_PNG_LEVEL", "XYZLCU_BACKGROUND", "XYZLCU_CLICK_HOLD", "XYZLCU_BATCH_TIMEOUT_MS", "XYZLCU_COMMAND_TIMEOUT_MS", "XYZLCU_READ_ISOLATION_MS"]
+let forwardedEnv = ["XYZLCU_EVENTS_HEALTH", "XYZLCU_TAP_THRESHOLD_MS", "XYZLCU_TYPE_VIA", "XYZLCU_KEY_VIA", "XYZLCU_PROBE", "XYZLCU_PNG", "XYZLCU_PNG_LEVEL", "XYZLCU_BACKGROUND", "XYZLCU_CLICK_HOLD", "XYZLCU_BATCH_TIMEOUT_MS", "XYZLCU_COMMAND_TIMEOUT_MS", "XYZLCU_READ_ISOLATION_MS", "XYZLCU_CURSOR_HIGHLIGHT", "XYZLCU_KEYBOARD_HIGHLIGHT", "XYZLCU_SPEED", "XYZLCU_OVERLAY_IN_CAPTURE", "XYZLCU_TAKEOVER_GUARD", "XYZLCU_TAKEOVER_PX", "XYZLCU_LOOP_BREAKER", "XYZLCU_MODE"]
 
 struct TapInfo { let pid: pid_t; let process: String; let enabled: Bool; let listenOnly: Bool; let mask: UInt64; let avgMs: Double; let maxMs: Double }
 func eventTaps() -> [TapInfo] {
@@ -928,9 +1041,9 @@ func inputTarget(_ appName: String?, role: String?, subrole: String?, title: Str
     let (root, app) = try axRoot(targetName)
     let el: AXUIElement
     if let ref = ref {
-        guard daemonMode, let n = Int(ref), n > 0, n <= axRefs.count else { try fail("Invalid --ref; run ax --compact in the daemon first", code: 4) }
+        let checked = try resolveCheckedCompactRef(ref, requireEnabled: false)
         guard axRefsPid == app.processIdentifier else { try fail("--ref belongs to another pid; refresh ax --compact", code: 4) }
-        el = axRefs[n - 1]
+        el = checked.1
     } else if role != nil || subrole != nil || title != nil {
         var q = Query(); q.role = role; q.subrole = subrole; q.title = title; q.windowTitle = window; q.index = max(1, index); q.contains = contains
         let r = try axFind(targetName, q, in: scoped, resolved: (root, app))
@@ -1141,6 +1254,7 @@ func pasteWrite(_ appName: String?, _ el: AXUIElement?, _ text: String, replaceA
     try verifyFocus()
     let before = el.flatMap(axStringValue)
     if replaceAll { _ = try pressMenu(appName, menuSelectAll); sleepMs(50) }
+    try guardClipboardScope(write: true)
     let pb = NSPasteboard.general
     pb.clearContents(); pb.setString(text, forType: .string)
     try verifyFocus()
@@ -1799,8 +1913,19 @@ final class SCKCaptureRequest {
     private(set) var timedOut = false
     var errorMessage: String?
     let timeout: Double
+    private var permission = CapturePermissionRequest()
 
     init(timeout: Double = daemonMode ? 5 : 1.5) { self.timeout = timeout }
+
+    func checkPermission() -> Bool {
+        let allowed = permission.validate(observeScreenCapturePermission())
+        if !allowed { errorMessage = "Screen Recording permission unavailable or changed" }
+        return allowed
+    }
+
+    func requireCapturePermission() throws {
+        guard checkPermission() else { throw screenCapturePermissionFailure() }
+    }
 
     func recordTimeout(_ message: String) {
         timedOut = true
@@ -1831,10 +1956,12 @@ var cachedContent: AnyObject? = nil
 var cachedAt = Date.distantPast
 @available(macOS 13.0, *)
 func shareableContent(maxAge: Double, onScreenWindowsOnly: Bool = false, request: SCKCaptureRequest) -> SCShareableContent? {
+    guard request.checkPermission() else { return nil }
     if !onScreenWindowsOnly, maxAge > 0, daemonMode, let c = cachedContent as? SCShareableContent, Date().timeIntervalSince(cachedAt) < maxAge { return c }
     let result: SCShareableContent? = request.receive("ScreenCaptureKit enumeration timed out") { completion in
         SCShareableContent.getExcludingDesktopWindows(onScreenWindowsOnly, onScreenWindowsOnly: onScreenWindowsOnly, completionHandler: completion)
     }
+    guard request.checkPermission() else { return nil }
     // A focused query omits desktop and off-screen windows. Only a full result
     // may seed the cache used by explicit window IDs on other Spaces.
     if !onScreenWindowsOnly, let r = result { cachedContent = r; cachedAt = Date() }
@@ -1911,11 +2038,13 @@ func captureWindowStream(_ target: Target, scale: Double, request: SCKCaptureReq
     let stream = SCStream(filter: SCContentFilter(desktopIndependentWindow: window), configuration: config, delegate: receiver)
     do { try stream.addStreamOutput(receiver, type: .screen, sampleHandlerQueue: DispatchQueue(label: "xyzlcu.window-once")) }
     catch { request.errorMessage = error.localizedDescription; return nil }
+    guard request.checkPermission() else { return nil }
     stream.startCapture { error in if let error = error { receiver.finish(nil, error.localizedDescription) } }
     defer { stream.stopCapture { _ in } }
     guard waitSignal(receiver.signal, timeout: request.timeout) else {
         request.recordTimeout("ScreenCaptureKit window stream timed out"); return nil
     }
+    guard request.checkPermission() else { return nil }
     let (image, error) = receiver.result()
     guard let image = image else { request.errorMessage = error ?? "No complete window frame received"; return nil }
     lastCaptureMethod = "screencapturekit-window-stream-once"
@@ -2009,6 +2138,20 @@ var liveStreams: [String: AnyObject] = [:]
 var prewarmKeys: Set<String> = []
 var lastCaptureMethod: String? = nil
 var streamReaper: Timer? = nil
+
+/// Called only on the command/run-loop owner, never from SCK callbacks.
+/// Stop accepting frames synchronously; OS stream teardown is asynchronous.
+func invalidateScreenCaptureState() {
+    if #available(macOS 14.0, *) {
+        for case let stream as LiveStream in liveStreams.values { stream.stop() }
+    }
+    liveStreams.removeAll()
+    prewarmKeys.removeAll()
+    cachedContent = nil
+    cachedAt = .distantPast
+    prevFrames.removeAll()
+    lastCaptureMethod = nil
+}
 @available(macOS 14.0, *)
 func liveFrame(_ key: String, rect: CGRect, scale: Double = 1) -> CGImage? {
     guard streamsEnabled, let s = liveStreams[key] as? LiveStream else { return nil }
@@ -2016,8 +2159,8 @@ func liveFrame(_ key: String, rect: CGRect, scale: Double = 1) -> CGImage? {
     return s.frame(maxWait: Date().timeIntervalSince(lastInputAt) < 1 ? 0.12 : 0, scale: scale)
 }
 @available(macOS 14.0, *)
-func startLiveStream(_ key: String, rect: CGRect, _ filter: SCContentFilter, _ cfg: SCStreamConfiguration) {
-    guard streamsEnabled, liveStreams[key] == nil else { return }
+func startLiveStream(_ key: String, rect: CGRect, _ filter: SCContentFilter, _ cfg: SCStreamConfiguration, request: SCKCaptureRequest) {
+    guard streamsEnabled, liveStreams[key] == nil, request.checkPermission() else { return }
     // 最多同时 4 路，超出关掉最久没用的（先关非预热的）
     let all = liveStreams.values.compactMap { $0 as? LiveStream }
     let pool = all.filter { !prewarmKeys.contains($0.key) }
@@ -2026,12 +2169,15 @@ func startLiveStream(_ key: String, rect: CGRect, _ filter: SCContentFilter, _ c
     cfg.queueDepth = 4
     cfg.pixelFormat = kCVPixelFormatType_32BGRA
     let s = LiveStream(key: key, rect: rect)
+    guard request.checkPermission() else { return }
     s.start(filter, cfg)
     liveStreams[key] = s
     if streamReaper == nil {
         let idle = Double(ProcessInfo.processInfo.environment["XYZLCU_STREAM_IDLE"] ?? "") ?? 20
         let longIdle = Double(ProcessInfo.processInfo.environment["XYZLCU_PREWARM_IDLE"] ?? "") ?? 600
         streamReaper = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in
+            guard !liveStreams.isEmpty || cachedContent != nil || !prevFrames.isEmpty else { return }
+            guard screenTrusted() else { return }
             for case let s as LiveStream in liveStreams.values where Date().timeIntervalSince(s.lastUsed) > (prewarmKeys.contains(s.key) ? longIdle : idle) || s.failed {
                 s.stop(); liveStreams[s.key] = nil
             }
@@ -2049,12 +2195,14 @@ func liveKeyOf(_ target: Target) -> (String, CGRect) {
 }
 /// ScreenCaptureKit：14+ 使用 screenshot API / 常驻流，13 的窗口目标使用单帧窗口流。
 func captureSCK(_ target: Target, scale: Double, request: SCKCaptureRequest, startOnly: Bool = false) -> (CGImage, CGRect)? {
+    guard request.checkPermission() else { return nil }
     guard #available(macOS 14.0, *) else { return startOnly ? nil : captureWindowStream(target, scale: scale, request: request) }
     let (baseKey, liveRect) = liveKeyOf(target)
     let native = abs(scale - 1) < 0.001
     let liveKey = native ? baseKey : baseKey + "@\(scale)"
     // 有这个缩放的常驻流就直接取最新一帧
     if let img = liveFrame(liveKey, rect: liveRect) {
+        guard request.checkPermission() else { return nil }
         lastCaptureMethod = "screencapturekit-stream"
         return (img, liveRect)
     }
@@ -2068,7 +2216,7 @@ func captureSCK(_ target: Target, scale: Double, request: SCKCaptureRequest, sta
         return c
     }
     for attempt in 0..<2 {
-        if request.timedOut { return nil }
+        if request.timedOut || !request.checkPermission() { return nil }
         // Focus requires a visible, layer-zero window. Resolve it afresh from
         // that smaller set first. The second pass uses the complete SCK list.
         let focusedFirstPass = commandFocusLock != nil && attempt == 0
@@ -2085,7 +2233,7 @@ func captureSCK(_ target: Target, scale: Double, request: SCKCaptureRequest, sta
             rect = { if case .region(_, let r) = target { return r }; return b }()
             cfg = config(rect.width * pps, rect.height * pps)
             if case .region(_, let r) = target { cfg.sourceRect = CGRect(x: r.minX - b.minX, y: r.minY - b.minY, width: r.width, height: r.height) }
-            filter = SCContentFilter(display: d, excludingWindows: [])
+            filter = displayCaptureFilter(display: d, content: content)
         case .window(let wid, let want):
             guard let w = content.windows.first(where: { $0.windowID == wid }) else { request.errorMessage = "Target window is not available to ScreenCaptureKit"; continue }
             if let expected = commandFocusLock, w.owningApplication?.processID != expected.pid { return nil }
@@ -2103,16 +2251,24 @@ func captureSCK(_ target: Target, scale: Double, request: SCKCaptureRequest, sta
             rect = w.frame
         }
         if startOnly || bridge != nil {
-            startLiveStream(liveKey, rect: liveRect, filter, cfg)
+            startLiveStream(liveKey, rect: liveRect, filter, cfg, request: request)
+            guard request.checkPermission() else { return nil }
             if let b = bridge { lastCaptureMethod = "screencapturekit-stream+scaled"; return (b, rect) }
             return nil
         }
+        guard request.checkPermission() else { return nil }
         let image: CGImage? = request.receive("ScreenCaptureKit capture timed out") { completion in
             SCScreenshotManager.captureImage(contentFilter: filter, configuration: cfg, completionHandler: completion)
         }
-        if let img = image { startLiveStream(liveKey, rect: liveRect, filter, cfg); return (img, rect) }
+        guard request.checkPermission() else { return nil }
+        if let img = image {
+            startLiveStream(liveKey, rect: liveRect, filter, cfg, request: request)
+            guard request.checkPermission() else { return nil }
+            return (img, rect)
+        }
         if attempt == 0 { continue }; return nil
     }
+    guard request.checkPermission() else { return nil }
     return bridge.map { ($0, liveRect) }
 }
 /// 守护进程启动时给主屏开常驻流（不截图，只开流）
@@ -2122,6 +2278,7 @@ func prewarmMainDisplay(_ request: SCKCaptureRequest) {
     let scales = (ProcessInfo.processInfo.environment["XYZLCU_PREWARM_SCALES"] ?? "1,0.5").split(separator: ",")
         .compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }.filter { $0 > 0 && $0 <= 1 }
     for sc in scales {
+        guard request.checkPermission() else { return }
         let base = liveKeyOf(.display(did)).0
         prewarmKeys.insert(abs(sc - 1) < 0.001 ? base : base + "@\(sc)")
         _ = captureSCK(.display(did), scale: sc, request: request, startOnly: true)
@@ -2208,6 +2365,9 @@ func screenshot(path: String?, scale: Double?, display: Int, region: CGRect?, wi
     var extra: [String: Any] = [:]
     let windowOnly = window != nil
     if windowOnly && forceCLI { try fail("Window screenshots require ScreenCaptureKit; --cli is unavailable for a window target", code: 4) }
+    if screenshotExtra?["private"] as? Bool == true && !windowOnly {
+        try fail("screenshot --private refuses display capture and display fallback", code: 4)
+    }
     if let (app, title) = window {
         let (wid, r, t) = try appWindow(app, title: title)
         target = .window(wid, r); cliArgs = ["-o", "-l", String(wid)]; rect = r
@@ -2232,8 +2392,9 @@ func screenshot(path: String?, scale: Double?, display: Int, region: CGRect?, wi
         guard case .window(let wid, _) = target, wid == expected.windowId else { try refuseFocusScope("仅支持专注窗口截图。") }
         try verifyFocusTarget(expected)
     }
-    try requirePermission(.screenRecording)
+    try request.requireCapturePermission()
     if !forceCLI, let (i, currentRect) = captureSCK(target, scale: s, request: request) { img = i; rect = currentRect; method = lastCaptureMethod ?? method }
+    try request.requireCapturePermission()
     if img == nil && windowOnly {
         try fail("Window-only ScreenCaptureKit capture failed: \(request.errorMessage ?? "target window unavailable"). No display crop or CLI fallback was used; minimized windows and other Spaces depend on macOS availability.", code: 2)
     }
@@ -2242,6 +2403,7 @@ func screenshot(path: String?, scale: Double?, display: Int, region: CGRect?, wi
         img = captureCLI(cliArgs, tmp: NSTemporaryDirectory() + "xyzlcu-raw-\(getpid()).png")
         if let i = img, s != 1 { img = scaled(i, s); method += "+scaled" }
     }
+    try request.requireCapturePermission()
     mark("captured")
     if let expected = commandFocusLock { try verifyFocusTarget(expected) }
     guard let captured = img else { try fail("截图失败，请检查目标窗口或显示器是否可用。", code: 2) }
@@ -2301,7 +2463,15 @@ func screenshot(path: String?, scale: Double?, display: Int, region: CGRect?, wi
         o["diff"] = d
         mark("diffed")
         if d["changed"] as? Bool == false {
+            try request.requireCapturePermission()
             if timing { mark("total"); o["timingMs"] = marks }
+            appendLatencySample(.init(command: "screenshot",
+                                      observeMs: marks["resolved"].map(Double.init),
+                                      transportMs: 0,
+                                      dispatchMs: marks["captured"].map(Double.init),
+                                      appResponseMs: marks["encoded"].map(Double.init),
+                                      verifyMs: marks["written"].map(Double.init),
+                                      totalMs: marks["total"].map(Double.init) ?? Double(Int(Date().timeIntervalSince(t0) * 1000))))
             if toStdout {
                 let evidence = contentionEvidence(o)
                 if assertNoContention && observedContention { try fail("contention detected", code: 6) }
@@ -2316,10 +2486,12 @@ func screenshot(path: String?, scale: Double?, display: Int, region: CGRect?, wi
         try fail("图像编码失败（\(format.rawValue)）", code: 2)
     }
     mark("encoded")
+    try request.requireCapturePermission()
     if let path = path {
         do { try data.write(to: URL(fileURLWithPath: path)) } catch { try fail("写不了文件 \(path): \(error.localizedDescription)") }
         mark("written")
     }
+    try request.requireCapturePermission()
     if request.timedOut && (method == "screencapture" || method == "screencapture+scaled") {
         o["warning"] = "ScreenCaptureKit 没有响应，已改用 screencapture（较慢）。守护进程在运行时用 XYZLCU_DAEMON=0 截图会这样，去掉它走守护进程即可"
     }
@@ -2327,6 +2499,13 @@ func screenshot(path: String?, scale: Double?, display: Int, region: CGRect?, wi
     o["format"] = format.rawValue; o["bytes"] = data.count
     if let path = path { o["path"] = path }
     if timing { mark("total"); o["timingMs"] = marks }
+    appendLatencySample(.init(command: "screenshot",
+                              observeMs: marks["resolved"].map(Double.init),
+                              transportMs: 0,
+                              dispatchMs: marks["captured"].map(Double.init),
+                              appResponseMs: marks["encoded"].map(Double.init),
+                              verifyMs: marks["written"].map(Double.init),
+                              totalMs: marks["total"].map(Double.init) ?? Double(Int(Date().timeIntervalSince(t0) * 1000))))
     if toStdout {
         let evidence = contentionEvidence(o)
         if assertNoContention && observedContention { try fail("contention detected", code: 6) }
@@ -2462,6 +2641,8 @@ final class BGTarget {
     }()
 }
 var bgCaptureOnly = false
+/// 后台 AX 读写（type / ax / value）可以作用于别的桌面空间上的窗口：辅助功能不要求窗口在当前屏幕上
+var bgAllowOffscreenAX = false
 var bgCache: BGTarget? = nil
 // A command keeps the exact session it started with, even if another process
 // stops focus or replaces the lock while AX/SCK is resolving the window.
@@ -2501,9 +2682,14 @@ func cgBounds(_ w: [String: Any]) -> CGRect {
 }
 /// 应用里和 CGWindowID 对应的 AX 窗口：先用 _AXUIElementGetWindow，读不到再按位置 + 尺寸 + 标题比对
 func axWindowFor(_ axApp: AXUIElement, _ wid: CGWindowID, frame r: CGRect, title: String) -> AXUIElement? {
-    guard let wins = try? boundedLegacyAttribute(axApp, kAXWindowsAttribute, remaining: LegacyAXBudget.children,
-                                                 width: LegacyAXBudget.children, operation: "AX window resolution"),
-          (try? checkCommandDeadline()) != nil else { return nil }
+    var wins = (try? boundedLegacyAttribute(axApp, kAXWindowsAttribute, remaining: LegacyAXBudget.children,
+                                            width: LegacyAXBudget.children, operation: "AX window resolution")) ?? []
+    guard (try? checkCommandDeadline()) != nil else { return nil }
+    // 别的桌面空间上的窗口可能不在 AXWindows 里，但仍是应用的焦点 / 主窗口
+    for name in [kAXFocusedWindowAttribute, kAXMainWindowAttribute] {
+        if let w = axElement(attr(axApp, name)), !wins.contains(where: { CFEqual($0, w) }) { wins.append(w) }
+    }
+    if wins.isEmpty { return nil }
     var exact: [AXUIElement] = [], geometric: [AXUIElement] = [], seen = Set<AXUIElement>()
     var pid: pid_t = 0
     guard AXUIElementGetPid(axApp, &pid) == .success, pid > 0 else { return nil }
@@ -2528,7 +2714,22 @@ func axWindowFor(_ axApp: AXUIElement, _ wid: CGWindowID, frame r: CGRect, title
 func pickWindow(_ app: NSRunningApplication, title: String?, id: Int?) throws -> (CGWindowID, CGRect, String) {
     let options: CGWindowListOption = bgCaptureOnly ? [.optionAll, .excludeDesktopElements] : [.optionOnScreenOnly, .excludeDesktopElements]
     let list = (CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]]) ?? []
-    let candidates = id == nil ? rankedCaptureWindows(list, pid: Int(app.processIdentifier), title: title) : list
+    var candidates = id == nil ? rankedCaptureWindows(list, pid: Int(app.processIdentifier), title: title) : list
+    if id == nil, bgAllowOffscreenAX, candidates.isEmpty {
+        // 没有在当前屏幕上的窗口：退回到别的桌面空间上的窗口（最小化的稍后用 AXMinimized 排除）
+        candidates = list.filter { w in
+            (w[kCGWindowOwnerPID as String] as? Int) == Int(app.processIdentifier)
+                && (w[kCGWindowLayer as String] as? Int ?? 0) == 0
+                && (w[kCGWindowAlpha as String] as? Double ?? 1) > 0
+                && cgBounds(w).width >= 40 && cgBounds(w).height >= 40
+                && (title == nil || (w[kCGWindowName as String] as? String ?? "").localizedCaseInsensitiveContains(title!))
+        }.sorted { a, b in
+            let at = !(a[kCGWindowName as String] as? String ?? "").isEmpty, bt = !(b[kCGWindowName as String] as? String ?? "").isEmpty
+            if at != bt { return at }
+            let ar = cgBounds(a), br = cgBounds(b)
+            return ar.width * ar.height > br.width * br.height
+        }
+    }
     for w in candidates {
         let num = w[kCGWindowNumber as String] as? Int ?? 0
         if let id = id, num != id { continue }
@@ -2573,17 +2774,26 @@ func bgTarget(appHint: String? = nil, titleHint: String? = nil, windowIdHint: In
         guard let info = cgWindowInfo(l.windowId), (info[kCGWindowOwnerPID as String] as? Int) == Int(l.pid) else {
             try fail("锁定的窗口（\(l.app)「\(l.title)」id \(l.windowId)）已经关闭。xyzlcu unlock 后重新 lock", code: 4)
         }
-        if !bgCaptureOnly && (info[kCGWindowIsOnscreen as String] as? Bool) != true { try fail("锁定的窗口现在不在屏幕上（最小化了，或在别的桌面空间）。后台模式截不到也点不到它", code: 4) }
+        if !bgCaptureOnly && (info[kCGWindowIsOnscreen as String] as? Bool) != true {
+            if !unminimizeRestoreFlag {
+                try fail("锁定的窗口现在不在屏幕上（最小化了，或在别的桌面空间）。后台模式截不到也点不到它。可用 --unminimize-restore 临时恢复。", code: 4)
+            }
+        }
         let r = cgBounds(info), t = info[kCGWindowName as String] as? String ?? l.title
         if let title = titleHint, !t.localizedCaseInsensitiveContains(title) { try fail("Title conflicts with locked window; unlock before retargeting", code: 4) }
+        try guardSessionScope(bundleId: l.bundleId.isEmpty ? NSRunningApplication(processIdentifier: l.pid)?.bundleIdentifier : l.bundleId)
         let t2 = BGTarget(pid: l.pid, app: NSRunningApplication(processIdentifier: l.pid), appName: l.app, windowId: l.windowId, frame: r, title: t,
                           locked: true, exactAXWindow: l.focusSession != nil)
         bgCache = t2; return t2
     }
     guard let a = commandTargetPid.map({ "pid:\($0)" }) ?? appHint, !a.isEmpty else { try fail("后台模式需要目标窗口：先 xyzlcu lock --app App [--window-title 标题]，或给这条命令加 --app App", code: 4) }
     guard let app = findApp(a) else { try fail("找不到应用: \(a)", code: 4) }
+    try guardSessionScope(bundleId: app.bundleIdentifier)
     let (wid, r, t) = try pickWindow(app, title: titleHint, id: windowIdHint)
     let t2 = BGTarget(pid: app.processIdentifier, app: app, appName: app.xName ?? a, windowId: wid, frame: r, title: t, locked: false)
+    if bgAllowOffscreenAX, let w = t2.axWin, (attr(w, kAXMinimizedAttribute) as? Bool) == true, !unminimizeRestoreFlag {
+        try fail("\(t2.appName) 的窗口「\(t)」已最小化到 Dock；先恢复窗口再用后台输入，或加 --unminimize-restore", code: 4)
+    }
     bgCache = t2; return t2
 }
 func frontPid() -> pid_t { drainRunLoop(); return NSWorkspace.shared.frontmostApplication?.processIdentifier ?? -1 }
@@ -2708,15 +2918,15 @@ func pidMouse(_ t: BGTarget, _ g: CGPoint, right: Bool, double: Bool) throws {
     func ev(_ type: CGEventType, _ clicks: Int64) {
         guard let e = CGEvent(mouseEventSource: bgSource, mouseType: type, mouseCursorPosition: g, mouseButton: btn) else { return }
         e.setIntegerValueField(.mouseEventClickState, value: clicks)
-        e.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(t.windowId))
-        e.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(t.windowId))
+        stampPIDTarget(e, pid: t.pid, windowId: t.windowId)
         lastInputAt = Date(); e.postToPid(t.pid)
     }
+    try guardUserTakeover(mutating: true)
     try checkCommandDeadline()
     ev(.mouseMoved, 0); sleepMs(max(stepDelay, hoverDelayMs))
     try checkCommandDeadline()
     ev(down, 1); sleepMs(clickHoldMs); ev(up, 1)
-    if double { sleepMs(max(stepDelay, 40)); try checkCommandDeadline(); ev(down, 2); sleepMs(clickHoldMs); ev(up, 2) }
+    if double { sleepMs(max(stepDelay, doubleClickGapMs)); try checkCommandDeadline(); ev(down, 2); sleepMs(clickHoldMs); ev(up, 2) }
 }
 let pressableRoles: Set<String> = ["AXButton", "AXLink", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXMenuButton", "AXMenuItem", "AXTab",
                                    "AXDisclosureTriangle", "AXSwitch", "AXToggle", "AXIncrementor", "AXCell", "AXRow", "AXImage", "AXStaticText"]
@@ -2898,25 +3108,99 @@ func bgEnsureKeyWindow(_ t: BGTarget) throws {
     for _ in 0..<20 where !isMain() { sleepMs(10) }
     if !isMain() { try fail("锁定的窗口「\(t.title)」不是 \(t.appName) 的焦点窗口，设不过去；按键会进别的窗口，已拒绝", code: 4) }
 }
-func bgType(_ t: BGTarget, _ text: String, via: String) throws -> (String, [String: Any]) {
+/// 后台 type 最近一次实际写入的输入框位置（全局点坐标），给小键盘分身定位用
+var bgTypeAnchorFrame: CGRect? = nil
+func bgElementRect(_ el: AXUIElement) -> CGRect? {
+    guard let f = frame(el), let w = f["w"], let h = f["h"], w > 0, h > 0 else { return nil }
+    return CGRect(x: f["x"] ?? 0, y: f["y"] ?? 0, width: w, height: h)
+}
+func bgElementEditable(_ el: AXUIElement) -> Bool {
+    let role = str(el, kAXRoleAttribute)
+    let enabled = (attr(el, kAXEnabledAttribute) as? Bool) ?? true
+    return BackgroundTypeTargetPolicy.focusedIsEditable(role: role, enabled: enabled,
+        valueSettable: axSettable(el, kAXValueAttribute), selectedTextSettable: axSettable(el, kAXSelectedTextAttribute))
+}
+/// 在后台目标窗口里找可输入的文本框：AXTextArea / AXTextField / AXComboBox / AXSearchField（含网页里的可编辑区）
+func bgFindEditableText(_ t: BGTarget) throws -> (AXUIElement, String)? {
+    guard let win = t.axWin else { return nil }
+    var queue: [(AXUIElement, Int)] = [(win, 0)], head = 0, visited = 0
+    var seen = Set<AXUIElement>()
+    var els: [AXUIElement] = [], cands: [BackgroundTypeTargetPolicy.Candidate] = []
+    while head < queue.count, visited < BackgroundTypeTargetPolicy.maxVisitedNodes {
+        try checkCommandDeadline()
+        let (el, depth) = queue[head]; head += 1
+        guard seen.insert(el).inserted else { continue }
+        visited += 1
+        let role = str(el, kAXRoleAttribute) ?? ""
+        if BackgroundTypeTargetPolicy.isStandardTextRole(role), sameWindow(el, t) {
+            let r = bgElementRect(el) ?? .zero
+            let labelText = [kAXTitleAttribute, kAXDescriptionAttribute, "AXPlaceholderValue", "AXIdentifier"]
+                .compactMap { str(el, $0) }.joined(separator: " ")
+            els.append(el)
+            cands.append(.init(role: role, enabled: (attr(el, kAXEnabledAttribute) as? Bool) ?? true,
+                               focused: (attr(el, kAXFocusedAttribute) as? Bool) ?? false,
+                               settable: axSettable(el, kAXValueAttribute) || axSettable(el, kAXSelectedTextAttribute),
+                               width: Double(r.width), height: Double(r.height), label: labelText))
+            if els.count >= BackgroundTypeTargetPolicy.maxCandidates { break }
+        }
+        if depth < 60 { for c in children(el) { queue.append((c, depth + 1)) } }
+    }
+    guard let i = BackgroundTypeTargetPolicy.bestCandidate(cands) else { return nil }
+    return (els[i], "fallback-scan")
+}
+/// 后台 type 的输入框：--ref > --role/--title/--id > 应用焦点元素（必须可输入）> 窗口里自动找到的输入框
+func bgTypeTargetElement(_ t: BGTarget, role: String?, subrole: String?, title: String?, ref: String?, index: Int, contains: Bool) throws -> (AXUIElement, String) {
+    if ref != nil || role != nil || subrole != nil || title != nil {
+        let (el, _) = try inputTarget("pid:\(t.pid)", role: role, subrole: subrole, title: title, window: nil, index: index, contains: contains, ref: ref)
+        guard sameWindow(el, t) else { try fail("Text target is outside the locked window", code: 4) }
+        return (el, ref != nil ? "ref" : "selector")
+    }
+    let focused = axElement(attr(t.axApp, kAXFocusedUIElementAttribute))
+    if let f = focused, sameWindow(f, t), bgElementEditable(f) { return (f, "focused") }
+    // 焦点可能落在输入框里面的子元素上：向上找最近的文本框
+    if let f = focused, sameWindow(f, t) {
+        var cur = axElement(attr(f, kAXParentAttribute))
+        for _ in 0..<6 {
+            guard let c = cur else { break }
+            if bgElementEditable(c), BackgroundTypeTargetPolicy.isStandardTextRole(str(c, kAXRoleAttribute)) { return (c, "focused-ancestor") }
+            cur = axElement(attr(c, kAXParentAttribute))
+        }
+    }
+    if let (el, how) = try bgFindEditableText(t) { return (el, how) }
+    let roleName = focused.flatMap { str($0, kAXRoleAttribute) } ?? "无"
+    try fail("没有焦点输入框（当前焦点元素：\(roleName)），窗口里也没找到可输入的文本框；用 --role/--title 或 --ref 指定输入框", code: 4)
+}
+func bgType(_ t: BGTarget, _ text0: String, via: String, role: String? = nil, subrole: String? = nil, title: String? = nil,
+            ref: String? = nil, index: Int = 1, contains: Bool = false,
+            mode: BackgroundTypeTargetPolicy.Mode = .insert) throws -> (String, [String: Any]) {
     guard ["auto", "ax", "pid", "paste", "events", "hid"].contains(via) else { try fail("后台模式下 --via 只能是 auto、ax、pid、paste、events、hid") }
     // Refuse forbidden routes before changing AX focus or reading the pasteboard.
     if via == "events" || via == "hid" { try guardGlobalInput(targetPid: t.pid) }
+    if via == "paste" { try guardClipboardScope(write: true) }
     if via == "paste" && inputPolicy.strict && !inputPolicy.permitsGlobal { try refuseGlobal("Shared pasteboard requires --allow-global in locked mode") }
     try bgEnsureKeyWindow(t)
-    let (el, _) = try inputTarget("pid:\(t.pid)", role: nil, subrole: nil, title: nil, window: nil, index: 1)
-    guard sameWindow(el, t) else { try fail("Text target is outside the locked window", code: 4) }
-    var info: [String: Any] = ["element": describe(el)]
+    let (el, targetSource) = try bgTypeTargetElement(t, role: role, subrole: subrole, title: title, ref: ref, index: index, contains: contains)
+    bgTypeAnchorFrame = bgElementRect(el)
+    var info: [String: Any] = ["element": describe(el), "targetSource": targetSource, "mode": mode.rawValue]
+    if let r = bgTypeAnchorFrame { info["elementFrame"] = ["x": Int(r.minX), "y": Int(r.minY), "w": Int(r.width), "h": Int(r.height)] }
+    var replaceAll = mode == .replace
     if via == "events" || via == "hid" {
         let before = axStringValue(el)
-        keyTargetPid = nil; try typeText(text)
-        let verified = waitValueChange(el, from: before, contains: text, ms: 600) == true
+        keyTargetPid = nil; try typeText(text0)
+        let verified = waitValueChange(el, from: before, contains: text0, ms: 600) == true
         info["verified"] = verified
         if !verified { info["reason"] = "HID was explicitly permitted but no matching AX text change was observed" }
         return ("events-hid", info)
     }
-    let result = try writeText("pid:\(t.pid)", el, text, replaceAll: false, via: via)
+    // --append：整体写成「原内容 + 新文字」，不依赖光标位置（应用聚焦时可能把光标放到开头）
+    var text = text0
+    if mode == .append, let v = axStringValue(el) {
+        text = v + text0; replaceAll = true
+        info["mode"] = "append"
+    }
+    let result = try writeText("pid:\(t.pid)", el, text, replaceAll: replaceAll, via: via)
     info.merge(result) { _, b in b }
+    if let v = axStringValue(el) { info["valueAfter"] = String(v.prefix(500)) }
     return (result["route"] as? String ?? "pid-keys", info)
 }
 
@@ -2935,8 +3219,7 @@ func typeTextBG(_ text: String, target: BGTarget) throws {
             let e = CGEvent(keyboardEventSource: bgSource, virtualKey: 0, keyDown: down)
             e?.flags = []
             e?.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: &chunk)
-            e?.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(target.windowId))
-            e?.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(target.windowId))
+            stampPIDTarget(e, pid: target.pid, windowId: target.windowId)
             lastInputAt = Date(); e?.postToPid(target.pid)
             if down { sleepMs(keyHoldMs) }
         }
@@ -2984,8 +3267,7 @@ func bgKeys(_ t: BGTarget, _ combos: [String], via: String) throws -> (String, [
             try checkCommandDeadline()
             for down in [true, false] {
                 let e = CGEvent(keyboardEventSource: bgSource, virtualKey: k, keyDown: down); e?.flags = f
-                e?.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(t.windowId))
-                e?.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(t.windowId))
+                stampPIDTarget(e, pid: t.pid, windowId: t.windowId)
                 lastInputAt = Date(); e?.postToPid(t.pid)
                 if down { sleepMs(keyHoldMs) }
             }
@@ -3198,7 +3480,7 @@ func runSelftest() throws {
     try check(!screenshotSelectorConflicts(explicitWindow: true, ownerPid: 42, targetPid: nil), "screenshot window alone has no pid conflict")
     let screenshotChecks = checks - beforeScreenshotChecks
     let tools = mcpTools(), names = tools.compactMap { $0["name"] as? String }
-    try check(["set_text", "press", "select_popup_item", "scroll_to", "wait_text", "observe"].allSatisfy { names.contains($0) }, "new MCP tools exposed")
+    try check(["set_text", "press", "select_popup_item", "scroll_to", "wait_text", "observe", "act", "dry_run", "guide"].allSatisfy { names.contains($0) }, "new MCP tools exposed")
     try check(Set(names).count == names.count, "MCP names unique")
     inputPolicy = InputPolicy(background: true)
     try check(inputPolicy.strict && !inputPolicy.permitsGlobal && !inputPolicy.permitsForeground, "strict background defaults")
@@ -3238,7 +3520,10 @@ func runSelftest() throws {
         "file_panel": ["location", "filename", "select_path", "row_select_path", "open_path", "expand_path", "confirm_path", "cancel", "assert_no_contention"],
         "range_control": ["range_id", "expected_value", "set_value"],
         "web_choice": ["group", "item", "before_title", "after_title"],
-        "table_rows": ["table_id", "row_offset", "row_limit", "select_index", "expected_cell", "scroll_fraction"]
+        "table_rows": ["table_id", "row_offset", "row_limit", "select_index", "expected_cell", "scroll_fraction"],
+        "act": ["ref", "action", "text"],
+        "dry_run": ["ref", "action", "label"],
+        "guide": ["ref", "label", "circle"]
     ]
     try check(Set(scopedSchemas.keys).isSubset(of: Set(names)), "MCP scoped tools exposed")
     for tool in tools {
@@ -3247,7 +3532,7 @@ func runSelftest() throws {
         let props = schema["properties"] as? [String: Any] ?? [:]
         if let expected = scopedSchemas[name] {
             let annotations = tool["annotations"] as? [String: Bool] ?? [:]
-            let readOnly = name == "focus_status" || name == "worker_status"
+            let readOnly = name == "focus_status" || name == "worker_status" || name == "dry_run" || name == "guide"
             try check(Set(props.keys) == expected &&
                       schema["additionalProperties"] as? Bool == false &&
                       annotations["readOnlyHint"] == readOnly &&
@@ -3645,14 +3930,26 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
   AX 目标可用 --pid N 替代应用名；输入结果带 frontmostBefore / frontmostAfter
   输入安全: 无锁全局输入须 --allow-global 或 --app/--pid 已在前台；每次事件前复核，失败 lock 后须 unlock/重新 lock
   输入时序: --hold ms（点击默认 60，按键默认 30）；XYZLCU_CLICK_HOLD；移动后 hover 等待 75 ms
+  速度档位: --speed normal|fast|turbo|instant（默认 normal，也可用 XYZLCU_SPEED）；fast: hover 15 / 点击 20 / 按键 10 ms，turbo: hover 5 / 点击 10 / 按键 5 ms，instant: hover 0 / 点击 1 / 按键 1 ms（拖拽步进 normal 8 / fast 5 / turbo 3 / instant 0 ms），光标高亮移动动画同步加快；显式 --hold / --delay 优先；replay --speed N 仍是数字倍率
   截图大小: screenshot --max-side N（限制最长像素边）
   screenshot [path] [--scale 0.5] [--display N] [--format png|jpg|heic] [--quality 0.7] [--fast] [--cli]
              [--window "App" [--title 标题] | --window-id N] [--region x,y,w,h]   （N 来自 windows 的 id）      （--fast = jpg、质量 0.6、缩放 0.5，给智能体用最快）
-             [--base64 | --stdout] [--out path] [--timing]   --base64/--stdout 在内存里出图（默认 jpg），不写文件
+             [--compact]  （--compact = jpg、质量 0.7、最长边 1280 像素，体积小、传输快，给智能体看）
+             [--base64 | --stdout] [--out path] [--timing] [--private]   --base64/--stdout 在内存里出图（默认 jpg），不写文件；--private 只截目标窗口
              [--diff]  只返回和上一次 --diff 截图相比变了的区域（没变就不出图；需要守护进程）
   click x y [--right] [--double] | move x y | drag x1 y1 x2 y2 | scroll dx dy
   type "文字" [--app "App"] [--window 标题] [--via auto|ax|events|pid|paste]   （输出 JSON，path = 实际走的路）
+       后台：type --background --pid PID "文字" [--role AXTextArea] [--title 标题] [--contains] [--index N] [--ref N] [--append | --replace]
+       （没指定输入框时先用应用焦点输入框；焦点不是可输入元素时自动找窗口里的 AXTextArea/AXTextField/AXComboBox/AXSearchField。默认在光标处插入，--append 追加到末尾，--replace 整体替换）
   key cmd+shift+4 [--app "App"] [--via auto|events|menu|pid]    （auto：事件流卡住时改按对应菜单项 / 直接投递给进程）
+       后台：key --background --app App return [--role R] [--title T] [--id I] [--contains] [--ref N] [--unminimize-restore]
+  click --background [--app App] x y | click --background --role AXButton --title 保存 | click --ocr "Save"
+  scroll --background dx dy [--at x,y] [--via auto|ax|pid]
+  ocr [--app App | --pid N | --window-id N] [--private] [--region x,y,w,h] [--lang zh-Hans,en-US] [--query TEXT] [--contains]
+  dom status|query|text|click|type|eval [--cdp-port N] [--selector CSS] [--text TEXT] [--safari] [--allow-eval]
+  mobile devices|screenshot|tap|swipe|type|key|open-url|launch --platform ios|android [--device ID]
+  guide-mode status|on|off     菜单栏 / 文件级 Guide 只读开关（也可用 XYZLCU_MODE=guide）
+  loop-reset                 清除循环熔断与接管标记并恢复派发
   insert "App" "文字" | settext "App" [--role R] [--title T|--id I] [--window 窗口] "文字" | value "App" [...]
                         （辅助功能直接写值，不经过键盘事件；--via paste = 剪贴板 + 菜单「粘贴」，会恢复剪贴板）
   menu "App" "文件>存储" [--window 标题] [--activate]   按菜单项（AXPress，按 pid，默认不激活应用；每级可写 文件|File）
@@ -3664,7 +3961,21 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
   ax ["App"] --compact [--menu] [--text] [--max 300]   只列可操作控件：[编号] 角色 "标题" ="值" @中心x,y（给智能体，省 token）
   find "App" [--role AXButton] [--title 保存] [--contains] [--index N|--all] [--window 标题] [--menu]
   click-el "App" --role AXButton --title 保存 [--click] [--right] [--double]
-  click-el --ref N ["App"]   按上一次 ax --compact 的编号点（需要守护进程）
+  click-el --ref N ["App"]   按上一次 observe / ax --compact 的编号点（需要守护进程或 MCP；支持 #N）
+  observe 会发布结构化 elements[#N]；act --ref #N --action press|set_text 会在动作前复核角色/范围/进程
+  dry-run --ref #N [--action press|set_text]  解析目标并高亮，不派发
+  guide --ref #N [--label TEXT] [--circle]    只指向/圈出目标，不执行输入
+  agent-control status|allow|deny|takeover|stop|resume|confirm-on
+  emergency-stop             停止后续派发；已发出的动作不会撤回
+  bench [--runs N]           六段延迟表（observe/transport/dispatch/appResponse/verify/total）
+  replay --timing [latency.jsonl]  打印最近命令的六段延迟表；replay 录制文件 仍回放事件
+  session-scope status|allow BUNDLE...|clipboard on|off|clear
+                             可选应用白名单与剪贴板守卫，与 lock 叠加；空白名单表示不额外限制
+  screenshot --private ...   只截目标窗口，拒绝显示器裁剪回退；无关窗口不会进入画面
+  XYZLCU_MODE=guide          会话级 Guide：拒绝一切会改界面的命令
+  XYZLCU_OVERLAY_IN_CAPTURE=1  调试时让光标/键盘克隆出现在截图里（默认对截图隐藏）
+  XYZLCU_TAKEOVER_GUARD=0    关闭物理鼠标接管中止（默认：移动超过 30px 停止后续派发）
+  XYZLCU_LOOP_BREAKER=0      关闭重复点击/重复输入循环熔断
   wait "App" --title X [--role R] [--timeout 5] [--gone]   |   wait 毫秒 | sleep 毫秒
   range-control --range-id ID [--expected-value OLD --set-value NEW]
   web-choice --web-group NAME --item ITEM --before-title OLD --after-title NEW
@@ -3693,7 +4004,11 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
                  drag / move / activate 等需要前台的命令会被拒绝，除非加 --allow-foreground；--no-lock 让单条命令忽略锁定
   --background / XYZLCU_BACKGROUND=1   不锁定也走后台路线（目标：--app App [--window-title 标题]）
   cursor | version | taps（诊断输入卡顿） | check（权限 + 各输入路径健康状态）
-  batch [--continue-on-error] [脚本文件]  （从 stdin 或文件逐行读取命令，一次启动执行多步）
+  batch [--continue-on-error] [--speed normal|fast|turbo|instant] [脚本文件 | -c '步骤; 步骤']
+        （从 stdin、文件或 -c/--command 内联步骤逐行读取命令，一次调用执行多步；可重复 -c。
+         连续动作请打包进一次 batch，例如 xyzlcu batch -c 'open Safari' -c 'key cmd+l; type example.com; key return'）
+  守护进程: 没有守护进程时第一条命令会自动在后台启动常驻守护进程（XYZLCU_AUTOSTART=0 关闭）；serve --status / --stop
+  读取界面: 先用 ax --compact / observe（无障碍文本树）判断，需要看像素时再用 screenshot --compact（jpg 质量 0.7，最长边 1280）
   run [--continue-on-error] 'click 10 20; type 你好; key return'
   serve [--background | --status | --stop]  常驻守护进程（~/.xyzlcu/sock），之后的命令自动转发给它，更快
                              （已经在运行时直接返回 0；--background 在后台启动并等它就绪）
@@ -3702,7 +4017,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
                              绑定当前或指定窗口，默认显示动态边框。
   mcp-config                 输出 MCP 客户端 JSON 配置，不修改任何配置文件
   doctor --mcp               检查 MCP 四层就绪：二进制与签名、stdio 握手、只读 focus_status、Codex 或插件注册。二进制或握手失败时退出码为 1；未注册或被停用只警告，退出码仍为 0
-  通用选项: --delay N  事件间隔毫秒（默认 2，也可用环境变量 XYZLCU_DELAY）
+  通用选项: --delay N  事件间隔毫秒（默认 2，也可用环境变量 XYZLCU_DELAY）；--speed normal|fast|turbo|instant  速度档位（默认 normal，也可用 XYZLCU_SPEED）
   环境变量: XYZLCU_DAEMON=0 不用守护进程；=1 必须用守护进程
             XYZLCU_EVENTS_HEALTH=bad 模拟事件流卡住（测试备用路径）；XYZLCU_TAP_THRESHOLD_MS 卡住阈值（默认 1000）
             XYZLCU_PREWARM=1 守护进程启动时预开主屏截图流（默认关闭）；XYZLCU_PREWARM_SCALES 预开哪些缩放（默认 1,0.5）
@@ -3712,13 +4027,13 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
             XYZLCU_PNG=imageio 用系统 PNG 编码器；XYZLCU_PNG_LEVEL 压缩级别 1–9（默认 1）
             XYZLCU_CONNECT_WAIT_MS 守护进程正在启动时最多等多久（默认 3000）；XYZLCU_CORE 客户端调用的主程序路径
 """
-let version = "0.14.3"
+let version = "0.15.3-dev.1"
 var inBatch = false
 let startedAt = Date()
 
 func commandVerb(_ argv: [String]) -> String? {
     var i = 0
-    while i < argv.count && ["--hold", "--delay"].contains(argv[i]) { i += 2 }
+    while i < argv.count && ["--hold", "--delay", "--speed"].contains(argv[i]) { i += 2 }
     return i < argv.count ? argv[i] : nil
 }
 // Full AX dumps emit lines during traversal. Hold this command's output until
@@ -3727,6 +4042,7 @@ func publishFocusedRead(_ focus: LockInfo, _ read: () throws -> Void) throws {
     let previous = outBuf
     let previouslyEmitted = inputResultEmitted
     let previousRefs = axRefs, previousPID = axRefsPid
+    let savedSnapshots = axRefSnapshots
     outBuf = ""
     do {
         try read()
@@ -3736,6 +4052,7 @@ func publishFocusedRead(_ focus: LockInfo, _ read: () throws -> Void) throws {
         inputResultEmitted = previouslyEmitted
         axRefs = previousRefs
         axRefsPid = previousPID
+        axRefSnapshots = savedSnapshots
         throw error
     }
     let verified = outBuf ?? ""
@@ -3753,6 +4070,17 @@ func execute(_ argv: [String]) throws {
     observedContention = false; assertNoContention = false; actionProducesVerification = false
     try checkCommandDeadline()
     let verb = commandVerb(argv)
+    commandPointerStart = cursorPos()
+    pendingLoopAction = nil
+    lastAgentPostedPointer = nil
+    agentMovedSharedPointer = false
+    try guardGuideSession(verb, argv: argv)
+    if let verb, !commandIsReadOnly(argv),
+       !["dry-run", "guide", "agent-control", "emergency-stop", "help", "bench", "session-scope", "guide-mode", "ocr"].contains(verb) {
+        try guardAgentMutationAdmission()
+        try guardUserTakeover(mutating: true)
+        try guardActionLoop(verb: verb, argv: argv)
+    }
     if let verb, ReadIsolationPolicy.commands.contains(verb), envv("XYZLCU_READ_ISOLATION_MS") != nil {
         throw XErr(msg: "Explicit read isolation requires a current daemon and a supported standalone read; no local or batch fallback.",
                    code: 6, policyCode: "READ_ISOLATION_UNAVAILABLE")
@@ -3787,7 +4115,7 @@ func execute(_ argv: [String]) throws {
     defer { commandFocusLock = nil }
     try enforceNamedSession(argv, focus: commandFocusLock)
     let focusedWrites: Set<String> = ["click", "click-el", "scroll", "type", "key",
-        "set-text", "settext", "insert", "press", "select", "scroll-to", "file-panel", "table-rows", "web-choice", "range-control"]
+        "set-text", "settext", "insert", "press", "select", "scroll-to", "file-panel", "table-rows", "web-choice", "range-control", "act"]
     let options = argv.prefix { $0 != "--" }
     let readOnlyPanel = verb == "file-panel" &&
         Set(options).isDisjoint(with: ["--location", "--filename", "--select-path", "--row-select-path", "--open-path", "--expand-path", "--confirm-path", "--cancel"])
@@ -3820,9 +4148,11 @@ func execute(_ argv: [String]) throws {
     // executeCommand verifies the captured binding after route-specific refusals.
     if axRefsFocusSession != commandFocusLock?.focusSession {
         axRefs.removeAll()
+        axRefSnapshots.removeAll()
         axRefsPid = 0
         axRefsFocusSession = commandFocusLock?.focusSession
     }
+    let commandStarted = ProcessInfo.processInfo.systemUptime
     do {
         if let focus = commandFocusLock, let verb,
            ["ax", "observe", "find", "value", "wait", "wait-text"].contains(verb) {
@@ -3830,8 +4160,19 @@ func execute(_ argv: [String]) throws {
         } else {
             try executeCommand(argv, initialLock: initialLock, pendingBaseline: &pendingBaseline)
         }
+        // Refusals throw, so reaching here means the command completed; record it
+        // for the loop breaker, then clear so a later command in the same MCP
+        // process cannot inherit a stale pending action.
+        commitActionLoop()
+        pendingLoopAction = nil
+        let elapsed = (ProcessInfo.processInfo.systemUptime - commandStarted) * 1000
+        if let verb, !["screenshot", "selftest", "bench"].contains(verb) {
+            appendLatencySample(.init(command: verb, observeMs: nil, transportMs: daemonMode ? 0 : nil,
+                                      dispatchMs: elapsed, appResponseMs: nil, verifyMs: nil, totalMs: elapsed))
+        }
     }
     catch {
+        pendingLoopAction = nil
         if changesLock && verb == "lock" && readLock()?.focusSession == nil && !focusFailed() {
             do { try writeLockFailure() }
             catch { try fail("Lock failed and tombstone could not be persisted: \(error)", code: 6) }
@@ -3877,6 +4218,13 @@ if commandFocusLock != nil, let verb = commandVerb(argv) {
     }
 }
 if try handleIdentityCLI(argv) { return }
+if argv.first == "agent-control" { try executeAgentControl(Array(argv.dropFirst())); return }
+if argv.first == "emergency-stop" { try executeAgentControl(["emergency-stop"]); return }
+if argv.first == "bench" { try executeBenchCommand(Array(argv.dropFirst())); return }
+if argv.first == "session-scope" { try executeSessionScope(Array(argv.dropFirst())); return }
+if argv.first == "dry-run" { try executePreviewCommand(Array(argv.dropFirst()), mode: .dryRun); return }
+if argv.first == "guide" { try executePreviewCommand(Array(argv.dropFirst()), mode: .guide); return }
+if argv.first == "act" { try executeActCommand(Array(argv.dropFirst())); return }
 if argv.first == "focus" { try executeFocus(Array(argv.dropFirst())); return }
 if argv.first == "worker-status" { try reportAXWorker(argv); return }
 if argv.first == "worker-ack" { try acknowledgeAXWorker(argv); return }
@@ -3884,7 +4232,7 @@ if argv.first == "mcp-config" {
     guard argv.count == 1 else { try fail("mcp-config 不接受参数") }
     // Resolve this executable in the current process, never through a daemon:
     // exported configuration must not accidentally refer to a stale service.
-    let executable = pathOf(getpid())
+    let executable = selfExecutablePath()
     guard executable.hasPrefix("/") else { try fail("无法确定当前可执行文件的绝对路径") }
     var server: [String: Any] = ["command": executable, "args": ["mcp"]]
     if let name = namedAgentSession { server["env"] = ["XYZLCU_SESSION": name, "XYZLCU_DAEMON": "0"] }
@@ -3902,8 +4250,7 @@ commandTargetPid = nil; keyTargetPid = nil; explicitGlobalApp = nil; verifiedGlo
 allowGlobalInput = false; expectedFrontName = nil; commandHasLock = false
 try validateOptionValues(argv)
 if let i = argumentOptionIndex("--app") { explicitGlobalApp = args[i + 1] }
-try configureHold(option("--hold"))
-if let d = option("--delay") { stepDelay = Int(try dbl(d)) }
+try configureTiming(argv)
 guard !args.isEmpty else { return }
 let cmd = args.removeFirst()
 commandTargetPid = nil; keyTargetPid = nil
@@ -3923,6 +4270,7 @@ if ["type", "key", "click", "lock"].contains(cmd), let p = commandTargetPid { _ 
 // 后台 / 锁定窗口模式：--background、XYZLCU_BACKGROUND=1，或者有 xyzlcu lock（--no-lock 让这一条命令不管锁定）
 bgCache = nil; coordOrigin = nil; screenshotExtra = nil
 allowForeground = flag("--allow-foreground"); noLock = flag("--no-lock")
+unminimizeRestoreFlag = flag("--unminimize-restore")
 let bgFlag = flag("--background")
 let heldLock = commandFocusLock ?? readLock()
 commandHasLock = !noLock && heldLock != nil
@@ -3930,6 +4278,9 @@ bgMode = bgFlag || envv("XYZLCU_BACKGROUND") == "1" || (!noLock && heldLock != n
 inputPolicy = InputPolicy(background: bgMode, unsafeLock: !noLock && (heldLock?.unsafe ?? false),
                           allowGlobal: allowGlobalInput, allowForeground: allowForeground)
 bgCaptureOnly = false
+bgAllowOffscreenAX = bgMode && ["type", "key", "click", "scroll", "ax", "value", "ocr", "find", "click-el"].contains(cmd)
+if unminimizeRestoreFlag { bgAllowOffscreenAX = true }
+if bgAllowOffscreenAX { bgCaptureOnly = true }
 assertNoContention = flag("--assert-no-contention")
 let actionCommands: Set<String> = ["click", "click-el", "move", "drag", "scroll", "type", "key", "set-text", "settext", "insert", "menu", "press", "select", "file-panel", "scroll-to", "activate", "open", "hide", "movewin", "replay", "request", "__ax-press"]
 if let expected = commandFocusLock, actionCommands.contains(cmd), !statusRequest {
@@ -3967,7 +4318,10 @@ if inputPolicy.strict && !inputPolicy.permitsGlobal {
 let rawVia = argumentOptionIndex("--via").map { args[$0 + 1].lowercased() }
     ?? envv(cmd == "type" ? "XYZLCU_TYPE_VIA" : "XYZLCU_KEY_VIA")?.lowercased() ?? "auto"
 let hasNamedTarget = explicitGlobalApp != nil || commandTargetPid != nil
-let globalCommand = ["move", "drag", "activate", "open", "movewin", "replay"].contains(cmd)
+// replay --timing only prints the read-only latency table; it never injects input.
+let replayTimingOnly = cmd == "replay" && argumentOptionIndex("--timing") != nil
+let globalCommand = ["move", "drag", "activate", "open", "movewin"].contains(cmd)
+    || (cmd == "replay" && !replayTimingOnly)
     || (cmd == "request" && argumentOptionIndex("--open") != nil)
     || (cmd == "menu" && argumentOptionIndex("--activate") != nil)
     || (cmd == "click" && !bgMode)
@@ -4009,14 +4363,14 @@ case "observe":
     let birth = snapshot ? try? NativeProcessIdentity.start(app.processIdentifier) : nil
     let win = bgT?.axWin ?? axElement(attr(root, kAXFocusedWindowAttribute)) ?? axElement(attr(root, kAXMainWindowAttribute))
     if bgT != nil && bgT?.axWin == nil { try fail("Cannot resolve the locked AX window", code: 4) }
-    let savedRefs = axRefs, savedPid = axRefsPid
-    defer { axRefs = savedRefs; axRefsPid = savedPid }
-    axRefs = []
-    let summary = compactDump([win ?? root], maxDepth: 30, maxItems: limit, withText: true)
+    resetCompactRefs(pid: app.processIdentifier)
+    let windowID = win.flatMap(axWindowId).map(Int.init)
+    let summary = compactDump([win ?? root], maxDepth: 30, maxItems: limit, withText: true, windowID: windowID)
     let title = win.flatMap { str($0, kAXTitleAttribute) } ?? ""
     let contents = summary.lines.joined(separator: "\n")
     var observation: [String: Any] = ["frontmost": frontmostInfo(), "app": app.xName ?? "", "pid": Int(app.processIdentifier),
         "window": title, "summary": contents,  "visited": summary.visited, "truncated": summary.truncated, "resourcePartial": summary.partial, "route": "ax-observe"]
+    observation.merge(compactElementsPayload(window: title, windowID: windowID, resourcePartial: summary.partial, truncated: summary.truncated)) { _, new in new }
     if snapshot {
         observation["unchanged"] = false
         if !summary.partial, let birth, let id = win.flatMap(axWindowId),
@@ -4066,6 +4420,7 @@ case "lock":
     guard let a = appName else { try fail("用法: xyzlcu lock --app App [--window-title 标题 | --window-id N]  |  lock --status  |  unlock") }
     guard let app = findApp(a) else { try fail("找不到应用: \(a)", code: 4) }
     let (w, r, t) = try pickWindow(app, title: title, id: wid)
+    try guardSessionScope(bundleId: app.bundleIdentifier)
     try writeLock(LockInfo(pid: app.processIdentifier, app: app.xName ?? a, bundleId: app.bundleIdentifier ?? "", windowId: w, title: t, at: Date().timeIntervalSince1970, unsafe: unsafe))
     if !unsafe {
         if #available(macOS 14.0, *) { for value in liveStreams.values { (value as? LiveStream)?.stop() } }
@@ -4095,7 +4450,7 @@ case "check":
                                     backgroundHost: backgroundPermissionHost(host))
     o["responsibleProcessInfo"] = host
     o["responsibleProcess"] = responsiblePid(getpid()).map { pathOf($0) } ?? "unknown"
-    o["binary"] = pathOf(getpid()); o["version"] = version; o["daemon"] = daemonMode
+    o["binary"] = selfExecutablePath(); o["version"] = version; o["daemon"] = daemonMode
     if let commands = o["requestCommands"] as? [String: String], !commands.isEmpty {
         o["permissionDiagnostic"] = "Authorization host: \(host["name"] ?? "unknown"). Choose the command under requestCommands for the feature you need."
     } else if o["settingsGuidance"] != nil {
@@ -4152,14 +4507,17 @@ case "whoami":
     out(["chain": chain, "responsiblePid": r.map { Int($0) } ?? -1, "responsiblePath": r.map { pathOf($0) } ?? "unknown", "daemon": daemonMode])
 case "screenshot":
     let fast = flag("--fast")
-    let scale = try option("--scale").map(dbl) ?? (fast ? 0.5 : nil)
+    // --compact：给智能体看的轻量截图（jpg 质量 0.7，最长边 1280 像素），通常比默认 PNG 小 5～10 倍以上
+    let compactShot = flag("--compact")
+    let privateShot = flag("--private")
+    let scale = try option("--scale").map(dbl) ?? ((fast && !compactShot) ? 0.5 : nil)
     let maxSide = try option("--max-side").map { raw -> Int in
         guard let n = Int(raw), n > 0 else { try fail("--max-side requires a positive integer") }; return n
-    }
+    } ?? (compactShot ? 1280 : nil)
     let displayOption = option("--display")
     let display = Int(displayOption ?? "1") ?? 1
     let fmtOpt = try option("--format").map(ImgFormat.parse)
-    let quality = try option("--quality").map(dbl) ?? (fast ? 0.6 : 0.7)
+    let quality = try option("--quality").map(dbl) ?? ((fast && !compactShot) ? 0.6 : 0.7)
     let forceCLI = flag("--cli")
     let windowAppOption = option("--window"), windowIdOption = option("--window-id")
     if windowAppOption != nil && windowIdOption != nil { try fail("screenshot: choose --window or --window-id, not both", code: 4) }
@@ -4193,6 +4551,20 @@ case "screenshot":
     if !bgMode && winApp2 == nil { winApp2 = targetApp }
     if region != nil && (winApp2 != nil || targetApp != nil) { try fail("screenshot: --region cannot be combined with a window/app/pid target", code: 4) }
     if displayOption != nil && (bgMode || winApp2 != nil || region != nil) { try fail("screenshot: --display cannot be combined with a window/background/region target", code: 4) }
+    switch PrivateCapturePolicy.admit(privateMode: privateShot, hasWindowTarget: winApp2 != nil || bgMode || targetApp != nil,
+                                      hasDisplay: displayOption != nil, hasRegion: region != nil, usedDisplayFallback: false) {
+    case .failure(let error):
+        try fail("screenshot --private refused: \(error.rawValue)", code: 4)
+    case .success:
+        break
+    }
+    if privateShot {
+        if winApp2 == nil && !bgMode {
+            if let app = targetApp { winApp2 = app }
+            else { try fail("screenshot --private requires --window, --window-id, --app, --pid, or an active lock", code: 4) }
+        }
+        screenshotExtra = (screenshotExtra ?? [:]).merging(["private": true, "unrelatedWindowsMasked": true, "displayFallback": false]) { _, new in new }
+    }
     if bgMode {
         if region != nil { try fail("Window-only background capture refuses --region; unlock for a desktop-region capture", code: 4) }
         bgCaptureOnly = true
@@ -4207,32 +4579,70 @@ case "screenshot":
         let t = try bgTarget(appHint: targetApp, titleHint: targetTitle, windowIdHint: windowId)
         if let title = targetTitle, !t.title.localizedCaseInsensitiveContains(title) { try fail("screenshot: title selector conflicts with the locked/target window", code: 4) }
         winApp2 = "#\(t.windowId)"
-        screenshotExtra = ["route": "sck-window", "background": true, "coords": "window", "app": t.appName, "pid": Int(t.pid), "locked": t.locked]
+        screenshotExtra = (screenshotExtra ?? [:]).merging(["route": "sck-window", "background": true, "coords": "window", "app": t.appName, "pid": Int(t.pid), "locked": t.locked]) { _, new in new }
     }
     let given = try pathOption("--out", "-o") ?? args.first
     if let g = given, g.hasPrefix("-") { try fail("screenshot: 未知选项 \(g)（输出路径用 --out / -o 给出；以 - 开头的文件名写成 ./\(g)）") }
     if args.count > 1 { try fail("screenshot: 多余的参数 \(args.dropFirst().joined(separator: " "))") }
     // 格式：--format > 文件扩展名 > --fast / 内存出图用 jpg > png（无损，多线程编码）
-    let format = fmtOpt ?? given.flatMap(ImgFormat.fromPath) ?? ((fast || ((b64 || toStdout) && given == nil)) ? .jpeg : .png)
+    let format = fmtOpt ?? given.flatMap(ImgFormat.fromPath) ?? ((compactShot || fast || ((b64 || toStdout) && given == nil)) ? .jpeg : .png)
     let path = given ?? ((b64 || toStdout) ? nil : NSTemporaryDirectory() + "xyzlcu-\(Int(Date().timeIntervalSince1970 * 1000)).\(format.ext)")
     try rejectUnknownOptions("screenshot")
     try screenshot(path: path, scale: scale, display: display, region: region, window: winApp2.map { ($0, bgMode ? nil : targetTitle) },
                    format: format, quality: quality, forceCLI: forceCLI, base64: b64, toStdout: toStdout, timing: timing, diff: diff, maxSide: maxSide, pendingBaseline: &pendingBaseline)
 case "click":
     try guardUnlocked(); let right = flag("--right"), double = flag("--double")
+    let ocrClick = flag("--ocr")
+    let confirmClick = flag("--confirm")
+    if ocrClick {
+        let query = option("--query") ?? args.joined(separator: " ")
+        guard !query.isEmpty else { try fail("click --ocr requires the on-screen text to click", code: 4) }
+        let contains = flag("--contains")
+        try rejectUnknownOptions("click")
+        let (hit, t) = try ocrFallbackHit(query: query, contains: contains)
+        let g = CGPoint(x: hit.global.centerX, y: hit.global.centerY)
+        let (route, info) = try withBackgroundWindowRestore(t) {
+            try bgClick(t, g, right: right, double: double, via: "auto")
+        }
+        var extra = info
+        extra["ocr"] = hit.object
+        extra["routeHint"] = route
+        bgOut(t, route, extra); break
+    }
     if bgMode {
         let via = (option("--via") ?? "auto").lowercased()
+        let clickRole = option("--role"), clickTitle = option("--title") ?? option("--id")
+        let clickRef = option("--ref")
+        let clickIndex = try legacyAXPositiveInt(option("--index") ?? "1", maximum: LegacyAXBudget.findNodes)
+        let clickContains = flag("--contains")
         let t = try bgTarget(appHint: option("--app"), titleHint: option("--window-title"))
+        if clickRole != nil || clickTitle != nil || clickRef != nil {
+            try rejectUnknownOptions("click")
+            let (route, info) = try withBackgroundWindowRestore(t) {
+                let el = try resolveBackgroundSelector(t, role: clickRole, title: clickTitle, identifier: nil,
+                                                       ref: clickRef, index: clickIndex, contains: clickContains)
+                return try backgroundClickElement(t, el, right: right, confirm: confirmClick)
+            }
+            bgOut(t, route, info); break
+        }
         try rejectUnknownOptions("click")
         try need(2, "click x y [--right] [--double] [--via auto|ax|pid|hid]   （锁定模式：x y 相对窗口左上角）")
         let g = try bgGlobal(t, try dbl(args[0]), try dbl(args[1]))
-        if via == "hid" || via == "events" {
-            try guardGlobalInput(targetPid: t.pid)
-            try click(g, right: right, double: double)
-            bgOut(t, "events-hid", ["global": ["x": Int(g.x), "y": Int(g.y)]]); break
+        let restored = try withBackgroundWindowRestore(t) { () -> (String, [String: Any]) in
+            if via == "hid" || via == "events" {
+                try guardGlobalInput(targetPid: t.pid)
+                try click(g, right: right, double: double, clone: cursorClone(for: t))
+                return ("events-hid", ["global": ["x": Int(g.x), "y": Int(g.y)]])
+            }
+            return try bgClick(t, g, right: right, double: double, via: via)
         }
-        let (route, info) = try bgClick(t, g, right: right, double: double, via: via)
-        bgOut(t, route, info); break
+        if restored.0 != "events-hid" {
+            showCursorHighlight(.click, from: g, to: g, ripple: true,
+                                button: CursorHighlightPolicy.button(right: right),
+                                clicks: CursorHighlightPolicy.clickCount(double: double),
+                                clone: cursorClone(for: t))
+        }
+        bgOut(t, restored.0, restored.1); break
     }
     let clickApp = option("--app")
     let clickVia = option("--via") ?? "hid"
@@ -4241,7 +4651,8 @@ case "click":
     try rejectUnknownOptions("click")
     try need(2, "click x y [--right] [--double] [--app App]")
     try guardGlobalInput(targetPid: clickPid)
-    try click(CGPoint(x: try dbl(args[0]), y: try dbl(args[1])), right: right, double: double)
+    try click(CGPoint(x: try dbl(args[0]), y: try dbl(args[1])), right: right, double: double,
+              clone: clickPid.map(cursorClone(forPid:)) ?? cursorCloneForCommandTarget())
     var result: [String: Any] = ["ok": true, "route": "events-hid"]
     if let p = clickPid { result["pid"] = Int(p) }
     out(result)
@@ -4254,8 +4665,11 @@ case "move":
     var p = CGPoint(x: try dbl(args[0]), y: try dbl(args[1]))
     if let t = bgT { p = try bgGlobal(t, p.x, p.y); try bgForeground(t) }
     try guardGlobalInput(targetPid: bgT?.pid)
+    let highlightFrom = cursorPos()
     CGWarpMouseCursorPosition(p); CGAssociateMouseAndMouseCursorPosition(1)
     try mouse(.mouseMoved, p)
+    showCursorHighlight(.move, from: highlightFrom, to: p,
+                        clone: bgT.map(cursorClone(for:)) ?? cursorCloneForCommandTarget())
     if let t = bgT { bgOut(t, "events-hid-foreground") } else { emit("ok") }
 case "drag":
     try guardUnlocked()
@@ -4266,7 +4680,11 @@ case "drag":
     var a = CGPoint(x: try dbl(args[0]), y: try dbl(args[1])), b = CGPoint(x: try dbl(args[2]), y: try dbl(args[3]))
     if let t = bgT { a = try bgGlobal(t, a.x, a.y); b = try bgGlobal(t, b.x, b.y); try bgForeground(t) }
     try guardGlobalInput(targetPid: bgT?.pid)
-    let dd = max(stepDelay, 8)  // 拖拽需要一点时间让应用识别
+    let dd = SpeedProfile.dragStepDelay(profile: activeSpeedProfile, stepDelay: stepDelay)  // 拖拽需要一点时间让应用识别（normal 为 8 ms）
+    let highlightFrom = cursorPos()
+    let dragClone = bgT.map(cursorClone(for:)) ?? cursorCloneForCommandTarget()
+    showCursorHighlight(.drag, from: highlightFrom, to: a, follow: true, clone: dragClone)
+    defer { showCursorHighlight(.drag, from: cursorPos(), to: cursorPos(), clone: dragClone) }
     try mouse(.mouseMoved, a); sleepMs(dd); try mouse(.leftMouseDown, a); sleepMs(dd)
     var last = a
     do {
@@ -4301,9 +4719,11 @@ case "scroll":
         guard dx.isFinite && dy.isFinite else { try fail("Scroll deltas must be finite") }
         let context = try deepAXContext(appName, window: window)
         var element: AXUIElement? = nil
+        var highlightAt: CGPoint? = nil
         if let raw = ref {
-            guard daemonMode, let i = Int(raw), i > 0, i <= axRefs.count, axRefsPid == context.app.processIdentifier else { try fail("--ref requires current compact AX references for this process", code: 4) }
-            element = axRefs[i - 1]
+            let checked = try resolveCheckedCompactRef(raw, requireEnabled: false)
+            guard axRefsPid == context.app.processIdentifier else { try fail("--ref requires current compact AX references for this process", code: 4) }
+            element = checked.1
             if let t = context.background, !sameWindow(element!, t) { try fail("AX reference belongs to another window", code: 4) }
         } else if role != nil || title != nil {
             var q = DeepAXQuery(); q.role = role; q.title = title; q.nth = index
@@ -4331,6 +4751,7 @@ case "scroll":
             }
             guard hit != nil else { try fail("No AX element at the requested scroll point", code: 4) }
             element = hit
+            highlightAt = global
             if let t = context.background, let hit = hit, !sameWindow(hit, t) { try fail("AX scroll point belongs to another window", code: 4) }
         }
         let area: AXUIElement?
@@ -4348,6 +4769,8 @@ case "scroll":
             try fail("No settable AX scrollbar for this target; no mouse or scroll event was sent", code: 5)
         }
         result["pid"] = Int(context.app.processIdentifier); result["route"] = "ax-scrollbar"
+        showScrollHighlight(at: highlightAt ?? axFrameCenter(element) ?? axFrameCenter(target) ?? cursorPos(), dx: dx, dy: dy,
+                            clone: context.background.map(cursorClone(for:)) ?? cursorClone(for: context.app))
         lastInputAt = Date()
         if let t = context.background { bgOut(t, "ax-scrollbar", result) } else { out(result) }
         break
@@ -4360,6 +4783,16 @@ case "scroll":
         guard ["auto", "ax", "pid"].contains(via) else { try fail("--via 只能是 auto / ax / pid") }
         try rejectUnknownOptions("scroll")
         try need(2, "scroll dx dy [--at x,y] [--via auto|ax|pid]  （锁定模式：--at 相对窗口，默认窗口中心；auto 先设 AX 滚动条，再投递滚轮）")
+        let scrollRestore: BackgroundControlPolicy.RestorePlan
+        switch BackgroundControlPolicy.planRestore(minimized: windowIsMinimized(t), restoreRequested: unminimizeRestoreFlag) {
+        case .failure(let error):
+            try failPolicy("Dock-minimized windows stay refused unless --unminimize-restore is set",
+                           code: 4, policy: error.rawValue)
+        case .success(let plan):
+            scrollRestore = plan
+        }
+        if scrollRestore.needsRestore { try setWindowMinimized(t, false) }
+        defer { if scrollRestore.reMinimizeAfter { try? setWindowMinimized(t, true) } }
         var lx = t.frame.width / 2, ly = t.frame.height / 2
         if let a = at {
             let v = try a.split(separator: ",").map { try dbl(String($0)) }
@@ -4386,10 +4819,12 @@ case "scroll":
                         }
                     }
                 }
+                showScrollHighlight(at: g, dx: sdx, dy: sdy, clone: cursorClone(for: t))
                 lastInputAt = Date(); bgOut(t, "ax-scrollbar", r); break
             }
             if var r = try bgAXScroll(t, g, dx: sdx, dy: sdy) {
                 r["at"] = ["x": Int(lx), "y": Int(ly)]
+                showScrollHighlight(at: g, dx: sdx, dy: sdy, clone: cursorClone(for: t))
                 lastInputAt = Date(); bgOut(t, "ax-scrollbar", r); break
             }
             if via == "ax" && commandFocusLock == nil { try fail("这个位置下面没有可设置的 AX 滚动条（试 --via pid）", code: 5) }
@@ -4398,17 +4833,20 @@ case "scroll":
         try bgEnsureKeyWindow(t)
         let e = CGEvent(scrollWheelEvent2Source: bgSource, units: .line, wheelCount: 2, wheel1: Int32(try dbl(args[1])), wheel2: Int32(try dbl(args[0])), wheel3: 0)
         e?.location = g
-        e?.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(t.windowId))
-        e?.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(t.windowId))
+        stampPIDTarget(e, pid: t.pid, windowId: t.windowId)
         try checkCommandDeadline()
         lastInputAt = Date(); e?.postToPid(t.pid)
+        showScrollHighlight(at: g, dx: sdx, dy: sdy, clone: cursorClone(for: t))
         bgOut(t, "pid-scroll", ["at": ["x": Int(lx), "y": Int(ly)], "verified": false, "reason": "Event/action dispatched; no target state change was verified"]); break
     }
     try rejectUnknownOptions("scroll")
     try need(2, "scroll dx dy  （正 dy 向上滚，单位：行）")
     try guardGlobalInput()
     globalEventsCreated += 1
-    try post(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 2, wheel1: Int32(try dbl(args[1])), wheel2: Int32(try dbl(args[0])), wheel3: 0)); emit("ok")
+    let fdx = try dbl(args[0]), fdy = try dbl(args[1])
+    try post(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 2, wheel1: Int32(fdy), wheel2: Int32(fdx), wheel3: 0))
+    showScrollHighlight(at: cursorPos(), dx: fdx, dy: fdy, clone: cursorCloneForCommandTarget())
+    emit("ok")
 case "type", "key":
     try guardUnlocked()
     // --app "App"：目标应用（默认前台应用）。--via 选路，默认 auto：按事件流健康状态自动选择并逐条回退，输出 JSON 里的 path 是实际走的路
@@ -4416,20 +4854,52 @@ case "type", "key":
     if bgMode {
         let via = (option("--via") ?? envv(cmd == "type" ? "XYZLCU_TYPE_VIA" : "XYZLCU_KEY_VIA") ?? "auto").lowercased()
         let t = try bgTarget(appHint: appOpt, titleHint: option("--window-title") ?? option("--window"))
+        var typeRole: String? = nil, typeSubrole: String? = nil, typeTitle: String? = nil, typeRef: String? = nil
+        var typeIndex = 1, typeContains = false
+        var typeMode = BackgroundTypeTargetPolicy.Mode.insert
+        if cmd == "type" || cmd == "key" {
+            typeRole = option("--role"); typeSubrole = option("--subrole"); typeTitle = option("--title") ?? option("--id")
+            typeRef = option("--ref")
+            typeIndex = try legacyAXPositiveInt(option("--index") ?? "1", maximum: LegacyAXBudget.findNodes)
+            typeContains = flag("--contains")
+            if cmd == "type" {
+                typeMode = BackgroundTypeTargetPolicy.mode(append: flag("--append"), replace: flag("--replace"))
+            }
+        }
         try rejectUnknownOptions(cmd)
-        try need(1, cmd == "type" ? "type \"文字\" [--via auto|ax|pid|paste]" : "key cmd+a [--via auto|pid|menu]")
+        try need(1, cmd == "type" ? "type \"文字\" [--via auto|ax|pid|paste] [--role R] [--title T] [--ref N] [--append | --replace]" : "key cmd+a [--via auto|pid|menu] [--role R] [--title T] [--ref N]")
         if cmd == "type" {
-            let (route, info) = try bgType(t, args.joined(separator: " "), via: via)
+            bgTypeAnchorFrame = nil
+            let (route, info) = try withBackgroundWindowRestore(t) {
+                try bgType(t, args.joined(separator: " "), via: via, role: typeRole, subrole: typeSubrole, title: typeTitle,
+                           ref: typeRef, index: typeIndex, contains: typeContains, mode: typeMode)
+            }
+            KeyboardHighlight.notifyType(args.joined(separator: " "), pid: t.pid, windowFrame: t.frame, anchorFrame: bgTypeAnchorFrame)
             bgOut(t, route, info)
         } else {
-            if via == "events" || via == "hid" {
-                try guardGlobalInput(targetPid: t.pid)
-                var keys: [[String: Any]] = []
-                for combo in args { let (k, f, _) = try parseCombo(combo); keyTargetPid = nil; try postCombo(k, f); keys.append(["key": combo, "path": "events-hid"]) }
-                bgOut(t, "events-hid", ["keys": keys])
-            } else {
-                let (route, keys) = try bgKeys(t, args, via: via)
-                bgOut(t, route, ["keys": keys, "verified": keys.allSatisfy { $0["verified"] as? Bool == true }, "verification": "See per-key AX state evidence; semantic outcome is application-defined"])
+            try withBackgroundWindowRestore(t) {
+                if typeRole != nil || typeTitle != nil || typeRef != nil {
+                    let el = try resolveBackgroundSelector(t, role: typeRole, title: typeTitle, identifier: nil,
+                                                           ref: typeRef, index: typeIndex, contains: typeContains)
+                    _ = try focusTextElement(el)
+                }
+                if via == "events" || via == "hid" {
+                    try guardGlobalInput(targetPid: t.pid)
+                    var keys: [[String: Any]] = []
+                    for combo in args { let (k, f, _) = try parseCombo(combo); keyTargetPid = nil; try postCombo(k, f); keys.append(["key": combo, "path": "events-hid"]) }
+                    KeyboardHighlight.notifyKey(args, pid: t.pid)
+                    bgOut(t, "events-hid", ["keys": keys])
+                } else {
+                    switch BackgroundControlPolicy.admitRoute(via: via, namedSession: namedAgentSession != nil, background: true) {
+                    case .failure(let error):
+                        try failPolicy("key --background refused: \(error.rawValue)", code: 6, policy: error.rawValue)
+                    case .success:
+                        break
+                    }
+                    let (route, keys) = try bgKeys(t, args, via: via)
+                    KeyboardHighlight.notifyKey(args, pid: t.pid)
+                    bgOut(t, route, ["keys": keys, "verified": keys.allSatisfy { $0["verified"] as? Bool == true }, "verification": "See per-key AX state evidence; semantic outcome is application-defined"])
+                }
             }
         }
         break
@@ -4439,12 +4909,16 @@ case "type", "key":
         let win = option("--window")
         try rejectUnknownOptions("type")
         try need(1, "type \"文字\" [--app App] [--window 窗口标题] [--via auto|ax|events|pid|paste]")
-        out(try typeChain(appOpt, args.joined(separator: " "), via: via, window: win))
+        let r = try typeChain(appOpt, args.joined(separator: " "), via: via, window: win)
+        KeyboardHighlight.notifyType(args.joined(separator: " "), pid: appOpt.flatMap { findApp($0)?.processIdentifier })
+        out(r)
     } else {
         let via = (option("--via") ?? envv("XYZLCU_KEY_VIA") ?? "auto").lowercased()
         try rejectUnknownOptions("key")
         try need(1, "key cmd+shift+4 [--app App] [--via auto|events|menu|pid]")
-        out(try keyChain(appOpt, args, via: via))
+        let r = try keyChain(appOpt, args, via: via)
+        KeyboardHighlight.notifyKey(args, pid: appOpt.flatMap { findApp($0)?.processIdentifier })
+        out(r)
     }
 case "insert", "settext", "set-text":
     // insert：在焦点处插入（写 AXSelectedText）；settext：整体替换（写 AXValue）。都不经过键盘事件
@@ -4455,6 +4929,7 @@ case "insert", "settext", "set-text":
     if via == "ax-selection", namedAgentSession == nil || commandFocusLock == nil || !replaceAll {
         try refuseFocusScope("ax-selection requires a named background session and whole-field replacement.")
     }
+    if via == "paste" { try guardClipboardScope(write: true) }
     if via == "paste" && inputPolicy.strict && !inputPolicy.permitsGlobal { try refuseGlobal("Shared pasteboard requires --allow-global in locked mode") }
     let role = option("--role"), subrole = option("--subrole"), title = option("--title") ?? option("--id"), win = option("--window")
     let idx = try legacyAXPositiveInt(option("--index") ?? "1", maximum: LegacyAXBudget.findNodes)
@@ -4582,20 +5057,36 @@ case "wait":
     }
 case "find":
     let t0 = Date()
+    let ocrFind = flag("--ocr")
     let q = try parseQuery()
     let target = bgMode ? try bgTarget(appHint: args.first, titleHint: q.windowTitle) : nil
     coordOrigin = target?.frame.origin
     let r = try axFind(target.map { "pid:\($0.pid)" } ?? args.first, q, in: target)
-    if r.matches.isEmpty { try fail("找不到元素（搜索了 \(r.visited) 个节点）", code: 4) }
+    if r.matches.isEmpty {
+        if ocrFind, let query = q.title, !query.isEmpty {
+            let (hit, ocrTarget) = try ocrFallbackHit(query: query, contains: q.contains, appHint: args.first)
+            coordOrigin = ocrTarget.frame.origin
+            out([
+                "ok": true, "route": "ocr", "app": ocrTarget.appName, "pid": Int(ocrTarget.pid),
+                "text": hit.text, "confidence": hit.confidence,
+                "frame": ["x": Int(hit.window.x), "y": Int(hit.window.y), "w": Int(hit.window.w), "h": Int(hit.window.h)],
+                "center": ["x": Int(hit.window.centerX), "y": Int(hit.window.centerY)],
+                "global": hit.global.object, "coords": "window",
+                "ms": Int(Date().timeIntervalSince(t0) * 1000),
+            ])
+            break
+        }
+        try fail("找不到元素（搜索了 \(r.visited) 个节点）", code: 4)
+    }
     findOutput(r, all: q.all, t0: t0)
 case "click-el":
     let t0 = Date()
     try guardUnlocked()
     let forceClick = flag("--click"), right = flag("--right"), double = flag("--double")
     if let ref = option("--ref") {
-        guard daemonMode else { try fail("--ref 需要守护进程（xyzlcu serve --background），编号来自上一次 ax --compact") }
-        guard let i = Int(ref), i >= 1, i <= axRefs.count else { try fail("没有编号 \(ref)（上一次 ax --compact 共 \(axRefs.count) 个）", code: 4) }
-        let el = axRefs[i - 1]
+        let checked = try resolveCheckedCompactRef(ref, requireEnabled: true)
+        let i = checked.0.index
+        let el = checked.1
         if let a = args.first {
             guard let app = findApp(a) else { try fail("Cannot find reference target app: \(a)", code: 4) }
             guard app.processIdentifier == axRefsPid else { try fail("AX reference belongs to another pid; refresh ax --compact", code: 4) }
@@ -4606,6 +5097,7 @@ case "click-el":
         }
         guard let n = observationNode(el), n.role != "?" else { try fail("编号 \(ref) 的控件已经不在了，重新 ax --compact", code: 4) }
         var how = "AXPress"
+        var refClickedViaMouse = false
         if let session = commandFocusLock {
             how = try focusClickElement(el, target: bgTarget(appHint: args.first), session: session,
                                        right: right, double: double, mouseRequired: forceClick)
@@ -4613,7 +5105,15 @@ case "click-el":
             guard let f = n.frame else { try fail("元素没有位置信息，无法点击") }
             let c = CGPoint(x: f["x"]! + f["w"]! / 2, y: f["y"]! + f["h"]! / 2)
             if bgMode { let t = try bgTarget(); try bgEnsureKeyWindow(t); try pidMouse(t, c, right: right, double: double); how = "pid-mouse" }
-            else { try guardGlobalInput(targetPid: axRefsPid); try click(c, right: right, double: double); how = "click" }
+            else { try guardGlobalInput(targetPid: axRefsPid); try click(c, right: right, double: double, clone: cursorClone(forPid: axRefsPid)); how = "click"; refClickedViaMouse = true }
+        }
+        if !refClickedViaMouse, let f = n.frame {
+            let c = CGPoint(x: f["x"]! + f["w"]! / 2, y: f["y"]! + f["h"]! / 2)
+            let clone = bgMode ? ((try? bgTarget()).map(cursorClone(for:)) ?? cursorClone(forPid: axRefsPid)) : cursorClone(forPid: axRefsPid)
+            showCursorHighlight(.click, from: c, to: c, ripple: true,
+                                button: CursorHighlightPolicy.button(right: right),
+                                clicks: CursorHighlightPolicy.clickCount(double: double),
+                                clone: clone)
         }
         if bgMode {
             let t = try bgTarget(); coordOrigin = t.frame.origin
@@ -4638,13 +5138,22 @@ case "click-el":
     guard let el = r.els.first else { try fail("找不到元素（搜索了 \(r.visited) 个节点）", code: 4) }
     if let t = bgT, !sameWindow(el, t) { try fail("AX target is outside the locked process/window", code: 4) }
     var how = "AXPress"
+    var elClickedViaMouse = false
     if let session = commandFocusLock {
         guard let target = bgT else { try refuseFocusScope("无法核对目标窗口。") }
         how = try focusClickElement(el, target: target, session: session, right: right, double: double, mouseRequired: forceClick)
     } else if try forceClick || right || double || !performOptionalAXAction(kAXPressAction, on: el) {
         guard let c = r.matches[0]["center"] as? [String: Int] else { try fail("元素没有位置信息，无法点击") }
         if let t = bgT { try bgEnsureKeyWindow(t); try pidMouse(t, CGPoint(x: c["x"]!, y: c["y"]!), right: right, double: double); how = "pid-mouse" }
-        else { try guardGlobalInput(targetPid: r.app.processIdentifier); try click(CGPoint(x: c["x"]!, y: c["y"]!), right: right, double: double); how = "click" }
+        else { try guardGlobalInput(targetPid: r.app.processIdentifier); try click(CGPoint(x: c["x"]!, y: c["y"]!), right: right, double: double, clone: cursorClone(for: r.app)); how = "click"; elClickedViaMouse = true }
+    }
+    if !elClickedViaMouse, let c = r.matches[0]["center"] as? [String: Int] {
+        let pt = CGPoint(x: c["x"]!, y: c["y"]!)
+        let clone = bgT.map(cursorClone(for:)) ?? cursorClone(for: r.app)
+        showCursorHighlight(.click, from: pt, to: pt, ripple: true,
+                            button: CursorHighlightPolicy.button(right: right),
+                            clicks: CursorHighlightPolicy.clickCount(double: double),
+                            clone: clone)
     }
     if let t = bgT {
         coordOrigin = t.frame.origin
@@ -4749,7 +5258,7 @@ case "ax":
     } else { win = axElement(attr(root, kAXFocusedWindowAttribute)) ?? axElement(attr(root, kAXMainWindowAttribute)) }
     if compact {
         // 只列可操作的控件：[编号] 角色 "标题" ="值" @中心x,y（全局点坐标；锁定模式下相对窗口）
-        axRefs = []; axRefsPid = app.processIdentifier
+        resetCompactRefs(pid: app.processIdentifier)
         let maxItems = Int(option("--max") ?? "") ?? 300
         let w0 = win ?? root
         let discovery: (roots: [AXUIElement], partial: Bool) = (focus == "window" || win == nil)
@@ -4760,7 +5269,7 @@ case "ax":
         }
         var roots = content + (focus == "web" ? [] : [w0])
         if withMenu && bgT == nil, let mb = axElement(attr(root, kAXMenuBarAttribute)) { roots.append(mb) }
-        let r = compactDump(roots, maxDepth: depth, maxItems: maxItems, withText: flag("--text"), skip: content)
+        let r = compactDump(roots, maxDepth: depth, maxItems: maxItems, withText: flag("--text"), skip: content, windowID: win.flatMap(axWindowId).map(Int.init))
         let wt = win.flatMap { str($0, kAXTitleAttribute) } ?? ""
         let cdesc = content.isEmpty ? "" : " content-first=\(content.compactMap { str($0, kAXRoleAttribute) }.joined(separator: ","))"
         let bdesc = bgT.map { " route=ax background coords=window origin=\(Int($0.frame.minX)),\(Int($0.frame.minY))" } ?? ""
@@ -5168,9 +5677,15 @@ case "record":
     try recordSession(outPath: outPath, duration: max(0.5, dur), moves: moves)
 case "replay":
     try guardUnlocked()
+    if flag("--timing") {
+        let path = args.first
+        try rejectUnknownOptions("replay")
+        try executeLatencyReplay(path)
+        break
+    }
     let speed = try option("--speed").map(dbl) ?? 1
     let force = flag("--force"), noKeys = flag("--no-keys")
-    try need(1, "replay 录制文件.jsonl [--speed 2] [--no-keys] [--force]")
+    try need(1, "replay 录制文件.jsonl [--speed 2] [--no-keys] [--force]  |  replay --timing [latency.jsonl]")
     try replaySession(path: args[0], speed: speed, force: force, noKeys: noKeys)
 case "__status":
     out(["running": daemonMode, "pid": Int(getpid()), "version": version, "uptimeSec": Int(Date().timeIntervalSince(startedAt)),
@@ -5181,6 +5696,16 @@ case "__status":
          "diffBaselinePixelBytes": prevFrames.values.compactMap(baselinePixelBytes).reduce(0, +),
          "diffBaselinePixelBudgetBytes": ScreenshotBaselineBudget.maximumBytes,
          "protocol": 2])
+case "ocr":
+    try executeOCRCommand()
+case "dom":
+    try executeDOMCommand()
+case "mobile":
+    try executeMobileCommand()
+case "guide-mode":
+    try executeGuideModeCommand(args)
+case "loop-reset":
+    try executeLoopResetCommand()
 case "batch", "run":
     try fail("batch/run 不能嵌套")
 case "serve":
@@ -5217,24 +5742,51 @@ func parseScript(_ text: String) -> [[String]] {
     return cmds
 }
 
-/// batch/run 的选项：--delay N、--continue-on-error，剩下的是脚本文件（batch）或脚本文本（run）
-func batchOptions(_ rest: [String]) throws -> (rest: [String], delay: Int?, coe: Bool) {
+/// batch/run 的选项：--delay N、--continue-on-error、--speed 档位、batch 的 -c/--command 内联步骤，
+/// 剩下的是脚本文件（batch）或脚本文本（run）。inline 非空时 batch 不读文件和标准输入。
+func batchOptions(_ rest: [String], allowInline: Bool = false) throws -> (rest: [String], delay: Int?, coe: Bool, inline: [String]) {
     var r = rest, d: Int? = nil, coe = false
-    if let i = r.firstIndex(of: "--continue-on-error") { coe = true; r.remove(at: i) }
+    batchSpeedProfile = nil
+    if let i = r.firstIndex(of: "--speed"), i < (r.firstIndex(of: "--") ?? r.endIndex) {
+        guard i + 1 < r.count, let p = SpeedProfile.parse(r[i + 1]) else {
+            throw XErr(msg: SpeedProfile.invalidMessage(i + 1 < r.count ? r[i + 1] : ""), code: 1, policyCode: "ARGUMENT_ERROR")
+        }
+        batchSpeedProfile = p; r.removeSubrange(i...i+1)
+    }
+    while let i = r.firstIndex(of: "--continue-on-error") { coe = true; r.remove(at: i) }
+    var inline: [String] = []
+    if allowInline {
+        var kept: [String] = [], i = 0, literal = false
+        while i < r.count {
+            let a = r[i]
+            if !literal && a == "--" { literal = true; kept.append(a); i += 1; continue }
+            if !literal && (a == "-c" || a == "--command") {
+                guard i + 1 < r.count else { throw XErr(msg: "argument error: \(a) requires a step string", code: 1, policyCode: "ARGUMENT_ERROR") }
+                inline.append(r[i + 1]); i += 2; continue
+            }
+            if !literal && a.hasPrefix("--command=") { inline.append(String(a.dropFirst("--command=".count))); i += 1; continue }
+            kept.append(a); i += 1
+        }
+        r = kept
+        if !inline.isEmpty && !r.isEmpty {
+            throw XErr(msg: "batch: -c/--command 不能和脚本文件同时使用", code: 1, policyCode: "ARGUMENT_ERROR")
+        }
+    }
     if let i = r.firstIndex(of: "--delay") {
         guard i + 1 < r.count, !r[i + 1].isEmpty, !r[i + 1].hasPrefix("--") else {
             throw XErr(msg: "argument error: --delay requires a non-empty value", code: 1, policyCode: "ARGUMENT_ERROR")
         }
         d = Int(try dbl(r[i + 1])); r.removeSubrange(i...i+1)
     }
-    return (r, d, coe)
+    return (r, d, coe, inline)
 }
 
 /// 执行一次完整的命令行（单条命令或 batch/run），返回退出码。CLI 和守护进程共用
 /// 会改变界面的命令执行完记一下时间：之后的截图若取常驻流的帧，会等到这之后的新帧
 let readOnlyCommands: Set<String> = ["help", "-h", "--help", "version", "--version", "-v", "check", "whoami", "screenshot", "value", "cursor",
-                                     "selftest", "doctor", "observe", "wait-text", "sleep", "wait", "find", "apps", "displays", "windows", "ax", "taps", "__status", "serve"]
-func markIfMutating(_ argv: [String]) { if let c = argv.first, !readOnlyCommands.contains(c), argv != ["request"], argv != ["focus", "status"] { lastInputAt = Date() } }
+                                     "selftest", "doctor", "observe", "wait-text", "sleep", "wait", "find", "apps", "displays", "windows", "ax", "taps", "__status", "serve",
+                                     "dry-run", "guide", "agent-control", "emergency-stop", "bench", "session-scope", "ocr", "guide-mode"]
+func markIfMutating(_ argv: [String]) { if !commandIsReadOnly(argv), argv != ["request"], argv != ["focus", "status"] { lastInputAt = Date() } }
 func runMain(_ top: [String], stdinText: () -> String, err: (String) -> Void) -> Int32 {
     func inputError(_ message: String, _ code: Int32, hint: String? = nil, policyCode: String? = nil) {
         if !inputResultEmitted {
@@ -5248,11 +5800,12 @@ func runMain(_ top: [String], stdinText: () -> String, err: (String) -> Void) ->
     do {
         if top[0] == "batch" || top[0] == "run" {
             if namedAgentSession != nil { try refuseFocusScope("Named sessions require individual verified operations.") }
-            inBatch = true; defer { inBatch = false }
-            let (rest, d, coe) = try batchOptions(Array(top.dropFirst()))
-            if let d = d { stepDelay = d }
+            inBatch = true; defer { inBatch = false; batchStepDelay = nil; batchSpeedProfile = nil }
+            let (rest, d, coe, inline) = try batchOptions(Array(top.dropFirst()), allowInline: top[0] == "batch")
+            batchStepDelay = d
             let text: String
             if top[0] == "run" { text = rest.joined(separator: " ") }
+            else if !inline.isEmpty { text = inline.joined(separator: "\n") }
             else if let f = rest.first { guard let t = try? String(contentsOfFile: f, encoding: .utf8) else { try fail("读不到脚本: \(f)") }; text = t }
             else { text = stdinText() }
             var worst: Int32 = 0
@@ -5264,7 +5817,7 @@ func runMain(_ top: [String], stdinText: () -> String, err: (String) -> Void) ->
                     return 75
                 }
                 defer { markIfMutating(c) }
-                do { try execute(c) } catch let e as XErr {
+                do { try guardUserTakeover(mutating: true); try execute(c) } catch let e as XErr {
                     err("error: 第 \(n + 1) 步（\(c.joined(separator: " "))）: \(e.msg)")
                     inputError(e.msg, e.code, hint: e.hint, policyCode: e.policyCode)
                     if !coe || e.code == 5 || e.code == 75 { return e.code }
@@ -5434,7 +5987,7 @@ func requestRestartingStale(_ argv: [String], stdin: String?) -> RunResult? {
 /// 客户端：把整条命令转发给守护进程。守护进程不在或版本不一致时返回 nil（改为进程内执行）
 func forward(_ top: [String]) -> Int32? {
     var stdin: String? = nil
-    if top.first == "batch", let bo = try? batchOptions(Array(top.dropFirst())), bo.rest.isEmpty {
+    if top.first == "batch", let bo = try? batchOptions(Array(top.dropFirst()), allowInline: true), bo.rest.isEmpty, bo.inline.isEmpty {
         // 先确认守护进程在，再读标准输入（不在的话标准输入要留给进程内执行）
         guard let fd = connectDaemonWaiting(socketPath()) else { return nil }
         close(fd)
@@ -5500,8 +6053,9 @@ func handle(_ data: Data) -> (Data, Bool) {
         _ = FileManager.default.changeCurrentDirectoryPath(previousDirectory)
     }
     if let cwd = req["cwd"] as? String { FileManager.default.changeCurrentDirectoryPath(cwd) }
-    let saved = stepDelay
-    if let d = req["delay"] as? Int { stepDelay = d }
+    let savedInheritedDelay = inheritedStepDelay
+    inheritedStepDelay = req["delay"] as? Int
+    defer { inheritedStepDelay = savedInheritedDelay; batchStepDelay = nil; batchSpeedProfile = nil }
     envOverlay = req["env"] as? [String: String] ?? [:]
     let r: RunResult
     if commandVerb(argv).map(ReadIsolationPolicy.commands.contains) == true, let raw = envOverlay["XYZLCU_READ_ISOLATION_MS"] {
@@ -5509,7 +6063,7 @@ func handle(_ data: Data) -> (Data, Bool) {
     } else {
         r = runCaptured(argv, stdin: req["stdin"] as? String ?? "")
     }
-    stepDelay = saved
+    inheritedStepDelay = savedInheritedDelay
     if proto >= 2 { return (encodeFrame(r), false) }
     var resp: [String: Any] = ["code": Int(r.code), "out": r.out, "err": r.err]
     if let b = r.bin { resp["bin"] = b.base64EncodedString() }
@@ -5547,6 +6101,7 @@ func serve() throws -> Never {
     ftruncate(lockFd, 0); let pidLine = "\(getpid())\n"; _ = pidLine.withCString { write(lockFd, $0, strlen($0)) }
     daemonMode = true
     watchApps()
+    startDaemonSafetyMonitors()
     // 客户端提前断开（比如只是探测守护进程在不在）时，写回复会触发 SIGPIPE，不忽略的话守护进程会直接退出
     signal(SIGPIPE, SIG_IGN)
     for sig in [SIGINT, SIGTERM, SIGHUP] {
@@ -5702,13 +6257,28 @@ func mcpTools() -> [[String: Any]] {
         t("lock", "Lock one window for background AX actions. unlock releases; status inspects.", ["window_title": s, "window_id": integer, "unsafe": b, "unlock": b, "status": b]),
         t("check", "Read one permission and its responsible host. Omit permission for all permissions and input diagnostics.",
           ["permission": ["type": "string", "enum": MacPermission.allCases.map(\.rawValue)]], readOnly: true),
-        t("screenshot", "Capture JPEG at half scale by default. max_side caps pixels. Metadata maps pixels to points.",
+        t("screenshot", "Capture JPEG at half scale by default. max_side caps pixels. Metadata maps pixels to points. Prefer the AX text tree (ax with compact, observe) first; take a screenshot only when pixels are needed, and use max_side=1280 for a compact image.",
           ["window": s, "title": s, "window_id": integer, "region": s, "display": integer, "scale": n, "quality": n, "max_side": integer, "diff": b], readOnly: true),
-        t("observe", "Read the live AX summary. Use snapshot=true initially and since=<snapshot> on repeat reads to omit identical text.", ["max": integer, "snapshot": b, "since": s], readOnly: true),
+        t("observe", "Preferred before screenshots: read text instead of pixels. Read the live AX summary and numbered #N elements. Use snapshot=true initially and since=<snapshot> on repeat reads to omit identical text.", ["max": integer, "snapshot": b, "since": s], readOnly: true),
+        ["name": "act",
+         "description": "Re-check compact #N identity, dispatch one scoped action, then read back role/title/frame. Does not replay uncertain results.",
+         "inputSchema": ["type": "object", "additionalProperties": false, "required": ["ref"],
+            "properties": ["ref": s, "action": ["type": "string", "enum": ["press", "set_text"]], "text": s]],
+         "annotations": ["readOnlyHint": false, "destructiveHint": true]],
+        ["name": "dry_run",
+         "description": "Resolve compact #N, re-check identity, highlight the target, and return the planned action without mutating the app.",
+         "inputSchema": ["type": "object", "additionalProperties": false, "required": ["ref"],
+            "properties": ["ref": s, "action": ["type": "string", "enum": ["press", "set_text", "point", "circle"]], "label": s]],
+         "annotations": ["readOnlyHint": true, "destructiveHint": false]],
+        ["name": "guide",
+         "description": "Point at or circle compact #N with an optional label. Never clicks, types, or otherwise acts.",
+         "inputSchema": ["type": "object", "additionalProperties": false, "required": ["ref"],
+            "properties": ["ref": s, "label": s, "circle": b]],
+         "annotations": ["readOnlyHint": true, "destructiveHint": false]],
         t("apps", "List GUI apps and the frontmost pid.", readOnly: true),
         t("windows", "List on-screen windows. Filter by pid or exact app name or bundle ID. Set all to include other window layers.", ["app": s, "pid": integer, "all": b], readOnly: true),
         t("cursor", "Read pointer position in global points.", readOnly: true),
-        t("ax", "Read AX tree. compact yields numbered controls with enabled/focused states.",
+        t("ax", "Read AX tree (text; prefer this over screenshots). compact yields numbered controls with enabled/focused states.",
           ["depth": integer, "compact": b, "menu": b, "text": b, "max": integer, "focus": ["type": "string", "enum": ["content", "window", "web"]]], readOnly: true),
         t("find", "Find by role/title. Returns frame, enabled and focused.", selectors.filter { $0.key != "ref" }, readOnly: true),
         t("click_element", "AXPress a control by ref or selector; fallback click stays in target process when locked.", selectors),
@@ -5744,11 +6314,17 @@ func mcpTools() -> [[String: Any]] {
          ]], "annotations": ["readOnlyHint": false, "destructiveHint": true]],
         t("scroll_to", "Reveal a matching control using AX scrolling and bounded traversal.", ["role": s, "title": s, "contains": b, "window": s, "index": integer]),
         t("wait_text", "Poll AX text/value until substring appears, or disappears with gone.", ["text": s, "timeout": n, "gone": b], ["text"], readOnly: true),
-        t("click", "Click x,y. Locked coordinates are window-relative; AX/pid routes preserve pointer.", ["x": n, "y": n, "right": b, "double": b, "hold": n, "via": s], ["x", "y"]),
+        t("click", "Click x,y. Locked coordinates are window-relative; AX/pid routes preserve pointer.", ["x": n, "y": n, "right": b, "double": b, "hold": n, "via": s, "speed": s], ["x", "y"]),
         t("type_text", "Insert Unicode text. Background text fields prefer focused AX writes with readback.", ["text": s, "window": s, "via": s], ["text"]),
-        t("key", "Press combos, e.g. cmd+s. Background prefers AX menus then pid events.", ["keys": ["type": "array", "items": s], "via": s, "hold": n], ["keys"]),
+        t("key", "Press combos, e.g. cmd+s. Background prefers AX menus then pid events.", ["keys": ["type": "array", "items": s], "via": s, "hold": n, "speed": s], ["keys"]),
         t("activate", "Bring an app to the front.", ["app": s], ["app"]),
-        t("batch", "Run command strings in sequence; returns each result. Stops on error by default.", ["steps": ["type": "array", "items": s], "continue_on_error": b], ["steps"]),
+        t("batch", "Run command strings in sequence; returns each result. Stops on error by default. Pack sequential actions (open, move, click, type, key, scroll, wait, ax, observe, screenshot, cursor, windows) into one batch call instead of one round trip per step. Each step honours --speed normal|fast|turbo|instant / XYZLCU_SPEED / the menu-bar speed. Read the AX text tree (ax compact / observe) before taking screenshots.", ["steps": ["type": "array", "items": s], "continue_on_error": b], ["steps"]),
+        t("ocr", "On-device Apple Vision OCR for a target window. Returns text blocks with confidence and window/global boxes. Does not send screenshots to an LLM.",
+          ["window_id": integer, "region": s, "lang": s, "query": s, "contains": b, "private": b], readOnly: true),
+        t("dom", "Optional loopback Chrome/Electron CDP or explicit Safari JavaScript bridge. Guide mode allows status/query/text only.",
+          ["subcommand": s, "selector": s, "text": s, "cdp_port": integer, "safari": b, "allow_eval": b, "eval_js": s]),
+        t("mobile", "Unified iOS Simulator (simctl) and Android (adb) control. devices/screenshot are read-only.",
+          ["subcommand": s, "platform": s, "device": s, "x": n, "y": n, "x2": n, "y2": n, "text": s, "url": s, "app": s]),
         t("xyzlcu", "Run CLI arguments. Use screenshot for images; serve/record/replay are unavailable.", ["args": ["type": "array", "items": s]], ["args"]),
     ]
 }
@@ -5910,6 +6486,19 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
             argv += ["--since", token]
         }
         if on("snapshot") { argv.append("--snapshot") }
+    case "act":
+        guard let ref = str("ref") else { return text("act requires compact ref #N.", true) }
+        argv = ["act", "--ref", ref, "--action", str("action") ?? "press"]
+        if let value = str("text") { argv += ["--", value] }
+    case "dry_run":
+        guard let ref = str("ref") else { return text("dry_run requires compact ref #N.", true) }
+        argv = ["dry-run", "--ref", ref, "--action", str("action") ?? "press"]
+        if let label = str("label") { argv += ["--label", label] }
+    case "guide":
+        guard let ref = str("ref") else { return text("guide requires compact ref #N.", true) }
+        argv = ["guide", "--ref", ref]
+        if let label = str("label") { argv += ["--label", label] }
+        if on("circle") { argv.append("--circle") }
     case "batch": return mcpBatch((a["steps"] as? [String]) ?? [], continueOnError: on("continue_on_error"), allowGlobal: on("allowGlobal") || on("allow_global"))
     case "ax":
         argv = ["ax"] + target()
@@ -6011,6 +6600,30 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
         if let w = str("window") { argv += ["--window", w] }
         argv += ["--", str("text") ?? ""]
     case "key": argv = ["key"] + ((a["keys"] as? [String]) ?? []) + target(positional: false)
+    case "ocr":
+        argv = ["ocr"] + target(positional: false)
+        if let w = str("window_id") { argv += ["--window-id", w] }
+        if let r = str("region") { argv += ["--region", r] }
+        if let l = str("lang") { argv += ["--lang", l] }
+        if let q = str("query") { argv += ["--query", q] }
+        if on("contains") { argv.append("--contains") }
+        if on("private") { argv.append("--private") }
+    case "dom":
+        argv = ["dom", str("subcommand") ?? "status"]
+        if let s = str("selector") { argv += ["--selector", s] }
+        if let t = str("text") { argv += ["--text", t] }
+        if let p = str("cdp_port") { argv += ["--cdp-port", p] }
+        if on("safari") { argv.append("--safari") }
+        if on("allow_eval") { argv.append("--allow-eval") }
+        if let e = str("eval_js") { argv += ["--eval-js", e] }
+    case "mobile":
+        argv = ["mobile", str("subcommand") ?? "devices"]
+        if let p = str("platform") { argv += ["--platform", p] }
+        if let d = str("device") { argv += ["--device", d] }
+        for k in ["x", "y", "x2", "y2"] { if let v = str(k) { argv += ["--\(k)", v] } }
+        if let t = str("text") { argv += ["--text", t] }
+        if let u = str("url") { argv += ["--url", u] }
+        if let a = str("app") { argv += ["--bundle", a] }
     case "activate":
         argv = ["activate", str("app") ?? ""]
         if !on("allowGlobal") && !on("allow_global") { argv += target(positional: false) }
@@ -6026,7 +6639,7 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
     if on("allow_foreground") { common.append("--allow-foreground") }
     if on("assert_no_contention") { common.append("--assert-no-contention") }
     if let v = str("expect_front") { common += ["--expect-front", v] }
-    for k in ["hold", "via"] { if let v = str(k) { common += ["--\(k)", v] } }
+    for k in ["hold", "via", "speed"] { if let v = str(k) { common += ["--\(k)", v] } }
     argv.insert(contentsOf: common, at: argv.firstIndex(of: "--") ?? argv.endIndex)
     let r = mcpRunSelf(argv)
     if name == "screenshot", r.code == 0 { return ["content": mcpImageContent(r), "isError": false] }
@@ -6068,7 +6681,8 @@ func mcpServe() -> Never {
         case "tools/list":
             let tools = mcpTools()
             let allowed: Set<String> = ["focus", "focus_status", "check", "screenshot", "observe", "apps", "windows", "cursor",
-                "ax", "find", "click_element", "set_text", "press", "worker_status", "select_popup_item", "file_panel", "table_rows", "web_choice", "range_control", "scroll_to", "wait_text", "xyzlcu"]
+                "ax", "find", "click_element", "set_text", "press", "worker_status", "select_popup_item", "file_panel", "table_rows", "web_choice", "range_control", "scroll_to", "wait_text", "xyzlcu",
+                "act", "dry_run", "guide"]
             send(["jsonrpc": "2.0", "id": id, "result": ["tools": namedAgentSession == nil ? tools : tools.filter { allowed.contains($0["name"] as? String ?? "") }]])
         case "tools/call":
             let name = params["name"] as? String ?? ""
@@ -6131,6 +6745,15 @@ if top.first == "__focus-border" {
     guard top.count == 2 else { exit(1) }
     exit(runFocusBorderHelper(session: top[1]))
 }
+if top.first == "__target-mark" {
+    exit(runTargetMarkHelper(Array(top.dropFirst())))
+}
+if top.first == "__cursor-mark" {
+    exit(runCursorMarkHelper())
+}
+if top.first == "__keyboard-mark" {
+    exit(runKeyboardMarkHelper())
+}
 if top.first == "serve" {
     let rest = Array(top.dropFirst())
     if rest.contains("--stop") { exit(stopDaemon()) }
@@ -6154,10 +6777,18 @@ let daemonEnv = ProcessInfo.processInfo.environment["XYZLCU_DAEMON"]
 // record / replay 运行时间长，总在当前进程里执行，不占用守护进程
 let localIdentityCommands: Set<String> = ["capabilities", "identity-observe", "identity-check", "open-app", "bind-window"]
 if namedAgentSession == nil, daemonEnv != "0", let verb = top.first,
-   !["help", "-h", "--help", "record", "replay", "mcp-config", "selftest", "doctor"].contains(verb),
+   !["help", "-h", "--help", "record", "replay", "mcp-config", "selftest", "doctor", "agent-control", "emergency-stop", "bench"].contains(verb),
    !localIdentityCommands.contains(verb),
    !top.contains(where: { ["--assurance", "--consumer", "--request-fd", "--proof-protocol", "--hmac-key-fd", "--thumbnails", "--show-all"].contains($0) }) {
     if let code = forward(top) { exit(code) }
+    // 常驻守护进程：没有守护进程在运行时，第一条命令顺手在后台把它拉起来，然后把这条命令也交给它执行，
+    // 之后的命令直接走守护进程（省掉每次启动 Swift 主程序的开销）。XYZLCU_AUTOSTART=0 关闭。
+    // 守护进程继承启动它的进程的授权（辅助功能 / 录屏），所以只在当前进程两项都有授权时才拉起。
+    if namedAgentSession == nil, daemonEnv != "0", ProcessInfo.processInfo.environment["XYZLCU_AUTOSTART"] != "0",
+       lockHolder(socketPath()) == nil, connectDaemon(socketPath()) == nil,
+       AXIsProcessTrusted(), CGPreflightScreenCaptureAccess(), serveBackground(quiet: true) == 0 {
+        if let code = forward(top) { exit(code) }
+    }
     if daemonEnv == "1" { errOut("error: 守护进程没有运行（先执行 xyzlcu serve --background）"); exit(5) }
 }
 exit(runMain(top, stdinText: { consumedStdin ?? String(data: FileHandle.standardInput.readDataToEndOfFile(), encoding: .utf8) ?? "" }, err: errOut))

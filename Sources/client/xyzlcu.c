@@ -17,12 +17,13 @@
 #include <time.h>
 #include <unistd.h>
 
-#define VERSION "0.14.3"
+#define VERSION "0.15.3-dev.1"
 #define REQUEST_MAX (16U * 1024U * 1024U)
 #define REPLY_MAX (128U * 1024U * 1024U)
 // 和 main.swift 里的 forwardedEnv 保持一致
 static const char *FORWARDED_ENV[] = {"XYZLCU_EVENTS_HEALTH", "XYZLCU_TAP_THRESHOLD_MS", "XYZLCU_TYPE_VIA", "XYZLCU_KEY_VIA",
-                                      "XYZLCU_PROBE", "XYZLCU_PNG", "XYZLCU_PNG_LEVEL", "XYZLCU_BACKGROUND", "XYZLCU_CLICK_HOLD", "XYZLCU_BATCH_TIMEOUT_MS", "XYZLCU_COMMAND_TIMEOUT_MS", "XYZLCU_READ_ISOLATION_MS", NULL};
+                                      "XYZLCU_PROBE", "XYZLCU_PNG", "XYZLCU_PNG_LEVEL", "XYZLCU_BACKGROUND", "XYZLCU_CLICK_HOLD", "XYZLCU_BATCH_TIMEOUT_MS", "XYZLCU_COMMAND_TIMEOUT_MS", "XYZLCU_READ_ISOLATION_MS", "XYZLCU_CURSOR_HIGHLIGHT", "XYZLCU_KEYBOARD_HIGHLIGHT", "XYZLCU_SPEED",
+                                      "XYZLCU_OVERLAY_IN_CAPTURE", "XYZLCU_TAKEOVER_GUARD", "XYZLCU_TAKEOVER_PX", "XYZLCU_LOOP_BREAKER", "XYZLCU_MODE", NULL};
 
 static char **g_argv;
 
@@ -191,7 +192,7 @@ int main(int argc, char **argv) {
         return 0;
     }
     int verb_index = 1;
-    while (verb_index < argc && (!strcmp(argv[verb_index], "--hold") || !strcmp(argv[verb_index], "--delay"))) verb_index += 2;
+    while (verb_index < argc && (!strcmp(argv[verb_index], "--hold") || !strcmp(argv[verb_index], "--delay") || !strcmp(argv[verb_index], "--speed"))) verb_index += 2;
     const char *verb = verb_index < argc ? argv[verb_index] : "";
     const int isolate = getenv("XYZLCU_READ_ISOLATION_MS") != NULL &&
         (!strcmp(verb, "wait-text") || !strcmp(verb, "find") || !strcmp(verb, "value") || !strcmp(verb, "wait"));
@@ -264,7 +265,10 @@ int main(int argc, char **argv) {
         int hasFile = 0;
         for (int i = 2; i < argc; i++) {
             if (strcmp(argv[i], "--continue-on-error") == 0) continue;
-            if (strcmp(argv[i], "--delay") == 0) { i++; continue; }
+            if (strcmp(argv[i], "--delay") == 0 || strcmp(argv[i], "--speed") == 0) { i++; continue; }
+            // -c/--command 内联步骤：脚本在参数里，不读标准输入
+            if (strcmp(argv[i], "-c") == 0 || strcmp(argv[i], "--command") == 0) { hasFile = 1; i++; continue; }
+            if (strncmp(argv[i], "--command=", 10) == 0) { hasFile = 1; continue; }
             hasFile = 1;
         }
         if (!hasFile) {
