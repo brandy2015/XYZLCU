@@ -227,16 +227,33 @@ private func doctorReadCache(path: String, root: String) -> MCPDoctorCacheFact {
                 return
             }
             if name.isEmpty || name == "." || name == ".." || name.contains("\0") || name.contains("/") { continue }
-            visited += 1
+            // Dependency and VCS clutter never holds a plugin registration; skipping it keeps
+            // ordinary plugin caches under the bounded entry budget.
+            if name == "node_modules" || name == ".git" { continue }
             let child = directory + "/" + name
             let rel = relative.isEmpty ? name : relative + "/" + name
+            var entry = stat()
+            let listed = lstat(child, &entry) == 0
+            let entryIsDirectory = listed && (entry.st_mode & S_IFMT) == S_IFDIR
+            // Inside a plugin version directory (cache/<marketplace>/<plugin>/<version>/),
+            // bundled content such as skills/, assets/, README.md cannot register a server.
+            // Still check the name for an xyzlcu path match, but do not spend scan budget on it.
+            if depth >= 4 && !name.hasPrefix(".") && !(!entryIsDirectory && name.lowercased().hasSuffix(".json")) {
+                consider(rel)
+                continue
+            }
+            visited += 1
             consider(rel)
-            var item = stat()
-            if lstat(child, &item) != 0 { continue }
+            if !listed { continue }
+            let item = entry
             let kind = item.st_mode & S_IFMT
             if kind == S_IFLNK { continue }
             if kind == S_IFDIR {
-                if depth < MCPDoctor.cacheDepthLimit { walk(child, rel, depth + 1) }
+                // Plugin manifests live at cache/<marketplace>/<plugin>/<version>/.codex-plugin/.
+                // Below the version directory only descend into dot-metadata directories, so
+                // bundled skills/assets/scripts do not consume the scan budget. The directory
+                // name itself was already checked above for an xyzlcu path match.
+                if depth < MCPDoctor.cacheDepthLimit && (depth < 4 || name.hasPrefix(".")) { walk(child, rel, depth + 1) }
                 continue
             }
             guard kind == S_IFREG, name.lowercased().hasSuffix(".json") else { continue }

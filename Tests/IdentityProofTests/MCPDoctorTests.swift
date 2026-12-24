@@ -209,6 +209,30 @@ final class MCPDoctorTests: XCTestCase {
                                 versionError: nil, signatureDisplay: "Signature=adhoc\n", verifyExit: 0)
     }
 
+    func testCappedPluginScanDoesNotDowngradeRegisteredCodexConfig() throws {
+        let codex = MCPDoctorReadable(id: "codex-config", path: "/tmp/config.toml", present: true,
+                                      body: Data("[mcp_servers.xyzlcu]\ncommand = '/Users/me/.local/bin/xyzlcu'\nargs = ['mcp']\n".utf8))
+        let capped = MCPDoctorCacheFact(path: "/tmp/plugins", present: true, note: "Scan stopped after 200 entries.")
+        let layer = MCPDoctor.assessRegistration(codex: codex, marketplace: absent("agents-marketplace"), cache: capped)
+        XCTAssertTrue(layer.registered)
+        XCTAssertEqual(layer.enabledState, "true")
+        XCTAssertEqual(layer.status, "pass")
+        XCTAssertEqual(layer.sources.first { $0.id == "codex-plugins" }?.error, "Scan stopped after 200 entries.")
+        let exchange = MCPDoctor.assessExchange(stdout: try readyExchange(active: true), timedOut: false, childExit: 0, transportError: nil)
+        let report = MCPDoctor.assemble(binary: readyBinary(), mcp: exchange.mcp, tool: exchange.tool, registration: layer)
+        XCTAssertFalse((report.object["warnings"] as? [String] ?? []).contains("registration"))
+
+        // Not registered anywhere: the capped scan still leaves the warning in place.
+        let unregistered = MCPDoctor.assessRegistration(codex: absent("codex-config"), marketplace: absent("agents-marketplace"), cache: capped)
+        XCTAssertFalse(unregistered.registered)
+        XCTAssertEqual(unregistered.status, "warn")
+
+        // A real read error on a decisive config still downgrades a pass.
+        let brokenMarket = MCPDoctorReadable(id: "agents-marketplace", path: "/tmp/market.json", present: true, error: "could not read the file")
+        let degraded = MCPDoctor.assessRegistration(codex: codex, marketplace: brokenMarket, cache: capped)
+        XCTAssertEqual(degraded.status, "warn")
+    }
+
     private func absentRegistration() -> MCPDoctorRegistrationLayer {
         MCPDoctor.assessRegistration(codex: absent("codex-config"), marketplace: absent("agents-marketplace"),
                                       cache: MCPDoctorCacheFact(path: "/tmp/plugins", present: false))

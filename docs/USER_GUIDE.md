@@ -1,6 +1,6 @@
 # XYZLCU user guide
 
-[简体中文](USER_GUIDE.zh-CN.md) · [Install, verify and try XYZLCU](../README.md) · [Stable notes](RELEASE_NOTES_0.14.1.md) · [RC9 notes](RELEASE_NOTES_0.14.2_RC9.md)
+[简体中文](USER_GUIDE.zh-CN.md) · [Install, verify and try XYZLCU](../README.md) · [Changelog](../CHANGELOG.md) · [Agent Control Center](../Integrations/AgentControlCenter/README.md)
 
 Use **focus mode** to let an assistant edit one document while you use the mouse in another app. To save just a picture of a window, you can use an ordinary window lock with Screen Recording permission. Both workflows start by identifying the window and end by releasing it.
 
@@ -8,7 +8,7 @@ Use **focus mode** to let an assistant edit one document while you use the mouse
 
 For a first session with Codex, Claude or Cursor, follow the setup steps for your app and copy the chat prompts to try them on a blank document. [Agent quickstart](AGENT_QUICKSTART.md)
 
-Install from the chosen [stable or RC9 channel](../README.md#install-or-upgrade). Run `xyzlcu --client-version`, `xyzlcu --version`, and `xyzlcu doctor --mcp`. The versions must agree with your selected release (stable 0.14.1 or opt-in 0.14.2-rc.9). RC9 supports verified native control in its tested scope, not arbitrary Safari text editing; Lab 0.1.10 is not bundled.
+Install release `v1.0.1` via [Quick Start](../README.md#quick-start). Run `xyzlcu --client-version`, `xyzlcu --version`, and `xyzlcu doctor --mcp`. Both binaries should report `1.0.1` and `doctor --mcp` should report `registration.status: "pass"` once connected. RC9 supports verified native control in its tested scope, not arbitrary Safari text editing; Lab 0.1.10 is not bundled.
 
 **With the Codex CLI installed**, register the local server and inspect its configuration. These commands use the installer's default location. If you installed elsewhere, use the absolute path to your installed `xyzlcu-core`.
 

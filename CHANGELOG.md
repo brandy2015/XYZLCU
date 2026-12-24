@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.1 — redesigned Readiness UI, 12-language i18n, and MCP doctor fix (2026-12-24)
+
+- Redesign `XYZLCU Agent.app` first-launch Readiness UI with native macOS cards, one-click Accessibility & Screen Recording guidance + Finder reveal + 1.5 s automatic permission polling + Screen Recording relaunch button, inline emergency-stop resume, and one-click Codex MCP registration with config backup & JSON copy.
+- Add full 12-language localization (`en`, `zh-Hans`, `zh-Hant`, `ja`, `ko`, `de`, `fr`, `es`, `pt-BR`, `it`, `ru`, `ar` with complete RTL mirroring) via `L10n.swift` and 12 `.lproj` bundles (146 strings each), plus an instant menu-bar Language switcher and RTL/long-string UI polish.
+- Fix `xyzlcu doctor --mcp` registration check and plugin-cache scanning: skip `node_modules` and `.git` directories, and ensure a registered primary client config is never downgraded to `warn` by plugin-cache scan caps.
+- Overhaul `README.md` UI with `v1.0.1` Readiness screenshots, 12-language README switcher (`README.md`, `README.zh-CN.md`, and `docs/i18n/README.<lang>.md`), and refreshed documentation.
+
 ## 1.0.0 — first stable release (2026-12-24)
 
 - Promote the 0.15.1 / 0.15.2 / 0.15.3 development line (PR #3, #4, #5) to 1.0.0: highlighted cursor and mini-mouse click overlays, Wi-Fi scroll waves, near-input mini keyboard and per-app cursor/keyboard clones; speed profiles `safe` / `normal` / `fast` / `instant`, resident daemon and `batch`; background `type` / `key` / `click` / `scroll`; capture-invisible overlays, takeover abort, double-Esc halt, loop breaker, latency telemetry, `screenshot --private`, Guide read-only mode, session-scope allowlist and clipboard guard; on-device Apple Vision OCR; optional DOM bridge; redesigned `XYZLCU Agent.app`; unified `mobile` control.

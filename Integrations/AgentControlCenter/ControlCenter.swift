@@ -11,11 +11,11 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
     private let statusHeader = StatusHeaderView()
     private let speedControl = SpeedControlView()
     private let upgradeStatus = UpgradeStatusView()
-    private let guideModeItem = NSMenuItem(title: "Guide 只读模式", action: #selector(toggleGuideMode), keyEquivalent: "")
-    private let clipboardItem = NSMenuItem(title: "允许剪贴板读写", action: #selector(toggleClipboardScope), keyEquivalent: "")
-    private let loopResetItem = NSMenuItem(title: "重置接管 / 循环熔断", action: #selector(resetTakeoverAndLoop), keyEquivalent: "")
-    private let daemonKeepaliveItem = NSMenuItem(title: "自动保活", action: #selector(toggleDaemonKeepalive), keyEquivalent: "")
-    private let restartDaemonItem = NSMenuItem(title: "重启守护进程", action: #selector(restartDaemon), keyEquivalent: "r")
+    private var guideModeItem = NSMenuItem()
+    private var clipboardItem = NSMenuItem()
+    private var loopResetItem = NSMenuItem()
+    private var daemonKeepaliveItem = NSMenuItem()
+    private var restartDaemonItem = NSMenuItem()
     private static let daemonKeepaliveKey = "xyzlcu.agent.daemonKeepalive"
     /// Keepalive is on unless the user turned it off in this menu.
     private var daemonKeepalive: Bool {
@@ -77,71 +77,105 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
         return item
     }
 
-    func applicationDidFinishLaunching(_ notification: Notification) {
-        NSApp.setActivationPolicy(.accessory)
-        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        item.button?.title = "XYZLCU"
-        item.button?.setAccessibilityLabel("XYZLCU Agent 操作中心 / Agent Control Center")
+    private func makeLanguageSubmenuItem() -> NSMenuItem {
+        let parent = NSMenuItem(title: L10n.t("menu.language"), action: nil, keyEquivalent: "")
+        parent.image = symbol("globe", description: L10n.t("menu.language"))
+        Self.showImage(parent)
+        let sub = NSMenu(title: L10n.t("menu.language"))
+        sub.autoenablesItems = false
+        sub.userInterfaceLayoutDirection = L10n.layoutDirection
+
+        let currentSelection = L10n.selection
+        let systemItem = NSMenuItem(title: L10n.t("menu.language.system"), action: #selector(selectLanguage(_:)), keyEquivalent: "")
+        systemItem.target = self
+        systemItem.representedObject = L10n.systemSelection
+        systemItem.state = currentSelection == L10n.systemSelection ? .on : .off
+        sub.addItem(systemItem)
+        sub.addItem(.separator())
+
+        for lang in AppLanguage.allCases {
+            let langItem = NSMenuItem(title: lang.endonym, action: #selector(selectLanguage(_:)), keyEquivalent: "")
+            langItem.target = self
+            langItem.representedObject = lang.rawValue
+            langItem.state = currentSelection == lang.rawValue ? .on : .off
+            sub.addItem(langItem)
+        }
+        parent.submenu = sub
+        return parent
+    }
+
+    private func rebuildMenu() {
         let menu = NSMenu()
         menu.autoenablesItems = false
         menu.delegate = self
+        menu.userInterfaceLayoutDirection = L10n.layoutDirection
 
         let headerItem = NSMenuItem()
         headerItem.view = statusHeader
         headerItem.isEnabled = false
         menu.addItem(headerItem)
 
-        menu.addItem(sectionHeader("速度档位"))
+        menu.addItem(sectionHeader(L10n.t("menu.section.speed")))
         let speedItem = NSMenuItem()
         speedItem.view = speedControl
         menu.addItem(speedItem)
         speedControl.segments.target = self
         speedControl.segments.action = #selector(selectSpeedSegment(_:))
 
-        menu.addItem(sectionHeader("守护进程"))
-        daemonKeepaliveItem.target = self
-        daemonKeepaliveItem.image = symbol("bolt.shield", description: "自动保活")
-        Self.showImage(daemonKeepaliveItem)
+        menu.addItem(sectionHeader(L10n.t("menu.section.daemon")))
+        daemonKeepaliveItem = self.item(L10n.t("menu.daemon.keepalive"), action: #selector(toggleDaemonKeepalive), symbol: "bolt.shield")
         menu.addItem(daemonKeepaliveItem)
-        restartDaemonItem.target = self
-        restartDaemonItem.image = symbol("arrow.clockwise", description: "重启守护进程")
-        Self.showImage(restartDaemonItem)
+        restartDaemonItem = self.item(L10n.t("menu.daemon.restart"), action: #selector(restartDaemon), symbol: "arrow.clockwise", key: "r")
         menu.addItem(restartDaemonItem)
 
-        menu.addItem(sectionHeader("安全与范围"))
+        menu.addItem(sectionHeader(L10n.t("menu.section.safety")))
         let upgradeItem = NSMenuItem()
         upgradeItem.view = upgradeStatus
         upgradeItem.isEnabled = false
         menu.addItem(upgradeItem)
-        guideModeItem.target = self
-        guideModeItem.image = symbol("eye", description: "Guide 只读模式")
-        Self.showImage(guideModeItem)
+        guideModeItem = self.item(L10n.t("menu.safety.guide_mode"), action: #selector(toggleGuideMode), symbol: "eye")
         menu.addItem(guideModeItem)
+        clipboardItem = NSMenuItem(title: L10n.t("menu.safety.clipboard"), action: #selector(toggleClipboardScope), keyEquivalent: "")
         clipboardItem.target = self
-        clipboardItem.image = symbol("doc.on.clipboard", description: "剪贴板守卫")
+        clipboardItem.image = symbol("doc.on.clipboard", description: L10n.t("menu.safety.clipboard_guard"))
         Self.showImage(clipboardItem)
         menu.addItem(clipboardItem)
-        loopResetItem.target = self
-        loopResetItem.image = symbol("arrow.counterclockwise", description: "重置接管")
-        Self.showImage(loopResetItem)
+        loopResetItem = self.item(L10n.t("menu.safety.reset_loop"), action: #selector(resetTakeoverAndLoop), symbol: "arrow.counterclockwise")
         menu.addItem(loopResetItem)
 
-        menu.addItem(sectionHeader("控制"))
-        menu.addItem(self.item("允许下一次", action: #selector(allow), symbol: "checkmark.circle"))
-        menu.addItem(self.item("拒绝后续", action: #selector(deny), symbol: "xmark.circle"))
-        menu.addItem(self.item("人工接管", action: #selector(takeover), symbol: "hand.raised"))
-        menu.addItem(self.item("紧急停止", action: #selector(emergencyStop), symbol: "exclamationmark.octagon", tint: .systemRed))
-        menu.addItem(self.item("恢复派发", action: #selector(resume), symbol: "play.circle"))
+        menu.addItem(sectionHeader(L10n.t("menu.section.control")))
+        menu.addItem(self.item(L10n.t("menu.control.allow_once"), action: #selector(allow), symbol: "checkmark.circle"))
+        menu.addItem(self.item(L10n.t("menu.control.deny"), action: #selector(deny), symbol: "xmark.circle"))
+        menu.addItem(self.item(L10n.t("menu.control.takeover"), action: #selector(takeover), symbol: "hand.raised"))
+        menu.addItem(self.item(L10n.t("menu.control.emergency_stop"), action: #selector(emergencyStop), symbol: "exclamationmark.octagon", tint: .systemRed))
+        menu.addItem(self.item(L10n.t("menu.control.resume"), action: #selector(resume), symbol: "play.circle"))
 
         menu.addItem(.separator())
-        menu.addItem(self.item("就绪检查…", action: #selector(showOnboarding), symbol: "stethoscope"))
-        menu.addItem(self.item("重启应用", action: #selector(restartApp), symbol: "arrow.triangle.2.circlepath"))
-        menu.addItem(self.item("退出 XYZLCU", action: #selector(quit), symbol: "power", key: "q"))
-        item.menu = menu
+        menu.addItem(self.item(L10n.t("menu.readiness"), action: #selector(showOnboarding), symbol: "stethoscope"))
+        menu.addItem(makeLanguageSubmenuItem())
+        menu.addItem(self.item(L10n.t("menu.restart_app"), action: #selector(restartApp), symbol: "arrow.triangle.2.circlepath"))
+        menu.addItem(self.item(L10n.t("menu.quit"), action: #selector(quit), symbol: "power", key: "q"))
+
+        statusItem?.button?.setAccessibilityLabel(L10n.t("app.status_accessibility"))
+        statusItem?.menu = menu
+        refresh()
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.setActivationPolicy(.accessory)
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        item.button?.title = "XYZLCU"
         statusItem = item
+        rebuildMenu()
+
+        NotificationCenter.default.addObserver(forName: L10n.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.rebuildMenu()
+            }
+        }
+
         monitor.onEmergencyStop = { [weak self] in self?.emergencyStop() }
         monitor.start(accessibilityGranted: AXIsProcessTrusted())
-        refresh()
         checkDaemon(startIfMissing: daemonKeepalive)
         timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             Task { @MainActor in
@@ -161,6 +195,11 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
     func menuWillOpen(_ menu: NSMenu) {
         refresh()
         checkDaemon(startIfMissing: false)
+    }
+
+    @objc private func selectLanguage(_ sender: NSMenuItem) {
+        guard let code = sender.representedObject as? String else { return }
+        L10n.selection = code
     }
 
     // MARK: - Daemon
@@ -196,18 +235,11 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
         return object["running"] as? Bool ?? false
     }
 
-    /// Ask the installed core whether the daemon is up (`serve --status`); start it in the
-    /// background (`serve --background`, idempotent) when it is missing and `startIfMissing`.
-    /// Runs off the main thread so the menu never blocks. A stale older daemon is left alone
-    /// here: the next xyzlcu command replaces it through the existing stale-restart path.
     private func checkDaemon(startIfMissing: Bool) {
         guard !daemonBusy, !daemonRestarting, let core = locateCore() else { return }
         daemonBusy = true
         DispatchQueue.global(qos: .utility).async {
             var running = Self.daemonStatus(core)
-            // The daemon inherits the permissions of whoever starts it. Only start it from the
-            // Agent when the Agent itself holds Accessibility and Screen Recording; otherwise
-            // leave it to the first xyzlcu command, which starts it with the caller's grants.
             let agentGranted = AXIsProcessTrusted() && CGPreflightScreenCaptureAccess()
             if !running && startIfMissing && agentGranted {
                 _ = Self.runCore(core, ["serve", "--background"])
@@ -226,9 +258,6 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
         }
     }
 
-    /// Manual restart: stop the resident daemon (`serve --stop`, which also waits for its
-    /// socket lock to be released) and start a fresh one from the installed core with
-    /// `serve --background`. Runs off the main thread; the header shows 重启中… meanwhile.
     @objc private func restartDaemon() {
         guard !daemonRestarting, let core = locateCoreForRestart() else { return }
         daemonRestarting = true
@@ -236,12 +265,8 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
         DispatchQueue.global(qos: .utility).async {
             if Self.daemonStatus(core) {
                 _ = Self.runCore(core, ["serve", "--stop"])
-                // Give a wedged daemon a moment to release the socket before starting anew.
                 for _ in 0..<30 where Self.daemonStatus(core) { Thread.sleep(forTimeInterval: 0.1) }
             }
-            // Same rule as keepalive: the daemon inherits the permissions of whoever starts it.
-            // Only start it from the Agent when the Agent holds Accessibility and Screen Recording;
-            // otherwise the next xyzlcu command starts it with the caller's grants.
             let grantedBefore = AXIsProcessTrusted() && CGPreflightScreenCaptureAccess()
             if grantedBefore { _ = Self.runCore(core, ["serve", "--background"]) }
             var running = Self.daemonStatus(core)
@@ -329,9 +354,9 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
 
     private func latencyLine() -> String {
         guard let text = try? String(contentsOfFile: xyzlcuDir() + "/latency.jsonl", encoding: .utf8) else {
-            return AgentUpgradePresentation.latencySummary(p50: nil, p95: nil, samples: 0)
+            return L10n.t("upgrade.latency.none")
         }
-        return AgentUpgradePresentation.compactLatency(from: Array(LatencyTelemetry.parseJSONL(text).suffix(40)))
+        return LocalizedMenuPresentation.latencySummary(from: Array(LatencyTelemetry.parseJSONL(text).suffix(40)))
     }
 
     @objc private func selectSpeedSegment(_ sender: NSSegmentedControl) {
@@ -349,7 +374,6 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
             do {
                 try task.run()
                 task.waitUntilExit()
-                // An older installed core does not know "agent-control speed".
                 delivered = task.terminationReason == .exit && task.terminationStatus == 0
             } catch {
                 delivered = false
@@ -359,8 +383,6 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
         refresh()
     }
 
-    /// Direct write used when no core with `agent-control speed` is available.
-    /// Mirrors writeLocal: same file, same advisory lock, same atomic private write.
     private func writeLocalSpeed(_ profile: SpeedProfile) {
         let path = controlPath()
         let directory = (path as NSString).deletingLastPathComponent
@@ -376,7 +398,6 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
                 close(lockFD)
             }
         }
-        // Never rewrite an existing control file that cannot be read: that could clear a stop.
         if FileManager.default.fileExists(atPath: path), readRecordIfValid() == nil { return }
         let next = AgentControlCenterState.setSpeed(profile, in: readRecord(), now: Int(Date().timeIntervalSince1970))
         guard let data = try? JSONSerialization.data(withJSONObject: next.object, options: [.sortedKeys]) else { return }
@@ -403,8 +424,6 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
 
     @objc private func quit() { NSApp.terminate(nil) }
 
-    /// Relaunch this app: a detached shell (own session) waits ~0.4 s, opens the bundle
-    /// again with `open -n`, and this instance quits.
     @objc private func restartApp() {
         let bundlePath = Bundle.main.bundlePath
         var attr: posix_spawnattr_t? = nil
@@ -431,7 +450,6 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
             do {
                 try task.run()
                 task.waitUntilExit()
-                // An older installed core exits non-zero ("未知命令: agent-control").
                 delivered = task.terminationReason == .exit && task.terminationStatus == 0
             } catch {
                 delivered = false
@@ -449,8 +467,6 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
         try? FileManager.default.createDirectory(atPath: directory,
                                                  withIntermediateDirectories: true,
                                                  attributes: [.posixPermissions: 0o700])
-        // Serialize the read-modify-write with xyzlcu-core status updates via an
-        // advisory lock on ~/.xyzlcu/agent-control.lock.
         let lockFD = open(directory + "/agent-control.lock", O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
         var locked = false
         if lockFD >= 0 {
@@ -476,21 +492,21 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
         speedControl.update(speed: record.speed ?? .normal)
         let guideOn = loadGuideModeEnabled()
         let scope = loadScope()
-        let takeover = AgentUpgradePresentation.takeoverSummary(takeoverPending: takeoverPending(),
-                                                                loopHistory: loopHistoryCount(),
-                                                                agentMode: record.mode)
+        let takeover = LocalizedMenuPresentation.takeoverSummary(takeoverPending: takeoverPending(),
+                                                                 loopHistory: loopHistoryCount(),
+                                                                 agentMode: record.mode)
         upgradeStatus.update(
-            guideText: "模式 · " + AgentUpgradePresentation.guideBadge(enabled: guideOn).text,
-            scopeText: AgentUpgradePresentation.scopeSummary(allowedCount: scope.allowedBundleIds.count,
-                                                             clipboardRead: scope.clipboardRead,
-                                                             clipboardWrite: scope.clipboardWrite),
+            guideText: LocalizedMenuPresentation.guideLine(enabled: guideOn),
+            scopeText: LocalizedMenuPresentation.scopeSummary(allowedCount: scope.allowedBundleIds.count,
+                                                              clipboardRead: scope.clipboardRead,
+                                                              clipboardWrite: scope.clipboardWrite),
             takeoverText: takeover.text,
             latencyText: latencyLine())
         guideModeItem.state = guideOn ? .on : .off
         clipboardItem.state = (scope.clipboardRead && scope.clipboardWrite) ? .on : .off
         daemonKeepaliveItem.state = daemonKeepalive ? .on : .off
         restartDaemonItem.isEnabled = !daemonRestarting
-        restartDaemonItem.title = daemonRestarting ? "重启中…" : "重启守护进程"
+        restartDaemonItem.title = daemonRestarting ? L10n.t("menu.daemon.restarting") : L10n.t("menu.daemon.restart")
         statusItem?.button?.title = record.mode == .stopped ? "XYZLCU ■" : "XYZLCU"
         monitor.start(accessibilityGranted: AXIsProcessTrusted())
     }
@@ -508,9 +524,6 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
     }
 
     private func locateCore() -> String? {
-        // Prefer an explicit override, then the adjacent repo build, and only
-        // then the installed core (which may be an older release without
-        // the agent-control command).
         let candidates = [
             ProcessInfo.processInfo.environment["XYZLCU_CORE"],
             Bundle.main.bundlePath + "/../../../build/xyzlcu-core",
@@ -519,8 +532,6 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
         return candidates.first { FileManager.default.isExecutableFile(atPath: $0) }
     }
 
-    /// Manual restart prefers the installed core so an upgrade is picked up, then falls
-    /// back to the same resolution the rest of the menu uses.
     private func locateCoreForRestart() -> String? {
         if let override = ProcessInfo.processInfo.environment["XYZLCU_CORE"],
            FileManager.default.isExecutableFile(atPath: override) { return override }

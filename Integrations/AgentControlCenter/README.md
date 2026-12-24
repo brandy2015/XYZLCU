@@ -1,32 +1,43 @@
-# XYZLCU Agent Control Center (0.15.1-dev.1, menu updated in 0.15.3-dev.1)
+# XYZLCU Agent Control Center (`v1.0.1`)
 
-Separately signed development menu-bar app. Not the published 0.15.0 CLI preview, not the identity probe, and not a production Agent. Bundle ID `com.xyztech.xyzlcu.agent.control` is a development identity; A01 production ID remains open.
+Menu-bar control center and Readiness Check app for **XYZLCU** (`com.xyztech.xyzlcu.agent.control`, macOS 13+ Universal `arm64` + `x86_64`).
 
-The app shows the current session, target window, last action and result from the private `~/.xyzlcu/agent-control.json` record. Menu commands: Allow next, Deny, Take over, Emergency stop, Resume. Double-Esc also requests emergency stop. Already dispatched actions are not undone.
+## Features
 
-0.15.3-dev.1 adds a compact safety section: Guide read-only toggle (`guide-mode` / `XYZLCU_MODE=guide`), session-scope clipboard guard, takeover / loop-breaker status with one-click reset, and live latency p50/p95 from `~/.xyzlcu/latency.jsonl`. Header status pills keep the redesigned non-truncating layout.
+- **Menu-Bar Control Center**: live session, target window, last action/result from `~/.xyzlcu/agent-control.json`; one-click **Allow next**, **Deny**, **Take over**, **Emergency stop**, **Resume**, speed profile switch (`safe` / `normal` / `fast` / `instant`), **Guide** read-only toggle, session-scope & clipboard guards, takeover / loop-breaker reset, manual daemon restart, and live p50/p95 latency from `~/.xyzlcu/latency.jsonl`. Double-Esc also triggers emergency stop.
+- **Redesigned First-Launch Readiness UI**: native macOS card layout checking System Permissions (Accessibility & Screen Recording), Runtime (signing identity & `xyzlcu-core` version), and MCP & Connections (stdio handshake across 3 protocol versions, read-only `focus_status`, and client registration):
+  - One-click Accessibility & Screen Recording guidance with System Settings deep links and Finder reveal.
+  - Automatic 1.5 s permission polling while waiting for grants, plus a one-click relaunch button after granting Screen Recording.
+  - Inline **Resume** action when `focus_status` is in emergency-stop state.
+  - One-click **Codex MCP registration** (with automatic config backup) and one-click JSON config copy.
+- **12-Language Native Localization + RTL**: `en`, `zh-Hans`, `zh-Hant`, `ja`, `ko`, `de`, `fr`, `es`, `pt-BR`, `it`, `ru`, and `ar` (full right-to-left layout mirroring). Switch languages live from the menu bar (**Follow System** + all 12 native language names) with instant UI refresh and zero restart.
 
-First launch opens a bilingual readiness window backed by passive permission checks and `xyzlcu doctor --mcp` when a core binary is found. Permission buttons request Accessibility or Screen Recording only after an explicit click. Input Monitoring is not requested.
+## Build & Install to `/Applications/XYZLCU Agent.app` (Stable Local Signing)
 
-## Stable local signing
+`XYZLCU_AGENT_STABLE=1` uses `scripts/local-identity.sh` to create a self-signed certificate in a dedicated keychain so macOS TCC grants (Accessibility & Screen Recording) persist across rebuilds:
 
 ```sh
-XYZLCU_AGENT_STABLE=1 ./build.sh /absolute/new/agent-output
-open "/absolute/new/agent-output/XYZLCU Agent.app"
+AGENT_STAGE="$(mktemp -d /tmp/xyzlcu-agent-XXXXXX)" && rm -rf "$AGENT_STAGE"
+XYZLCU_AGENT_STABLE=1 ./build.sh "$AGENT_STAGE"
+codesign --verify --deep --strict "$AGENT_STAGE/XYZLCU Agent.app"
+rm -rf "/Applications/XYZLCU Agent.app"
+ditto "$AGENT_STAGE/XYZLCU Agent.app" "/Applications/XYZLCU Agent.app"
+rm -rf "$AGENT_STAGE"
+open "/Applications/XYZLCU Agent.app"
 ```
 
-Or pass an existing identity:
+Or pass an existing codesign identity:
 
 ```sh
 XYZLCU_AGENT_SIGN_IDENTITY='<existing identity>' ./build.sh /absolute/new/agent-output
 ```
 
-`scripts/local-identity.sh` creates a self-signed identity in its own keychain so TCC grants can survive rebuilds. It is not a Developer ID. Switching from ad-hoc signing needs one last grant.
+## Self-Test (Headless)
 
-## Self-test (no GUI)
+Verifies control admission, double-Esc halt, Guide refusal, readiness rows, and 100% key/format parity across all 12 `.lproj` bundles:
 
 ```sh
-"/absolute/new/agent-output/XYZLCU Agent.app/Contents/MacOS/XYZLCUAgent" --selftest
+"/Applications/XYZLCU Agent.app/Contents/MacOS/XYZLCUAgent" --selftest
 ```
 
-This development app does not open an unauthenticated control port, does not install a login item, and does not replace the production CLI pair.
+This app does not open an unauthenticated network port, does not install a login item automatically, and never triggers system permission prompts without an explicit user click.

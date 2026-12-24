@@ -1,6 +1,6 @@
 # 用 Codex、Claude 或 Cursor 操作一个窗口
 
-[English](AGENT_QUICKSTART.md) · [安装 XYZLCU](../README.zh-CN.md#安装与升级) · [完整用户手册](USER_GUIDE.zh-CN.md)
+[English](AGENT_QUICKSTART.md) · [安装 XYZLCU](../README.zh-CN.md#快速开始) · [完整用户手册](USER_GUIDE.zh-CN.md)
 
 ## 先在聊天框里试一句
 
@@ -26,7 +26,7 @@
 "$HOME/.local/bin/xyzlcu" mcp-config
 ```
 
-如果提示找不到这个文件，先完成[安装与版本检查](../README.zh-CN.md#安装与升级)。自定义安装位置的用户可在能运行 XYZLCU 的终端执行 `xyzlcu mcp-config`。下面只选你正在使用的客户端。
+如果提示找不到这个文件，先完成[安装与版本检查](../README.zh-CN.md#快速开始)。自定义安装位置的用户可在能运行 XYZLCU 的终端执行 `xyzlcu mcp-config`。下面只选你正在使用的客户端。
 
 | 你的客户端 | 一次性设置 |
 | --- | --- |

@@ -1,6 +1,6 @@
 # Use Codex, Claude or Cursor with one Mac window
 
-[简体中文](AGENT_QUICKSTART.zh-CN.md) · [Install XYZLCU](../README.md#install-or-upgrade) · [Full user guide](USER_GUIDE.md)
+[简体中文](AGENT_QUICKSTART.zh-CN.md) · [Install XYZLCU](../README.md#quick-start) · [Full user guide](USER_GUIDE.md)
 
 ## Try one message in chat
 
@@ -26,7 +26,7 @@ Install XYZLCU on **the Mac whose windows you want to control** and use a locall
 "$HOME/.local/bin/xyzlcu" mcp-config
 ```
 
-If the file is missing, follow the [installation and version check](../README.md#install-or-upgrade). For a custom installation, run `xyzlcu mcp-config` in the terminal where XYZLCU works. Choose the row for your client.
+If the file is missing, follow the [installation and version check](../README.md#quick-start). For a custom installation, run `xyzlcu mcp-config` in the terminal where XYZLCU works. Choose the row for your client.
 
 | Your client | One-time setup |
 | --- | --- |
