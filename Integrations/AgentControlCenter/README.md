@@ -1,4 +1,4 @@
-# XYZLCU Agent Control Center (`v1.1.0`)
+# XYZLCU Control Center (`v1.1.0`)
 
 Menu-bar control center and Readiness Check app for **XYZLCU** (`com.xyztech.xyzlcu.agent.control`, macOS 13+ Universal `arm64` + `x86_64`).
 
@@ -12,18 +12,19 @@ Menu-bar control center and Readiness Check app for **XYZLCU** (`com.xyztech.xyz
   - One-click **Codex MCP registration** (with automatic config backup) and one-click JSON config copy.
 - **12-Language Native Localization + RTL**: `en`, `zh-Hans`, `zh-Hant`, `ja`, `ko`, `de`, `fr`, `es`, `pt-BR`, `it`, `ru`, and `ar` (full right-to-left layout mirroring). Switch languages live from the menu bar (**Follow System** + all 12 native language names) with instant UI refresh and zero restart.
 
-## Build & Install to `/Applications/XYZLCU Agent.app` (Stable Local Signing)
+## Build & Install to `/Applications/XYZLCU.app` (Stable Local Signing)
 
 `XYZLCU_AGENT_STABLE=1` uses `scripts/local-identity.sh` to create a self-signed certificate in a dedicated keychain so macOS TCC grants (Accessibility & Screen Recording) persist across rebuilds:
 
 ```sh
 AGENT_STAGE="$(mktemp -d /tmp/xyzlcu-agent-XXXXXX)" && rm -rf "$AGENT_STAGE"
 XYZLCU_AGENT_STABLE=1 ./build.sh "$AGENT_STAGE"
-codesign --verify --deep --strict "$AGENT_STAGE/XYZLCU Agent.app"
-rm -rf "/Applications/XYZLCU Agent.app"
-ditto "$AGENT_STAGE/XYZLCU Agent.app" "/Applications/XYZLCU Agent.app"
+codesign --verify --deep --strict "$AGENT_STAGE/XYZLCU.app"
+rm -rf "/Applications/XYZLCU.app"
+ditto "$AGENT_STAGE/XYZLCU.app" "/Applications/XYZLCU.app"
+rm -rf "/Applications/XYZLCU Agent.app"  # remove the legacy bundle name, if present
 rm -rf "$AGENT_STAGE"
-open "/Applications/XYZLCU Agent.app"
+open "/Applications/XYZLCU.app"
 ```
 
 Or pass an existing codesign identity:
@@ -37,7 +38,7 @@ XYZLCU_AGENT_SIGN_IDENTITY='<existing identity>' ./build.sh /absolute/new/agent-
 Verifies control admission, double-Esc halt, Guide refusal, readiness rows, and 100% key/format parity across all 12 `.lproj` bundles:
 
 ```sh
-"/Applications/XYZLCU Agent.app/Contents/MacOS/XYZLCUAgent" --selftest
+"/Applications/XYZLCU.app/Contents/MacOS/XYZLCUAgent" --selftest
 ```
 
 This app does not open an unauthenticated network port, does not install a login item automatically, and never triggers system permission prompts without an explicit user click.

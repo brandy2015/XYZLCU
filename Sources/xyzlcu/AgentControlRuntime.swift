@@ -173,7 +173,7 @@ func agentAdmissionMessage(_ code: String) -> String {
     }
 }
 
-/// The speed profile selected in the XYZLCU Agent control center, read fresh for
+/// The speed profile selected in the XYZLCU control center, read fresh for
 /// every command from the account-wide ~/.xyzlcu/agent-control.json so a change in
 /// the menu bar applies to the very next command, including inside the daemon.
 /// A missing, corrupt, or field-less record yields nil (callers fall back to normal).

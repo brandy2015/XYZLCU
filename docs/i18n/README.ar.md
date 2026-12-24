@@ -23,22 +23,22 @@
 
 يتيح **XYZLCU** للطرفية أو لأي عميل يدعم بروتوكول Model Context Protocol (MCP) — مثل **Codex** أو **Claude** أو **Cursor** — قراءة نافذة macOS محددة والتحكم بها في الخلفية بينما تواصل استخدام الفأرة ولوحة المفاتيح بحرية في تطبيق آخر. يتطلب **macOS 13+** (معمارية موحدة `arm64` + `x86_64`).
 
-## معاينة الواجهة — `XYZLCU Agent.app` (v1.1.0)
+## معاينة الواجهة — `XYZLCU.app` (v1.1.0)
 
-يضم مركز التحكم المعاد تصميمه **XYZLCU Agent** في شريط القوائم نافذة **فحص الجاهزية** الأصلية بنظام البطاقات، وفحصاً غير متطفل للأذونات واتصال MCP، وتسجيل Codex MCP بنقرة واحدة، وقياس زمن الاستجابة المباشر، ودعماً كاملاً لـ **12 لغة أصلية** (بما في ذلك التخطيط العربي الكامل من اليمين إلى اليسار RTL) مع التبديل الفوري من شريط القوائم.
+يضم مركز التحكم المعاد تصميمه **XYZLCU** في شريط القوائم نافذة **فحص الجاهزية** الأصلية بنظام البطاقات، وفحصاً غير متطفل للأذونات واتصال MCP، وتسجيل Codex MCP بنقرة واحدة، وقياس زمن الاستجابة المباشر، ودعماً كاملاً لـ **12 لغة أصلية** (بما في ذلك التخطيط العربي الكامل من اليمين إلى اليسار RTL) مع التبديل الفوري من شريط القوائم.
 
 <table>
   <tr>
     <td align="center" width="33%">
-      <img src="../assets/agent-readiness-ar-rtl.png" alt="فحص جاهزية XYZLCU Agent (العربية RTL)" width="100%" /><br />
+      <img src="../assets/agent-readiness-ar-rtl.png" alt="فحص جاهزية XYZLCU (العربية RTL)" width="100%" /><br />
       <sub><b>العربية (RTL)</b> — تخطيط كامل من اليمين إلى اليسار</sub>
     </td>
     <td align="center" width="33%">
-      <img src="../assets/agent-readiness-en.png" alt="XYZLCU Agent Readiness Check (English)" width="100%" /><br />
+      <img src="../assets/agent-readiness-en.png" alt="XYZLCU Readiness Check (English)" width="100%" /><br />
       <sub><b>English</b> — Readiness Check (All Ready)</sub>
     </td>
     <td align="center" width="33%">
-      <img src="../assets/agent-readiness-zh-hans.png" alt="XYZLCU Agent Readiness Check (Chinese)" width="100%" /><br />
+      <img src="../assets/agent-readiness-zh-hans.png" alt="XYZLCU Readiness Check (Chinese)" width="100%" /><br />
       <sub><b>简体中文</b> — فحص الجاهزية والإعداد بنقرة واحدة</sub>
     </td>
   </tr>
@@ -54,7 +54,7 @@
 | **جسر DOM للمتصفح** | جسر `dom` اختياري لمتصفحات Chrome/Electron (عبر CDP المحلي) وSafari JavaScript عند التفعيل الصريح. |
 | **الأمان والعناصر المرئية** | طبقات مرئية مخفية عن تسجيل الشاشة (`sharingType = .none`)، وإيقاف فوري عند تحريك الفأرة الفعلية، وإيقاف طارئ بالضغط المزدوج على Esc، وقاطع الحلقات، ووضع القراءة فقط `guide`، وقائمة السماح `session-scope` وحماية الحافظة، و`screenshot --private`، وقياس زمن الاستجابة من 6 مراحل. |
 | **التحكم الموحد بالهواتف** | أمر `xyzlcu mobile` لتوحيد التحكم في iOS Simulator (`simctl`) وAndroid (`adb`) مع دعم `batch`. |
-| **تطبيق XYZLCU Agent.app** | نافذة جاهزية جديدة بالكامل: إرشاد بنقرة واحدة لأذونات تسهيلات الاستخدام وتسجيل الشاشة، وإظهار في Finder، وفحص تلقائي كل 1.5 ثانية، وزر إعادة تشغيل بعد منح تسجيل الشاشة، واستئناف فوري بعد الإيقاف الطارئ، وتسجيل Codex MCP بنقرة واحدة مع نسخة احتياطية ونسخ JSON. |
+| **تطبيق XYZLCU.app** | نافذة جاهزية جديدة بالكامل: إرشاد بنقرة واحدة لأذونات تسهيلات الاستخدام وتسجيل الشاشة، وإظهار في Finder، وفحص تلقائي كل 1.5 ثانية، وزر إعادة تشغيل بعد منح تسجيل الشاشة، واستئناف فوري بعد الإيقاف الطارئ، وتسجيل Codex MCP بنقرة واحدة مع نسخة احتياطية ونسخ JSON. |
 | **توطين بـ 12 لغة** | دعم أصلي كامل لـ `en` و`zh-Hans` و`zh-Hant` و`ja` و`ko` و`de` و`fr` و`es` و`pt-BR` و`it` و`ru` و`ar` (مع RTL كامل) وتبديل فوري دون إعادة تشغيل. |
 | **تكامل MCP** | يوفر `xyzlcu-core mcp` عدد 44 أداة stdio عبر 3 إصدارات بروتوكول، بينما يفحص `xyzlcu doctor --mcp` البرنامج الأساسي والمصافحة و`focus_status` وتسجيل العميل. |
 
@@ -87,17 +87,18 @@ xyzlcu --version
 
 <div dir="rtl">
 
-### 3. تثبيت `/Applications/XYZLCU Agent.app` (توقيع محلي ثابت)
+### 3. تثبيت `/Applications/XYZLCU.app` (توقيع محلي ثابت)
 
 </div>
 
 ```sh
 AGENT_STAGE="$(mktemp -d /tmp/xyzlcu-agent-XXXXXX)" && rm -rf "$AGENT_STAGE"
 (cd Integrations/AgentControlCenter && XYZLCU_AGENT_STABLE=1 ./build.sh "$AGENT_STAGE")
-rm -rf "/Applications/XYZLCU Agent.app"
-ditto "$AGENT_STAGE/XYZLCU Agent.app" "/Applications/XYZLCU Agent.app"
+rm -rf "/Applications/XYZLCU.app"
+ditto "$AGENT_STAGE/XYZLCU.app" "/Applications/XYZLCU.app"
+rm -rf "/Applications/XYZLCU Agent.app"  # remove the legacy bundle name, if present
 rm -rf "$AGENT_STAGE"
-open "/Applications/XYZLCU Agent.app"
+open "/Applications/XYZLCU.app"
 ```
 
 <div dir="rtl">
@@ -117,7 +118,7 @@ xyzlcu doctor --mcp
 ## الوثائق
 
 - [دليل البدء السريع للوكلاء](../AGENT_QUICKSTART.md) · [دليل المستخدم](../USER_GUIDE.md)
-- [مركز تحكم XYZLCU Agent](../../Integrations/AgentControlCenter/README.md)
+- [مركز تحكم XYZLCU](../../Integrations/AgentControlCenter/README.md)
 - [تشخيص MCP Doctor](../validation/MCP_DOCTOR.md) · [سجل التغييرات](../../CHANGELOG.md) · [الأمان](../../SECURITY.md)
 
 </div>

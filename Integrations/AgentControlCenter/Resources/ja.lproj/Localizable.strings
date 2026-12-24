@@ -1,6 +1,6 @@
-/* XYZLCU Agent — ja localization */
+/* XYZLCU — ja localization */
 
-"app.status_accessibility" = "XYZLCU Agent コントロールセンター";
+"app.status_accessibility" = "XYZLCU コントロールセンター";
 "menu.section.speed" = "速度プロファイル";
 "menu.section.daemon" = "デーモン";
 "menu.section.safety" = "安全と範囲";
@@ -64,8 +64,8 @@
 "upgrade.takeover.ready" = "ディスパッチ可能";
 "upgrade.latency.none" = "遅延 · サンプルなし";
 "upgrade.latency.summary" = "遅延 p50 %@ ms · p95 %@ ms";
-"readiness.window.title" = "XYZLCU Agent — 準備チェック";
-"readiness.header.title" = "XYZLCU Agent 準備チェック";
+"readiness.window.title" = "XYZLCU — 準備チェック";
+"readiness.header.title" = "XYZLCU 準備チェック";
 "readiness.header.subtitle" = "システム権限、署名、コアバイナリ、MCP 接続を確認";
 "readiness.recheck" = "再チェック";
 "readiness.checking" = "確認中…";
@@ -90,10 +90,10 @@
 "readiness.perm.badge_granted" = "許可済";
 "readiness.perm.button_grant" = "許可する";
 "readiness.perm.button_grant_a11y" = "%@ の権限をリクエスト";
-"readiness.perm.reveal_tooltip" = "Finder で XYZLCU Agent.app を表示";
+"readiness.perm.reveal_tooltip" = "Finder で XYZLCU.app を表示";
 "readiness.perm.reveal_a11y" = "Finder で表示";
 "readiness.perm.relaunch" = "再起動で適用";
-"readiness.perm.relaunch_tooltip" = "XYZLCU Agent を再起動して画面収録の権限を適用します";
+"readiness.perm.relaunch_tooltip" = "XYZLCU を再起動して画面収録の権限を適用します";
 "readiness.signing.title" = "署名 ID";
 "readiness.signing.stable" = "安定したローカル署名。再ビルド後もシステム権限を保持します";
 "readiness.signing.adhoc" = "ad-hoc 署名は再ビルドごとに ID が変わり権限が失われます";

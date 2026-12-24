@@ -1,6 +1,6 @@
-/* XYZLCU Agent — ar localization */
+/* XYZLCU — ar localization */
 
-"app.status_accessibility" = "مركز تحكم XYZLCU Agent";
+"app.status_accessibility" = "مركز تحكم XYZLCU";
 "menu.section.speed" = "مستوى السرعة";
 "menu.section.daemon" = "الخدمة الخلفية";
 "menu.section.safety" = "الأمان والنطاق";
@@ -64,8 +64,8 @@
 "upgrade.takeover.ready" = "جاهز للتنفيذ";
 "upgrade.latency.none" = "زمن الاستجابة · لا توجد عينات بعد";
 "upgrade.latency.summary" = "الاستجابة p50 %@ مللي ث · p95 %@ مللي ث";
-"readiness.window.title" = "XYZLCU Agent — فحص الجاهزية";
-"readiness.header.title" = "جاهزية XYZLCU Agent";
+"readiness.window.title" = "XYZLCU — فحص الجاهزية";
+"readiness.header.title" = "جاهزية XYZLCU";
 "readiness.header.subtitle" = "فحص الأذونات والتوقيع والبرنامج الأساسي واتصال MCP";
 "readiness.recheck" = "إعادة الفحص";
 "readiness.checking" = "جارٍ الفحص…";
@@ -90,10 +90,10 @@
 "readiness.perm.badge_granted" = "ممنوح";
 "readiness.perm.button_grant" = "منح الإذن";
 "readiness.perm.button_grant_a11y" = "طلب إذن %@";
-"readiness.perm.reveal_tooltip" = "إظهار XYZLCU Agent.app في Finder";
+"readiness.perm.reveal_tooltip" = "إظهار XYZLCU.app في Finder";
 "readiness.perm.reveal_a11y" = "إظهار في Finder";
 "readiness.perm.relaunch" = "إعادة التشغيل";
-"readiness.perm.relaunch_tooltip" = "أعد تشغيل XYZLCU Agent لتفعيل إذن تسجيل الشاشة الجديد";
+"readiness.perm.relaunch_tooltip" = "أعد تشغيل XYZLCU لتفعيل إذن تسجيل الشاشة الجديد";
 "readiness.signing.title" = "هوية التوقيع";
 "readiness.signing.stable" = "توقيع محلي ثابت؛ تبقى أذونات النظام محفوظة بعد إعادة البناء";
 "readiness.signing.adhoc" = "تتغير توقيعات ad-hoc في كل بناء وتفقد الأذونات";

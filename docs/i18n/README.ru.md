@@ -21,22 +21,22 @@
 
 **XYZLCU** позволяет терминалу или клиенту Model Context Protocol (MCP) — например, **Codex**, **Claude** или **Cursor** — читать и управлять выбранным окном macOS в фоновом режиме, пока вы свободно пользуетесь мышью и клавиатурой в другом приложении. Требуется **macOS 13+** (Universal `arm64` + `x86_64`).
 
-## Обзор интерфейса — `XYZLCU Agent.app` (v1.1.0)
+## Обзор интерфейса — `XYZLCU.app` (v1.1.0)
 
-Обновлённый центр управления **XYZLCU Agent** в строке меню включает нативное карточное окно **Проверки готовности**, пассивную диагностику разрешений и MCP, регистрацию Codex MCP в один клик, телеметрию задержек в реальном времени и **12 родных языков** (включая полноценное зеркальное отображение RTL для арабского) с мгновенным переключением.
+Обновлённый центр управления **XYZLCU** в строке меню включает нативное карточное окно **Проверки готовности**, пассивную диагностику разрешений и MCP, регистрацию Codex MCP в один клик, телеметрию задержек в реальном времени и **12 родных языков** (включая полноценное зеркальное отображение RTL для арабского) с мгновенным переключением.
 
 <table>
   <tr>
     <td align="center" width="33%">
-      <img src="../assets/agent-readiness-en.png" alt="XYZLCU Agent Readiness Check (English)" width="100%" /><br />
+      <img src="../assets/agent-readiness-en.png" alt="XYZLCU Readiness Check (English)" width="100%" /><br />
       <sub><b>English</b> — Readiness Check (All Ready)</sub>
     </td>
     <td align="center" width="33%">
-      <img src="../assets/agent-readiness-zh-hans.png" alt="XYZLCU Agent Readiness Check (Chinese)" width="100%" /><br />
+      <img src="../assets/agent-readiness-zh-hans.png" alt="XYZLCU Readiness Check (Chinese)" width="100%" /><br />
       <sub><b>简体中文</b> — Проверка готовности и настройка в один клик</sub>
     </td>
     <td align="center" width="33%">
-      <img src="../assets/agent-readiness-ar-rtl.png" alt="XYZLCU Agent Readiness Check (Arabic RTL)" width="100%" /><br />
+      <img src="../assets/agent-readiness-ar-rtl.png" alt="XYZLCU Readiness Check (Arabic RTL)" width="100%" /><br />
       <sub><b>العربية (RTL)</b> — Полноценная разметка справа налево</sub>
     </td>
   </tr>
@@ -52,7 +52,7 @@
 | **DOM-мост браузера** | Опциональный мост `dom` для Chrome/Electron (локальный CDP) и явно включённого Safari JavaScript. |
 | **Защита и визуализация** | Невидимые на записи экрана оверлеи (`sharingType = .none`), автоматическая остановка при движении физической мыши, экстренная остановка двойным Esc, защита от циклов, режим только чтения `guide`, белый список `session-scope` и защита буфера обмена, `screenshot --private` и 6-этапная телеметрия задержек. |
 | **Мобильное управление** | `xyzlcu mobile` для iOS Simulator (`simctl`) и Android (`adb`), совместим с `batch`. |
-| **XYZLCU Agent.app** | Новое окно проверки готовности: пошаговый запрос Универсального доступа и Записи экрана в один клик, показ в Finder, автоопрос каждые 1,5 с, кнопка перезапуска после выдачи Записи экрана, возобновление после экстренной остановки и регистрация Codex MCP в один клик с резервной копией конфига и копированием JSON. |
+| **XYZLCU.app** | Новое окно проверки готовности: пошаговый запрос Универсального доступа и Записи экрана в один клик, показ в Finder, автоопрос каждые 1,5 с, кнопка перезапуска после выдачи Записи экрана, возобновление после экстренной остановки и регистрация Codex MCP в один клик с резервной копией конфига и копированием JSON. |
 | **12 языков (i18n)** | Полная локализация (`en`, `zh-Hans`, `zh-Hant`, `ja`, `ko`, `de`, `fr`, `es`, `pt-BR`, `it`, `ru`, `ar` RTL) с мгновенным переключением без перезапуска. |
 | **Интеграция MCP** | `xyzlcu-core mcp` предоставляет 44 stdio-инструмента для 3 версий протокола; `xyzlcu doctor --mcp` проверяет бинарный файл, рукопожатие, `focus_status` и регистрацию клиента. |
 
@@ -77,15 +77,16 @@ xyzlcu --version && xyzlcu --client-version
 xyzlcu --version
 ```
 
-### 3. Установка `/Applications/XYZLCU Agent.app` (стабильная локальная подпись)
+### 3. Установка `/Applications/XYZLCU.app` (стабильная локальная подпись)
 
 ```sh
 AGENT_STAGE="$(mktemp -d /tmp/xyzlcu-agent-XXXXXX)" && rm -rf "$AGENT_STAGE"
 (cd Integrations/AgentControlCenter && XYZLCU_AGENT_STABLE=1 ./build.sh "$AGENT_STAGE")
-rm -rf "/Applications/XYZLCU Agent.app"
-ditto "$AGENT_STAGE/XYZLCU Agent.app" "/Applications/XYZLCU Agent.app"
+rm -rf "/Applications/XYZLCU.app"
+ditto "$AGENT_STAGE/XYZLCU.app" "/Applications/XYZLCU.app"
+rm -rf "/Applications/XYZLCU Agent.app"  # remove the legacy bundle name, if present
 rm -rf "$AGENT_STAGE"
-open "/Applications/XYZLCU Agent.app"
+open "/Applications/XYZLCU.app"
 ```
 
 ### 4. Подключение MCP и проверка
@@ -99,5 +100,5 @@ xyzlcu doctor --mcp
 ## Документация
 
 - [Быстрый старт для агентов](../AGENT_QUICKSTART.md) · [Руководство пользователя](../USER_GUIDE.md)
-- [Центр управления XYZLCU Agent](../../Integrations/AgentControlCenter/README.md)
+- [Центр управления XYZLCU](../../Integrations/AgentControlCenter/README.md)
 - [MCP Doctor](../validation/MCP_DOCTOR.md) · [История изменений](../../CHANGELOG.md) · [Безопасность](../../SECURITY.md)

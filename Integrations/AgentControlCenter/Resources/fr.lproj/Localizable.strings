@@ -1,6 +1,6 @@
-/* XYZLCU Agent — fr localization */
+/* XYZLCU — fr localization */
 
-"app.status_accessibility" = "Centre de contrôle XYZLCU Agent";
+"app.status_accessibility" = "Centre de contrôle XYZLCU";
 "menu.section.speed" = "Vitesse";
 "menu.section.daemon" = "Démon";
 "menu.section.safety" = "Sécurité et portée";
@@ -64,8 +64,8 @@
 "upgrade.takeover.ready" = "Prêt à exécuter";
 "upgrade.latency.none" = "Latence · Aucun échantillon";
 "upgrade.latency.summary" = "Latence p50 %@ ms · p95 %@ ms";
-"readiness.window.title" = "XYZLCU Agent — Vérification";
-"readiness.header.title" = "État de XYZLCU Agent";
+"readiness.window.title" = "XYZLCU — Vérification";
+"readiness.header.title" = "État de XYZLCU";
 "readiness.header.subtitle" = "Vérifiez autorisations, signature, binaire et connexion MCP";
 "readiness.recheck" = "Revérifier";
 "readiness.checking" = "Vérif.…";
@@ -90,10 +90,10 @@
 "readiness.perm.badge_granted" = "Accordée";
 "readiness.perm.button_grant" = "Autoriser";
 "readiness.perm.button_grant_a11y" = "Demander l'autorisation %@";
-"readiness.perm.reveal_tooltip" = "Afficher XYZLCU Agent.app dans le Finder";
+"readiness.perm.reveal_tooltip" = "Afficher XYZLCU.app dans le Finder";
 "readiness.perm.reveal_a11y" = "Afficher dans le Finder";
 "readiness.perm.relaunch" = "Relancer";
-"readiness.perm.relaunch_tooltip" = "Relancer XYZLCU Agent pour appliquer l'enregistrement d'écran";
+"readiness.perm.relaunch_tooltip" = "Relancer XYZLCU pour appliquer l'enregistrement d'écran";
 "readiness.signing.title" = "Identité de signature";
 "readiness.signing.stable" = "Signature locale stable ; les autorisations persistent";
 "readiness.signing.adhoc" = "Les signatures ad-hoc changent à chaque build et perdent les droits";

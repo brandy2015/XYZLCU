@@ -1,6 +1,6 @@
-/* XYZLCU Agent — ru localization */
+/* XYZLCU — ru localization */
 
-"app.status_accessibility" = "Центр управления XYZLCU Agent";
+"app.status_accessibility" = "Центр управления XYZLCU";
 "menu.section.speed" = "Скорость";
 "menu.section.daemon" = "Фоновая служба";
 "menu.section.safety" = "Безопасность и область";
@@ -64,8 +64,8 @@
 "upgrade.takeover.ready" = "Готов к работе";
 "upgrade.latency.none" = "Задержка · Нет данных";
 "upgrade.latency.summary" = "Задержка p50 %@ мс · p95 %@ мс";
-"readiness.window.title" = "XYZLCU Agent — Проверка готовности";
-"readiness.header.title" = "Готовность XYZLCU Agent";
+"readiness.window.title" = "XYZLCU — Проверка готовности";
+"readiness.header.title" = "Готовность XYZLCU";
 "readiness.header.subtitle" = "Проверка прав, подписи, ядра и подключения MCP";
 "readiness.recheck" = "Проверить";
 "readiness.checking" = "Проверка…";
@@ -90,10 +90,10 @@
 "readiness.perm.badge_granted" = "Разрешено";
 "readiness.perm.button_grant" = "Разрешить";
 "readiness.perm.button_grant_a11y" = "Запросить разрешение: %@";
-"readiness.perm.reveal_tooltip" = "Показать XYZLCU Agent.app в Finder";
+"readiness.perm.reveal_tooltip" = "Показать XYZLCU.app в Finder";
 "readiness.perm.reveal_a11y" = "Показать в Finder";
 "readiness.perm.relaunch" = "Перезапуск";
-"readiness.perm.relaunch_tooltip" = "Перезапустите XYZLCU Agent, чтобы применить право записи экрана";
+"readiness.perm.relaunch_tooltip" = "Перезапустите XYZLCU, чтобы применить право записи экрана";
 "readiness.signing.title" = "Подпись кода";
 "readiness.signing.stable" = "Стабильная локальная подпись; права сохраняются при пересборке";
 "readiness.signing.adhoc" = "Ad-hoc подпись меняется при каждой сборке и сбрасывает права";

@@ -27,7 +27,7 @@ if [[ "$IDENTITY" == "-" ]]; then
 fi
 out="$1"
 mkdir -m 700 "$out"
-app="$out/XYZLCU Agent.app"
+app="$out/XYZLCU.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp Info.plist "$app/Contents/Info.plist"
 plutil -lint "$app/Contents/Info.plist"

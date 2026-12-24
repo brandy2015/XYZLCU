@@ -40,8 +40,8 @@ XYZLCU_SESSION=qa-preview "$xyzlcu_core" guide --ref '#1' --label 'Look here' --
 
 # Agent app
 XYZLCU_AGENT_STABLE=1 ./Integrations/AgentControlCenter/build.sh "$PWD/build/agent-control"
-"/Users/$USER/…/XYZLCU Agent.app/Contents/MacOS/XYZLCUAgent" --selftest
-open "$PWD/build/agent-control/XYZLCU Agent.app"
+"/Users/$USER/…/XYZLCU.app/Contents/MacOS/XYZLCUAgent" --selftest
+open "$PWD/build/agent-control/XYZLCU.app"
 # First launch should show bilingual readiness, including doctor --mcp rows.
 # Menu: Deny, then confirm a later click-el/act is refused.
 # Double-Esc: press Esc twice; later mutations must fail with AGENT_EMERGENCY_STOP.

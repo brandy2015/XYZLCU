@@ -661,7 +661,7 @@ final class OnboardingController: NSWindowController {
         tile.layer?.backgroundColor = NSColor.controlAccentColor.cgColor
         tile.translatesAutoresizingMaskIntoConstraints = false
         let glyph = NSImageView()
-        glyph.image = NSImage(systemSymbolName: "checkmark.shield.fill", accessibilityDescription: "XYZLCU Agent")?
+        glyph.image = NSImage(systemSymbolName: "checkmark.shield.fill", accessibilityDescription: "XYZLCU")?
             .withSymbolConfiguration(.init(pointSize: 19, weight: .semibold))
         glyph.contentTintColor = .white
         glyph.translatesAutoresizingMaskIntoConstraints = false

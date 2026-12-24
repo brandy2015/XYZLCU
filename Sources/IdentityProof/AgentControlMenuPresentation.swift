@@ -8,7 +8,7 @@ public enum AgentDaemonDisplayState: String, Equatable, Sendable {
     case stopped
 }
 
-/// Pure presentation helpers for the XYZLCU Agent menu-bar menu: status pill,
+/// Pure presentation helpers for the XYZLCU menu-bar menu: status pill,
 /// session badge, compact activity rows, speed hints and the app relaunch command.
 /// Kept free of AppKit so they can be unit-tested.
 public enum AgentControlMenuPresentation {
