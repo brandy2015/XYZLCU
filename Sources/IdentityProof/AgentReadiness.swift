@@ -38,6 +38,11 @@ public enum AgentReadiness {
     }
 
     public static func signingRow(kind: String, stable: Bool) -> AgentReadinessRow {
+        if kind == "developer-id" {
+            return AgentReadinessRow(id: "signing", english: "Signing identity", chinese: "签名身份",
+                                     status: "pass",
+                                     detail: "Developer ID Application signature. Upgrades keep the same identity, so TCC grants persist on every Mac. / Developer ID Application 正式签名，升级后身份不变，各台 Mac 的系统授权均可保留。")
+        }
         if stable {
             return AgentReadinessRow(id: "signing", english: "Signing identity", chinese: "签名身份",
                                      status: "pass",

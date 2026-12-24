@@ -3,8 +3,12 @@
 #   xyzlcu, xyzlcu-core, XYZLCU.app (menu-bar app), install.sh, install_pair.py,
 #   LICENSE, RELEASE_NOTES.md, BUILD_MANIFEST.json
 # Usage: ./scripts/package_release.sh [output-directory]   (default: build/release)
-# The CLI/Core and XYZLCU.app in the archive are ad-hoc signed so the package
-# verifies on any Mac. Run from a clean checkout of the release commit.
+# Signing: xyzlcu, xyzlcu-core and XYZLCU.app are signed with a valid
+# "Developer ID Application" certificate when the keychain has one (hardened
+# runtime + secure timestamp). Set XYZLCU_SIGN_IDENTITY to pick an identity, or
+# XYZLCU_RELEASE_ADHOC=1 (or XYZLCU_ADHOC=1 / XYZLCU_AGENT_ADHOC=1) to build an
+# ad-hoc signed contributor archive. Without a Developer ID certificate the
+# package falls back to ad-hoc. Run from a clean checkout of the release commit.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
@@ -17,11 +21,19 @@ if [[ -n "$(git status --porcelain)" ]]; then
 fi
 STEM="xyzlcu-v$VERSION-macos-universal"
 
-./build.sh
+if [[ "${XYZLCU_RELEASE_ADHOC:-}" == "1" ]]; then
+  XYZLCU_ADHOC=1 ./build.sh
+else
+  ./build.sh
+fi
 APP_STAGE="$(mktemp -d "${TMPDIR:-/tmp}/xyzlcu-release-app-XXXXXX")"
 rm -rf "$APP_STAGE"
 trap 'rm -rf "$APP_STAGE"' EXIT
-(cd Integrations/AgentControlCenter && XYZLCU_AGENT_ADHOC=1 ./build.sh "$APP_STAGE")
+if [[ "${XYZLCU_RELEASE_ADHOC:-}" == "1" || "${XYZLCU_ADHOC:-}" == "1" || "${XYZLCU_AGENT_ADHOC:-}" == "1" ]]; then
+  (cd Integrations/AgentControlCenter && XYZLCU_AGENT_ADHOC=1 ./build.sh "$APP_STAGE")
+else
+  (cd Integrations/AgentControlCenter && ./build.sh "$APP_STAGE")
+fi
 
 mkdir -p "$OUT"
 STAGE="$OUT/$STEM"
@@ -53,7 +65,12 @@ xyzlcu --version
 \`\`\`
 
 \`./install.sh\` installs \`~/.local/bin/xyzlcu\` + \`xyzlcu-core\` and \`/Applications/XYZLCU.app\`.
-See CHANGELOG.md for details. The binaries and app are ad-hoc signed, not notarized.
+See CHANGELOG.md for details. Official releases sign \`xyzlcu\`, \`xyzlcu-core\` and
+\`XYZLCU.app\` with Developer ID Application (Team 9GZYHL8TWB) and the hardened
+runtime, so macOS Accessibility and Screen Recording grants stay stable across
+upgrades. The package is not notarized; if Gatekeeper quarantines a downloaded
+copy, clear it with \`xattr -dr com.apple.quarantine .\` before \`./install.sh\`
+(\`install.sh\` also clears it on the installed app).
 EOF
 fi
 printf '\nSource commit: %s\n' "$COMMIT" >> "$STAGE/RELEASE_NOTES.md"

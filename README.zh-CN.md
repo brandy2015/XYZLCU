@@ -4,7 +4,7 @@
 
 **高速、后台优先的 macOS 本地计算机操控引擎（CLI + MCP + 菜单栏 Agent）**
 
-[![Release](https://img.shields.io/badge/release-v1.1.1-2563eb?style=flat-square)](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.1)
+[![Release](https://img.shields.io/badge/release-v1.1.2-2563eb?style=flat-square)](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.2)
 [![macOS](https://img.shields.io/badge/macOS-13%2B%20Universal%20(arm64%20%7C%20x86__64)-111827?style=flat-square&logo=apple)](https://github.com/brandy2015/XYZLCU/releases/latest)
 [![Swift & C](https://img.shields.io/badge/Swift%20%26%20C-native-F05138?style=flat-square&logo=swift&logoColor=white)](Sources/)
 [![MCP](https://img.shields.io/badge/MCP-stdio%20tools-10b981?style=flat-square)](docs/validation/MCP_DOCTOR.md)
@@ -21,7 +21,7 @@
 
 **XYZLCU** 让终端或支持 Model Context Protocol（MCP）的客户端（如 **Codex**、**Claude**、**Cursor**）在后台读取并操作指定的 macOS 窗口，同时你可以在其他应用里继续自由使用鼠标和键盘。支持 **macOS 13+**（Universal 通用架构 `arm64` + `x86_64`）。
 
-## 界面预览 — `XYZLCU.app` (v1.1.1)
+## 界面预览 — `XYZLCU.app` (v1.1.2)
 
 全新设计的 **XYZLCU** 菜单栏控制中心提供原生卡片式**就绪检查**窗口、只读权限与 MCP 诊断、一键注册 Codex MCP、实时延迟监控，以及 **12 国原生语言**（含完整阿拉伯语 RTL 从右到左镜像排版）与菜单栏即时切换。
 
@@ -61,21 +61,21 @@
 
 ## 快速开始
 
-### 1. 安装或升级（正式版 `v1.1.1`）
+### 1. 安装或升级（正式版 `v1.1.2`）
 
-从 [GitHub Releases](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.1) 下载 `xyzlcu-v1.1.1-macos-universal.zip` 和 `SHA256SUMS`：
+从 [GitHub Releases](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.2) 下载 `xyzlcu-v1.1.2-macos-universal.zip` 和 `SHA256SUMS`：
 
 ```sh
 shasum -a 256 -c SHA256SUMS
-unzip xyzlcu-v1.1.1-macos-universal.zip
-cd xyzlcu-v1.1.1-macos-universal
+unzip xyzlcu-v1.1.2-macos-universal.zip
+cd xyzlcu-v1.1.2-macos-universal
 ./install.sh
 xyzlcu --version && xyzlcu --client-version
 ```
 
-发布 ZIP 是完整安装包：包含 `xyzlcu`、`xyzlcu-core` 和完整的通用版菜单栏应用 `XYZLCU.app`（ad-hoc 签名，便于跨 Mac 分发），以及 `install.sh`。运行 `./install.sh` 会同时安装 `~/.local/bin/xyzlcu` + `xyzlcu-core` 与 `/Applications/XYZLCU.app`，移除旧的 `/Applications/XYZLCU Agent.app` 并启动菜单栏应用，目标 Mac 无需 Swift/Xcode 编译。
+发布 ZIP 是完整安装包：包含 `xyzlcu`、`xyzlcu-core` 和完整的通用版菜单栏应用 `XYZLCU.app`（Developer ID Application 正式签名，Team 9GZYHL8TWB），以及 `install.sh`。运行 `./install.sh` 会同时安装 `~/.local/bin/xyzlcu` + `xyzlcu-core` 与 `/Applications/XYZLCU.app`，移除旧的 `/Applications/XYZLCU Agent.app` 并启动菜单栏应用，目标 Mac 无需 Swift/Xcode 编译。
 
-两条命令均应输出 `1.1.1`。如需随时回滚到上一个已安装版本，可执行 `./build.sh --rollback` 或 `python3 scripts/install_pair.py --rollback`。
+两条命令均应输出 `1.1.2`。如需随时回滚到上一个已安装版本，可执行 `./build.sh --rollback` 或 `python3 scripts/install_pair.py --rollback`。
 
 ### 2. 从源码编译安装
 
@@ -120,8 +120,15 @@ xyzlcu doctor --mcp
 | [XYZLCU 控制中心](Integrations/AgentControlCenter/README.md) | 菜单栏功能、就绪检查界面、稳定本地签名与 12 国语言说明。 |
 | [MCP Doctor 诊断说明](docs/validation/MCP_DOCTOR.md) | `xyzlcu doctor --mcp` 四层检测项与客户端注册判定规则。 |
 | [Live Mode](docs/LIVE_MODE.md) | `hyper` 速度档、常驻帧流、AX 校验点击与 `xyzlcu live`。 |
-| [更新日志](CHANGELOG.md) | 包含 `v1.1.1`、`v1.1.0`、`v1.0.1` 与 `v1.0.0` 的完整版本记录。 |
+| [更新日志](CHANGELOG.md) | 包含 `v1.1.2`、`v1.1.1`、`v1.1.0`、`v1.0.1` 与 `v1.0.0` 的完整版本记录。 |
 | [安全说明](SECURITY.md) · [参与贡献](CONTRIBUTING.md) | 安全模型、权限边界与贡献指南。 |
+
+## `v1.1.2` 更新亮点
+
+- **原生 macOS 应用图标**：`XYZLCU.app` 现在内置银白金属风格应用图标 `AppIcon.icns`（`CFBundleIconFile`），在访达、程序坞和系统设置中显示。
+- **Developer ID 正式签名**：发布包中的 `xyzlcu`、`xyzlcu-core` 与 `XYZLCU.app` 均使用 `Developer ID Application: Dalian Xinyuzhi Software Development Co., Ltd. (9GZYHL8TWB)` 正式签名并启用加固运行时（附安全时间戳），在任何一台 Mac 上升级后，辅助功能与屏幕录制授权都能保持有效。`build.sh`、`Integrations/AgentControlCenter/build.sh` 与 `scripts/package_release.sh` 会自动选用有效的 Developer ID Application 证书（可用 `XYZLCU_SIGN_IDENTITY` / `XYZLCU_AGENT_SIGN_IDENTITY` 指定），没有该证书的贡献者会回退到本地/ad-hoc 签名；`XYZLCU_AGENT_ADHOC=1` 仍可强制 ad-hoc。
+- 就绪检查界面的「签名身份」一行与 `xyzlcu doctor --mcp` 会把 Developer ID 签名识别为稳定签名。
+- `scripts/verify_release_archive.py` 同时支持并记录 Developer ID 签名（`signature: "developer-id"`、签发机构、Team ID）与贡献者的 ad-hoc 包，并校验 `XYZLCU.app/Contents/Resources/AppIcon.icns`。
 
 ## `v1.1.1` 更新亮点
 

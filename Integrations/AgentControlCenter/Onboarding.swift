@@ -113,7 +113,10 @@ private enum ReadinessCopy {
         let tone = ReadinessTone(status: row.status)
         let summary: String
         var pill: String? = kind.isEmpty ? nil : kind
-        if stable {
+        if kind == "developer-id" {
+            summary = L10n.t("readiness.signing.developer_id")
+            pill = "Developer ID"
+        } else if stable {
             summary = L10n.t("readiness.signing.stable")
         } else if kind == "ad-hoc" || kind == "adhoc" {
             summary = L10n.t("readiness.signing.adhoc")
@@ -1232,6 +1235,7 @@ final class OnboardingController: NSWindowController {
         do { try task.run(); task.waitUntilExit() } catch { return ("unavailable", false) }
         let text = String(data: err.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
         if text.contains("Signature=adhoc") { return ("ad-hoc", false) }
+        if text.contains("Authority=Developer ID Application:") { return ("developer-id", true) }
         if text.contains("XYZLCU Local Signing") { return ("local-stable", true) }
         if text.contains("Authority=") { return ("signed", true) }
         return ("unknown", false)

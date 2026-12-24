@@ -4,7 +4,7 @@
 
 **高速、背景優先的 macOS 本機電腦操控引擎（CLI + MCP + 選單列 Agent）**
 
-[![Release](https://img.shields.io/badge/release-v1.1.1-2563eb?style=flat-square)](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.1)
+[![Release](https://img.shields.io/badge/release-v1.1.2-2563eb?style=flat-square)](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.2)
 [![macOS](https://img.shields.io/badge/macOS-13%2B%20Universal%20(arm64%20%7C%20x86__64)-111827?style=flat-square&logo=apple)](https://github.com/brandy2015/XYZLCU/releases/latest)
 [![Swift & C](https://img.shields.io/badge/Swift%20%26%20C-native-F05138?style=flat-square&logo=swift&logoColor=white)](../../Sources/)
 [![MCP](https://img.shields.io/badge/MCP-44%20Tools%20%C2%B7%20stdio-10b981?style=flat-square)](../validation/MCP_DOCTOR.md)
@@ -21,7 +21,7 @@
 
 **XYZLCU** 讓終端機或支援 Model Context Protocol（MCP）的用戶端（如 **Codex**、**Claude**、**Cursor**）在背景讀取並操作指定的 macOS 視窗，同時你可以在其他應用程式中繼續自由使用滑鼠與鍵盤。支援 **macOS 13+**（Universal 通用架構 `arm64` + `x86_64`）。
 
-## 介面預覽 — `XYZLCU.app` (v1.1.1)
+## 介面預覽 — `XYZLCU.app` (v1.1.2)
 
 全新設計的 **XYZLCU** 選單列控制中心提供原生卡片式**就緒檢查**視窗、唯讀權限與 MCP 診斷、一鍵註冊 Codex MCP、即時延遲監控，以及 **12 國原生語言**（含完整阿拉伯語 RTL 由右至左鏡像排版）與選單列即時切換。
 
@@ -58,19 +58,19 @@
 
 ## 快速開始
 
-### 1. 安裝或升級（正式版 `v1.1.1`）
+### 1. 安裝或升級（正式版 `v1.1.2`）
 
-從 [GitHub Releases](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.1) 下載 `xyzlcu-v1.1.1-macos-universal.zip` 與 `SHA256SUMS`：
+從 [GitHub Releases](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.2) 下載 `xyzlcu-v1.1.2-macos-universal.zip` 與 `SHA256SUMS`：
 
 ```sh
 shasum -a 256 -c SHA256SUMS
-unzip xyzlcu-v1.1.1-macos-universal.zip
-cd xyzlcu-v1.1.1-macos-universal
+unzip xyzlcu-v1.1.2-macos-universal.zip
+cd xyzlcu-v1.1.2-macos-universal
 ./install.sh
 xyzlcu --version && xyzlcu --client-version
 ```
 
-發佈 ZIP 是完整安裝包：包含 `xyzlcu`、`xyzlcu-core` 和完整的通用版選單列應用程式 `XYZLCU.app`（ad-hoc 簽章，便於跨 Mac 散布），以及 `install.sh`。執行 `./install.sh` 會同時安裝 `~/.local/bin/xyzlcu` + `xyzlcu-core` 與 `/Applications/XYZLCU.app`，移除舊的 `/Applications/XYZLCU Agent.app` 並啟動選單列應用程式，目標 Mac 無需 Swift/Xcode 編譯。
+發佈 ZIP 是完整安裝包：包含 `xyzlcu`、`xyzlcu-core` 和完整的通用版選單列應用程式 `XYZLCU.app`（Developer ID Application 正式簽章，Team 9GZYHL8TWB），以及 `install.sh`。執行 `./install.sh` 會同時安裝 `~/.local/bin/xyzlcu` + `xyzlcu-core` 與 `/Applications/XYZLCU.app`，移除舊的 `/Applications/XYZLCU Agent.app` 並啟動選單列應用程式，目標 Mac 無需 Swift/Xcode 編譯。
 
 ### 2. 從原始碼編譯安裝
 

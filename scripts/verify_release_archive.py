@@ -149,6 +149,26 @@ def inspect_archive(path, sums, version, commit):
     return payload, hashes
 
 
+def classify_signature(info, name):
+    """Return the signature facts of a codesign -dv display.
+
+    Official releases are signed with "Developer ID Application" (hardened
+    runtime); contributor archives built without that certificate are ad-hoc.
+    """
+    lines = info.splitlines()
+    if "Signature=adhoc" in lines:
+        return {"signature": "ad-hoc", "team_identifier": None, "authority": None}
+    authority = next((line[len("Authority="):] for line in lines if line.startswith("Authority=")), None)
+    team = next((line[len("TeamIdentifier="):] for line in lines if line.startswith("TeamIdentifier=")), None)
+    if authority and authority.startswith("Developer ID Application:") and team and re.fullmatch(r"[A-Z0-9]{10}", team):
+        if not authority.endswith("(" + team + ")"):
+            raise ValueError("Developer ID authority and team identifier disagree: " + name)
+        if not any("runtime" in line for line in lines if line.startswith("CodeDirectory ")):
+            raise ValueError("Developer ID signature lacks the hardened runtime flag: " + name)
+        return {"signature": "developer-id", "team_identifier": team, "authority": authority}
+    raise ValueError("Signature is neither ad-hoc nor Developer ID Application: " + name)
+
+
 def check_signature(target, identifier, deep=False):
     args = ["codesign", "--verify", "--strict"] + (["--deep"] if deep else []) + [target]
     subprocess.run([str(a) for a in args], check=True, capture_output=True)
@@ -163,6 +183,7 @@ def verify_native(payload, version):
     # Inspect only the expected executables and the bundled app. Do not run
     # any downloaded binary or installer or unpack arbitrary archive paths.
     with tempfile.TemporaryDirectory(prefix="xyzlcu-release-verify-") as tmp:
+        signatures = {}
         for name, identifier in (("xyzlcu", "com.xyztech.xyzlcu.client"),
                                  ("xyzlcu-core", "com.xyztech.xyzlcu")):
             file = Path(tmp) / name
@@ -171,7 +192,7 @@ def verify_native(payload, version):
             architectures = subprocess.check_output(["lipo", "-archs", file], text=True).split()
             if sorted(architectures) != ["arm64", "x86_64"]:
                 raise ValueError("Missing required universal slice: " + name)
-            check_signature(file, identifier)
+            signatures[name] = classify_signature(check_signature(file, identifier), name)
         app = Path(tmp) / APP
         for relative, data in payload[APP].items():
             target = Path(tmp) / relative
@@ -194,10 +215,23 @@ def verify_native(payload, version):
         if lproj != sorted(f"{lang}.lproj" for lang in LANGUAGES):
             raise ValueError("XYZLCU.app does not bundle all 12 .lproj folders")
         signature = check_signature(app, APP_ID, deep=True)
-        if "Signature=adhoc" not in signature.splitlines():
-            raise ValueError("Bundled XYZLCU.app is not ad-hoc signed for portable distribution")
+        signatures[APP] = classify_signature(signature, APP)
+        icon = app / "Contents/Resources/AppIcon.icns"
+        if not icon.is_file() or icon.read_bytes()[:4] != b"icns":
+            raise ValueError("XYZLCU.app is missing a valid Contents/Resources/AppIcon.icns")
+        if info.get("CFBundleIconFile") not in ("AppIcon", "AppIcon.icns"):
+            raise ValueError("XYZLCU.app Info.plist does not reference AppIcon")
+        kinds = {fact["signature"] for fact in signatures.values()}
+        if len(kinds) != 1:
+            raise ValueError("xyzlcu, xyzlcu-core and XYZLCU.app use different signature types: "
+                             + ", ".join(sorted(kinds)))
+        teams = {fact["team_identifier"] for fact in signatures.values()}
+        if len(teams) != 1:
+            raise ValueError("xyzlcu, xyzlcu-core and XYZLCU.app use different team identifiers")
         return {"app_architectures": sorted(architectures), "app_localizations": len(lproj),
-                "app_signature": "adhoc"}
+                "app_icon": f"{APP}/Contents/Resources/AppIcon.icns",
+                "app_signature": signatures[APP]["signature"],
+                "signatures": signatures}
 
 
 def main():

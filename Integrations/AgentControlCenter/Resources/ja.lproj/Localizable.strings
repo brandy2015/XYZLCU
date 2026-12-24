@@ -96,6 +96,7 @@
 "readiness.perm.relaunch_tooltip" = "XYZLCU を再起動して画面収録の権限を適用します";
 "readiness.signing.title" = "署名 ID";
 "readiness.signing.stable" = "安定したローカル署名。再ビルド後もシステム権限を保持します";
+"readiness.signing.developer_id" = "Developer ID 署名。アップデート後もシステム権限を保持します";
 "readiness.signing.adhoc" = "ad-hoc 署名は再ビルドごとに ID が変わり権限が失われます";
 "readiness.signing.missing" = "署名 ID が報告されていません";
 "readiness.signing.other" = "署名 ID: %@";
