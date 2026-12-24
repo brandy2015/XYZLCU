@@ -47,7 +47,7 @@ tools = {t['name']: t for t in responses[2]['tools']}
 new = {'set_text', 'press', 'select_popup_item', 'scroll_to', 'wait_text', 'observe', 'act', 'dry_run', 'guide'}
 legacy = {'check', 'screenshot', 'apps', 'windows', 'cursor', 'ax', 'find', 'click_element', 'click', 'type_text', 'key', 'activate', 'batch', 'xyzlcu', 'lock'}
 assert new | legacy <= tools.keys()
-read_only = {'check', 'focus_status', 'worker_status', 'screenshot', 'observe', 'apps', 'windows', 'cursor', 'ax', 'find', 'wait_text', 'dry_run', 'guide', 'ocr', 'locate'}
+read_only = {'check', 'focus_status', 'worker_status', 'screenshot', 'observe', 'apps', 'windows', 'cursor', 'ax', 'find', 'wait_text', 'dry_run', 'guide', 'ocr', 'locate', 'live_stream_status', 'live_latest_frame'}
 assert not responses[7]['isError'] and json.loads(responses[7]['content'][0]['text'])['active'] is False
 assert responses[8]['isError']
 assert {'app', 'pid', 'all'} <= tools['windows']['inputSchema']['properties'].keys()

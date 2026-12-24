@@ -64,7 +64,7 @@ extension AgentControlCenterStateTests {
             XCTAssertEqual(AgentControlCenterState.speedSelection(command), profile)
         }
         XCTAssertNil(AgentControlCenterState.speedSelection("speed-warp"))
-        XCTAssertEqual(SpeedProfile.allCases.map(\.rawValue), ["normal", "fast", "turbo", "instant"])
+        XCTAssertEqual(SpeedProfile.allCases.map(\.rawValue), ["normal", "fast", "turbo", "instant", "hyper"])
         XCTAssertEqual(AgentControlCenterState.speedSelection("speed-instant"), .instant)
         XCTAssertNil(AgentControlCenterState.speedSelection("resume"))
         let stopped = try XCTUnwrap(AgentControlCenterState.apply("emergency-stop", to: AgentControlRecord(), now: 1))

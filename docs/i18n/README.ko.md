@@ -12,7 +12,7 @@
 [![License](https://img.shields.io/badge/license-MIT-16a34a?style=flat-square)](../../LICENSE)
 
 <p>
-[English](../../README.md) · [简体中文](../../README.zh-CN.md) · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · **한국어** · [Deutsch](README.de.md) · [Français](README.fr.md) · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · [Italiano](README.it.md) · [Русский](README.ru.md) · [العربية](README.ar.md)
+<a href="../../README.md">English</a> · <a href="../../README.zh-CN.md">简体中文</a> · <a href="README.zh-Hant.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <strong>한국어</strong> · <a href="README.de.md">Deutsch</a> · <a href="README.fr.md">Français</a> · <a href="README.es.md">Español</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.it.md">Italiano</a> · <a href="README.ru.md">Русский</a> · <a href="README.ar.md">العربية</a>
 </p>
 
 </div>
@@ -46,7 +46,7 @@
 
 | 영역 | 주요 내용 |
 | --- | --- |
-| **상주 데몬 & 배치** | 상주 데몬(`xyzlcu serve`), `batch` 명령 일괄 실행, 4단계 속도 프로필(`safe` / `normal` / `fast` / `instant`). |
+| **상주 데몬 & 배치** | 상주 데몬(`xyzlcu serve`), `batch` 명령 일괄 실행, 5단계 속도 프로필(`normal` / `fast` / `turbo` / `instant` / `hyper`). |
 | **백그라운드 제어** | 손쉬운 사용 API 기반 비전면 `type` / `key` / `click` / `scroll --background` 및 선택적 `--unminimize-restore`. |
 | **온디바이스 Vision OCR** | 클라우드 없이 동작하는 Apple Vision 네이티브 OCR(`ocr`, `find --ocr`, `click --ocr`). |
 | **브라우저 DOM 브리지** | 선택형 `dom` 브리지 — Chrome/Electron(로컬 CDP) 및 Safari JavaScript 지원. |

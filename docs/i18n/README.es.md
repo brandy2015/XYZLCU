@@ -12,7 +12,7 @@
 [![License](https://img.shields.io/badge/license-MIT-16a34a?style=flat-square)](../../LICENSE)
 
 <p>
-[English](../../README.md) · [简体中文](../../README.zh-CN.md) · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · **Español** · [Português (Brasil)](README.pt-BR.md) · [Italiano](README.it.md) · [Русский](README.ru.md) · [العربية](README.ar.md)
+<a href="../../README.md">English</a> · <a href="../../README.zh-CN.md">简体中文</a> · <a href="README.zh-Hant.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.de.md">Deutsch</a> · <a href="README.fr.md">Français</a> · <strong>Español</strong> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.it.md">Italiano</a> · <a href="README.ru.md">Русский</a> · <a href="README.ar.md">العربية</a>
 </p>
 
 </div>
@@ -46,7 +46,7 @@ El rediseñado centro de control **XYZLCU Agent** en la barra de menús incluye 
 
 | Área | Aspectos destacados |
 | --- | --- |
-| **Daemon y Batch** | Demonio residente (`xyzlcu serve`), agrupación `batch` y 4 perfiles de velocidad (`safe` / `normal` / `fast` / `instant`). |
+| **Daemon y Batch** | Demonio residente (`xyzlcu serve`), agrupación `batch` y 5 perfiles de velocidad (`normal` / `fast` / `turbo` / `instant` / `hyper`). |
 | **Control en segundo plano** | `type`, `key`, `click` y `scroll --background` sin primer plano mediante APIs de Accesibilidad, con `--unminimize-restore` opcional. |
 | **Vision OCR local** | Apple Vision OCR en el dispositivo (`ocr`, `find --ocr`, `click --ocr`), sin depender de la nube. |
 | **Puente DOM del navegador** | Puente `dom` opcional para Chrome/Electron (CDP local) y Safari JavaScript habilitado explícitamente. |

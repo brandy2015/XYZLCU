@@ -7,12 +7,12 @@
 [![Release](https://img.shields.io/badge/release-v1.0.1-2563eb?style=flat-square)](https://github.com/brandy2015/XYZLCU/releases/tag/v1.0.1)
 [![macOS](https://img.shields.io/badge/macOS-13%2B%20Universal%20(arm64%20%7C%20x86__64)-111827?style=flat-square&logo=apple)](https://github.com/brandy2015/XYZLCU/releases/latest)
 [![Swift & C](https://img.shields.io/badge/Swift%20%26%20C-native-F05138?style=flat-square&logo=swift&logoColor=white)](Sources/)
-[![MCP](https://img.shields.io/badge/MCP-34%20Tools%20%C2%B7%20stdio-10b981?style=flat-square)](docs/validation/MCP_DOCTOR.md)
+[![MCP](https://img.shields.io/badge/MCP-stdio%20tools-10b981?style=flat-square)](docs/validation/MCP_DOCTOR.md)
 [![i18n](https://img.shields.io/badge/i18n-12%20Languages%20%2B%20RTL-6366f1?style=flat-square)](Integrations/AgentControlCenter/Resources/)
 [![License](https://img.shields.io/badge/license-MIT-16a34a?style=flat-square)](LICENSE)
 
 <p>
-**English** · [简体中文](README.zh-CN.md) · [繁體中文](docs/i18n/README.zh-Hant.md) · [日本語](docs/i18n/README.ja.md) · [한국어](docs/i18n/README.ko.md) · [Deutsch](docs/i18n/README.de.md) · [Français](docs/i18n/README.fr.md) · [Español](docs/i18n/README.es.md) · [Português (Brasil)](docs/i18n/README.pt-BR.md) · [Italiano](docs/i18n/README.it.md) · [Русский](docs/i18n/README.ru.md) · [العربية](docs/i18n/README.ar.md)
+<strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> · <a href="docs/i18n/README.zh-Hant.md">繁體中文</a> · <a href="docs/i18n/README.ja.md">日本語</a> · <a href="docs/i18n/README.ko.md">한국어</a> · <a href="docs/i18n/README.de.md">Deutsch</a> · <a href="docs/i18n/README.fr.md">Français</a> · <a href="docs/i18n/README.es.md">Español</a> · <a href="docs/i18n/README.pt-BR.md">Português (Brasil)</a> · <a href="docs/i18n/README.it.md">Italiano</a> · <a href="docs/i18n/README.ru.md">Русский</a> · <a href="docs/i18n/README.ar.md">العربية</a>
 </p>
 
 </div>
@@ -46,7 +46,7 @@ The redesigned **XYZLCU Agent** menu-bar control center includes a native card-b
 
 | Area | Highlights |
 | --- | --- |
-| **Daemon & Batch** | Resident daemon (`xyzlcu serve`), `batch` / local `plan` (`run_plan`) with on-Mac waits and assertions, and 4 speed profiles (`safe` / `normal` / `fast` / `instant`). |
+| **Daemon & Batch** | Resident daemon (`xyzlcu serve`), `batch` / local `plan` (`run_plan`) with on-Mac waits and assertions, and 5 speed profiles (`normal` / `fast` / `turbo` / `instant` / `hyper`). |
 | **Background Control** | Non-foreground `type`, `key`, selector or coordinate `click`, `scroll`, `drag`, and `stroke --background` via Accessibility APIs, plus optional `--unminimize-restore`. |
 | **On-Device Vision OCR** | Native Apple Vision OCR (`ocr`, `ocr --private`, `find --ocr`, `click --ocr`, `locate`) with zero cloud dependency. AX grounding is tried before OCR. |
 | **Browser DOM Bridge** | Opt-in `dom` bridge for Chrome/Electron (local CDP) and Safari JavaScript. |
@@ -54,9 +54,10 @@ The redesigned **XYZLCU Agent** menu-bar control center includes a native card-b
 | **Unified Mobile Control** | `xyzlcu mobile` wrapping iOS Simulator (`simctl`) and Android (`adb`), composable inside `batch`. |
 | **XYZLCU Agent.app** | Menu-bar control center with redesigned Readiness Check: one-click Accessibility & Screen Recording guidance, Finder reveal, 1.5 s auto-polling, Screen Recording relaunch button, inline emergency-stop resume, and one-click Codex MCP registration with config backup & JSON copy. |
 | **12-Language i18n** | Full native localization (`en`, `zh-Hans`, `zh-Hant`, `ja`, `ko`, `de`, `fr`, `es`, `pt-BR`, `it`, `ru`, `ar` RTL) with instant menu-bar switching and zero restart. |
-| **MCP Integration** | `xyzlcu-core mcp` exposes stdio tools including `run_plan`, `locate`, `locate_click`, `drag`, and `stroke` across 3 protocol versions; optional `lane` isolates concurrent agents. `xyzlcu doctor --mcp` verifies binary, handshake, `focus_status`, and client registration. |
+| **Live stream & checked clicks** | Resident in-memory frame stream (`xyzlcu stream`, MCP `live_latest_frame`), AX-checked clicks (`checked-click` / `checked_click`), and `xyzlcu live` bridges to OpenAI Realtime and Gemini Live. See [Live Mode](docs/LIVE_MODE.md). |
+| **MCP Integration** | `xyzlcu-core mcp` exposes stdio tools including `run_plan`, `locate`, `locate_click`, `drag`, `stroke`, live stream, and `checked_click` across 3 protocol versions; optional `lane` isolates concurrent agents. `xyzlcu doctor --mcp` verifies binary, handshake, `focus_status`, and client registration. |
 
-Unreleased on `main` (not a new tagged install): live-benchmark fixes for selector background click, focus + `--unminimize-restore`, `--assert-no-contention` user-pointer drift, and `ocr --private` last-line fidelity. See [Changelog](CHANGELOG.md).
+Unreleased on `main` (not a new tagged install): `hyper` speed, resident frame stream, AX-checked clicks, `xyzlcu live`, plus the earlier live-benchmark fixes. See [Changelog](CHANGELOG.md) and [Live Mode](docs/LIVE_MODE.md).
 
 ## Quick Start
 
@@ -115,6 +116,7 @@ xyzlcu doctor --mcp
 | [User Guide](docs/USER_GUIDE.md) ([中文](docs/USER_GUIDE.zh-CN.md)) | Focus mode, window locks, permissions, and troubleshooting. |
 | [XYZLCU Agent Control Center](Integrations/AgentControlCenter/README.md) | Menu-bar controls, Readiness UI, stable local signing, and 12-language i18n. |
 | [MCP Doctor](docs/validation/MCP_DOCTOR.md) | Four-layer `xyzlcu doctor --mcp` diagnostics and registration rules. |
+| [Live Mode](docs/LIVE_MODE.md) | `hyper` speed, resident frame stream, AX-checked clicks, and `xyzlcu live`. |
 | [Changelog](CHANGELOG.md) | Release history including `v1.0.1` and `v1.0.0`. |
 | [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) | Security model, permissions, and contribution guidelines. |
 

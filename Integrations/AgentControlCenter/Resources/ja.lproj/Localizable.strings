@@ -43,10 +43,12 @@
 "speed.fast.title" = "高速";
 "speed.turbo.title" = "ターボ";
 "speed.instant.title" = "最速";
+"speed.hyper.title" = "超瞬";
 "speed.normal.hint" = "標準 · 安定したペースで確認しやすい";
 "speed.fast.hint" = "高速 · 入力とアニメーションを高速化";
 "speed.turbo.hint" = "ターボ · 高頻度操作・低遅延";
 "speed.instant.hint" = "最速 · 入力待機を最小化";
+"speed.hyper.hint" = "超瞬 · 待ち時間なし";
 "upgrade.mode_line" = "モード · %@";
 "upgrade.mode.guide" = "Guide";
 "upgrade.mode.live" = "Live";

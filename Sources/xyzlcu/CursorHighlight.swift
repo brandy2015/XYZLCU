@@ -833,6 +833,7 @@ func showCursorHighlight(_ kind: CursorHighlightPolicy.Kind, from: CGPoint, to: 
                          scroll: CursorHighlightPolicy.ScrollDirection = .none,
                          clone: CursorHighlightPolicy.CloneIdentity = .default) {
     guard cursorHighlightEnabled(), from.x.isFinite, from.y.isFinite, to.x.isFinite, to.y.isFinite else { return }
+    if activeSpeedProfile.skipsOverlayAnimation { return }
     let dir = cursorMarkDirectory()
     let clonesDir = cursorMarkClonesDirectory()
     try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])

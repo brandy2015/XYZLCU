@@ -81,7 +81,11 @@ func runMCPDoctor(_ argv: [String]) -> Int32 {
         mcp.detail += " XYZLCU_SESSION was not applied to this probe."
     }
     let report = MCPDoctor.assemble(binary: binary, mcp: mcp, tool: exchange.tool, registration: doctorRegistration())
-    out(report.object)
+    var payload = report.object
+    payload["speedProfiles"] = SpeedProfile.allCases.map(\.rawValue)
+    payload["speed"] = (SpeedProfile.resolve(cli: nil, inherited: nil, env: ProcessInfo.processInfo.environment["XYZLCU_SPEED"],
+                                            ui: agentControlUISpeed()) ?? .normal).rawValue
+    out(payload)
     if let summary = report.object["summary"] as? String {
         FileHandle.standardError.write(Data("xyzlcu doctor --mcp: \(summary)\n".utf8))
     }

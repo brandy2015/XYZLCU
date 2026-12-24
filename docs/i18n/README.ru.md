@@ -12,7 +12,7 @@
 [![License](https://img.shields.io/badge/license-MIT-16a34a?style=flat-square)](../../LICENSE)
 
 <p>
-[English](../../README.md) · [简体中文](../../README.zh-CN.md) · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · [Italiano](README.it.md) · **Русский** · [العربية](README.ar.md)
+<a href="../../README.md">English</a> · <a href="../../README.zh-CN.md">简体中文</a> · <a href="README.zh-Hant.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.de.md">Deutsch</a> · <a href="README.fr.md">Français</a> · <a href="README.es.md">Español</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.it.md">Italiano</a> · <strong>Русский</strong> · <a href="README.ar.md">العربية</a>
 </p>
 
 </div>
@@ -46,7 +46,7 @@
 
 | Область | Возможности |
 | --- | --- |
-| **Демон и пакеты** | Резидентный демон (`xyzlcu serve`), пакетное выполнение `batch` и 4 профиля скорости (`safe` / `normal` / `fast` / `instant`). |
+| **Демон и пакеты** | Резидентный демон (`xyzlcu serve`), пакетное выполнение `batch` и 5 профилей скорости (`normal` / `fast` / `turbo` / `instant` / `hyper`). |
 | **Фоновое управление** | `type`, `key`, `click` и `scroll --background` без вывода окна на передний план через API Универсального доступа, плюс опция `--unminimize-restore`. |
 | **Локальный Vision OCR** | Нативный Apple Vision OCR на устройстве (`ocr`, `find --ocr`, `click --ocr`), без облачных сервисов. |
 | **DOM-мост браузера** | Опциональный мост `dom` для Chrome/Electron (локальный CDP) и явно включённого Safari JavaScript. |

@@ -22,10 +22,11 @@ func collectAXGroundingCandidates(_ t: BGTarget) throws -> [GroundingPolicy.Cand
             let value = axStringValue(el) ?? ""
             let text = [title, desc, value].first { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? ""
             if !text.isEmpty, let rect = bgElementRect(el) {
+                let origin = bgLiveFrame(t)
                 out.append(.init(
                     source: .ax, text: text, role: str(el, kAXRoleAttribute) ?? "",
                     identifier: str(el, "AXIdentifier") ?? "", confidence: 1,
-                    x: Double(rect.minX - t.frame.minX), y: Double(rect.minY - t.frame.minY),
+                    x: Double(rect.minX - origin.minX), y: Double(rect.minY - origin.minY),
                     w: Double(rect.width), h: Double(rect.height),
                     enabled: (attr(el, kAXEnabledAttribute) as? Bool) ?? true
                 ))
@@ -101,14 +102,15 @@ func executeLocateCommand(click: Bool) throws {
         "role": hit.role,
         "id": hit.identifier,
         "window": ["x": hit.x, "y": hit.y, "w": hit.w, "h": hit.h, "cx": hit.centerX, "cy": hit.centerY],
-        "global": ["x": t.frame.minX + hit.centerX, "y": t.frame.minY + hit.centerY],
+        "global": ["x": bgLiveFrame(t).minX + hit.centerX, "y": bgLiveFrame(t).minY + hit.centerY],
         "pid": Int(t.pid),
         "windowId": Int(t.windowId),
         "lane": activeLane,
     ]
     if click {
-        let g = CGPoint(x: t.frame.minX + hit.centerX, y: t.frame.minY + hit.centerY)
         let (route, info) = try withBackgroundWindowRestore(t) {
+            let origin = bgLiveFrame(t)
+            let g = CGPoint(x: origin.minX + hit.centerX, y: origin.minY + hit.centerY)
             if hit.source == .ax, let role = Optional(hit.role), !role.isEmpty {
                 if let el = try? resolveBackgroundClickSelector(t, role: hit.role, title: hit.text, identifier: hit.identifier.isEmpty ? nil : hit.identifier,
                                                                 ref: nil, index: 1, contains: true) {
