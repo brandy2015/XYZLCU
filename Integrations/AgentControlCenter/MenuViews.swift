@@ -245,6 +245,48 @@ final class MenuSegmentedControl: NSSegmentedControl {
     }
 }
 
+/// Compact 0.15.2 / 0.15.3 status lines: Guide, session-scope, takeover, latency.
+/// Labels wrap instead of truncating so the redesigned header pills stay intact.
+final class UpgradeStatusView: NSView {
+    private let guide = label("", size: 11, weight: .regular, color: .secondaryLabelColor)
+    private let scope = label("", size: 11, weight: .regular, color: .secondaryLabelColor)
+    private let takeover = label("", size: 11, weight: .regular, color: .secondaryLabelColor)
+    private let latency = label("", size: 11, weight: .regular, color: .secondaryLabelColor)
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: NSRect(x: 0, y: 0, width: AgentMenuLayout.width, height: 78))
+        translatesAutoresizingMaskIntoConstraints = true
+        for field in [guide, scope, takeover, latency] {
+            field.translatesAutoresizingMaskIntoConstraints = true
+            field.maximumNumberOfLines = 2
+            field.lineBreakMode = .byWordWrapping
+            field.cell?.truncatesLastVisibleLine = false
+            addSubview(field)
+        }
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    func update(guideText: String, scopeText: String, takeoverText: String, latencyText: String) {
+        guide.stringValue = guideText
+        scope.stringValue = scopeText
+        takeover.stringValue = takeoverText
+        latency.stringValue = latencyText
+        needsLayout = true
+        setAccessibilityLabel([guideText, scopeText, takeoverText, latencyText].joined(separator: "，"))
+    }
+
+    override func layout() {
+        super.layout()
+        let inset = AgentMenuLayout.inset
+        let width = bounds.width - inset * 2
+        var y = bounds.height - 4
+        for field in [guide, scope, takeover, latency] {
+            y -= 18
+            field.frame = NSRect(x: inset, y: y, width: width, height: 16)
+        }
+    }
+}
+
 /// Speed section: segmented control with the four tiers and a one-line hint.
 /// The "速度档位" title is a native section header above this view, so it aligns with the others.
 final class SpeedControlView: NSView {
