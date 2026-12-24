@@ -38,8 +38,8 @@ final class SpeedProfileTests: XCTestCase {
         XCTAssertEqual(SpeedProfile.fast.highlightTravelScale, 0.4, accuracy: 0.0001)
         XCTAssertEqual(SpeedProfile.turbo.highlightTravelScale, 0.25, accuracy: 0.0001)
         let i = SpeedProfile.timing(profile: .instant, explicitDelay: nil, explicitEnvHold: nil, explicitHold: nil)
-        XCTAssertEqual([i.hoverDelayMs, i.clickHoldMs, i.keyHoldMs, i.doubleClickGapMs, i.stepDelayMs], [0, 2, 2, 8, 0])
-        XCTAssertEqual(SpeedProfile.instant.highlightTravelScale, 0.1, accuracy: 0.0001)
+        XCTAssertEqual([i.hoverDelayMs, i.clickHoldMs, i.keyHoldMs, i.doubleClickGapMs, i.stepDelayMs], [0, 1, 1, 3, 0])
+        XCTAssertEqual(SpeedProfile.instant.highlightTravelScale, 0.05, accuracy: 0.0001)
         // Each faster tier is never slower than the one before it.
         let order: [SpeedProfile] = [.normal, .fast, .turbo, .instant]
         for (a, b) in zip(order, order.dropFirst()) {
@@ -53,7 +53,7 @@ final class SpeedProfileTests: XCTestCase {
     }
 
     func testDragStepDelayPerProfileKeepsNormalAtEight() {
-        XCTAssertEqual([SpeedProfile.normal, .fast, .turbo, .instant].map(\.dragStepDelayMs), [8, 5, 3, 1])
+        XCTAssertEqual([SpeedProfile.normal, .fast, .turbo, .instant].map(\.dragStepDelayMs), [8, 5, 3, 0])
         // Default step delay of each profile: identical to the old max(stepDelay, 8) for normal.
         for p in SpeedProfile.allCases {
             XCTAssertEqual(SpeedProfile.dragStepDelay(profile: p, stepDelay: p.stepDelayMs), p.dragStepDelayMs, p.rawValue)
@@ -112,14 +112,14 @@ final class SpeedProfileTests: XCTestCase {
             XCTAssertTrue((0.18...0.60).contains(n), "\(label) normal \(n)")
             XCTAssertTrue((0.08...0.22).contains(f), "\(label) fast \(f)")
             XCTAssertTrue((0.05...0.12).contains(t), "\(label) turbo \(t)")
-            XCTAssertTrue((0.02...0.05).contains(i), "\(label) instant \(i)")
+            XCTAssertTrue((0.008...0.02).contains(i), "\(label) instant \(i)")
             XCTAssertLessThan(i, t, label)
             XCTAssertLessThan(t, f, label); XCTAssertLessThan(f, n, label)
         }
         XCTAssertEqual(P.travelDuration(fromX: 0, fromY: 0, toX: 5000, toY: 0, profile: .fast), 0.22, accuracy: 1e-9)
         XCTAssertEqual(P.travelDuration(fromX: 0, fromY: 0, toX: 5000, toY: 0, profile: .turbo), 0.12, accuracy: 1e-9)
-        XCTAssertEqual(P.travelDuration(fromX: 0, fromY: 0, toX: 5000, toY: 0, profile: .instant), 0.05, accuracy: 1e-9)
-        XCTAssertEqual(P.travelDuration(fromX: 0, fromY: 0, toX: 10, toY: 0, profile: .instant), 0.02, accuracy: 1e-9)
+        XCTAssertEqual(P.travelDuration(fromX: 0, fromY: 0, toX: 5000, toY: 0, profile: .instant), 0.02, accuracy: 1e-9)
+        XCTAssertEqual(P.travelDuration(fromX: 0, fromY: 0, toX: 10, toY: 0, profile: .instant), 0.32 * (0.6 + 10.0 / 900.0) * 0.05, accuracy: 1e-9)
         XCTAssertEqual(P.travelDuration(fromX: 5, fromY: 5, toX: 5, toY: 5, profile: .instant), 0)
     }
 

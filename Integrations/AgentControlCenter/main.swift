@@ -33,6 +33,8 @@ func agentControlSelfTest() -> Bool {
     guard case .failure(.guideRefusesMutation) = ActionPreviewPolicy.plan(mode: .guide, actionRaw: "press", refRaw: "#1", label: nil, circle: false) else { return false }
     let denied = AgentControlCenterState.apply("deny", to: AgentControlRecord(), now: 1)!
     guard AgentControlCenterState.admit(mutation: true, record: denied) == .refuse("AGENT_DENIED") else { return false }
+    guard AgentUpgradePresentation.guideBadge(enabled: true).text == "Guide" else { return false }
+    guard GuideSessionPolicy.permits(command: "ocr", guideMode: true) else { return false }
     let rows = AgentReadiness.doctorRows(from: nil)
     return rows.first?.status == "warn"
 }

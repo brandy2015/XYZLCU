@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.15.3-dev.1 — background control, Vision OCR, DOM bridge, Agent safety UI, mobile (development only)
+
+- Extend non-foreground control to `key --background`, selector-based background click (`AXPress` / `AXShowMenu` / `AXConfirm`), and background scroll. Dock-minimized windows stay refused unless `--unminimize-restore` temporarily restores, acts, and re-minimizes.
+- Add on-device `xyzlcu ocr` via `VNRecognizeTextRequest` with `zh-Hans` + `en-US`, confidence, and window/global boxes. `find --ocr` / `click --ocr` fall back only to a unique hit. Screenshots stay on-device.
+- Add opt-in `xyzlcu dom` for loopback Chrome/Electron CDP and explicitly enabled Safari JavaScript. Guide mode keeps read-only subcommands; session-scope still applies; `eval` needs `--allow-eval`.
+- Surface Guide mode, session-scope/clipboard guards, takeover/loop-breaker status, and latency p50/p95 in the Agent menu-bar control center without truncating the existing status pills.
+- Add unified `xyzlcu mobile` builders for `simctl` and `adb`. Public simctl has no HID input verbs, so iOS tap/swipe/type/key refuse unless optional `idb` is enabled.
+- Linux Foundation policy tests passed. Live AX, Vision, CDP, Safari, Agent UI, and device control remain for Mac acceptance. [Notes](docs/BREAKTHROUGH_UPGRADE_0.15.3.md).
+
+## 0.15.2-dev.1 — absorbed upgrade: overlays, takeover guards, latency, private capture (development only)
+
+- Speed up the `instant` profile: click/key hold 1 ms, double-click gap 3 ms, drag step 0 ms, and a shorter cursor-travel animation. Hover and step delay stay 0. Explicit `--hold` / `--delay` still override.
+
+- Hide cursor/keyboard clones, target marks, and the focus border from screenshots by default (`sharingType = .none`) and exclude those helper apps from ScreenCaptureKit display/region filters; `XYZLCU_OVERLAY_IN_CAPTURE=1` keeps them visible for debug captures.
+- Add physical mouse-override abort (>30 px) only after a foreground command moved the shared pointer, plus daemon double-Esc halt and duplicate click/type loop breaking. Background sessions keep working while the user moves the mouse. Already dispatched actions are not undone or replayed.
+- Record six-stage latency (`observe`, `transport`, `dispatch`, `appResponse`, `verify`, `total`) and print tables with `xyzlcu bench` and `xyzlcu replay --timing`. Event-stream replay is unchanged.
+- Add `screenshot --private`, `XYZLCU_MODE=guide`, optional `session-scope` allowlist/clipboard guard, public PID event target stamps, and hybrid-route policy that keeps named sessions AX-only.
+- Linux Foundation policy tests passed. macOS overlay pixels, Escape tap, and private-capture masking remain for owner acceptance. [Notes](docs/ABSORBED_UPGRADE.md) · [Validation](docs/validation/ABSORBED_UPGRADE_0.15.2_DEV1.md).
+
 ## 0.15.1-dev.1 — Agent control center, dry-run/guide, compact `#N` contract (development only)
 
 - Add a separately signed development menu-bar Agent app with session/window/action/result status, Allow/Deny/Take over/Emergency stop, double-Esc halt, and bilingual first-launch readiness backed by `doctor --mcp`.
