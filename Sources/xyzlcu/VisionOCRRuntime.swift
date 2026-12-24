@@ -45,7 +45,15 @@ func executeOCRCommand() throws {
 
     bgCaptureOnly = true
     bgAllowOffscreenAX = true
-    let t = try bgTarget(appHint: explicitGlobalApp, titleHint: windowTitle, windowIdHint: windowIdHint)
+    // `--window-id N` alone identifies the window, as it does for `screenshot --private`:
+    // resolve its owner pid so bgTarget does not demand --app/--pid or a lock.
+    var ocrAppHint = explicitGlobalApp
+    if ocrAppHint == nil, commandTargetPid == nil, !bgMode, commandFocusLock == nil, readLock() == nil,
+       let wid = windowIdHint, wid > 0, let info = cgWindowInfo(CGWindowID(wid)),
+       let owner = info[kCGWindowOwnerPID as String] as? Int, owner > 0 {
+        ocrAppHint = "pid:\(owner)"
+    }
+    let t = try bgTarget(appHint: ocrAppHint, titleHint: windowTitle, windowIdHint: windowIdHint)
     try guardSessionScope(bundleId: t.app?.bundleIdentifier)
     let blocks = try withBackgroundWindowRestore(t) {
         try recognizeWindowText(t, languages: langs, region: region, minConfidence: minConfidence, privateMode: privateMode)
