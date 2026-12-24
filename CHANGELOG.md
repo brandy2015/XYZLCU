@@ -1,7 +1,12 @@
 # Changelog
 
-## Unreleased
+## 1.1.1 — complete release package with the menu-bar app (2026-12-24)
 
+- Bundle the full universal (`arm64` + `x86_64`) menu-bar app `XYZLCU.app` in every GitHub Release archive `xyzlcu-vX.Y.Z-macos-universal.zip`, alongside `xyzlcu` and `xyzlcu-core`. The bundled app is ad-hoc signed (`codesign --force --deep --sign -`, identifier `com.xyztech.xyzlcu.agent.control`) so it verifies on any Mac; local installs on a development Mac keep `XYZLCU_AGENT_STABLE=1`. `Integrations/AgentControlCenter/build.sh` accepts `XYZLCU_AGENT_ADHOC=1` for this release signing only.
+- Add `install.sh` (repository root, bundled in the release ZIP): installs `~/.local/bin/xyzlcu` + `xyzlcu-core` through `install_pair.py`, quits a running `XYZLCU.app` / legacy `XYZLCU Agent.app`, installs `/Applications/XYZLCU.app`, removes `/Applications/XYZLCU Agent.app`, clears the quarantine attribute, and launches the menu-bar app. No Swift/Xcode build is needed on the target Mac.
+- Add `scripts/package_release.sh` to build the complete universal archive, `BUILD_MANIFEST.json` (schema 2, with per-file `XYZLCU.app` digests), and `SHA256SUMS`.
+- `scripts/verify_release_archive.py` now requires the bundled `XYZLCU.app` and `install.sh`: universal app binary, `Info.plist` bundle identifier `com.xyztech.xyzlcu.agent.control`, `CFBundleName` / `CFBundleDisplayName` `XYZLCU`, version matching the release, all 12 `.lproj` localizations matching the release commit, ad-hoc signature, and `codesign --verify --deep --strict`.
+- All 12 READMEs document that the release ZIP is the complete package and installs the top menu-bar app out of the box.
 - Rename the menu-bar app bundle from `XYZLCU Agent.app` to `XYZLCU.app` (`/Applications/XYZLCU.app`). `CFBundleName` / `CFBundleDisplayName` now read `XYZLCU`. The bundle identifier stays `com.xyztech.xyzlcu.agent.control` and the stable local signing identity is unchanged, so existing Accessibility and Screen Recording grants remain valid. Install instructions remove a leftover legacy `/Applications/XYZLCU Agent.app`.
 
 ## 1.1.0 — `hyper` speed, live stream, checked clicks, and Skydive-parity controls (2026-12-24)

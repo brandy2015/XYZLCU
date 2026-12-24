@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
-"""Inspect an official XYZLCU candidate ZIP without executing its payload."""
+"""Inspect an official XYZLCU release ZIP without executing its payload.
+
+Since 1.1.1 the archive is the complete package: xyzlcu, xyzlcu-core, the
+menu-bar app XYZLCU.app, install.sh, install_pair.py, LICENSE,
+RELEASE_NOTES.md and BUILD_MANIFEST.json.
+"""
 import argparse
 import hashlib
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+import plistlib
 import re
 import stat
 import subprocess
@@ -13,8 +19,16 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = re.compile(r"\d+\.\d+\.\d+(?:-rc\.\d+)?")
-FILES = ("xyzlcu", "xyzlcu-core", "install_pair.py", "LICENSE", "RELEASE_NOTES.md")
-LIMIT = 32 * 1024 * 1024
+FILES = ("xyzlcu", "xyzlcu-core", "install_pair.py", "install.sh", "LICENSE", "RELEASE_NOTES.md")
+APP = "XYZLCU.app"
+APP_ID = "com.xyztech.xyzlcu.agent.control"
+LANGUAGES = ("en", "zh-Hans", "zh-Hant", "ja", "ko", "de", "fr", "es", "pt-BR", "it", "ru", "ar")
+APP_FILES = (
+    f"{APP}/Contents/Info.plist",
+    f"{APP}/Contents/MacOS/XYZLCUAgent",
+    f"{APP}/Contents/_CodeSignature/CodeResources",
+) + tuple(f"{APP}/Contents/Resources/{lang}.lproj/Localizable.strings" for lang in LANGUAGES)
+LIMIT = 64 * 1024 * 1024
 
 
 def digest(data):
@@ -34,6 +48,15 @@ def unique_json_object(pairs):
     return result
 
 
+def safe_relative(name, stem):
+    if "\\" in name or name.startswith("/") or not name.startswith(stem + "/"):
+        raise ValueError("Unexpected, duplicate or missing archive entries")
+    parts = PurePosixPath(name).parts
+    if any(part in ("..", ".") for part in parts) or "__MACOSX" in parts:
+        raise ValueError("Unexpected, duplicate or missing archive entries")
+    return name[len(stem) + 1:]
+
+
 def inspect_archive(path, sums, version, commit):
     if not VERSION.fullmatch(version) or not re.fullmatch(r"[a-f0-9]{40}", commit):
         raise ValueError("Expected exact version and full source SHA")
@@ -48,45 +71,95 @@ def inspect_archive(path, sums, version, commit):
     for file, pattern in [
         ("Sources/client/xyzlcu.c", rb'^#define VERSION "([^"]+)"$'),
         ("Sources/xyzlcu/main.swift", rb'^let version = "([^"]+)"$'),
+        ("Integrations/AgentControlCenter/Info.plist",
+         rb'<key>CFBundleShortVersionString</key><string>([^<]+)</string>'),
     ]:
         if re.findall(pattern, git_file(commit, file), re.M) != [version.encode()]:
             raise ValueError("Source version mismatch: " + file)
-    expected = {f"{stem}/{name}" for name in FILES + ("BUILD_MANIFEST.json",)}
+    expected_files = set(FILES + ("BUILD_MANIFEST.json",) + APP_FILES)
+    expected_dirs = {""}
+    for name in expected_files:
+        parent = PurePosixPath(name).parent
+        while str(parent) != ".":
+            expected_dirs.add(str(parent))
+            parent = parent.parent
     with zipfile.ZipFile(path) as archive:
         entries = archive.infolist()
         names = [item.filename for item in entries]
-        if len(names) != len(set(names)) or set(names) not in (expected, expected | {stem + "/"}):
+        if len(names) != len(set(names)):
             raise ValueError("Unexpected, duplicate or missing archive entries")
         if sum(item.file_size for item in entries) > LIMIT:
             raise ValueError("Uncompressed archive exceeds size budget")
-        payload = {}
+        payload, app_payload, modes = {}, {}, {}
+        seen_files, seen_dirs = set(), set()
         for item in entries:
+            relative = safe_relative(item.filename, stem).rstrip("/") if item.is_dir() else safe_relative(item.filename, stem)
             mode = item.external_attr >> 16
-            if item.is_dir():
-                if item.filename != stem + "/" or not stat.S_ISDIR(mode):
-                    raise ValueError("Invalid archive directory")
-                continue
-            if not stat.S_ISREG(mode) or item.flag_bits & 1:
+            if item.flag_bits & 1:
                 raise ValueError("Nonregular or encrypted archive entry")
-            name = item.filename.rsplit("/", 1)[1]
-            if name in ("xyzlcu", "xyzlcu-core") and not mode & stat.S_IXUSR:
-                raise ValueError("Missing executable permission: " + name)
-            payload[name] = archive.read(item)
+            if item.is_dir():
+                if relative not in expected_dirs or (mode and not stat.S_ISDIR(mode)):
+                    raise ValueError("Unexpected, duplicate or missing archive entries"
+                                     if relative not in expected_dirs else "Invalid archive directory")
+                seen_dirs.add(relative)
+                continue
+            if relative not in expected_files:
+                raise ValueError("Unexpected, duplicate or missing archive entries")
+            if mode and not stat.S_ISREG(mode):
+                raise ValueError("Nonregular or encrypted archive entry")
+            base = relative.rsplit("/", 1)[-1]
+            if relative in ("xyzlcu", "xyzlcu-core", "install.sh", f"{APP}/Contents/MacOS/XYZLCUAgent") \
+                    and not mode & stat.S_IXUSR:
+                raise ValueError("Missing executable permission: " + base)
+            data = archive.read(item)
+            seen_files.add(relative)
+            if relative.startswith(APP + "/"):
+                app_payload[relative] = data
+            else:
+                payload[relative] = data
+        missing = expected_files - seen_files
+        if missing:
+            if missing == {APP + "/Contents/MacOS/XYZLCUAgent"} or any(m.startswith(APP + "/") for m in missing) \
+                    and not any(not m.startswith(APP + "/") for m in missing):
+                raise ValueError("Archive is missing the bundled XYZLCU.app: " + ", ".join(sorted(missing)))
+            raise ValueError("Unexpected, duplicate or missing archive entries")
     manifest = json.loads(payload["BUILD_MANIFEST.json"], object_pairs_hook=unique_json_object)
     hashes = {name: digest(payload[name]) for name in FILES}
+    app_hashes = {name: digest(data) for name, data in app_payload.items()}
     if (not isinstance(manifest, dict) or type(manifest.get("schema")) is not int
-            or manifest != {"schema": 1, "version": version, "source_commit": commit, "sha256": hashes}):
+            or manifest != {"schema": 2, "version": version, "source_commit": commit,
+                            "sha256": hashes, "app_sha256": app_hashes}):
         raise ValueError("Build manifest or payload digests do not match")
-    for name, source in (("LICENSE", "LICENSE"), ("install_pair.py", "scripts/install_pair.py")):
+    for name, source in (("LICENSE", "LICENSE"), ("install_pair.py", "scripts/install_pair.py"),
+                         ("install.sh", "install.sh")):
         if payload[name] != git_file(commit, source):
             raise ValueError("Packaged source file differs from release commit: " + name)
+    if app_payload[f"{APP}/Contents/Info.plist"] != git_file(commit, "Integrations/AgentControlCenter/Info.plist"):
+        raise ValueError("Packaged source file differs from release commit: XYZLCU.app Info.plist")
+    for lang in LANGUAGES:
+        member = f"{APP}/Contents/Resources/{lang}.lproj/Localizable.strings"
+        if app_payload[member] != git_file(commit, f"Integrations/AgentControlCenter/Resources/{lang}.lproj/Localizable.strings"):
+            raise ValueError("Packaged source file differs from release commit: " + member)
     if commit.encode() not in payload["RELEASE_NOTES.md"]:
         raise ValueError("Release notes omit source revision")
+    payload[APP] = app_payload
+    hashes[APP] = digest(b"".join(app_hashes[name].encode() + b"  " + name.encode() + b"\n"
+                                  for name in sorted(app_hashes)))
     return payload, hashes
 
 
-def verify_native(payload):
-    # Inspect only the two expected regular executable files. Do not run
+def check_signature(target, identifier, deep=False):
+    args = ["codesign", "--verify", "--strict"] + (["--deep"] if deep else []) + [target]
+    subprocess.run([str(a) for a in args], check=True, capture_output=True)
+    info = subprocess.check_output(["codesign", "-d", "--verbose=4", str(target)],
+                                   stderr=subprocess.STDOUT, text=True)
+    if not re.search(r"^Identifier=" + re.escape(identifier) + r"$", info, re.M):
+        raise ValueError("Unexpected signing identifier: " + Path(target).name)
+    return info
+
+
+def verify_native(payload, version):
+    # Inspect only the expected executables and the bundled app. Do not run
     # any downloaded binary or installer or unpack arbitrary archive paths.
     with tempfile.TemporaryDirectory(prefix="xyzlcu-release-verify-") as tmp:
         for name, identifier in (("xyzlcu", "com.xyztech.xyzlcu.client"),
@@ -97,11 +170,33 @@ def verify_native(payload):
             architectures = subprocess.check_output(["lipo", "-archs", file], text=True).split()
             if sorted(architectures) != ["arm64", "x86_64"]:
                 raise ValueError("Missing required universal slice: " + name)
-            subprocess.run(["codesign", "--verify", "--strict", file], check=True)
-            info = subprocess.check_output(["codesign", "-d", "--verbose=4", file],
-                                           stderr=subprocess.STDOUT, text=True)
-            if not re.search(r"^Identifier=" + re.escape(identifier) + r"$", info, re.M):
-                raise ValueError("Unexpected signing identifier: " + name)
+            check_signature(file, identifier)
+        app = Path(tmp) / APP
+        for relative, data in payload[APP].items():
+            target = Path(tmp) / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+            target.chmod(0o755 if relative.endswith("/XYZLCUAgent") else 0o644)
+        executable = app / "Contents/MacOS/XYZLCUAgent"
+        architectures = subprocess.check_output(["lipo", "-archs", executable], text=True).split()
+        if sorted(architectures) != ["arm64", "x86_64"]:
+            raise ValueError("Missing required universal slice: " + APP)
+        info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+        for key, expected in (("CFBundleIdentifier", APP_ID), ("CFBundleName", "XYZLCU"),
+                              ("CFBundleDisplayName", "XYZLCU"), ("CFBundleExecutable", "XYZLCUAgent"),
+                              ("CFBundleShortVersionString", version)):
+            if info.get(key) != expected:
+                raise ValueError(f"XYZLCU.app Info.plist {key} is {info.get(key)!r}, expected {expected!r}")
+        if sorted(info.get("CFBundleLocalizations", [])) != sorted(LANGUAGES):
+            raise ValueError("XYZLCU.app does not declare all 12 localizations")
+        lproj = sorted(p.name for p in (app / "Contents/Resources").iterdir() if p.name.endswith(".lproj"))
+        if lproj != sorted(f"{lang}.lproj" for lang in LANGUAGES):
+            raise ValueError("XYZLCU.app does not bundle all 12 .lproj folders")
+        signature = check_signature(app, APP_ID, deep=True)
+        if "Signature=adhoc" not in signature.splitlines():
+            raise ValueError("Bundled XYZLCU.app is not ad-hoc signed for portable distribution")
+        return {"app_architectures": sorted(architectures), "app_localizations": len(lproj),
+                "app_signature": "adhoc"}
 
 
 def main():
@@ -113,12 +208,15 @@ def main():
     a = parser.parse_args()
     try:
         payload, hashes = inspect_archive(a.archive, a.checksums, a.version, a.commit)
-        verify_native(payload)
+        app = verify_native(payload, a.version)
         print(json.dumps({"verified": True, "version": a.version, "source_commit": a.commit,
                           "payload_sha256": hashes, "architectures": ["arm64", "x86_64"],
-                          "scope": "Checksum, exact source files, ZIP layout, signature validity and signing identifiers; not publisher trust or notarization."},
+                          "bundled_app": dict(app, bundle=APP, bundle_identifier=APP_ID),
+                          "installer": "install.sh",
+                          "scope": "Checksum, exact source files, ZIP layout, bundled XYZLCU.app, signature validity and signing identifiers; not publisher trust or notarization."},
                          indent=2))
-    except (OSError, ValueError, TypeError, KeyError, subprocess.CalledProcessError, zipfile.BadZipFile) as exc:
+    except (OSError, ValueError, TypeError, KeyError, subprocess.CalledProcessError, zipfile.BadZipFile,
+            plistlib.InvalidFileException) as exc:
         print(f"RELEASE_ARCHIVE_FAILED: {exc}", file=sys.stderr)
         return 1
     return 0

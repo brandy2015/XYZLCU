@@ -3,6 +3,9 @@
 # Usage:
 #   XYZLCU_AGENT_SIGN_IDENTITY='<identity or SHA-1>' ./build.sh /absolute/new/output
 #   XYZLCU_AGENT_STABLE=1 ./build.sh /absolute/new/output
+#   XYZLCU_AGENT_ADHOC=1 ./build.sh /absolute/new/output
+# XYZLCU_AGENT_ADHOC=1 signs ad-hoc for portable GitHub Release archives only;
+# a local install should keep XYZLCU_AGENT_STABLE=1 so privacy grants persist.
 set -euo pipefail
 cd "$(dirname "$0")"
 if [[ $# -ne 1 || "$1" != /* ]]; then
@@ -16,12 +19,18 @@ fi
 ROOT="$(cd ../.. && pwd)"
 IDENTITY="${XYZLCU_AGENT_SIGN_IDENTITY:-}"
 SIGN_ARGS=()
-if [[ "${XYZLCU_AGENT_STABLE:-}" == "1" ]]; then
+if [[ "${XYZLCU_AGENT_ADHOC:-}" == "1" ]]; then
+  if [[ "${XYZLCU_AGENT_STABLE:-}" == "1" || -n "$IDENTITY" ]]; then
+    echo "XYZLCU_AGENT_ADHOC=1 cannot be combined with a stable or explicit identity." >&2
+    exit 2
+  fi
+  IDENTITY="-"
+elif [[ "${XYZLCU_AGENT_STABLE:-}" == "1" ]]; then
   IDENTITY="$("$ROOT/scripts/local-identity.sh")"
   SIGN_ARGS=(--keychain "$HOME/Library/Keychains/xyzlcu-signing.keychain-db")
 fi
 : "${IDENTITY:?Set XYZLCU_AGENT_SIGN_IDENTITY or XYZLCU_AGENT_STABLE=1}"
-if [[ "$IDENTITY" == "-" ]]; then
+if [[ "$IDENTITY" == "-" && "${XYZLCU_AGENT_ADHOC:-}" != "1" ]]; then
   echo "Refusing ad-hoc signing for the Agent control center." >&2
   exit 2
 fi
@@ -59,7 +68,11 @@ for arch in arm64 x86_64; do
     -o "$out/agent-$arch"
 done
 lipo -create "$out/agent-arm64" "$out/agent-x86_64" -output "$app/Contents/MacOS/XYZLCUAgent"
-codesign "${SIGN_ARGS[@]}" --force --sign "$IDENTITY" --identifier com.xyztech.xyzlcu.agent.control "$app"
+if [[ "$IDENTITY" == "-" ]]; then
+  codesign --force --deep --sign - --identifier com.xyztech.xyzlcu.agent.control "$app"
+else
+  codesign "${SIGN_ARGS[@]}" --force --sign "$IDENTITY" --identifier com.xyztech.xyzlcu.agent.control "$app"
+fi
 codesign --verify --strict --verbose=2 "$app"
 lipo -archs "$app/Contents/MacOS/XYZLCUAgent"
 codesign -dr - "$app"
