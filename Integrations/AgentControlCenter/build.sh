@@ -39,6 +39,13 @@ PROOF=(
   "$ROOT/Sources/IdentityProof/AgentControlCenterState.swift"
   "$ROOT/Sources/IdentityProof/AgentControlMenuPresentation.swift"
   "$ROOT/Sources/IdentityProof/AgentReadiness.swift"
+  "$ROOT/Sources/IdentityProof/GuideSessionPolicy.swift"
+  "$ROOT/Sources/IdentityProof/GuideModeState.swift"
+  "$ROOT/Sources/IdentityProof/SessionScopePolicy.swift"
+  "$ROOT/Sources/IdentityProof/LatencyTelemetry.swift"
+  "$ROOT/Sources/IdentityProof/UserTakeoverPolicy.swift"
+  "$ROOT/Sources/IdentityProof/ActionLoopBreaker.swift"
+  "$ROOT/Sources/IdentityProof/AgentUpgradePresentation.swift"
 )
 for arch in arm64 x86_64; do
   xcrun swiftc -swift-version 6 -parse-as-library -O -target "$arch-apple-macos13" \

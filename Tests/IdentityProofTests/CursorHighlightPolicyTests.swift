@@ -54,12 +54,12 @@ final class CursorHighlightPolicyTests: XCTestCase {
 
     func testInstantTravelIsFastestAndBounded() {
         typealias P = CursorHighlightPolicy
-        XCTAssertEqual(SpeedProfile.instant.highlightTravelBounds.min, 0.02, accuracy: 1e-9)
-        XCTAssertEqual(SpeedProfile.instant.highlightTravelBounds.max, 0.05, accuracy: 1e-9)
+        XCTAssertEqual(SpeedProfile.instant.highlightTravelBounds.min, 0.008, accuracy: 1e-9)
+        XCTAssertEqual(SpeedProfile.instant.highlightTravelBounds.max, 0.02, accuracy: 1e-9)
         for dx in [10.0, 400.0, 5000.0] {
             let i = P.travelDuration(fromX: 0, fromY: 0, toX: dx, toY: 0, profile: .instant)
             let t = P.travelDuration(fromX: 0, fromY: 0, toX: dx, toY: 0, profile: .turbo)
-            XCTAssertTrue((0.02...0.05).contains(i), "dx \(dx) instant \(i)")
+            XCTAssertTrue((0.008...0.02).contains(i), "dx \(dx) instant \(i)")
             XCTAssertLessThan(i, t, "dx \(dx)")
         }
         // turbo keeps its previous bounds.

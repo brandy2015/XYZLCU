@@ -85,7 +85,7 @@ public enum CursorHighlightPolicy {
     }
 
     /// Travel time for a speed profile: the normal duration scaled by the
-    /// profile and clamped to the profile's bounds (fast 0.08...0.22 s, turbo 0.05...0.12 s, instant 0.02...0.05 s).
+    /// profile and clamped to the profile's bounds (fast 0.08...0.22 s, turbo 0.05...0.12 s, instant 0.008...0.02 s).
     public static func travelDuration(fromX: Double, fromY: Double, toX: Double, toY: Double,
                                       profile: SpeedProfile) -> Double {
         let d = hypot(toX - fromX, toY - fromY)

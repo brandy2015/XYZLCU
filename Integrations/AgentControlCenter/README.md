@@ -1,8 +1,10 @@
-# XYZLCU Agent Control Center (0.15.1-dev.1)
+# XYZLCU Agent Control Center (0.15.1-dev.1, menu updated in 0.15.3-dev.1)
 
 Separately signed development menu-bar app. Not the published 0.15.0 CLI preview, not the identity probe, and not a production Agent. Bundle ID `com.xyztech.xyzlcu.agent.control` is a development identity; A01 production ID remains open.
 
 The app shows the current session, target window, last action and result from the private `~/.xyzlcu/agent-control.json` record. Menu commands: Allow next, Deny, Take over, Emergency stop, Resume. Double-Esc also requests emergency stop. Already dispatched actions are not undone.
+
+0.15.3-dev.1 adds a compact safety section: Guide read-only toggle (`guide-mode` / `XYZLCU_MODE=guide`), session-scope clipboard guard, takeover / loop-breaker status with one-click reset, and live latency p50/p95 from `~/.xyzlcu/latency.jsonl`. Header status pills keep the redesigned non-truncating layout.
 
 First launch opens a bilingual readiness window backed by passive permission checks and `xyzlcu doctor --mcp` when a core binary is found. Permission buttons request Accessibility or Screen Recording only after an explicit click. Input Monitoring is not requested.
 

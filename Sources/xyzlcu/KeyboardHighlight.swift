@@ -418,6 +418,7 @@ private final class KeyboardCloneOverlayController {
         panel.animationBehavior = .none
         panel.level = .screenSaver
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .stationary]
+        applyOverlayCaptureSharing(panel)
         panel.setAccessibilityElement(false)
         let view = KeyboardMarkView(frame: NSRect(x: 0, y: 0, width: w, height: h))
         panel.contentView = view

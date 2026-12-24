@@ -99,6 +99,10 @@ def check_border_fallback(core, env, pid, windows, row):
 
 
 def check_focus(core, host, fixture, parsed, fixture_command, state, row, env):
+    # Production overlays are hidden from screen capture (sharingType = .none).
+    # This suite verifies the focus border pixels, so let its helper processes
+    # inherit the debug opt-in that keeps overlays visible to capture.
+    env["XYZLCU_OVERLAY_IN_CAPTURE"] = "1"
     pid = fixture["pid"]
     window = fixture["windowIDs"][0]
     target = ["--pid", str(pid), "--window-id", str(window)]
