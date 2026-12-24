@@ -26,6 +26,7 @@ LANGUAGES = ("en", "zh-Hans", "zh-Hant", "ja", "ko", "de", "fr", "es", "pt-BR", 
 APP_FILES = (
     f"{APP}/Contents/Info.plist",
     f"{APP}/Contents/MacOS/XYZLCUAgent",
+    f"{APP}/Contents/Resources/AppIcon.icns",
     f"{APP}/Contents/_CodeSignature/CodeResources",
 ) + tuple(f"{APP}/Contents/Resources/{lang}.lproj/Localizable.strings" for lang in LANGUAGES)
 LIMIT = 64 * 1024 * 1024

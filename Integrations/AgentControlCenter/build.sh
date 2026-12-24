@@ -67,6 +67,7 @@ for arch in arm64 x86_64; do
     -framework AppKit -framework ApplicationServices -framework CoreGraphics \
     -o "$out/agent-$arch"
 done
+cp Resources/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
 lipo -create "$out/agent-arm64" "$out/agent-x86_64" -output "$app/Contents/MacOS/XYZLCUAgent"
 if [[ "$IDENTITY" == "-" ]]; then
   codesign --force --deep --sign - --identifier com.xyztech.xyzlcu.agent.control "$app"
