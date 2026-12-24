@@ -118,7 +118,12 @@ func resolveLiveStreamTarget(_ config: LiveStreamPolicy.Config) throws -> (SCCon
         }
         let filter = SCContentFilter(desktopIndependentWindow: window)
         let cfg = SCStreamConfiguration()
-        let pps = Double(filter.pointPixelScale)
+        let pps: Double
+        if #available(macOS 14.0, *) {
+            pps = Double(filter.pointPixelScale)
+        } else {
+            pps = pixelsPerPoint(CGMainDisplayID())
+        }
         cfg.width = max(1, Int(window.frame.width * pps))
         cfg.height = max(1, Int(window.frame.height * pps))
         if #available(macOS 14.0, *) { cfg.ignoreShadowsSingleWindow = true }

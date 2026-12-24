@@ -2736,7 +2736,7 @@ func pickWindow(_ app: NSRunningApplication, title: String?, id: Int?) throws ->
             (w[kCGWindowOwnerPID as String] as? Int) == Int(app.processIdentifier)
                 && (w[kCGWindowLayer as String] as? Int ?? 0) == 0
                 && (w[kCGWindowAlpha as String] as? Double ?? 1) > 0
-                && cgBounds(w).width >= 40 && cgBounds(w).height >= 40
+                && cgBounds(w).width >= (unminimizeRestoreFlag ? 1 : 40) && cgBounds(w).height >= (unminimizeRestoreFlag ? 1 : 40)
                 && (title == nil || (w[kCGWindowName as String] as? String ?? "").localizedCaseInsensitiveContains(title!))
         }.sorted { a, b in
             let at = !(a[kCGWindowName as String] as? String ?? "").isEmpty, bt = !(b[kCGWindowName as String] as? String ?? "").isEmpty
@@ -2752,7 +2752,8 @@ func pickWindow(_ app: NSRunningApplication, title: String?, id: Int?) throws ->
         let t = w[kCGWindowName as String] as? String ?? ""
         if let want = title, !t.localizedCaseInsensitiveContains(want) { continue }
         let r = cgBounds(w)
-        if r.width < 40 || r.height < 40 { continue }
+        let minDim: CGFloat = unminimizeRestoreFlag ? 1 : 40
+        if r.width < minDim || r.height < minDim { continue }
         return (CGWindowID(num), r, t)
     }
     if let id = id { try fail("\(app.xName ?? "应用") 没有 id 为 \(id) 的可见窗口（见 xyzlcu windows）", code: 4) }
@@ -2828,10 +2829,17 @@ func bgResult(_ t: BGTarget, route: String, front0: pid_t, cur0: CGPoint, t0: Da
 }
 /// 窗口内相对坐标 → 全局点坐标，越界报错
 func bgGlobal(_ t: BGTarget, _ x: Double, _ y: Double) throws -> CGPoint {
-    guard x >= 0, y >= 0, x < t.frame.width, y < t.frame.height else {
-        try fail("坐标 (\(x), \(y)) 不在窗口里（锁定模式下坐标相对窗口左上角，窗口大小 \(Int(t.frame.width))x\(Int(t.frame.height))）", code: 4)
+    var frame = t.frame
+    if backgroundRestoreActive,
+       let list = CGWindowListCopyWindowInfo([.optionIncludingWindow], t.windowId) as? [[String: Any]],
+       let w = list.first {
+        let live = cgBounds(w)
+        if live.width >= 40, live.height >= 40 { frame = live }
     }
-    return CGPoint(x: t.frame.minX + x, y: t.frame.minY + y)
+    guard x >= 0, y >= 0, x < frame.width, y < frame.height else {
+        try fail("坐标 (\(x), \(y)) 不在窗口里（锁定模式下坐标相对窗口左上角，窗口大小 \(Int(frame.width))x\(Int(frame.height))）", code: 4)
+    }
+    return CGPoint(x: frame.minX + x, y: frame.minY + y)
 }
 func axActions(_ el: AXUIElement) -> [String] {
     var names: CFArray?
@@ -4667,8 +4675,10 @@ case "click":
         }
         try rejectUnknownOptions("click")
         try need(2, "click x y [--right] [--double] [--via auto|ax|pid|hid]   （锁定模式：x y 相对窗口左上角）")
-        let g = try bgGlobal(t, try dbl(args[0]), try dbl(args[1]))
+        let clickX = try dbl(args[0]), clickY = try dbl(args[1])
+        var g = CGPoint.zero
         let restored = try withBackgroundWindowRestore(t) { () -> (String, [String: Any]) in
+            g = try bgGlobal(t, clickX, clickY)
             if via == "hid" || via == "events" {
                 try guardGlobalInput(targetPid: t.pid)
                 try click(g, right: right, double: double, clone: cursorClone(for: t))
