@@ -8,7 +8,7 @@ Use **focus mode** to let an assistant edit one document while you use the mouse
 
 For a first session with Codex, Claude or Cursor, follow the setup steps for your app and copy the chat prompts to try them on a blank document. [Agent quickstart](AGENT_QUICKSTART.md)
 
-Install release `v1.0.1` via [Quick Start](../README.md#quick-start). Run `xyzlcu --client-version`, `xyzlcu --version`, and `xyzlcu doctor --mcp`. Both binaries should report `1.0.1` and `doctor --mcp` should report `registration.status: "pass"` once connected. RC9 supports verified native control in its tested scope, not arbitrary Safari text editing; Lab 0.1.10 is not bundled.
+Install release `v1.1.0` via [Quick Start](../README.md#quick-start). Run `xyzlcu --client-version`, `xyzlcu --version`, and `xyzlcu doctor --mcp`. Both binaries should report `1.1.0` and `doctor --mcp` should report `registration.status: "pass"` once connected. RC9 supports verified native control in its tested scope, not arbitrary Safari text editing; Lab 0.1.10 is not bundled.
 
 **With the Codex CLI installed**, register the local server and inspect its configuration. These commands use the installer's default location. If you installed elsewhere, use the absolute path to your installed `xyzlcu-core`.
 

@@ -4,10 +4,10 @@
 
 **Motore locale macOS veloce e orientato al background (CLI + MCP + Agent nella barra dei menu)**
 
-[![Release](https://img.shields.io/badge/release-v1.0.1-2563eb?style=flat-square)](https://github.com/brandy2015/XYZLCU/releases/tag/v1.0.1)
+[![Release](https://img.shields.io/badge/release-v1.1.0-2563eb?style=flat-square)](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.0)
 [![macOS](https://img.shields.io/badge/macOS-13%2B%20Universal%20(arm64%20%7C%20x86__64)-111827?style=flat-square&logo=apple)](https://github.com/brandy2015/XYZLCU/releases/latest)
 [![Swift & C](https://img.shields.io/badge/Swift%20%26%20C-native-F05138?style=flat-square&logo=swift&logoColor=white)](../../Sources/)
-[![MCP](https://img.shields.io/badge/MCP-34%20Tools%20%C2%B7%20stdio-10b981?style=flat-square)](../validation/MCP_DOCTOR.md)
+[![MCP](https://img.shields.io/badge/MCP-44%20Tools%20%C2%B7%20stdio-10b981?style=flat-square)](../validation/MCP_DOCTOR.md)
 [![i18n](https://img.shields.io/badge/i18n-12%20Languages%20%2B%20RTL-6366f1?style=flat-square)](../../Integrations/AgentControlCenter/Resources/)
 [![License](https://img.shields.io/badge/license-MIT-16a34a?style=flat-square)](../../LICENSE)
 
@@ -21,7 +21,7 @@
 
 **XYZLCU** consente a un terminale o a un client Model Context Protocol (MCP) — come **Codex**, **Claude** o **Cursor** — di leggere e controllare una finestra macOS in background mentre continui a usare mouse e tastiera in un'altra app. Richiede **macOS 13+** (Universal `arm64` + `x86_64`).
 
-## Anteprima interfaccia — `XYZLCU Agent.app` (v1.0.1)
+## Anteprima interfaccia — `XYZLCU Agent.app` (v1.1.0)
 
 Il rinnovato centro di controllo **XYZLCU Agent** nella barra dei menu offre una finestra nativa **Verifica di prontezza** a schede, diagnostica passiva di permessi e MCP, registrazione Codex MCP in un clic, telemetria di latenza in tempo reale e **12 lingue native** (incluso il mirroring RTL completo per l'arabo) con cambio istantaneo.
 
@@ -54,18 +54,18 @@ Il rinnovato centro di controllo **XYZLCU Agent** nella barra dei menu offre una
 | **Controllo mobile unificato** | `xyzlcu mobile` per iOS Simulator (`simctl`) e Android (`adb`), utilizzabile dentro `batch`. |
 | **XYZLCU Agent.app** | Nuova finestra di prontezza: guida in un clic per Accessibilità e Registrazione schermo, mostra nel Finder, polling automatico ogni 1,5 s, pulsante di riavvio dopo Registrazione schermo, ripresa inline dopo arresto di emergenza e registrazione Codex MCP in un clic con backup configurazione e copia JSON. |
 | **12 lingue (i18n)** | Localizzazione nativa completa (`en`, `zh-Hans`, `zh-Hant`, `ja`, `ko`, `de`, `fr`, `es`, `pt-BR`, `it`, `ru`, `ar` RTL) con cambio istantaneo senza riavvio. |
-| **Integrazione MCP** | `xyzlcu-core mcp` espone 34 strumenti stdio su 3 versioni di protocollo; `xyzlcu doctor --mcp` verifica binario, handshake, `focus_status` e registrazione client. |
+| **Integrazione MCP** | `xyzlcu-core mcp` espone 44 strumenti stdio su 3 versioni di protocollo; `xyzlcu doctor --mcp` verifica binario, handshake, `focus_status` e registrazione client. |
 
 ## Avvio rapido
 
-### 1. Installa o aggiorna (release `v1.0.1`)
+### 1. Installa o aggiorna (release `v1.1.0`)
 
-Scarica `xyzlcu-v1.0.1-macos-universal.zip` e `SHA256SUMS` da [GitHub Releases](https://github.com/brandy2015/XYZLCU/releases/tag/v1.0.1):
+Scarica `xyzlcu-v1.1.0-macos-universal.zip` e `SHA256SUMS` da [GitHub Releases](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.0):
 
 ```sh
 shasum -a 256 -c SHA256SUMS
-unzip xyzlcu-v1.0.1-macos-universal.zip
-cd xyzlcu-v1.0.1-macos-universal
+unzip xyzlcu-v1.1.0-macos-universal.zip
+cd xyzlcu-v1.1.0-macos-universal
 python3 install_pair.py --from-build .
 xyzlcu --version && xyzlcu --client-version
 ```

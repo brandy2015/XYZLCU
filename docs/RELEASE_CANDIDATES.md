@@ -6,7 +6,8 @@
 
 | Version | State | Source / evidence |
 | --- | --- | --- |
-| 1.0.1 | **Current latest stable release** (Readiness UI, 12-language i18n, MCP doctor fix) | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v1.0.1) |
+| 1.1.0 | **Current latest stable release** (`hyper` speed tier, live frame stream, checked clicks, `xyzlcu live`, 44 MCP tools) | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.0) |
+| 1.0.1 | Readiness UI, 12-language i18n, MCP doctor fix | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v1.0.1) |
 | 1.0.0 | First stable release (promoted 0.15.1–0.15.3 line) | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v1.0.0) |
 | 0.14.1 | Historical stable release | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.1), [acceptance](validation/RELEASE_0.14.1.md) |
 | 0.14.2-rc.1 | Historical untagged candidate; ancestor of main | [afaeecb](https://github.com/brandy2015/XYZLCU/commit/afaeecb1577e48b9847dd4dbfe51522bb2e642c1), [acceptance](validation/RELEASE_0.14.2_RC1.md) |

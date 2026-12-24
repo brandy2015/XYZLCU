@@ -4,10 +4,10 @@
 
 **高速・バックグラウンド優先の macOS ローカル操作エンジン（CLI + MCP + メニューバー Agent）**
 
-[![Release](https://img.shields.io/badge/release-v1.0.1-2563eb?style=flat-square)](https://github.com/brandy2015/XYZLCU/releases/tag/v1.0.1)
+[![Release](https://img.shields.io/badge/release-v1.1.0-2563eb?style=flat-square)](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.0)
 [![macOS](https://img.shields.io/badge/macOS-13%2B%20Universal%20(arm64%20%7C%20x86__64)-111827?style=flat-square&logo=apple)](https://github.com/brandy2015/XYZLCU/releases/latest)
 [![Swift & C](https://img.shields.io/badge/Swift%20%26%20C-native-F05138?style=flat-square&logo=swift&logoColor=white)](../../Sources/)
-[![MCP](https://img.shields.io/badge/MCP-34%20Tools%20%C2%B7%20stdio-10b981?style=flat-square)](../validation/MCP_DOCTOR.md)
+[![MCP](https://img.shields.io/badge/MCP-44%20Tools%20%C2%B7%20stdio-10b981?style=flat-square)](../validation/MCP_DOCTOR.md)
 [![i18n](https://img.shields.io/badge/i18n-12%20Languages%20%2B%20RTL-6366f1?style=flat-square)](../../Integrations/AgentControlCenter/Resources/)
 [![License](https://img.shields.io/badge/license-MIT-16a34a?style=flat-square)](../../LICENSE)
 
@@ -21,7 +21,7 @@
 
 **XYZLCU** は、ターミナルや Model Context Protocol（MCP）クライアント（**Codex**、**Claude**、**Cursor** など）から指定した macOS ウィンドウをバックグラウンドで読み取り・操作できるツールです。あなたは別のアプリでマウスやキーボードをそのまま使い続けられます。対応環境：**macOS 13 以降**（Universal `arm64` + `x86_64`）。
 
-## UI プレビュー — `XYZLCU Agent.app` (v1.0.1)
+## UI プレビュー — `XYZLCU Agent.app` (v1.1.0)
 
 刷新された **XYZLCU Agent** メニューバーコントロールセンターには、ネイティブカード型**準備チェック**ウィンドウ、読み取り専用の権限・MCP 診断、ワンクリック Codex MCP 登録、リアルタイム遅延計測、そして **12 言語ネイティブ対応**（アラビア語 RTL 完全反転対応を含む）の即時切り替え機能を備えています。
 
@@ -54,18 +54,18 @@
 | **モバイル統合制御** | `xyzlcu mobile` で iOS Simulator（`simctl`）と Android（`adb`）を統一操作（`batch` 内でも利用可能）。 |
 | **XYZLCU Agent.app** | 新デザインの準備チェック：アクセシビリティ／画面収録のワンクリック案内、Finder 表示、1.5 秒自動ポーリング、画面収録後の再起動ボタン、緊急停止の即時解除、Codex MCP ワンクリック登録（設定バックアップ＆JSON コピー付き）。 |
 | **12 言語ローカライズ** | `en` / `zh-Hans` / `zh-Hant` / `ja` / `ko` / `de` / `fr` / `es` / `pt-BR` / `it` / `ru` / `ar`（RTL）を完全サポート。メニューバーから再起動不要で即時切替。 |
-| **MCP 連携** | `xyzlcu-core mcp` が 34 個の stdio ツールを 3 つのプロトコルバージョンで提供。`xyzlcu doctor --mcp` で 4 層診断を実行。 |
+| **MCP 連携** | `xyzlcu-core mcp` が 44 個の stdio ツールを 3 つのプロトコルバージョンで提供。`xyzlcu doctor --mcp` で 4 層診断を実行。 |
 
 ## クイックスタート
 
-### 1. リリース `v1.0.1` のインストール／更新
+### 1. リリース `v1.1.0` のインストール／更新
 
-[GitHub Releases](https://github.com/brandy2015/XYZLCU/releases/tag/v1.0.1) から `xyzlcu-v1.0.1-macos-universal.zip` と `SHA256SUMS` をダウンロード：
+[GitHub Releases](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.0) から `xyzlcu-v1.1.0-macos-universal.zip` と `SHA256SUMS` をダウンロード：
 
 ```sh
 shasum -a 256 -c SHA256SUMS
-unzip xyzlcu-v1.0.1-macos-universal.zip
-cd xyzlcu-v1.0.1-macos-universal
+unzip xyzlcu-v1.1.0-macos-universal.zip
+cd xyzlcu-v1.1.0-macos-universal
 python3 install_pair.py --from-build .
 xyzlcu --version && xyzlcu --client-version
 ```
