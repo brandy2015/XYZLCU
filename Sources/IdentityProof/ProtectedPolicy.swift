@@ -1,6 +1,10 @@
 import Foundation
 import CryptoKit
+#if canImport(Darwin)
 import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 
 /// The catalog seeds remain denials when publisher pins have not been reviewed.
 /// No name/title heuristic and no publisher-wide allow rule is used here.

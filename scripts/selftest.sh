@@ -18,7 +18,7 @@ import sys
 import tempfile
 core = sys.argv[1]
 help_text = subprocess.check_output([core, '--help'], text=True)
-for command in ('--assert-no-contention', '--unsafe', 'set-text', 'press', 'select', 'scroll-to', 'wait-text', 'observe', 'selftest', 'doctor --mcp', '--pid', '--allow-global', '--hold', 'dry-run', 'guide', 'act', 'agent-control', 'emergency-stop', 'bench', 'session-scope', '--private'):
+for command in ('--assert-no-contention', '--unsafe', 'set-text', 'press', 'select', 'scroll-to', 'wait-text', 'observe', 'selftest', 'doctor --mcp', '--pid', '--allow-global', '--hold', 'dry-run', 'guide', 'act', 'agent-control', 'emergency-stop', 'bench', 'session-scope', '--private', 'locate', 'locate-click', 'plan', '--lane', 'stroke'):
     assert command in help_text, command
 requests = [
     {'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {'protocolVersion': '2025-06-18'}},
@@ -47,7 +47,7 @@ tools = {t['name']: t for t in responses[2]['tools']}
 new = {'set_text', 'press', 'select_popup_item', 'scroll_to', 'wait_text', 'observe', 'act', 'dry_run', 'guide'}
 legacy = {'check', 'screenshot', 'apps', 'windows', 'cursor', 'ax', 'find', 'click_element', 'click', 'type_text', 'key', 'activate', 'batch', 'xyzlcu', 'lock'}
 assert new | legacy <= tools.keys()
-read_only = {'check', 'focus_status', 'worker_status', 'screenshot', 'observe', 'apps', 'windows', 'cursor', 'ax', 'find', 'wait_text', 'dry_run', 'guide', 'ocr'}
+read_only = {'check', 'focus_status', 'worker_status', 'screenshot', 'observe', 'apps', 'windows', 'cursor', 'ax', 'find', 'wait_text', 'dry_run', 'guide', 'ocr', 'locate'}
 assert not responses[7]['isError'] and json.loads(responses[7]['content'][0]['text'])['active'] is False
 assert responses[8]['isError']
 assert {'app', 'pid', 'all'} <= tools['windows']['inputSchema']['properties'].keys()
@@ -67,7 +67,7 @@ for name, tool in tools.items():
     assert hints.get('destructiveHint') is (name not in read_only), (name, hints)
 scoped_schemas = {
     'focus_status': set(),
-    'focus': {'action', 'app', 'pid', 'window_id', 'no_border'},
+    'focus': {'action', 'app', 'pid', 'window_id', 'no_border', 'lane'},
     'worker_status': {'task_id'},
     'file_panel': {'location', 'filename', 'select_path', 'row_select_path', 'open_path', 'expand_path', 'confirm_path', 'cancel', 'assert_no_contention'},
     'range_control': {'range_id', 'expected_value', 'set_value'},

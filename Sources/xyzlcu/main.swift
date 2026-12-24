@@ -52,7 +52,7 @@ func option(_ name: String) -> String? {
 }
 /// Validate before consuming any options: an absent/empty value must never eat the next flag.
 func validateOptionValues(_ argv: [String]) throws {
-    let valued: Set<String> = Set(["--app", "--at", "--delay", "--depth", "--display", "--duration", "--expect-front", "--focus", "--format", "--h", "--hold", "--id", "--index", "--item", "--label", "--limit", "--max", "--max-nodes", "--max-side", "--nth", "--path", "--permission", "--pid", "--popup", "--quality", "--ref", "--region", "--role", "--scale", "--since", "--speed", "--subrole", "--timeout", "--title", "--via", "--w", "--window", "--window-id", "--window-title", "--worker-window-id", "--location", "--filename", "--select-path", "--row-select-path", "--open-path", "--expand-path", "--confirm-path", "--ax-timeout-ms", "--range-id", "--expected-value", "--set-value", "--web-group", "--before-title", "--after-title", "--table-id", "--row-offset", "--row-limit", "--select-index", "--expected-cell", "--scroll-fraction", "--out", "-o", "--action", "--hint", "--hold-ms", "--text"]).union(CLIOptionValuePolicy.breakthroughValuedOptions)
+    let valued: Set<String> = Set(["--app", "--at", "--delay", "--depth", "--display", "--duration", "--expect-front", "--focus", "--format", "--h", "--hold", "--id", "--index", "--item", "--label", "--limit", "--max", "--max-nodes", "--max-side", "--nth", "--path", "--permission", "--pid", "--popup", "--quality", "--ref", "--region", "--role", "--scale", "--since", "--speed", "--subrole", "--timeout", "--title", "--via", "--w", "--window", "--window-id", "--window-title", "--worker-window-id", "--location", "--filename", "--select-path", "--row-select-path", "--open-path", "--expand-path", "--confirm-path", "--ax-timeout-ms", "--range-id", "--expected-value", "--set-value", "--web-group", "--before-title", "--after-title", "--table-id", "--row-offset", "--row-limit", "--select-index", "--expected-cell", "--scroll-fraction", "--out", "-o", "--action", "--hint", "--hold-ms", "--text", "--lane", "--points", "--steps", "--duration-ms", "--json", "--timeout-ms", "--poll-ms", "--regex"]).union(CLIOptionValuePolicy.breakthroughValuedOptions)
     let end = argv.firstIndex(of: "--") ?? argv.endIndex
     var i = 1
     while i < end {
@@ -682,6 +682,7 @@ var inputResultEmitted = false
 var inputPointerBefore: CGPoint? = nil
 var assertNoContention = false
 var observedContention = false
+var contentionAssertFailed = false
 var actionProducesVerification = false
 func contentionDetected(beforePid: Int, afterPid: Int, before: CGPoint, after: CGPoint) -> Bool {
     beforePid != afterPid || before != after
@@ -689,13 +690,19 @@ func contentionDetected(beforePid: Int, afterPid: Int, before: CGPoint, after: C
 func contentionEvidence(_ object: [String: Any]) -> [String: Any] {
     guard let before = inputFrontmostBefore, let pointer = inputPointerBefore else { return object }
     let after = frontmostInfo(), current = cursorPos()
-    let detected = contentionDetected(beforePid: before["pid"] as? Int ?? -1, afterPid: after["pid"] as? Int ?? -1, before: pointer, after: current)
+    let sample = ContentionClassifier.Sample(
+        beforePid: before["pid"] as? Int ?? -1, afterPid: after["pid"] as? Int ?? -1,
+        beforeX: pointer.x, beforeY: pointer.y, afterX: current.x, afterY: current.y,
+        globalEventsPosted: globalEventsPosted, xyzlcuMovedCursor: agentMovedSharedPointer, background: bgMode)
+    let detected = ContentionClassifier.observedContention(sample)
     observedContention = observedContention || detected
+    contentionAssertFailed = contentionAssertFailed || ContentionClassifier.assertFails(sample)
     var result = object
     result["frontmostBefore"] = before; result["frontmostAfter"] = after
     result["pointerBefore"] = ["x": pointer.x, "y": pointer.y]
     result["pointerAfter"] = ["x": current.x, "y": current.y]
     result["contention"] = observedContention
+    result["contentionKind"] = ContentionClassifier.classify(sample).rawValue
     if bgMode, let target = bgCache {
         if result["windowId"] == nil { result["windowId"] = Int(target.windowId) }
         if result["coords"] == nil { result["coords"] = "window" }
@@ -707,9 +714,9 @@ func contentionEvidence(_ object: [String: Any]) -> [String: Any] {
     if actionProducesVerification && result["verified"] as? Bool == false && result["reason"] == nil {
         result["reason"] = "No verified target state change; inspect per-route evidence and read back the target before retrying."
     }
-    if assertNoContention && observedContention {
+    if assertNoContention && contentionAssertFailed {
         result["ok"] = false; result["error"] = "contention detected"
-        result["hint"] = "Frontmost application or pointer changed during the action. Snapshot comparison cannot attribute changes or detect transient changes; inspect target state before retrying."
+        result["hint"] = "XYZLCU posted global events, moved the shared pointer, or the frontmost application changed. User pointer drift during a background command is reported as contentionKind=userPointer and does not fail this assertion."
     }
     return result
 }
@@ -2201,7 +2208,7 @@ func captureSCK(_ target: Target, scale: Double, request: SCKCaptureRequest, sta
     let native = abs(scale - 1) < 0.001
     let liveKey = native ? baseKey : baseKey + "@\(scale)"
     // 有这个缩放的常驻流就直接取最新一帧
-    if let img = liveFrame(liveKey, rect: liveRect) {
+    if !ocrForceFreshCapture, let img = liveFrame(liveKey, rect: liveRect) {
         guard request.checkPermission() else { return nil }
         lastCaptureMethod = "screencapturekit-stream"
         return (img, liveRect)
@@ -2474,7 +2481,7 @@ func screenshot(path: String?, scale: Double?, display: Int, region: CGRect?, wi
                                       totalMs: marks["total"].map(Double.init) ?? Double(Int(Date().timeIntervalSince(t0) * 1000))))
             if toStdout {
                 let evidence = contentionEvidence(o)
-                if assertNoContention && observedContention { try fail("contention detected", code: 6) }
+                if assertNoContention && contentionAssertFailed { try fail("contention detected", code: 6) }
                 let meta = (try? JSONSerialization.data(withJSONObject: evidence, options: [.sortedKeys])).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
                 if outBuf != nil { binOut = nil; binMeta = meta } else { FileHandle.standardError.write((meta + "\n").data(using: .utf8)!) }
                 return
@@ -2508,7 +2515,7 @@ func screenshot(path: String?, scale: Double?, display: Int, region: CGRect?, wi
                               totalMs: marks["total"].map(Double.init) ?? Double(Int(Date().timeIntervalSince(t0) * 1000))))
     if toStdout {
         let evidence = contentionEvidence(o)
-        if assertNoContention && observedContention { try fail("contention detected", code: 6) }
+        if assertNoContention && contentionAssertFailed { try fail("contention detected", code: 6) }
         let meta = (try? JSONSerialization.data(withJSONObject: evidence, options: [.sortedKeys])).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
         // 输出被收集时（守护进程 / MCP）随回复带回，否则直接写标准输出
         if outBuf != nil { binOut = data; binMeta = meta } else {
@@ -2540,7 +2547,7 @@ struct LockInfo {
     var borderPID: pid_t? = nil
     var borderStart: String? = nil
 }
-func lockPath() -> String { (socketPath() as NSString).deletingLastPathComponent + "/lock.json" }
+func lockPath() -> String { laneLockPath() }
 var volatileLockFailure = false
 func lockFailed() -> Bool {
     if volatileLockFailure { return true }
@@ -2587,8 +2594,10 @@ func writeLock(_ l: LockInfo?) throws {
     let p = lockPath()
     guard let l = l else {
         if FileManager.default.fileExists(atPath: p) { try FileManager.default.removeItem(atPath: p) }
+        releaseLaneWindow()
         volatileLockFailure = false; return
     }
+    try admitLaneWindow(pid: l.pid, windowId: l.windowId)
     try? FileManager.default.createDirectory(atPath: (p as NSString).deletingLastPathComponent, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     var o: [String: Any] = ["pid": Int(l.pid), "app": l.app, "bundleId": l.bundleId, "windowId": Int(l.windowId), "title": l.title, "at": l.at, "unsafe": l.unsafe]
     if let session = l.focusSession {
@@ -2657,7 +2666,8 @@ func verifyFocusTarget(_ expected: LockInfo) throws {
     try verifyNamedMutationForeground()
     guard let session = expected.focusSession, let current = readLock(),
           current.focusSession == session, current.windowId == expected.windowId,
-          current.pid == expected.pid, focusWindowInfo(expected) != nil else {
+          current.pid == expected.pid,
+          focusTargetAdmitted(expected, restoreRequested: unminimizeRestoreFlag) else {
         throw XErr(msg: "专注窗口已关闭、不可见或会话已更改。用 focus status 查看状态。",
                    code: 4, policyCode: "FOCUS_TARGET_UNAVAILABLE")
     }
@@ -3480,7 +3490,7 @@ func runSelftest() throws {
     try check(!screenshotSelectorConflicts(explicitWindow: true, ownerPid: 42, targetPid: nil), "screenshot window alone has no pid conflict")
     let screenshotChecks = checks - beforeScreenshotChecks
     let tools = mcpTools(), names = tools.compactMap { $0["name"] as? String }
-    try check(["set_text", "press", "select_popup_item", "scroll_to", "wait_text", "observe", "act", "dry_run", "guide"].allSatisfy { names.contains($0) }, "new MCP tools exposed")
+    try check(["set_text", "press", "select_popup_item", "scroll_to", "wait_text", "observe", "act", "dry_run", "guide", "locate", "locate_click", "run_plan", "stroke"].allSatisfy { names.contains($0) }, "new MCP tools exposed")
     try check(Set(names).count == names.count, "MCP names unique")
     inputPolicy = InputPolicy(background: true)
     try check(inputPolicy.strict && !inputPolicy.permitsGlobal && !inputPolicy.permitsForeground, "strict background defaults")
@@ -3515,7 +3525,7 @@ func runSelftest() throws {
     // those overrides merely to satisfy the generic tool assertion.
     let scopedSchemas: [String: Set<String>] = [
         "focus_status": [],
-        "focus": ["action", "app", "pid", "window_id", "no_border"],
+        "focus": ["action", "app", "pid", "window_id", "no_border", "lane"],
         "worker_status": ["task_id"],
         "file_panel": ["location", "filename", "select_path", "row_select_path", "open_path", "expand_path", "confirm_path", "cancel", "assert_no_contention"],
         "range_control": ["range_id", "expected_value", "set_value"],
@@ -3943,8 +3953,13 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
        （没指定输入框时先用应用焦点输入框；焦点不是可输入元素时自动找窗口里的 AXTextArea/AXTextField/AXComboBox/AXSearchField。默认在光标处插入，--append 追加到末尾，--replace 整体替换）
   key cmd+shift+4 [--app "App"] [--via auto|events|menu|pid]    （auto：事件流卡住时改按对应菜单项 / 直接投递给进程）
        后台：key --background --app App return [--role R] [--title T] [--id I] [--contains] [--ref N] [--unminimize-restore]
-  click --background [--app App] x y | click --background --role AXButton --title 保存 | click --ocr "Save"
+  click --background [--app App] x y | click --background --role AXButton --title 保存 | click --background --id ID | click --ocr "Save"
   scroll --background dx dy [--at x,y] [--via auto|ax|pid]
+  drag --background x1 y1 x2 y2 | stroke --background --points "x1,y1;x2,y2;..." [--steps N] [--duration-ms N]
+  locate [--text TEXT | --title T | --role R | --id I]   AX first, then on-device OCR; returns window/screen coordinates
+  locate-click ... [--background]                         locate and click in one call
+  plan [--json JSON | FILE] [--continue-on-error]         local wait/assert/action steps, no extra LLM round-trip
+  --lane NAME                                            isolate focus/lock/clone state; default lane matches previous behaviour
   ocr [--app App | --pid N | --window-id N] [--private] [--region x,y,w,h] [--lang zh-Hans,en-US] [--query TEXT] [--contains]
   dom status|query|text|click|type|eval [--cdp-port N] [--selector CSS] [--text TEXT] [--safari] [--allow-eval]
   mobile devices|screenshot|tap|swipe|type|key|open-url|launch --platform ios|android [--device ID]
@@ -3995,7 +4010,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
                         Independent named AX-only agent; use unique names per client
   file-panel [App] [--location NAME | --filename NAME | --select-path PATH | --row-select-path PATH | --expand-path PATH | --cancel | --confirm-path PATH | --open-path PATH]
                         Inspect or operate a proven attached open-file panel in focus mode
-  --assert-no-contention  Fail if frontmost application or pointer changes during a command
+  --assert-no-contention  Fail if XYZLCU posts global events, moves the shared pointer, or the frontmost app changes. User pointer drift during background work is reported, not asserted.
   --allow-global  Explicit global-input opt-in (no environment bypass)
   --allow-foreground  Per-command escape from strict locked foreground policy
   lock --app "App" [--window-title 标题 | --window-id N | --pid P] [--unsafe] | lock --status | unlock
@@ -4063,11 +4078,14 @@ func execute(_ argv: [String]) throws {
     let previousDeadline = activeCommandDeadline
     activeCommandDeadline = try beginCommandDeadline()
     defer { activeCommandDeadline = previousDeadline }
+    let previousLane = activeLane
+    defer { activeLane = previousLane }
+    let argv = try applyLane(from: argv)
     defer { keyTargetPid = nil; verifiedGlobalTarget = nil }
     globalEventsCreated = 0; globalEventsPosted = 0
     latestDispatchedAXTask = nil
     inputFrontmostBefore = nil; inputPointerBefore = nil; inputResultEmitted = false
-    observedContention = false; assertNoContention = false; actionProducesVerification = false
+    observedContention = false; contentionAssertFailed = false; assertNoContention = false; actionProducesVerification = false
     try checkCommandDeadline()
     let verb = commandVerb(argv)
     commandPointerStart = cursorPos()
@@ -4115,7 +4133,8 @@ func execute(_ argv: [String]) throws {
     defer { commandFocusLock = nil }
     try enforceNamedSession(argv, focus: commandFocusLock)
     let focusedWrites: Set<String> = ["click", "click-el", "scroll", "type", "key",
-        "set-text", "settext", "insert", "press", "select", "scroll-to", "file-panel", "table-rows", "web-choice", "range-control", "act"]
+        "set-text", "settext", "insert", "press", "select", "scroll-to", "file-panel", "table-rows", "web-choice", "range-control", "act",
+        "locate-click", "locate_click"]
     let options = argv.prefix { $0 != "--" }
     let readOnlyPanel = verb == "file-panel" &&
         Set(options).isDisjoint(with: ["--location", "--filename", "--select-path", "--row-select-path", "--open-path", "--expand-path", "--confirm-path", "--cancel"])
@@ -4128,7 +4147,8 @@ func execute(_ argv: [String]) throws {
     // Preserve existing stale-target error precedence. The command will still
     // verify its captured binding before any action.
     let appFD: Int32?
-    if needsTransaction, let focus = commandFocusLock, focusWindowInfo(focus) != nil {
+    if needsTransaction, let focus = commandFocusLock,
+       focusTargetAdmitted(focus, restoreRequested: argv.contains("--unminimize-restore")) {
         appFD = try acquireAppTransaction(focus.pid)
     } else { appFD = nil }
     activeFocusMutationFD = transactionFD
@@ -4184,7 +4204,7 @@ func execute(_ argv: [String]) throws {
         if var meta = binMeta.flatMap({ $0.data(using: .utf8) }).flatMap({ try? JSONSerialization.jsonObject(with: $0) }) as? [String: Any] {
             meta.merge(evidence) { _, new in new }; binMeta = jsonText(meta)
         }
-        if assertNoContention && observedContention {
+        if assertNoContention && contentionAssertFailed {
             binOut = nil
             try fail("contention detected", code: 6)
         }
@@ -4278,11 +4298,11 @@ bgMode = bgFlag || envv("XYZLCU_BACKGROUND") == "1" || (!noLock && heldLock != n
 inputPolicy = InputPolicy(background: bgMode, unsafeLock: !noLock && (heldLock?.unsafe ?? false),
                           allowGlobal: allowGlobalInput, allowForeground: allowForeground)
 bgCaptureOnly = false
-bgAllowOffscreenAX = bgMode && ["type", "key", "click", "scroll", "ax", "value", "ocr", "find", "click-el"].contains(cmd)
+bgAllowOffscreenAX = bgMode && ["type", "key", "click", "scroll", "ax", "value", "ocr", "find", "click-el", "locate", "locate-click", "locate_click", "drag", "stroke", "plan"].contains(cmd)
 if unminimizeRestoreFlag { bgAllowOffscreenAX = true }
 if bgAllowOffscreenAX { bgCaptureOnly = true }
 assertNoContention = flag("--assert-no-contention")
-let actionCommands: Set<String> = ["click", "click-el", "move", "drag", "scroll", "type", "key", "set-text", "settext", "insert", "menu", "press", "select", "file-panel", "scroll-to", "activate", "open", "hide", "movewin", "replay", "request", "__ax-press"]
+    let actionCommands: Set<String> = ["click", "click-el", "move", "drag", "stroke", "scroll", "type", "key", "set-text", "settext", "insert", "menu", "press", "select", "file-panel", "scroll-to", "activate", "open", "hide", "movewin", "replay", "request", "__ax-press", "locate-click", "locate_click"]
 if let expected = commandFocusLock, actionCommands.contains(cmd), !statusRequest {
     if cmd == "key" {
         let route = argumentOptionIndex("--via").map { args[$0 + 1] } ?? envv("XYZLCU_KEY_VIA")
@@ -4611,16 +4631,17 @@ case "click":
     }
     if bgMode {
         let via = (option("--via") ?? "auto").lowercased()
-        let clickRole = option("--role"), clickTitle = option("--title") ?? option("--id")
+        let clickRole = option("--role"), clickTitle = option("--title")
+        let clickId = option("--id")
         let clickRef = option("--ref")
         let clickIndex = try legacyAXPositiveInt(option("--index") ?? "1", maximum: LegacyAXBudget.findNodes)
         let clickContains = flag("--contains")
         let t = try bgTarget(appHint: option("--app"), titleHint: option("--window-title"))
-        if clickRole != nil || clickTitle != nil || clickRef != nil {
+        if clickRole != nil || clickTitle != nil || clickId != nil || clickRef != nil {
             try rejectUnknownOptions("click")
             let (route, info) = try withBackgroundWindowRestore(t) {
-                let el = try resolveBackgroundSelector(t, role: clickRole, title: clickTitle, identifier: nil,
-                                                       ref: clickRef, index: clickIndex, contains: clickContains)
+                let el = try resolveBackgroundClickSelector(t, role: clickRole, title: clickTitle, identifier: clickId,
+                                                            ref: clickRef, index: clickIndex, contains: clickContains)
                 return try backgroundClickElement(t, el, right: right, confirm: confirmClick)
             }
             bgOut(t, route, info); break
@@ -4672,35 +4693,15 @@ case "move":
                         clone: bgT.map(cursorClone(for:)) ?? cursorCloneForCommandTarget())
     if let t = bgT { bgOut(t, "events-hid-foreground") } else { emit("ok") }
 case "drag":
-    try guardUnlocked()
-    var bgT: BGTarget? = nil
-    if bgMode { try bgRefuse("drag（拖拽需要真实鼠标）"); bgT = try bgTarget(appHint: option("--app"), titleHint: option("--window-title")) }
-    try rejectUnknownOptions("drag")
-    try need(4, "drag x1 y1 x2 y2")
-    var a = CGPoint(x: try dbl(args[0]), y: try dbl(args[1])), b = CGPoint(x: try dbl(args[2]), y: try dbl(args[3]))
-    if let t = bgT { a = try bgGlobal(t, a.x, a.y); b = try bgGlobal(t, b.x, b.y); try bgForeground(t) }
-    try guardGlobalInput(targetPid: bgT?.pid)
-    let dd = SpeedProfile.dragStepDelay(profile: activeSpeedProfile, stepDelay: stepDelay)  // 拖拽需要一点时间让应用识别（normal 为 8 ms）
-    let highlightFrom = cursorPos()
-    let dragClone = bgT.map(cursorClone(for:)) ?? cursorCloneForCommandTarget()
-    showCursorHighlight(.drag, from: highlightFrom, to: a, follow: true, clone: dragClone)
-    defer { showCursorHighlight(.drag, from: cursorPos(), to: cursorPos(), clone: dragClone) }
-    try mouse(.mouseMoved, a); sleepMs(dd); try mouse(.leftMouseDown, a); sleepMs(dd)
-    var last = a
-    do {
-        for i in 1...12 {
-            let t = CGFloat(i) / 12
-            let next = CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t)
-            try mouse(.leftMouseDragged, next)
-            last = next
-            sleepMs(dd)
-        }
-    } catch let error as XErr where error.policyCode == "COMMAND_DEADLINE_EXPIRED" {
-        try mouse(.leftMouseUp, last)
-        throw error
-    }
-    try mouse(.leftMouseUp, b)
-    if let t = bgT { bgOut(t, "events-hid-foreground") } else { emit("ok") }
+    try executeStrokeCommand(dragShorthand: true)
+case "stroke":
+    try executeStrokeCommand(dragShorthand: false)
+case "locate":
+    try executeLocateCommand(click: false)
+case "locate-click", "locate_click":
+    try executeLocateCommand(click: true)
+case "plan":
+    try executePlanCommand(args)
 case "scroll":
     try guardUnlocked()
     let explicitAX = flag("--ax")
@@ -5785,7 +5786,8 @@ func batchOptions(_ rest: [String], allowInline: Bool = false) throws -> (rest: 
 /// 会改变界面的命令执行完记一下时间：之后的截图若取常驻流的帧，会等到这之后的新帧
 let readOnlyCommands: Set<String> = ["help", "-h", "--help", "version", "--version", "-v", "check", "whoami", "screenshot", "value", "cursor",
                                      "selftest", "doctor", "observe", "wait-text", "sleep", "wait", "find", "apps", "displays", "windows", "ax", "taps", "__status", "serve",
-                                     "dry-run", "guide", "agent-control", "emergency-stop", "bench", "session-scope", "ocr", "guide-mode"]
+                                     "dry-run", "guide", "agent-control", "emergency-stop", "bench", "session-scope", "ocr", "guide-mode",
+                                     "locate"]
 func markIfMutating(_ argv: [String]) { if !commandIsReadOnly(argv), argv != ["request"], argv != ["focus", "status"] { lastInputAt = Date() } }
 func runMain(_ top: [String], stdinText: () -> String, err: (String) -> Void) -> Int32 {
     func inputError(_ message: String, _ code: Int32, hint: String? = nil, policyCode: String? = nil) {
@@ -6236,6 +6238,7 @@ func mcpTools() -> [[String: Any]] {
         }
         p["assert_no_contention"] = b
         p["allow_foreground"] = b; p["allow_global"] = b
+        p["lane"] = s
         if !readOnly { p["allowGlobal"] = ["type": "boolean", "default": false] }
         if !readOnly { p["expect_front"] = s }
         var schema: [String: Any] = ["type": "object", "properties": p]
@@ -6252,7 +6255,7 @@ func mcpTools() -> [[String: Any]] {
         ["name": "focus", "description": "Start, switch, inspect, or stop control of one window. Start defaults to the frontmost app and accepts no_border. Switch requires window_id and keeps the current selection if the new window is unavailable.",
          "inputSchema": ["type": "object", "additionalProperties": false, "properties": [
             "action": ["type": "string", "enum": ["start", "switch", "status", "stop"], "default": "status"],
-            "app": s, "pid": integer, "window_id": integer, "no_border": b
+            "app": s, "pid": integer, "window_id": integer, "no_border": b, "lane": s
          ]], "annotations": ["readOnlyHint": false, "destructiveHint": true]],
         t("lock", "Lock one window for background AX actions. unlock releases; status inspects.", ["window_title": s, "window_id": integer, "unsafe": b, "unlock": b, "status": b]),
         t("check", "Read one permission and its responsible host. Omit permission for all permissions and input diagnostics.",
@@ -6314,11 +6317,21 @@ func mcpTools() -> [[String: Any]] {
          ]], "annotations": ["readOnlyHint": false, "destructiveHint": true]],
         t("scroll_to", "Reveal a matching control using AX scrolling and bounded traversal.", ["role": s, "title": s, "contains": b, "window": s, "index": integer]),
         t("wait_text", "Poll AX text/value until substring appears, or disappears with gone.", ["text": s, "timeout": n, "gone": b], ["text"], readOnly: true),
-        t("click", "Click x,y. Locked coordinates are window-relative; AX/pid routes preserve pointer.", ["x": n, "y": n, "right": b, "double": b, "hold": n, "via": s, "speed": s], ["x", "y"]),
+        t("click", "Click x,y or a background selector (--role/--title/--id/--ref). Locked coordinates are window-relative; AX/pid routes preserve pointer.", ["x": n, "y": n, "right": b, "double": b, "hold": n, "via": s, "speed": s, "role": s, "title": s, "id": s, "ref": s, "contains": b]),
         t("type_text", "Insert Unicode text. Background text fields prefer focused AX writes with readback.", ["text": s, "window": s, "via": s], ["text"]),
         t("key", "Press combos, e.g. cmd+s. Background prefers AX menus then pid events.", ["keys": ["type": "array", "items": s], "via": s, "hold": n, "speed": s], ["keys"]),
         t("activate", "Bring an app to the front.", ["app": s], ["app"]),
         t("batch", "Run command strings in sequence; returns each result. Stops on error by default. Pack sequential actions (open, move, click, type, key, scroll, wait, ax, observe, screenshot, cursor, windows) into one batch call instead of one round trip per step. Each step honours --speed normal|fast|turbo|instant / XYZLCU_SPEED / the menu-bar speed. Read the AX text tree (ax compact / observe) before taking screenshots.", ["steps": ["type": "array", "items": s], "continue_on_error": b], ["steps"]),
+        t("run_plan", "Execute a local multi-step plan with wait_for_text / wait_for_element / wait_for_window / assert_text / assert_element and existing action steps. Waits poll on the Mac; no extra LLM round-trip.",
+          ["steps": ["type": "array"], "plan": s, "continue_on_error": b, "stop_on_error": b]),
+        t("locate", "Find a UI target by text/label/role. AX is checked first; Apple Vision OCR is the fallback. Returns window and screen coordinates, confidence, and source ax|ocr.",
+          ["text": s, "query": s, "role": s, "title": s, "id": s, "contains": b, "window_title": s], readOnly: true),
+        t("locate_click", "Locate a target (AX then OCR) and click it in one call. Supports background and lane.",
+          ["text": s, "query": s, "role": s, "title": s, "id": s, "contains": b, "window_title": s]),
+        t("drag", "Drag from x1,y1 to x2,y2, or follow --points. Background posts PID events without moving the shared pointer.",
+          ["x": n, "y": n, "x2": n, "y2": n, "points": s, "steps": integer, "duration_ms": integer]),
+        t("stroke", "Multi-point background or foreground stroke. --points accepts x,y;x,y or JSON waypoints.",
+          ["points": s, "steps": integer, "duration_ms": integer], ["points"]),
         t("ocr", "On-device Apple Vision OCR for a target window. Returns text blocks with confidence and window/global boxes. Does not send screenshots to an LLM.",
           ["window_id": integer, "region": s, "lang": s, "query": s, "contains": b, "private": b], readOnly: true),
         t("dom", "Optional loopback Chrome/Electron CDP or explicit Safari JavaScript bridge. Guide mode allows status/query/text only.",
@@ -6433,7 +6446,7 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
         guard a.isEmpty else { return text("focus_status takes no arguments.", true) }
         argv = ["focus", "status"]
     case "focus":
-        let allowed: Set<String> = ["action", "app", "pid", "window_id", "no_border"]
+        let allowed: Set<String> = ["action", "app", "pid", "window_id", "no_border", "lane"]
         guard Set(a.keys).isSubset(of: allowed) else { return text("Unknown focus argument.", true) }
         for key in ["action", "app"] where a[key] != nil && !(a[key] is String) {
             return text("focus \(key) must be a string.", true)
@@ -6450,8 +6463,8 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
         let action = a["action"] as? String ?? "status"
         guard ["start", "switch", "status", "stop"].contains(action) else { return text("focus action must be start, switch, status or stop.", true) }
         if action == "switch" {
-            guard Set(a.keys) == ["action", "window_id"] else { return text("focus switch requires only window_id.", true) }
-        } else if action != "start" && !Set(a.keys).isSubset(of: ["action"]) {
+            guard Set(a.keys).isSubset(of: ["action", "window_id", "lane"]), a["window_id"] != nil else { return text("focus switch requires only window_id.", true) }
+        } else if action != "start" && !Set(a.keys).isSubset(of: ["action", "lane"]) {
             return text("Focus target and border options apply only to start.", true)
         }
         argv = ["focus", action]
@@ -6459,6 +6472,7 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
         if let pid = str("pid") { argv += ["--pid", pid] }
         if let window = str("window_id") { argv += ["--window-id", window] }
         if on("no_border") { argv.append("--no-border") }
+        if let lane = str("lane") { argv += ["--lane", lane] }
     case "lock":
         if on("unlock") { argv = ["unlock"] }
         else if on("status") || (a.isEmpty) { argv = ["lock", "--status"] }
@@ -6593,8 +6607,46 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
         if let t = str("timeout") { argv += ["--timeout", t] }
         if on("gone") { argv.append("--gone") }
     case "click":
-        argv = ["click", str("x") ?? "", str("y") ?? ""] + target(positional: false)
+        if str("x") != nil || str("y") != nil {
+            argv = ["click", str("x") ?? "", str("y") ?? ""] + target(positional: false)
+        } else {
+            argv = ["click"] + target(positional: false)
+            for k in ["role", "title", "id", "ref"] { if let v = str(k) { argv += ["--\(k)", v] } }
+            if on("contains") { argv.append("--contains") }
+        }
         for k in ["right", "double"] where on(k) { argv.append("--\(k)") }
+    case "run_plan":
+        argv = ["plan"]
+        if on("continue_on_error") || a["stop_on_error"] as? Bool == false { argv.append("--continue-on-error") }
+        if let plan = str("plan") { argv += ["--json", plan] }
+        else if let steps = a["steps"] {
+            guard JSONSerialization.isValidJSONObject(["steps": steps]),
+                  let data = try? JSONSerialization.data(withJSONObject: ["steps": steps, "stop_on_error": !(on("continue_on_error"))]),
+                  let textPlan = String(data: data, encoding: .utf8) else {
+                return text("run_plan requires plan JSON or a steps array.", true)
+            }
+            argv += ["--json", textPlan]
+        } else {
+            return text("run_plan requires plan JSON or a steps array.", true)
+        }
+    case "locate", "locate_click":
+        argv = [name == "locate" ? "locate" : "locate-click"] + target(positional: false)
+        if let t = str("text") ?? str("query") { argv += ["--text", t] }
+        for k in ["role", "title", "id"] { if let v = str(k) { argv += ["--\(k)", v] } }
+        if let w = str("window_title") { argv += ["--window-title", w] }
+        if on("contains") { argv.append("--contains") }
+    case "drag":
+        if let points = str("points") {
+            argv = ["drag", "--points", points] + target(positional: false)
+        } else {
+            argv = ["drag", str("x") ?? "", str("y") ?? "", str("x2") ?? "", str("y2") ?? ""] + target(positional: false)
+        }
+        if let s = str("steps") { argv += ["--steps", s] }
+        if let d = str("duration_ms") { argv += ["--duration-ms", d] }
+    case "stroke":
+        argv = ["stroke", "--points", str("points") ?? ""] + target(positional: false)
+        if let s = str("steps") { argv += ["--steps", s] }
+        if let d = str("duration_ms") { argv += ["--duration-ms", d] }
     case "type_text":
         argv = ["type"] + target(positional: false)
         if let w = str("window") { argv += ["--window", w] }
@@ -6639,6 +6691,7 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
     if on("allow_foreground") { common.append("--allow-foreground") }
     if on("assert_no_contention") { common.append("--assert-no-contention") }
     if let v = str("expect_front") { common += ["--expect-front", v] }
+    if let lane = str("lane"), !argv.contains("--lane") { common += ["--lane", lane] }
     for k in ["hold", "via", "speed"] { if let v = str(k) { common += ["--\(k)", v] } }
     argv.insert(contentsOf: common, at: argv.firstIndex(of: "--") ?? argv.endIndex)
     let r = mcpRunSelf(argv)
@@ -6682,7 +6735,7 @@ func mcpServe() -> Never {
             let tools = mcpTools()
             let allowed: Set<String> = ["focus", "focus_status", "check", "screenshot", "observe", "apps", "windows", "cursor",
                 "ax", "find", "click_element", "set_text", "press", "worker_status", "select_popup_item", "file_panel", "table_rows", "web_choice", "range_control", "scroll_to", "wait_text", "xyzlcu",
-                "act", "dry_run", "guide"]
+                "act", "dry_run", "guide", "locate", "locate_click"]
             send(["jsonrpc": "2.0", "id": id, "result": ["tools": namedAgentSession == nil ? tools : tools.filter { allowed.contains($0["name"] as? String ?? "") }]])
         case "tools/call":
             let name = params["name"] as? String ?? ""

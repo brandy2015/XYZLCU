@@ -1,5 +1,9 @@
 import Foundation
+#if canImport(Darwin)
 import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 
 /// Four-byte network-order length followed by a bounded nonempty message.
 /// Private connected stream sockets only. The trusted owner retains ownership

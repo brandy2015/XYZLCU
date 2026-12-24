@@ -99,14 +99,10 @@ func recognizeWindowText(_ t: BGTarget, languages: [String], region: VisionOCRPo
                          minConfidence: Double, privateMode: Bool) throws -> [VisionOCRPolicy.Block] {
 #if canImport(Vision)
     if #available(macOS 13.0, *) {
-        let request = SCKCaptureRequest()
-        try request.requireCapturePermission()
-        guard let (image, rect) = captureSCK(.window(t.windowId, t.frame), scale: 1, request: request) else {
-            try fail("Window capture for OCR failed; no display crop was used", code: 2)
-        }
-        try request.requireCapturePermission()
+        let (image, rect) = try captureWindowImageForOCR(t, privateMode: privateMode)
         var cgImage = image
         var origin = rect
+        var contentWidth = Double(image.width), contentHeight = Double(image.height)
         if let region {
             let crop = CGRect(x: region.x * CGFloat(image.width) / max(t.frame.width, 1),
                               y: region.y * CGFloat(image.height) / max(t.frame.height, 1),
@@ -117,6 +113,15 @@ func recognizeWindowText(_ t: BGTarget, languages: [String], region: VisionOCRPo
                 origin = CGRect(x: rect.minX + region.x, y: rect.minY + region.y, width: region.w, height: region.h)
             }
         }
+        let pps = OCRCapturePolicy.pixelsPerPoint(imageWidth: Double(cgImage.width),
+                                                  windowWidth: Double(max(origin.width, 1)))
+        if let scaled = ocrUpscaleImage(cgImage, factor: OCRCapturePolicy.upscaleFactor(pixelsPerPoint: pps)) {
+            cgImage = scaled
+        }
+        contentWidth = Double(cgImage.width)
+        contentHeight = Double(cgImage.height)
+        let pad = OCRCapturePolicy.padPixels
+        if let padded = ocrPadImage(cgImage, pad: pad) { cgImage = padded }
         let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
         let ocr = VNRecognizeTextRequest()
         ocr.recognitionLevel = .accurate
@@ -129,10 +134,15 @@ func recognizeWindowText(_ t: BGTarget, languages: [String], region: VisionOCRPo
         for observation in observations.prefix(VisionOCRPolicy.maxBlocks) {
             guard let candidate = observation.topCandidates(1).first else { continue }
             let box = observation.boundingBox
+            let unpadded = OCRCapturePolicy.unpadNormalized(
+                x: Double(box.origin.x), y: Double(box.origin.y),
+                w: Double(box.size.width), h: Double(box.size.height),
+                imageWidth: imageW, imageHeight: imageH, pad: Double(pad)
+            ) ?? (Double(box.origin.x), Double(box.origin.y), Double(box.size.width), Double(box.size.height))
             guard let converted = VisionOCRPolicy.boxes(
-                normalizedX: Double(box.origin.x), normalizedY: Double(box.origin.y),
-                normalizedW: Double(box.size.width), normalizedH: Double(box.size.height),
-                imageWidth: imageW, imageHeight: imageH,
+                normalizedX: unpadded.0, normalizedY: unpadded.1,
+                normalizedW: unpadded.2, normalizedH: unpadded.3,
+                imageWidth: contentWidth, imageHeight: contentHeight,
                 windowOriginX: Double(origin.minX), windowOriginY: Double(origin.minY),
                 windowWidth: Double(origin.width), windowHeight: Double(origin.height)
             ) else { continue }
@@ -141,7 +151,6 @@ func recognizeWindowText(_ t: BGTarget, languages: [String], region: VisionOCRPo
             blocks.append(.init(text: candidate.string, confidence: confidence,
                                 window: converted.window, global: converted.global))
         }
-        _ = privateMode
         return blocks
     }
 #endif

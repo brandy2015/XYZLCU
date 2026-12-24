@@ -1,5 +1,9 @@
 import Foundation
+#if canImport(Darwin)
 import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 
 /// Deterministic requirements for an attached file panel and final file path.
 public enum ScopedFilePanelPolicy {
