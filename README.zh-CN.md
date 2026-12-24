@@ -46,15 +46,17 @@
 
 | 模块 | 特性亮点 |
 | --- | --- |
-| **常驻守护与批处理** | 常驻守护进程（`xyzlcu serve`）、`batch` 批量命令打包，以及四档速度预设（`safe` / `normal` / `fast` / `instant`）。 |
-| **真正后台操控** | 基于辅助功能 API 的无前景 `type` / `key` / `click` / `scroll --background`，可选 `--unminimize-restore` 自动恢复最小化窗口并还原。 |
-| **本机 Vision OCR** | 内置 Apple Vision 本机 OCR（`ocr`、`find --ocr`、`click --ocr`），无需联网或云端依赖。 |
+| **常驻守护与批处理** | 常驻守护进程（`xyzlcu serve`）、`batch` 与本机 `plan`（MCP `run_plan`，含等待与断言），以及四档速度预设（`safe` / `normal` / `fast` / `instant`）。 |
+| **真正后台操控** | 基于辅助功能 API 的无前景 `type` / `key` / 选择器或坐标 `click` / `scroll` / `drag` / `stroke --background`，可选 `--unminimize-restore` 自动恢复最小化窗口并还原。 |
+| **本机 Vision OCR** | 内置 Apple Vision 本机 OCR（`ocr`、`ocr --private`、`find --ocr`、`click --ocr`、`locate`），无需联网或云端依赖。定位时先查 AX，再回退 OCR。 |
 | **浏览器 DOM 桥** | 可选 `dom` 桥接，支持 Chrome/Electron（本机 CDP）与显式开启的 Safari JavaScript。 |
 | **安全护栏与视觉反馈** | 截屏不可见悬浮层（`sharingType = .none`）、物理鼠标接管自动中止、双击 Esc 紧急停止、循环熔断、`guide` 只读模式、`session-scope` 白名单与剪贴板保护、`screenshot --private` 隐私截屏，以及六阶段延迟统计。 |
 | **统一移动端控制** | `xyzlcu mobile` 统一封装 iOS Simulator（`simctl`）与 Android（`adb`），可与 `batch` 组合调用。 |
 | **XYZLCU Agent.app** | 菜单栏控制中心与全新就绪检查窗口：一键辅助功能/屏幕录制引导、访达定位、1.5 秒自动权限轮询、屏幕录制后一键重启、紧急停止行内恢复，以及一键注册 Codex MCP（自动备份配置并支持复制 JSON）。 |
 | **12 国语言本地化** | 完整原生支持 `en`、`zh-Hans`、`zh-Hant`、`ja`、`ko`、`de`、`fr`、`es`、`pt-BR`、`it`、`ru`、`ar`（完整 RTL），菜单栏随时即时切换，无需重启。 |
-| **MCP 深度集成** | `xyzlcu-core mcp` 通过 stdio 暴露 34 个工具，兼容 3 个协议版本；`xyzlcu doctor --mcp` 四层检测核心程序、握手、`focus_status` 与客户端注册状态。 |
+| **MCP 深度集成** | `xyzlcu-core mcp` 通过 stdio 暴露含 `run_plan`、`locate`、`locate_click`、`drag`、`stroke` 的工具，兼容 3 个协议版本；可选 `lane` 隔离并发代理。`xyzlcu doctor --mcp` 四层检测核心程序、握手、`focus_status` 与客户端注册状态。 |
+
+`main` 上尚未单独打标签的开发增量：修复选择器后台点击、专注会话 + `--unminimize-restore`、`--assert-no-contention` 把用户移动鼠标误判为争用，以及 `ocr --private` 末行精度。详见[更新日志](CHANGELOG.md)。
 
 ## 快速开始
 

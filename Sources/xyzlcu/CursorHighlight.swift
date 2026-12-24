@@ -783,21 +783,21 @@ private func cursorHighlightRunning() -> Bool {
 
 /// Resolves a deterministic per-app clone identity from a `BGTarget`.
 func cursorClone(for target: BGTarget) -> CursorHighlightPolicy.CloneIdentity {
-    CursorHighlightPolicy.cloneIdentity(
+    laneDecorateClone(CursorHighlightPolicy.cloneIdentity(
         bundleId: target.app?.bundleIdentifier,
         appName: target.appName,
         pid: target.pid
-    )
+    ))
 }
 
 /// Resolves a deterministic per-app clone identity from an `NSRunningApplication`.
 func cursorClone(for app: NSRunningApplication?) -> CursorHighlightPolicy.CloneIdentity {
     guard let app else { return .default }
-    return CursorHighlightPolicy.cloneIdentity(
+    return laneDecorateClone(CursorHighlightPolicy.cloneIdentity(
         bundleId: app.bundleIdentifier,
         appName: app.xName ?? app.localizedName,
         pid: app.processIdentifier
-    )
+    ))
 }
 
 /// Resolves a deterministic per-app clone identity from a PID (returns `.default` when nil/invalid).
@@ -806,7 +806,7 @@ func cursorClone(forPid pid: pid_t?) -> CursorHighlightPolicy.CloneIdentity {
     if let app = NSRunningApplication(processIdentifier: pid) {
         return cursorClone(for: app)
     }
-    return CursorHighlightPolicy.cloneIdentity(bundleId: nil, appName: nil, pid: pid)
+    return laneDecorateClone(CursorHighlightPolicy.cloneIdentity(bundleId: nil, appName: nil, pid: pid))
 }
 
 /// Resolves the clone for a foreground command: an explicit `--pid`, otherwise an explicit

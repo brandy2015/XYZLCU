@@ -1,7 +1,11 @@
 import AppKit
+import ApplicationServices
 import CoreGraphics
 import Darwin
 import Foundation
+#if SWIFT_PACKAGE
+import IdentityProof
+#endif
 
 // A direct CLI and a daemon may share a lock directory. Protect the check and
 // the subsequent state update together, including legacy lock/unlock commands.
@@ -43,6 +47,29 @@ func focusWindowInfo(_ lock: LockInfo) -> [String: Any]? {
           row[kCGWindowIsOnscreen as String] as? Bool == true,
           !cgBounds(row).isEmpty else { return nil }
     return row
+}
+
+func focusWindowSample(_ lock: LockInfo) -> FocusRestoreGuard.WindowSample {
+    let birthMatches = lock.processStart != nil && lock.processStart == processBirth(lock.pid)
+    guard let row = cgWindowInfo(lock.windowId) else {
+        return .init(exists: false, ownerMatches: false, processBirthMatches: birthMatches,
+                     layerZero: false, onscreen: false, minimized: false, emptyBounds: true)
+    }
+    let ownerMatches = row[kCGWindowOwnerPID as String] as? Int == Int(lock.pid)
+    let layerZero = row[kCGWindowLayer as String] as? Int == 0
+    let onscreen = row[kCGWindowIsOnscreen as String] as? Bool == true
+    let emptyBounds = cgBounds(row).isEmpty
+    var minimized = !onscreen
+    if let app = Optional(AXUIElementCreateApplication(lock.pid)),
+       let window = axWindowFor(app, lock.windowId, frame: cgBounds(row), title: lock.title) {
+        minimized = (attr(window, kAXMinimizedAttribute) as? Bool) ?? minimized
+    }
+    return .init(exists: true, ownerMatches: ownerMatches, processBirthMatches: birthMatches,
+                 layerZero: layerZero, onscreen: onscreen, minimized: minimized, emptyBounds: emptyBounds)
+}
+
+func focusTargetAdmitted(_ lock: LockInfo, restoreRequested: Bool) -> Bool {
+    FocusRestoreGuard.admitsAction(sample: focusWindowSample(lock), restoreRequested: restoreRequested)
 }
 
 func exactApplicationPID(_ name: String) throws -> pid_t {
