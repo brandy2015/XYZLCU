@@ -1,6 +1,15 @@
 import XCTest
 @testable import IdentityProof
 
+/// `Result<Void, Failure>` is not Equatable on macOS Swift, so compare a
+/// normalized description instead.
+private func describe(_ result: Result<Void, SessionScopePolicy.Failure>) -> String {
+    switch result {
+    case .success: return "success"
+    case .failure(let error): return "failure(\(error.rawValue))"
+    }
+}
+
 final class SessionScopePolicyTests: XCTestCase {
     func testEmptyAllowlistIsUnrestrictedAndUnknownBundleFailsClosed() {
         let open = SessionScopePolicy.Scope()
@@ -9,8 +18,8 @@ final class SessionScopePolicyTests: XCTestCase {
         XCTAssertTrue(SessionScopePolicy.permitsApp(bundleId: "com.apple.TextEdit", scope: scoped))
         XCTAssertFalse(SessionScopePolicy.permitsApp(bundleId: "com.apple.Safari", scope: scoped))
         XCTAssertFalse(SessionScopePolicy.permitsApp(bundleId: nil, scope: scoped))
-        XCTAssertEqual(SessionScopePolicy.admitTarget(bundleId: "com.apple.Safari", scope: scoped),
-                       .failure(.appNotAllowed))
+        XCTAssertEqual(describe(SessionScopePolicy.admitTarget(bundleId: "com.apple.Safari", scope: scoped)),
+                       "failure(\(SessionScopePolicy.Failure.appNotAllowed.rawValue))")
     }
 
     func testNormalizeRejectsInvalidAndOversizedLists() {
@@ -23,21 +32,22 @@ final class SessionScopePolicyTests: XCTestCase {
 
     func testClipboardGuardComposesWithNamedSessionAndLock() {
         let scope = SessionScopePolicy.Scope(clipboardWrite: false)
+        let denied = "failure(\(SessionScopePolicy.Failure.clipboardDenied.rawValue))"
         XCTAssertEqual(
-            SessionScopePolicy.admitClipboard(write: true, namedSession: true, strictLock: false,
-                                              allowGlobal: false, scope: SessionScopePolicy.Scope()),
-            .failure(.namedClipboard))
+            describe(SessionScopePolicy.admitClipboard(write: true, namedSession: true, strictLock: false,
+                                              allowGlobal: false, scope: SessionScopePolicy.Scope())),
+            "failure(\(SessionScopePolicy.Failure.namedClipboard.rawValue))")
         XCTAssertEqual(
-            SessionScopePolicy.admitClipboard(write: true, namedSession: false, strictLock: true,
-                                              allowGlobal: false, scope: SessionScopePolicy.Scope()),
-            .failure(.clipboardDenied))
+            describe(SessionScopePolicy.admitClipboard(write: true, namedSession: false, strictLock: true,
+                                              allowGlobal: false, scope: SessionScopePolicy.Scope())),
+            denied)
         XCTAssertEqual(
-            SessionScopePolicy.admitClipboard(write: true, namedSession: false, strictLock: false,
-                                              allowGlobal: false, scope: scope),
-            .failure(.clipboardDenied))
+            describe(SessionScopePolicy.admitClipboard(write: true, namedSession: false, strictLock: false,
+                                              allowGlobal: false, scope: scope)),
+            denied)
         XCTAssertEqual(
-            SessionScopePolicy.admitClipboard(write: true, namedSession: false, strictLock: true,
-                                              allowGlobal: true, scope: SessionScopePolicy.Scope()),
-            .success(()))
+            describe(SessionScopePolicy.admitClipboard(write: true, namedSession: false, strictLock: true,
+                                              allowGlobal: true, scope: SessionScopePolicy.Scope())),
+            "success")
     }
 }

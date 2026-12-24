@@ -196,21 +196,43 @@ func guardUserTakeover(mutating: Bool) throws {
     }
 }
 
+/// Options of `TYP` that take a value; their values are not typed text.
+private let loopTypeValuedOptions: Set<String> = [
+    "--app", "--window", "--window-title", "--window-id", "--pid", "--via", "--role", "--subrole",
+    "--title", "--id", "--ref", "--index", "--expect-front", "--delay", "--speed", "--hold", "--timeout",
+]
+
+/// Extracts the literal text of a `TYP` invocation, skipping option names and values.
+func loopTypedText(_ argv: [String]) -> String {
+    var tokens: [String] = []
+    var i = 1
+    while i < argv.count {
+        let token = argv[i]
+        if token == "--" { tokens.append(contentsOf: argv[(i + 1)...]); break }
+        if token.hasPrefix("-"), token.count > 1, Double(token) == nil {
+            i += loopTypeValuedOptions.contains(token) ? 2 : 1
+            continue
+        }
+        tokens.append(token)
+        i += 1
+    }
+    return tokens.joined(separator: " ")
+}
+
+/// Action admitted by the loop breaker for the current command. It is only
+/// written to the persisted history after the command actually succeeds, so
+/// refused attempts (lock, global-input, permission refusals) never count.
+var pendingLoopAction: ActionLoopBreaker.Action? = nil
+
 func guardActionLoop(verb: String, argv: [String]) throws {
+    pendingLoopAction = nil
     guard ActionLoopBreaker.isEnabled(envv("XYZLCU_LOOP_BREAKER")) else { return }
     let mutating: Set<String> = ["click", "click-el", "type", "key", "act"]
     guard mutating.contains(verb) else { return }
     var breaker = loadLoopBreaker()
     let action: ActionLoopBreaker.Action
     if verb == "type" {
-        let text: String
-        if let dash = argv.firstIndex(of: "--") {
-            text = argv[(dash + 1)...].joined(separator: " ")
-        } else {
-            text = argv.dropFirst().filter { token in
-                !token.hasPrefix("-") && Double(token) == nil
-            }.joined(separator: " ")
-        }
+        let text = loopTypedText(argv)
         guard !text.isEmpty else { return }
         action = .init(kind: "type", text: text)
     } else if verb == "click" {
@@ -224,11 +246,20 @@ func guardActionLoop(verb: String, argv: [String]) throws {
         return
     }
     let verdict = breaker.admit(action)
-    saveLoopBreaker(breaker)
     if verdict != .allow {
         throw XErr(msg: "Duplicate-action loop breaker stopped further dispatch (\(verdict.rawValue)).",
                    code: 6, policyCode: verdict.rawValue)
     }
+    pendingLoopAction = action
+}
+
+/// Persists the admitted action once the command completed successfully.
+func commitActionLoop() {
+    guard let action = pendingLoopAction else { return }
+    pendingLoopAction = nil
+    var breaker = loadLoopBreaker()
+    _ = breaker.admit(action)
+    saveLoopBreaker(breaker)
 }
 
 func appendLatencySample(_ sample: LatencyTelemetry.Sample) {

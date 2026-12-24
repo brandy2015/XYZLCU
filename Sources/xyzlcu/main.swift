@@ -4059,6 +4059,7 @@ func execute(_ argv: [String]) throws {
     try checkCommandDeadline()
     let verb = commandVerb(argv)
     commandPointerStart = cursorPos()
+    pendingLoopAction = nil
     lastAgentPostedPointer = nil
     agentMovedSharedPointer = false
     try guardGuideSession(verb)
@@ -4147,6 +4148,11 @@ func execute(_ argv: [String]) throws {
         } else {
             try executeCommand(argv, initialLock: initialLock, pendingBaseline: &pendingBaseline)
         }
+        // Refusals throw, so reaching here means the command completed; record it
+        // for the loop breaker, then clear so a later command in the same MCP
+        // process cannot inherit a stale pending action.
+        commitActionLoop()
+        pendingLoopAction = nil
         let elapsed = (ProcessInfo.processInfo.systemUptime - commandStarted) * 1000
         if let verb, !["screenshot", "selftest", "bench"].contains(verb) {
             appendLatencySample(.init(command: verb, observeMs: nil, transportMs: daemonMode ? 0 : nil,
@@ -4154,6 +4160,7 @@ func execute(_ argv: [String]) throws {
         }
     }
     catch {
+        pendingLoopAction = nil
         if changesLock && verb == "lock" && readLock()?.focusSession == nil && !focusFailed() {
             do { try writeLockFailure() }
             catch { try fail("Lock failed and tombstone could not be persisted: \(error)", code: 6) }
@@ -4297,7 +4304,10 @@ if inputPolicy.strict && !inputPolicy.permitsGlobal {
 let rawVia = argumentOptionIndex("--via").map { args[$0 + 1].lowercased() }
     ?? envv(cmd == "type" ? "XYZLCU_TYPE_VIA" : "XYZLCU_KEY_VIA")?.lowercased() ?? "auto"
 let hasNamedTarget = explicitGlobalApp != nil || commandTargetPid != nil
-let globalCommand = ["move", "drag", "activate", "open", "movewin", "replay"].contains(cmd)
+// replay --timing only prints the read-only latency table; it never injects input.
+let replayTimingOnly = cmd == "replay" && argumentOptionIndex("--timing") != nil
+let globalCommand = ["move", "drag", "activate", "open", "movewin"].contains(cmd)
+    || (cmd == "replay" && !replayTimingOnly)
     || (cmd == "request" && argumentOptionIndex("--open") != nil)
     || (cmd == "menu" && argumentOptionIndex("--activate") != nil)
     || (cmd == "click" && !bgMode)
