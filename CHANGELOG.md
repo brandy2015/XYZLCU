@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0 — first stable release (2026-12-24)
+
+- Promote the 0.15.1 / 0.15.2 / 0.15.3 development line (PR #3, #4, #5) to 1.0.0: highlighted cursor and mini-mouse click overlays, Wi-Fi scroll waves, near-input mini keyboard and per-app cursor/keyboard clones; speed profiles `safe` / `normal` / `fast` / `instant`, resident daemon and `batch`; background `type` / `key` / `click` / `scroll`; capture-invisible overlays, takeover abort, double-Esc halt, loop breaker, latency telemetry, `screenshot --private`, Guide read-only mode, session-scope allowlist and clipboard guard; on-device Apple Vision OCR; optional DOM bridge; redesigned `XYZLCU Agent.app`; unified `mobile` control.
+- macOS verification on the release source: 370 XCTest, `unit_test.sh`, `selftest.sh`.
+
 ## 0.15.3-dev.1 — background control, Vision OCR, DOM bridge, Agent safety UI, mobile (development only)
 
 - Extend non-foreground control to `key --background`, selector-based background click (`AXPress` / `AXShowMenu` / `AXConfirm`), and background scroll. Dock-minimized windows stay refused unless `--unminimize-restore` temporarily restores, acts, and re-minimizes.
