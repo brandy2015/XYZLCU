@@ -2,7 +2,7 @@
 
 `xyzlcu doctor --mcp` is a local readiness report. It does not start, switch, or stop focus, and the probe child runs with `XYZLCU_DAEMON=0`.
 
-This command is in the development tree. It is not part of the tagged 0.14.1 release. The checks below were not executed in the Linux authoring environment, which has no Swift toolchain for this Mac package. Run them on a Mac before treating the command as verified.
+Shipped in `v1.0.0` and hardened in `v1.0.1` on macOS. In `v1.0.1`, plugin-cache scanning skips `node_modules` and `.git`, and a registered primary client configuration (`~/.codex/config.toml`) is no longer downgraded to `warn` when plugin caches hit scan caps.
 
 ## Layers
 

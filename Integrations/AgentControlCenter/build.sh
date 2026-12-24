@@ -28,9 +28,13 @@ fi
 out="$1"
 mkdir -m 700 "$out"
 app="$out/XYZLCU Agent.app"
-mkdir -p "$app/Contents/MacOS"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp Info.plist "$app/Contents/Info.plist"
 plutil -lint "$app/Contents/Info.plist"
+for lproj in Resources/*.lproj; do
+  cp -R "$lproj" "$app/Contents/Resources/"
+  plutil -lint "$app/Contents/Resources/$(basename "$lproj")/Localizable.strings"
+done
 PROOF=(
   "$ROOT/Sources/IdentityProof/CompactElementContract.swift"
   "$ROOT/Sources/IdentityProof/ActionPreviewPolicy.swift"
@@ -50,7 +54,7 @@ PROOF=(
 for arch in arm64 x86_64; do
   xcrun swiftc -swift-version 6 -parse-as-library -O -target "$arch-apple-macos13" \
     -import-objc-header PermissionRequestBridge.h \
-    main.swift ControlCenter.swift MenuViews.swift Onboarding.swift EscapeMonitor.swift "${PROOF[@]}" \
+    main.swift L10n.swift ControlCenter.swift MenuViews.swift Onboarding.swift EscapeMonitor.swift "${PROOF[@]}" \
     -framework AppKit -framework ApplicationServices -framework CoreGraphics \
     -o "$out/agent-$arch"
 done

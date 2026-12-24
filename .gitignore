@@ -6,6 +6,7 @@ build/
 .swiftpm/
 xcuserdata/
 !docs/*.png
+!docs/assets/*.png
 __pycache__/
 *.pyc
 # Approved XYZLCU brand assets (not diagnostic screenshots).

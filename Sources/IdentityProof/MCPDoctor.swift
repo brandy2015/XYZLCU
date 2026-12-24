@@ -373,7 +373,16 @@ public enum MCPDoctor {
             enabledState = "false"
             status = "warn"
         }
-        if sources.contains(where: { $0.error != nil }) && status == "pass" { status = "warn" }
+        // A capped or incomplete scan of the optional plugin cache is recorded on that source,
+        // but it does not downgrade a registration that a decisive client config already
+        // confirms as registered and enabled. Other read errors still downgrade to "warn".
+        let sourceErrors = sources.compactMap { $0.error }
+        let onlyCacheScanCapped = sourceErrors.allSatisfy { $0.contains("Scan stopped after") }
+            && cacheSource.error?.contains("Scan stopped after") == true
+            && codexSource.error == nil && marketSource.error == nil
+        if !sourceErrors.isEmpty && status == "pass" && !(registered && enabledState == "true" && onlyCacheScanCapped) {
+            status = "warn"
+        }
         let headline: String
         if registered && enabledState == "true" && status == "pass" {
             headline = "xyzlcu is registered and enabled."

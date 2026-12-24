@@ -1,12 +1,14 @@
 # XYZLCU 统一候选版本清单 / Release candidate baseline
 
-核查日期 / As of: 2026-12-09. Main is the integrated development baseline. Published releases and local installations are separate states. 候选历史整理及后续 RC6 修复均纳入 main，不替换已安装程序或重新打标签。
+核查日期 / As of: 2026-12-24. Main is the integrated development baseline. Published releases and local installations are separate states. 候选历史整理及后续 RC6 修复均纳入 main，不替换已安装程序或重新打标签。
 
 ## Core CLI / MCP
 
 | Version | State | Source / evidence |
 | --- | --- | --- |
-| 0.14.1 | Recommended stable release | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.1), [acceptance](validation/RELEASE_0.14.1.md) |
+| 1.0.1 | **Current latest stable release** (Readiness UI, 12-language i18n, MCP doctor fix) | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v1.0.1) |
+| 1.0.0 | First stable release (promoted 0.15.1–0.15.3 line) | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v1.0.0) |
+| 0.14.1 | Historical stable release | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.1), [acceptance](validation/RELEASE_0.14.1.md) |
 | 0.14.2-rc.1 | Historical untagged candidate; ancestor of main | [afaeecb](https://github.com/brandy2015/XYZLCU/commit/afaeecb1577e48b9847dd4dbfe51522bb2e642c1), [acceptance](validation/RELEASE_0.14.2_RC1.md) |
 | 0.14.2-rc.2 | Published pre-release; ancestor of main | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.2), [acceptance](validation/RELEASE_0.14.2_RC2.md) |
 | 0.14.2-rc.3 | Published pre-release; ancestor of main | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.3), [acceptance](validation/RELEASE_0.14.2_RC3.md) |

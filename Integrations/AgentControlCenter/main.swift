@@ -8,7 +8,7 @@ struct XYZLCUAgentApp {
         let args = Array(CommandLine.arguments.dropFirst())
         if args == ["--selftest"] {
             guard agentControlSelfTest() else { exit(1) }
-            print("PASS: control admission, double-escape, guide refusal, readiness rows")
+            print("PASS: control admission, double-escape, guide refusal, readiness rows, 12-language l10n")
             return
         }
         if args == ["--readiness-json"] {
@@ -27,6 +27,7 @@ struct XYZLCUAgentApp {
     }
 }
 
+@MainActor
 func agentControlSelfTest() -> Bool {
     var detector = DoubleEscapeDetector()
     guard detector.noteEscape(at: 10) == false, detector.noteEscape(at: 200) == true else { return false }
@@ -36,5 +37,7 @@ func agentControlSelfTest() -> Bool {
     guard AgentUpgradePresentation.guideBadge(enabled: true).text == "Guide" else { return false }
     guard GuideSessionPolicy.permits(command: "ocr", guideMode: true) else { return false }
     let rows = AgentReadiness.doctorRows(from: nil)
-    return rows.first?.status == "warn"
+    guard rows.first?.status == "warn" else { return false }
+    guard L10n.verifyAllLocalizations() else { return false }
+    return true
 }

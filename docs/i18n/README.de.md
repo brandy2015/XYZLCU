@@ -1,0 +1,103 @@
+<div align="center">
+
+# XYZLCU
+
+**Schnelle, hintergrundorientierte lokale macOS-Steuerung (CLI + MCP + Menüleisten-Agent)**
+
+[![Release](https://img.shields.io/badge/release-v1.0.1-2563eb?style=flat-square)](https://github.com/brandy2015/XYZLCU/releases/tag/v1.0.1)
+[![macOS](https://img.shields.io/badge/macOS-13%2B%20Universal%20(arm64%20%7C%20x86__64)-111827?style=flat-square&logo=apple)](https://github.com/brandy2015/XYZLCU/releases/latest)
+[![Swift & C](https://img.shields.io/badge/Swift%20%26%20C-native-F05138?style=flat-square&logo=swift&logoColor=white)](../../Sources/)
+[![MCP](https://img.shields.io/badge/MCP-34%20Tools%20%C2%B7%20stdio-10b981?style=flat-square)](../validation/MCP_DOCTOR.md)
+[![i18n](https://img.shields.io/badge/i18n-12%20Languages%20%2B%20RTL-6366f1?style=flat-square)](../../Integrations/AgentControlCenter/Resources/)
+[![License](https://img.shields.io/badge/license-MIT-16a34a?style=flat-square)](../../LICENSE)
+
+<p>
+[English](../../README.md) · [简体中文](../../README.zh-CN.md) · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · **Deutsch** · [Français](README.fr.md) · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · [Italiano](README.it.md) · [Русский](README.ru.md) · [العربية](README.ar.md)
+</p>
+
+</div>
+
+---
+
+Mit **XYZLCU** können Terminals oder Model-Context-Protocol-(MCP)-Clients wie **Codex**, **Claude** oder **Cursor** ein macOS-Fenster im Hintergrund auslesen und steuern, während Sie Maus und Tastatur ungestört in einer anderen App weiterverwenden. Erfordert **macOS 13+** (Universal `arm64` + `x86_64`).
+
+## Oberflächen-Vorschau — `XYZLCU Agent.app` (v1.0.1)
+
+Das neu gestaltete **XYZLCU Agent**-Menüleisten-Kontrollzentrum bietet ein natives kartenbasiertes **Bereitschaftsprüfungs**-Fenster, passive Rechte- & MCP-Diagnose, Ein-Klick-Codex-MCP-Registrierung, Live-Latenzmessung und **12 native Sprachen** (inklusive vollständiger arabischer RTL-Spiegelung) mit sofortigem Wechsel über die Menüleiste.
+
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="../assets/agent-readiness-en.png" alt="XYZLCU Agent Bereitschaftsprüfung (Englisch)" width="100%" /><br />
+      <sub><b>English</b> — Readiness Check (All Ready)</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="../assets/agent-readiness-zh-hans.png" alt="XYZLCU Agent Bereitschaftsprüfung (Chinesisch)" width="100%" /><br />
+      <sub><b>简体中文</b> — Bereitschaftsprüfung & Ein-Klick-Setup</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="../assets/agent-readiness-ar-rtl.png" alt="XYZLCU Agent Bereitschaftsprüfung (Arabisch RTL)" width="100%" /><br />
+      <sub><b>العربية (RTL)</b> — Vollständiges Rechts-nach-Links-Layout</sub>
+    </td>
+  </tr>
+</table>
+
+## Kernfunktionen
+
+| Bereich | Highlights |
+| --- | --- |
+| **Daemon & Batch** | Residenter Daemon (`xyzlcu serve`), `batch`-Befehlsbündelung und 4 Geschwindigkeitsprofile (`safe` / `normal` / `fast` / `instant`). |
+| **Hintergrundsteuerung** | Nicht-Vordergrund-`type`, `key`, `click` und `scroll --background` über Bedienungshilfen-APIs sowie optionales `--unminimize-restore`. |
+| **Lokales Vision OCR** | Natives Apple Vision OCR (`ocr`, `find --ocr`, `click --ocr`) vollständig auf dem Gerät ohne Cloud-Abhängigkeit. |
+| **Browser-DOM-Brücke** | Optionale `dom`-Brücke für Chrome/Electron (lokales CDP) und explizit aktiviertes Safari-JavaScript. |
+| **Sicherheit & Overlays** | Aufnahme-unsichtbare Overlays (`sharingType = .none`), Abbruch bei physischer Mausübernahme, Doppel-Esc-Notstopp, Loop-Breaker, `guide`-Nur-Lese-Modus, `session-scope`-Allowlist & Zwischenablageschutz, `screenshot --private` und 6-stufige Latenztelemetrie. |
+| **Mobile Steuerung** | `xyzlcu mobile` für iOS Simulator (`simctl`) und Android (`adb`), kombinierbar in `batch`. |
+| **XYZLCU Agent.app** | Neu gestaltete Bereitschaftsprüfung: Ein-Klick-Anleitung für Bedienungshilfen & Bildschirmaufnahme, Finder-Anzeige, 1,5-s-Auto-Polling, Neustart-Taste nach Bildschirmaufnahme-Freigabe, Inline-Fortsetzen nach Notstopp sowie Ein-Klick-Codex-MCP-Registrierung mit Konfigurations-Backup & JSON-Kopie. |
+| **12 Sprachen (i18n)** | Vollständige Lokalisierung in `en`, `zh-Hans`, `zh-Hant`, `ja`, `ko`, `de`, `fr`, `es`, `pt-BR`, `it`, `ru`, `ar` (RTL) mit Sofortwechsel ohne Neustart. |
+| **MCP-Integration** | `xyzlcu-core mcp` stellt 34 stdio-Tools über 3 Protokollversionen bereit; `xyzlcu doctor --mcp` prüft Binärdatei, Handshake, `focus_status` und Client-Registrierung. |
+
+## Schnellstart
+
+### 1. Release `v1.0.1` installieren oder aktualisieren
+
+Laden Sie `xyzlcu-v1.0.1-macos-universal.zip` und `SHA256SUMS` von [GitHub Releases](https://github.com/brandy2015/XYZLCU/releases/tag/v1.0.1) herunter:
+
+```sh
+shasum -a 256 -c SHA256SUMS
+unzip xyzlcu-v1.0.1-macos-universal.zip
+cd xyzlcu-v1.0.1-macos-universal
+python3 install_pair.py --from-build .
+xyzlcu --version && xyzlcu --client-version
+```
+
+### 2. Aus dem Quellcode bauen
+
+```sh
+./build.sh --install
+xyzlcu --version
+```
+
+### 3. `/Applications/XYZLCU Agent.app` installieren (stabile lokale Signatur)
+
+```sh
+AGENT_STAGE="$(mktemp -d /tmp/xyzlcu-agent-XXXXXX)" && rm -rf "$AGENT_STAGE"
+(cd Integrations/AgentControlCenter && XYZLCU_AGENT_STABLE=1 ./build.sh "$AGENT_STAGE")
+rm -rf "/Applications/XYZLCU Agent.app"
+ditto "$AGENT_STAGE/XYZLCU Agent.app" "/Applications/XYZLCU Agent.app"
+rm -rf "$AGENT_STAGE"
+open "/Applications/XYZLCU Agent.app"
+```
+
+### 4. MCP verbinden & prüfen
+
+```sh
+codex mcp add xyzlcu -- "$HOME/.local/bin/xyzlcu-core" mcp
+xyzlcu mcp-config
+xyzlcu doctor --mcp
+```
+
+## Dokumentation
+
+- [Agent-Schnellstart](../AGENT_QUICKSTART.md) · [Benutzerhandbuch](../USER_GUIDE.md)
+- [XYZLCU Agent Kontrollzentrum](../../Integrations/AgentControlCenter/README.md)
+- [MCP Doctor](../validation/MCP_DOCTOR.md) · [Änderungsprotokoll](../../CHANGELOG.md) · [Sicherheit](../../SECURITY.md)
