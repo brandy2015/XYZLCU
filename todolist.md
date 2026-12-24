@@ -1,5 +1,9 @@
 # XYZLCU — 未完成任务总清单
 
+## 当前接续检查点（2026-12-24）
+
+- 0.15.3-dev.1 突破升级已写入源码：后台按键/点击/滚动、Vision OCR、DOM 桥、Agent 安全开关、mobile 命令。未发布。详见 docs/BREAKTHROUGH_UPGRADE_0.15.3.md。
+
 ## 当前接续检查点（2026-12-20）
 
 - 0.15.1-dev.1 开发增量已写入源码：操作中心、dry-run/guide、`#N` 契约、就绪引导、稳定本地签名。未发布。macOS 实机验收仍 OPEN。详见 docs/validation/AGENT_CONTROL_CENTER_0.15.1_DEV1.md。

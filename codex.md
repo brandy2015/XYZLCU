@@ -2,6 +2,10 @@
 
 基线日期：2026-12-09。以仓库 main 的实际最新提交为准；本文记录接手时的已验证基线与尚未完成的任务，不是新版本发布声明。
 
+## 当前接续检查点（2026-12-24）
+
+- 0.15.3-dev.1 突破升级：完整后台 `key`/`click`/`scroll` 与可选 `--unminimize-restore`、本机 Vision OCR、可选 DOM 桥、Agent 菜单栏 Guide/范围/接管/延迟控制、统一 `mobile` 命令。未发布。Linux 策略测试通过。macOS AX/Vision/CDP/菜单栏/模拟器仍待实机验收。见 `docs/BREAKTHROUGH_UPGRADE_0.15.3.md`。
+
 ## 当前接续检查点（2026-12-23）
 
 - 0.15.2-dev.1 吸收升级：覆盖层默认对截图隐藏、鼠标接管/双 Esc/循环熔断、六段延迟 `bench`/`replay --timing`、`screenshot --private`、可选 `session-scope`、混合路由策略。未发布。Linux 策略测试通过。macOS 覆盖层像素、Esc 监听与私有截图仍待实机验收。见 `docs/ABSORBED_UPGRADE.md` 与 `docs/validation/ABSORBED_UPGRADE_0.15.2_DEV1.md`。
