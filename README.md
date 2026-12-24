@@ -10,6 +10,8 @@ Development 0.15.1-dev.1 on this branch adds a menu-bar Agent control center, dr
 
 Development 0.15.2-dev.1 absorbs capture-invisible overlays, user-takeover guards, loop breaking, six-stage latency telemetry, private window capture, optional session scope, and hybrid-route policy. The `instant` profile now uses 1 ms click/key hold, a 3 ms double-click gap, and a 0 ms drag step. Unpublished; macOS GUI acceptance remains open. See [absorbed upgrade](docs/ABSORBED_UPGRADE.md) and [validation notes](docs/validation/ABSORBED_UPGRADE_0.15.2_DEV1.md).
 
+Development 0.15.3-dev.1 adds complete background `key` / `click` / `scroll` with optional `--unminimize-restore`, on-device Apple Vision OCR, an opt-in Chrome/Electron/Safari DOM bridge, Agent menu-bar controls for Guide / session-scope / takeover / latency, and unified `xyzlcu mobile` Simulator/`adb` commands. Unpublished; Linux policy tests passed, macOS GUI acceptance remains open. See [breakthrough upgrade](docs/BREAKTHROUGH_UPGRADE_0.15.3.md).
+
 ## Project status · 2026-12-09
 
 Updated 2026-12-09: the integrated RC9 / independent Lab 0.1.10 combines the M6-2, M6-1 and M4 work; MBP historical branches are already ancestors. Stable 0.14.1 remains recommended. [Unified validation](docs/validation/UNIFIED_RC9_20261209.md).
@@ -96,6 +98,7 @@ XYZLCU is a local macOS CLI/MCP accessibility controller, not a general remote d
 | MCP readiness | Development command `xyzlcu doctor --mcp`. Reports the core binary and signature, the stdio handshake, one read-only `focus_status` call, and Codex or plugin registration. Exit 1 when the binary or handshake fails. A missing registration exits 0 with a warning. macOS execution of this command is not recorded yet. | [MCP doctor](docs/validation/MCP_DOCTOR.md) |
 | Agent control center (dev) | 0.15.1-dev.1 menu-bar app, dry-run/guide, `#N` re-check. Unpublished; macOS UI unverified on this Linux run. | [Development notes](docs/validation/AGENT_CONTROL_CENTER_0.15.1_DEV1.md) |
 | Absorbed upgrade (dev) | 0.15.2-dev.1 overlay capture hiding, takeover/loop guards, latency bench, private capture, session scope. Unpublished; Linux policy tests only. | [Absorbed upgrade](docs/ABSORBED_UPGRADE.md) |
+| Breakthrough upgrade (dev) | 0.15.3-dev.1 background key/click/scroll, Vision OCR, optional DOM bridge, Agent safety toggles, unified mobile control. Unpublished; Linux policy tests only. | [Breakthrough upgrade](docs/BREAKTHROUGH_UPGRADE_0.15.3.md) |
 
 ### Multi-agent quick start
 

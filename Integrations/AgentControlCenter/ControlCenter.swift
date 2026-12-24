@@ -10,6 +10,10 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
     private var timer: Timer?
     private let statusHeader = StatusHeaderView()
     private let speedControl = SpeedControlView()
+    private let upgradeStatus = UpgradeStatusView()
+    private let guideModeItem = NSMenuItem(title: "Guide 只读模式", action: #selector(toggleGuideMode), keyEquivalent: "")
+    private let clipboardItem = NSMenuItem(title: "允许剪贴板读写", action: #selector(toggleClipboardScope), keyEquivalent: "")
+    private let loopResetItem = NSMenuItem(title: "重置接管 / 循环熔断", action: #selector(resetTakeoverAndLoop), keyEquivalent: "")
     private let daemonKeepaliveItem = NSMenuItem(title: "自动保活", action: #selector(toggleDaemonKeepalive), keyEquivalent: "")
     private let restartDaemonItem = NSMenuItem(title: "重启守护进程", action: #selector(restartDaemon), keyEquivalent: "r")
     private static let daemonKeepaliveKey = "xyzlcu.agent.daemonKeepalive"
@@ -103,6 +107,24 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
         restartDaemonItem.image = symbol("arrow.clockwise", description: "重启守护进程")
         Self.showImage(restartDaemonItem)
         menu.addItem(restartDaemonItem)
+
+        menu.addItem(sectionHeader("安全与范围"))
+        let upgradeItem = NSMenuItem()
+        upgradeItem.view = upgradeStatus
+        upgradeItem.isEnabled = false
+        menu.addItem(upgradeItem)
+        guideModeItem.target = self
+        guideModeItem.image = symbol("eye", description: "Guide 只读模式")
+        Self.showImage(guideModeItem)
+        menu.addItem(guideModeItem)
+        clipboardItem.target = self
+        clipboardItem.image = symbol("doc.on.clipboard", description: "剪贴板守卫")
+        Self.showImage(clipboardItem)
+        menu.addItem(clipboardItem)
+        loopResetItem.target = self
+        loopResetItem.image = symbol("arrow.counterclockwise", description: "重置接管")
+        Self.showImage(loopResetItem)
+        menu.addItem(loopResetItem)
 
         menu.addItem(sectionHeader("控制"))
         menu.addItem(self.item("允许下一次", action: #selector(allow), symbol: "checkmark.circle"))
@@ -248,6 +270,70 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
     @objc private func emergencyStop() { send("emergency-stop") }
     @objc private func resume() { send("resume") }
 
+    @objc private func toggleGuideMode() {
+        let enabled = loadGuideModeEnabled()
+        runCoreCommand(["guide-mode", enabled ? "off" : "on"])
+        refresh()
+    }
+
+    @objc private func toggleClipboardScope() {
+        let scope = loadScope()
+        runCoreCommand(["session-scope", "clipboard", (scope.clipboardRead && scope.clipboardWrite) ? "off" : "on"])
+        refresh()
+    }
+
+    @objc private func resetTakeoverAndLoop() {
+        runCoreCommand(["loop-reset"])
+        try? FileManager.default.removeItem(atPath: xyzlcuDir() + "/action-loop.json")
+        try? FileManager.default.removeItem(atPath: xyzlcuDir() + "/user-takeover.json")
+        send("resume")
+    }
+
+    private func runCoreCommand(_ arguments: [String]) {
+        guard let core = locateCore() else { return }
+        _ = Self.runCore(core, arguments)
+    }
+
+    private func xyzlcuDir() -> String { NSHomeDirectory() + "/.xyzlcu" }
+
+    private func loadGuideModeEnabled() -> Bool {
+        if GuideSessionPolicy.isGuideMode(ProcessInfo.processInfo.environment["XYZLCU_MODE"]) { return true }
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: xyzlcuDir() + "/guide-mode.json")),
+              let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let record = GuideModeState.parse(obj) else { return false }
+        return record.enabled
+    }
+
+    private func loadScope() -> SessionScopePolicy.Scope {
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: xyzlcuDir() + "/session-scope.json")),
+              let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            return SessionScopePolicy.Scope()
+        }
+        switch SessionScopePolicy.parseRecord(obj) {
+        case .success(let scope): return scope
+        case .failure: return SessionScopePolicy.Scope()
+        }
+    }
+
+    private func loopHistoryCount() -> Int {
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: xyzlcuDir() + "/action-loop.json")),
+              let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return 0 }
+        let clicks = (obj["clicks"] as? [Any])?.count ?? 0
+        let typed = (obj["typed"] as? [Any])?.count ?? 0
+        return max(clicks, typed)
+    }
+
+    private func takeoverPending() -> Bool {
+        FileManager.default.fileExists(atPath: xyzlcuDir() + "/user-takeover.json")
+    }
+
+    private func latencyLine() -> String {
+        guard let text = try? String(contentsOfFile: xyzlcuDir() + "/latency.jsonl", encoding: .utf8) else {
+            return AgentUpgradePresentation.latencySummary(p50: nil, p95: nil, samples: 0)
+        }
+        return AgentUpgradePresentation.compactLatency(from: Array(LatencyTelemetry.parseJSONL(text).suffix(40)))
+    }
+
     @objc private func selectSpeedSegment(_ sender: NSSegmentedControl) {
         let profiles = AgentControlMenuPresentation.speedOrder
         guard profiles.indices.contains(sender.selectedSegment) else { return }
@@ -388,6 +474,20 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
         statusHeader.update(record: record, daemon: daemonDisplayState,
                             keepalive: daemonKeepalive, agentGranted: daemonAgentGranted)
         speedControl.update(speed: record.speed ?? .normal)
+        let guideOn = loadGuideModeEnabled()
+        let scope = loadScope()
+        let takeover = AgentUpgradePresentation.takeoverSummary(takeoverPending: takeoverPending(),
+                                                                loopHistory: loopHistoryCount(),
+                                                                agentMode: record.mode)
+        upgradeStatus.update(
+            guideText: "模式 · " + AgentUpgradePresentation.guideBadge(enabled: guideOn).text,
+            scopeText: AgentUpgradePresentation.scopeSummary(allowedCount: scope.allowedBundleIds.count,
+                                                             clipboardRead: scope.clipboardRead,
+                                                             clipboardWrite: scope.clipboardWrite),
+            takeoverText: takeover.text,
+            latencyText: latencyLine())
+        guideModeItem.state = guideOn ? .on : .off
+        clipboardItem.state = (scope.clipboardRead && scope.clipboardWrite) ? .on : .off
         daemonKeepaliveItem.state = daemonKeepalive ? .on : .off
         restartDaemonItem.isEnabled = !daemonRestarting
         restartDaemonItem.title = daemonRestarting ? "重启中…" : "重启守护进程"

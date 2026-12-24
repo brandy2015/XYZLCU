@@ -15,7 +15,7 @@ mkdir -p build
 STAGE=$(mktemp -d "$PWD/build/.compile-XXXXXXXX")
 trap 'rm -rf "$STAGE"' EXIT
 SRC=(Sources/xyzlcu/*.swift Sources/IdentityProof/*.swift)
-FW=(-module-cache-path "$PWD/build/module-cache" -wmo -framework AppKit -framework ApplicationServices -framework ScreenCaptureKit -framework CoreMedia -framework VideoToolbox -lz)
+FW=(-module-cache-path "$PWD/build/module-cache" -wmo -framework AppKit -framework ApplicationServices -framework ScreenCaptureKit -framework CoreMedia -framework VideoToolbox -framework Vision -lz)
 swiftc -O -target arm64-apple-macos13 "${SRC[@]}" "${FW[@]}" -o "$STAGE/xyzlcu-core-arm64"
 if swiftc -O -target x86_64-apple-macos13 "${SRC[@]}" "${FW[@]}" -o "$STAGE/xyzlcu-core-x86_64"; then
   lipo -create "$STAGE/xyzlcu-core-arm64" "$STAGE/xyzlcu-core-x86_64" -output "$STAGE/xyzlcu-core"

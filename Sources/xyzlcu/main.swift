@@ -52,7 +52,7 @@ func option(_ name: String) -> String? {
 }
 /// Validate before consuming any options: an absent/empty value must never eat the next flag.
 func validateOptionValues(_ argv: [String]) throws {
-    let valued: Set<String> = ["--app", "--at", "--delay", "--depth", "--display", "--duration", "--expect-front", "--focus", "--format", "--h", "--hold", "--id", "--index", "--item", "--label", "--limit", "--max", "--max-nodes", "--max-side", "--nth", "--path", "--permission", "--pid", "--popup", "--quality", "--ref", "--region", "--role", "--scale", "--since", "--speed", "--subrole", "--timeout", "--title", "--via", "--w", "--window", "--window-id", "--window-title", "--worker-window-id", "--location", "--filename", "--select-path", "--row-select-path", "--open-path", "--expand-path", "--confirm-path", "--ax-timeout-ms", "--range-id", "--expected-value", "--set-value", "--web-group", "--before-title", "--after-title", "--table-id", "--row-offset", "--row-limit", "--select-index", "--expected-cell", "--scroll-fraction", "--out", "-o", "--action", "--hint", "--hold-ms", "--text"]
+    let valued: Set<String> = ["--app", "--at", "--delay", "--depth", "--display", "--duration", "--expect-front", "--focus", "--format", "--h", "--hold", "--id", "--index", "--item", "--label", "--limit", "--max", "--max-nodes", "--max-side", "--nth", "--path", "--permission", "--pid", "--popup", "--quality", "--ref", "--region", "--role", "--scale", "--since", "--speed", "--subrole", "--timeout", "--title", "--via", "--w", "--window", "--window-id", "--window-title", "--worker-window-id", "--location", "--filename", "--select-path", "--row-select-path", "--open-path", "--expand-path", "--confirm-path", "--ax-timeout-ms", "--range-id", "--expected-value", "--set-value", "--web-group", "--before-title", "--after-title", "--table-id", "--row-offset", "--row-limit", "--select-index", "--expected-cell", "--scroll-fraction", "--out", "-o", "--action", "--hint", "--hold-ms", "--text"].union(CLIOptionValuePolicy.breakthroughValuedOptions)
     let end = argv.firstIndex(of: "--") ?? argv.endIndex
     var i = 1
     while i < end {
@@ -2774,7 +2774,11 @@ func bgTarget(appHint: String? = nil, titleHint: String? = nil, windowIdHint: In
         guard let info = cgWindowInfo(l.windowId), (info[kCGWindowOwnerPID as String] as? Int) == Int(l.pid) else {
             try fail("锁定的窗口（\(l.app)「\(l.title)」id \(l.windowId)）已经关闭。xyzlcu unlock 后重新 lock", code: 4)
         }
-        if !bgCaptureOnly && (info[kCGWindowIsOnscreen as String] as? Bool) != true { try fail("锁定的窗口现在不在屏幕上（最小化了，或在别的桌面空间）。后台模式截不到也点不到它", code: 4) }
+        if !bgCaptureOnly && (info[kCGWindowIsOnscreen as String] as? Bool) != true {
+            if !unminimizeRestoreFlag {
+                try fail("锁定的窗口现在不在屏幕上（最小化了，或在别的桌面空间）。后台模式截不到也点不到它。可用 --unminimize-restore 临时恢复。", code: 4)
+            }
+        }
         let r = cgBounds(info), t = info[kCGWindowName as String] as? String ?? l.title
         if let title = titleHint, !t.localizedCaseInsensitiveContains(title) { try fail("Title conflicts with locked window; unlock before retargeting", code: 4) }
         try guardSessionScope(bundleId: l.bundleId.isEmpty ? NSRunningApplication(processIdentifier: l.pid)?.bundleIdentifier : l.bundleId)
@@ -2787,8 +2791,8 @@ func bgTarget(appHint: String? = nil, titleHint: String? = nil, windowIdHint: In
     try guardSessionScope(bundleId: app.bundleIdentifier)
     let (wid, r, t) = try pickWindow(app, title: titleHint, id: windowIdHint)
     let t2 = BGTarget(pid: app.processIdentifier, app: app, appName: app.xName ?? a, windowId: wid, frame: r, title: t, locked: false)
-    if bgAllowOffscreenAX, let w = t2.axWin, (attr(w, kAXMinimizedAttribute) as? Bool) == true {
-        try fail("\(t2.appName) 的窗口「\(t)」已最小化到 Dock；先恢复窗口再用后台输入", code: 4)
+    if bgAllowOffscreenAX, let w = t2.axWin, (attr(w, kAXMinimizedAttribute) as? Bool) == true, !unminimizeRestoreFlag {
+        try fail("\(t2.appName) 的窗口「\(t)」已最小化到 Dock；先恢复窗口再用后台输入，或加 --unminimize-restore", code: 4)
     }
     bgCache = t2; return t2
 }
@@ -3938,6 +3942,14 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
        后台：type --background --pid PID "文字" [--role AXTextArea] [--title 标题] [--contains] [--index N] [--ref N] [--append | --replace]
        （没指定输入框时先用应用焦点输入框；焦点不是可输入元素时自动找窗口里的 AXTextArea/AXTextField/AXComboBox/AXSearchField。默认在光标处插入，--append 追加到末尾，--replace 整体替换）
   key cmd+shift+4 [--app "App"] [--via auto|events|menu|pid]    （auto：事件流卡住时改按对应菜单项 / 直接投递给进程）
+       后台：key --background --app App return [--role R] [--title T] [--id I] [--contains] [--ref N] [--unminimize-restore]
+  click --background [--app App] x y | click --background --role AXButton --title 保存 | click --ocr "Save"
+  scroll --background dx dy [--at x,y] [--via auto|ax|pid]
+  ocr [--app App | --pid N | --window-id N] [--private] [--region x,y,w,h] [--lang zh-Hans,en-US] [--query TEXT] [--contains]
+  dom status|query|text|click|type|eval [--cdp-port N] [--selector CSS] [--text TEXT] [--safari] [--allow-eval]
+  mobile devices|screenshot|tap|swipe|type|key|open-url|launch --platform ios|android [--device ID]
+  guide-mode status|on|off     菜单栏 / 文件级 Guide 只读开关（也可用 XYZLCU_MODE=guide）
+  loop-reset                 清除循环熔断与接管标记并恢复派发
   insert "App" "文字" | settext "App" [--role R] [--title T|--id I] [--window 窗口] "文字" | value "App" [...]
                         （辅助功能直接写值，不经过键盘事件；--via paste = 剪贴板 + 菜单「粘贴」，会恢复剪贴板）
   menu "App" "文件>存储" [--window 标题] [--activate]   按菜单项（AXPress，按 pid，默认不激活应用；每级可写 文件|File）
@@ -4015,7 +4027,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
             XYZLCU_PNG=imageio 用系统 PNG 编码器；XYZLCU_PNG_LEVEL 压缩级别 1–9（默认 1）
             XYZLCU_CONNECT_WAIT_MS 守护进程正在启动时最多等多久（默认 3000）；XYZLCU_CORE 客户端调用的主程序路径
 """
-let version = "0.15.2-dev.1"
+let version = "0.15.3-dev.1"
 var inBatch = false
 let startedAt = Date()
 
@@ -4062,9 +4074,9 @@ func execute(_ argv: [String]) throws {
     pendingLoopAction = nil
     lastAgentPostedPointer = nil
     agentMovedSharedPointer = false
-    try guardGuideSession(verb)
-    if let verb, !readOnlyCommands.contains(verb),
-       !["dry-run", "guide", "agent-control", "emergency-stop", "help", "bench", "session-scope"].contains(verb) {
+    try guardGuideSession(verb, argv: argv)
+    if let verb, !commandIsReadOnly(argv),
+       !["dry-run", "guide", "agent-control", "emergency-stop", "help", "bench", "session-scope", "guide-mode", "ocr"].contains(verb) {
         try guardAgentMutationAdmission()
         try guardUserTakeover(mutating: true)
         try guardActionLoop(verb: verb, argv: argv)
@@ -4258,6 +4270,7 @@ if ["type", "key", "click", "lock"].contains(cmd), let p = commandTargetPid { _ 
 // 后台 / 锁定窗口模式：--background、XYZLCU_BACKGROUND=1，或者有 xyzlcu lock（--no-lock 让这一条命令不管锁定）
 bgCache = nil; coordOrigin = nil; screenshotExtra = nil
 allowForeground = flag("--allow-foreground"); noLock = flag("--no-lock")
+unminimizeRestoreFlag = flag("--unminimize-restore")
 let bgFlag = flag("--background")
 let heldLock = commandFocusLock ?? readLock()
 commandHasLock = !noLock && heldLock != nil
@@ -4265,7 +4278,8 @@ bgMode = bgFlag || envv("XYZLCU_BACKGROUND") == "1" || (!noLock && heldLock != n
 inputPolicy = InputPolicy(background: bgMode, unsafeLock: !noLock && (heldLock?.unsafe ?? false),
                           allowGlobal: allowGlobalInput, allowForeground: allowForeground)
 bgCaptureOnly = false
-bgAllowOffscreenAX = bgMode && ["type", "ax", "value"].contains(cmd)
+bgAllowOffscreenAX = bgMode && ["type", "key", "click", "scroll", "ax", "value", "ocr", "find", "click-el"].contains(cmd)
+if unminimizeRestoreFlag { bgAllowOffscreenAX = true }
 if bgAllowOffscreenAX { bgCaptureOnly = true }
 assertNoContention = flag("--assert-no-contention")
 let actionCommands: Set<String> = ["click", "click-el", "move", "drag", "scroll", "type", "key", "set-text", "settext", "insert", "menu", "press", "select", "file-panel", "scroll-to", "activate", "open", "hide", "movewin", "replay", "request", "__ax-press"]
@@ -4578,23 +4592,57 @@ case "screenshot":
                    format: format, quality: quality, forceCLI: forceCLI, base64: b64, toStdout: toStdout, timing: timing, diff: diff, maxSide: maxSide, pendingBaseline: &pendingBaseline)
 case "click":
     try guardUnlocked(); let right = flag("--right"), double = flag("--double")
+    let ocrClick = flag("--ocr")
+    let confirmClick = flag("--confirm")
+    if ocrClick {
+        let query = option("--query") ?? args.joined(separator: " ")
+        guard !query.isEmpty else { try fail("click --ocr requires the on-screen text to click", code: 4) }
+        let contains = flag("--contains")
+        try rejectUnknownOptions("click")
+        let (hit, t) = try ocrFallbackHit(query: query, contains: contains)
+        let g = CGPoint(x: hit.global.centerX, y: hit.global.centerY)
+        let (route, info) = try withBackgroundWindowRestore(t) {
+            try bgClick(t, g, right: right, double: double, via: "auto")
+        }
+        var extra = info
+        extra["ocr"] = hit.object
+        extra["routeHint"] = route
+        bgOut(t, route, extra); break
+    }
     if bgMode {
         let via = (option("--via") ?? "auto").lowercased()
+        let clickRole = option("--role"), clickTitle = option("--title") ?? option("--id")
+        let clickRef = option("--ref")
+        let clickIndex = try legacyAXPositiveInt(option("--index") ?? "1", maximum: LegacyAXBudget.findNodes)
+        let clickContains = flag("--contains")
         let t = try bgTarget(appHint: option("--app"), titleHint: option("--window-title"))
+        if clickRole != nil || clickTitle != nil || clickRef != nil {
+            try rejectUnknownOptions("click")
+            let (route, info) = try withBackgroundWindowRestore(t) {
+                let el = try resolveBackgroundSelector(t, role: clickRole, title: clickTitle, identifier: nil,
+                                                       ref: clickRef, index: clickIndex, contains: clickContains)
+                return try backgroundClickElement(t, el, right: right, confirm: confirmClick)
+            }
+            bgOut(t, route, info); break
+        }
         try rejectUnknownOptions("click")
         try need(2, "click x y [--right] [--double] [--via auto|ax|pid|hid]   （锁定模式：x y 相对窗口左上角）")
         let g = try bgGlobal(t, try dbl(args[0]), try dbl(args[1]))
-        if via == "hid" || via == "events" {
-            try guardGlobalInput(targetPid: t.pid)
-            try click(g, right: right, double: double, clone: cursorClone(for: t))
-            bgOut(t, "events-hid", ["global": ["x": Int(g.x), "y": Int(g.y)]]); break
+        let restored = try withBackgroundWindowRestore(t) { () -> (String, [String: Any]) in
+            if via == "hid" || via == "events" {
+                try guardGlobalInput(targetPid: t.pid)
+                try click(g, right: right, double: double, clone: cursorClone(for: t))
+                return ("events-hid", ["global": ["x": Int(g.x), "y": Int(g.y)]])
+            }
+            return try bgClick(t, g, right: right, double: double, via: via)
         }
-        let (route, info) = try bgClick(t, g, right: right, double: double, via: via)
-        showCursorHighlight(.click, from: g, to: g, ripple: true,
-                            button: CursorHighlightPolicy.button(right: right),
-                            clicks: CursorHighlightPolicy.clickCount(double: double),
-                            clone: cursorClone(for: t))
-        bgOut(t, route, info); break
+        if restored.0 != "events-hid" {
+            showCursorHighlight(.click, from: g, to: g, ripple: true,
+                                button: CursorHighlightPolicy.button(right: right),
+                                clicks: CursorHighlightPolicy.clickCount(double: double),
+                                clone: cursorClone(for: t))
+        }
+        bgOut(t, restored.0, restored.1); break
     }
     let clickApp = option("--app")
     let clickVia = option("--via") ?? "hid"
@@ -4735,6 +4783,16 @@ case "scroll":
         guard ["auto", "ax", "pid"].contains(via) else { try fail("--via 只能是 auto / ax / pid") }
         try rejectUnknownOptions("scroll")
         try need(2, "scroll dx dy [--at x,y] [--via auto|ax|pid]  （锁定模式：--at 相对窗口，默认窗口中心；auto 先设 AX 滚动条，再投递滚轮）")
+        let scrollRestore: BackgroundControlPolicy.RestorePlan
+        switch BackgroundControlPolicy.planRestore(minimized: windowIsMinimized(t), restoreRequested: unminimizeRestoreFlag) {
+        case .failure(let error):
+            try failPolicy("Dock-minimized windows stay refused unless --unminimize-restore is set",
+                           code: 4, policy: error.rawValue)
+        case .success(let plan):
+            scrollRestore = plan
+        }
+        if scrollRestore.needsRestore { try setWindowMinimized(t, false) }
+        defer { if scrollRestore.reMinimizeAfter { try? setWindowMinimized(t, true) } }
         var lx = t.frame.width / 2, ly = t.frame.height / 2
         if let a = at {
             let v = try a.split(separator: ",").map { try dbl(String($0)) }
@@ -4799,32 +4857,49 @@ case "type", "key":
         var typeRole: String? = nil, typeSubrole: String? = nil, typeTitle: String? = nil, typeRef: String? = nil
         var typeIndex = 1, typeContains = false
         var typeMode = BackgroundTypeTargetPolicy.Mode.insert
-        if cmd == "type" {
+        if cmd == "type" || cmd == "key" {
             typeRole = option("--role"); typeSubrole = option("--subrole"); typeTitle = option("--title") ?? option("--id")
             typeRef = option("--ref")
             typeIndex = try legacyAXPositiveInt(option("--index") ?? "1", maximum: LegacyAXBudget.findNodes)
             typeContains = flag("--contains")
-            typeMode = BackgroundTypeTargetPolicy.mode(append: flag("--append"), replace: flag("--replace"))
+            if cmd == "type" {
+                typeMode = BackgroundTypeTargetPolicy.mode(append: flag("--append"), replace: flag("--replace"))
+            }
         }
         try rejectUnknownOptions(cmd)
-        try need(1, cmd == "type" ? "type \"文字\" [--via auto|ax|pid|paste] [--role R] [--title T] [--ref N] [--append | --replace]" : "key cmd+a [--via auto|pid|menu]")
+        try need(1, cmd == "type" ? "type \"文字\" [--via auto|ax|pid|paste] [--role R] [--title T] [--ref N] [--append | --replace]" : "key cmd+a [--via auto|pid|menu] [--role R] [--title T] [--ref N]")
         if cmd == "type" {
             bgTypeAnchorFrame = nil
-            let (route, info) = try bgType(t, args.joined(separator: " "), via: via, role: typeRole, subrole: typeSubrole, title: typeTitle,
-                                           ref: typeRef, index: typeIndex, contains: typeContains, mode: typeMode)
+            let (route, info) = try withBackgroundWindowRestore(t) {
+                try bgType(t, args.joined(separator: " "), via: via, role: typeRole, subrole: typeSubrole, title: typeTitle,
+                           ref: typeRef, index: typeIndex, contains: typeContains, mode: typeMode)
+            }
             KeyboardHighlight.notifyType(args.joined(separator: " "), pid: t.pid, windowFrame: t.frame, anchorFrame: bgTypeAnchorFrame)
             bgOut(t, route, info)
         } else {
-            if via == "events" || via == "hid" {
-                try guardGlobalInput(targetPid: t.pid)
-                var keys: [[String: Any]] = []
-                for combo in args { let (k, f, _) = try parseCombo(combo); keyTargetPid = nil; try postCombo(k, f); keys.append(["key": combo, "path": "events-hid"]) }
-                KeyboardHighlight.notifyKey(args, pid: t.pid)
-                bgOut(t, "events-hid", ["keys": keys])
-            } else {
-                let (route, keys) = try bgKeys(t, args, via: via)
-                KeyboardHighlight.notifyKey(args, pid: t.pid)
-                bgOut(t, route, ["keys": keys, "verified": keys.allSatisfy { $0["verified"] as? Bool == true }, "verification": "See per-key AX state evidence; semantic outcome is application-defined"])
+            try withBackgroundWindowRestore(t) {
+                if typeRole != nil || typeTitle != nil || typeRef != nil {
+                    let el = try resolveBackgroundSelector(t, role: typeRole, title: typeTitle, identifier: nil,
+                                                           ref: typeRef, index: typeIndex, contains: typeContains)
+                    _ = try focusTextElement(el)
+                }
+                if via == "events" || via == "hid" {
+                    try guardGlobalInput(targetPid: t.pid)
+                    var keys: [[String: Any]] = []
+                    for combo in args { let (k, f, _) = try parseCombo(combo); keyTargetPid = nil; try postCombo(k, f); keys.append(["key": combo, "path": "events-hid"]) }
+                    KeyboardHighlight.notifyKey(args, pid: t.pid)
+                    bgOut(t, "events-hid", ["keys": keys])
+                } else {
+                    switch BackgroundControlPolicy.admitRoute(via: via, namedSession: namedAgentSession != nil, background: true) {
+                    case .failure(let error):
+                        try failPolicy("key --background refused: \(error.rawValue)", code: 6, policy: error.rawValue)
+                    case .success:
+                        break
+                    }
+                    let (route, keys) = try bgKeys(t, args, via: via)
+                    KeyboardHighlight.notifyKey(args, pid: t.pid)
+                    bgOut(t, route, ["keys": keys, "verified": keys.allSatisfy { $0["verified"] as? Bool == true }, "verification": "See per-key AX state evidence; semantic outcome is application-defined"])
+                }
             }
         }
         break
@@ -4982,11 +5057,27 @@ case "wait":
     }
 case "find":
     let t0 = Date()
+    let ocrFind = flag("--ocr")
     let q = try parseQuery()
     let target = bgMode ? try bgTarget(appHint: args.first, titleHint: q.windowTitle) : nil
     coordOrigin = target?.frame.origin
     let r = try axFind(target.map { "pid:\($0.pid)" } ?? args.first, q, in: target)
-    if r.matches.isEmpty { try fail("找不到元素（搜索了 \(r.visited) 个节点）", code: 4) }
+    if r.matches.isEmpty {
+        if ocrFind, let query = q.title, !query.isEmpty {
+            let (hit, ocrTarget) = try ocrFallbackHit(query: query, contains: q.contains, appHint: args.first)
+            coordOrigin = ocrTarget.frame.origin
+            out([
+                "ok": true, "route": "ocr", "app": ocrTarget.appName, "pid": Int(ocrTarget.pid),
+                "text": hit.text, "confidence": hit.confidence,
+                "frame": ["x": Int(hit.window.x), "y": Int(hit.window.y), "w": Int(hit.window.w), "h": Int(hit.window.h)],
+                "center": ["x": Int(hit.window.centerX), "y": Int(hit.window.centerY)],
+                "global": hit.global.object, "coords": "window",
+                "ms": Int(Date().timeIntervalSince(t0) * 1000),
+            ])
+            break
+        }
+        try fail("找不到元素（搜索了 \(r.visited) 个节点）", code: 4)
+    }
     findOutput(r, all: q.all, t0: t0)
 case "click-el":
     let t0 = Date()
@@ -5605,6 +5696,16 @@ case "__status":
          "diffBaselinePixelBytes": prevFrames.values.compactMap(baselinePixelBytes).reduce(0, +),
          "diffBaselinePixelBudgetBytes": ScreenshotBaselineBudget.maximumBytes,
          "protocol": 2])
+case "ocr":
+    try executeOCRCommand()
+case "dom":
+    try executeDOMCommand()
+case "mobile":
+    try executeMobileCommand()
+case "guide-mode":
+    try executeGuideModeCommand(args)
+case "loop-reset":
+    try executeLoopResetCommand()
 case "batch", "run":
     try fail("batch/run 不能嵌套")
 case "serve":
@@ -5684,8 +5785,8 @@ func batchOptions(_ rest: [String], allowInline: Bool = false) throws -> (rest: 
 /// 会改变界面的命令执行完记一下时间：之后的截图若取常驻流的帧，会等到这之后的新帧
 let readOnlyCommands: Set<String> = ["help", "-h", "--help", "version", "--version", "-v", "check", "whoami", "screenshot", "value", "cursor",
                                      "selftest", "doctor", "observe", "wait-text", "sleep", "wait", "find", "apps", "displays", "windows", "ax", "taps", "__status", "serve",
-                                     "dry-run", "guide", "agent-control", "emergency-stop", "bench", "session-scope"]
-func markIfMutating(_ argv: [String]) { if let c = argv.first, !readOnlyCommands.contains(c), argv != ["request"], argv != ["focus", "status"] { lastInputAt = Date() } }
+                                     "dry-run", "guide", "agent-control", "emergency-stop", "bench", "session-scope", "ocr", "guide-mode"]
+func markIfMutating(_ argv: [String]) { if !commandIsReadOnly(argv), argv != ["request"], argv != ["focus", "status"] { lastInputAt = Date() } }
 func runMain(_ top: [String], stdinText: () -> String, err: (String) -> Void) -> Int32 {
     func inputError(_ message: String, _ code: Int32, hint: String? = nil, policyCode: String? = nil) {
         if !inputResultEmitted {
@@ -6218,6 +6319,12 @@ func mcpTools() -> [[String: Any]] {
         t("key", "Press combos, e.g. cmd+s. Background prefers AX menus then pid events.", ["keys": ["type": "array", "items": s], "via": s, "hold": n, "speed": s], ["keys"]),
         t("activate", "Bring an app to the front.", ["app": s], ["app"]),
         t("batch", "Run command strings in sequence; returns each result. Stops on error by default. Pack sequential actions (open, move, click, type, key, scroll, wait, ax, observe, screenshot, cursor, windows) into one batch call instead of one round trip per step. Each step honours --speed normal|fast|turbo|instant / XYZLCU_SPEED / the menu-bar speed. Read the AX text tree (ax compact / observe) before taking screenshots.", ["steps": ["type": "array", "items": s], "continue_on_error": b], ["steps"]),
+        t("ocr", "On-device Apple Vision OCR for a target window. Returns text blocks with confidence and window/global boxes. Does not send screenshots to an LLM.",
+          ["window_id": integer, "region": s, "lang": s, "query": s, "contains": b, "private": b], readOnly: true),
+        t("dom", "Optional loopback Chrome/Electron CDP or explicit Safari JavaScript bridge. Guide mode allows status/query/text only.",
+          ["subcommand": s, "selector": s, "text": s, "cdp_port": integer, "safari": b, "allow_eval": b, "eval_js": s]),
+        t("mobile", "Unified iOS Simulator (simctl) and Android (adb) control. devices/screenshot are read-only.",
+          ["subcommand": s, "platform": s, "device": s, "x": n, "y": n, "x2": n, "y2": n, "text": s, "url": s, "app": s]),
         t("xyzlcu", "Run CLI arguments. Use screenshot for images; serve/record/replay are unavailable.", ["args": ["type": "array", "items": s]], ["args"]),
     ]
 }
@@ -6493,6 +6600,30 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
         if let w = str("window") { argv += ["--window", w] }
         argv += ["--", str("text") ?? ""]
     case "key": argv = ["key"] + ((a["keys"] as? [String]) ?? []) + target(positional: false)
+    case "ocr":
+        argv = ["ocr"] + target(positional: false)
+        if let w = str("window_id") { argv += ["--window-id", w] }
+        if let r = str("region") { argv += ["--region", r] }
+        if let l = str("lang") { argv += ["--lang", l] }
+        if let q = str("query") { argv += ["--query", q] }
+        if on("contains") { argv.append("--contains") }
+        if on("private") { argv.append("--private") }
+    case "dom":
+        argv = ["dom", str("subcommand") ?? "status"]
+        if let s = str("selector") { argv += ["--selector", s] }
+        if let t = str("text") { argv += ["--text", t] }
+        if let p = str("cdp_port") { argv += ["--cdp-port", p] }
+        if on("safari") { argv.append("--safari") }
+        if on("allow_eval") { argv.append("--allow-eval") }
+        if let e = str("eval_js") { argv += ["--eval-js", e] }
+    case "mobile":
+        argv = ["mobile", str("subcommand") ?? "devices"]
+        if let p = str("platform") { argv += ["--platform", p] }
+        if let d = str("device") { argv += ["--device", d] }
+        for k in ["x", "y", "x2", "y2"] { if let v = str(k) { argv += ["--\(k)", v] } }
+        if let t = str("text") { argv += ["--text", t] }
+        if let u = str("url") { argv += ["--url", u] }
+        if let a = str("app") { argv += ["--bundle", a] }
     case "activate":
         argv = ["activate", str("app") ?? ""]
         if !on("allowGlobal") && !on("allow_global") { argv += target(positional: false) }
