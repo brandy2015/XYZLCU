@@ -25,10 +25,11 @@ func checkedClickElement(from ax: AXUIElement, target: BGTarget) -> CheckedClick
 }
 
 func checkedClickCandidates(_ target: BGTarget) throws -> [CheckedClickPolicy.Element] {
+    let origin = bgLiveFrame(target)
     let ax = try collectAXGroundingCandidates(target).map { candidate in
         CheckedClickPolicy.Element(
             label: candidate.text, role: candidate.role, identifier: candidate.identifier, source: .ax,
-            x: target.frame.minX + candidate.x, y: target.frame.minY + candidate.y,
+            x: origin.minX + candidate.x, y: origin.minY + candidate.y,
             w: candidate.w, h: candidate.h, enabled: candidate.enabled
         )
     }
@@ -36,10 +37,11 @@ func checkedClickCandidates(_ target: BGTarget) throws -> [CheckedClickPolicy.El
 }
 
 func checkedClickOCRCandidates(_ target: BGTarget) throws -> [CheckedClickPolicy.Element] {
-    try collectOCRGroundingCandidates(target).map { candidate in
+    let origin = bgLiveFrame(target)
+    return try collectOCRGroundingCandidates(target).map { candidate in
         CheckedClickPolicy.Element(
             label: candidate.text, role: candidate.role, identifier: candidate.identifier, source: .ocr,
-            x: target.frame.minX + candidate.x, y: target.frame.minY + candidate.y,
+            x: origin.minX + candidate.x, y: origin.minY + candidate.y,
             w: candidate.w, h: candidate.h, enabled: candidate.enabled
         )
     }
@@ -74,42 +76,42 @@ func executeCheckedClickCommand() throws {
         bgCaptureOnly = false
         bgAllowOffscreenAX = true
         let target = try bgTarget(appHint: appHint, titleHint: windowTitle, windowIdHint: windowId)
-        let requestedGlobal: CGPoint
-        if backgroundRequested || target.locked || commandFocusLock != nil {
-            requestedGlobal = try bgGlobal(target, rawX, rawY)
-        } else {
-            requestedGlobal = CGPoint(x: rawX, y: rawY)
-        }
-        let requested = CheckedClickPolicy.Point(x: Double(requestedGlobal.x), y: Double(requestedGlobal.y))
-        var hit: CheckedClickPolicy.Element? = nil
-        if let axHit = try bgHit(target, requestedGlobal) {
-            hit = checkedClickElement(from: axHit, target: target)
-        }
-        var candidates = try checkedClickCandidates(target)
-        var decision = CheckedClickPolicy.decide(requested: requested, target: targetLabel, role: role,
-                                                 hit: hit, candidates: candidates, maxDriftPt: maxDrift)
-        if case .failure(let error) = decision, error == .notFound {
-            candidates.append(contentsOf: try checkedClickOCRCandidates(target))
-            decision = CheckedClickPolicy.decide(requested: requested, target: targetLabel, role: role,
-                                                 hit: hit, candidates: candidates, maxDriftPt: maxDrift)
-        }
-        switch decision {
-        case .failure(let error):
-            try failPolicy("checked-click refused: \(error.rawValue)", code: 4, policy: error.rawValue)
-        case .success(let plan):
-            let point = CGPoint(x: plan.actual.x, y: plan.actual.y)
-            let (route, info) = try withBackgroundWindowRestore(target) {
-                try bgClick(target, point, right: right, double: double, via: "auto")
+        try withBackgroundWindowRestore(target) {
+            let requestedGlobal: CGPoint
+            if backgroundRequested || target.locked || commandFocusLock != nil {
+                requestedGlobal = try bgGlobal(target, rawX, rawY)
+            } else {
+                requestedGlobal = CGPoint(x: rawX, y: rawY)
             }
-            var receipt = plan.object
-            receipt["route"] = plan.route
-            receipt["clickRoute"] = route
-            receipt.merge(info) { current, _ in current }
-            receipt["pid"] = Int(target.pid)
-            receipt["windowId"] = Int(target.windowId)
-            receipt["lane"] = activeLane
-            receipt["background"] = true
-            out(receipt)
+            let requested = CheckedClickPolicy.Point(x: Double(requestedGlobal.x), y: Double(requestedGlobal.y))
+            var hit: CheckedClickPolicy.Element? = nil
+            if let axHit = try bgHit(target, requestedGlobal) {
+                hit = checkedClickElement(from: axHit, target: target)
+            }
+            var candidates = try checkedClickCandidates(target)
+            var decision = CheckedClickPolicy.decide(requested: requested, target: targetLabel, role: role,
+                                                     hit: hit, candidates: candidates, maxDriftPt: maxDrift)
+            if case .failure(let error) = decision, error == .notFound {
+                candidates.append(contentsOf: try checkedClickOCRCandidates(target))
+                decision = CheckedClickPolicy.decide(requested: requested, target: targetLabel, role: role,
+                                                     hit: hit, candidates: candidates, maxDriftPt: maxDrift)
+            }
+            switch decision {
+            case .failure(let error):
+                try failPolicy("checked-click refused: \(error.rawValue)", code: 4, policy: error.rawValue)
+            case .success(let plan):
+                let point = CGPoint(x: plan.actual.x, y: plan.actual.y)
+                let (route, info) = try bgClick(target, point, right: right, double: double, via: "auto")
+                var receipt = plan.object
+                receipt["route"] = plan.route
+                receipt["clickRoute"] = route
+                receipt.merge(info) { current, _ in current }
+                receipt["pid"] = Int(target.pid)
+                receipt["windowId"] = Int(target.windowId)
+                receipt["lane"] = activeLane
+                receipt["background"] = true
+                out(receipt)
+            }
         }
     }
 }
