@@ -14,7 +14,8 @@ let package = Package(
             dependencies: ["IdentityProof"],
             path: "Sources/xyzlcu",
             linkerSettings: [.linkedFramework("AppKit"), .linkedFramework("ApplicationServices"), .linkedFramework("ScreenCaptureKit"),
-                             .linkedFramework("CoreMedia"), .linkedFramework("VideoToolbox"), .linkedLibrary("z")]
+                             .linkedFramework("CoreMedia"), .linkedFramework("VideoToolbox"), .linkedFramework("Vision"),
+                             .linkedLibrary("z")]
         ),
         .executableTarget(name: "xyzlcu", path: "Sources/client"),
     ]

@@ -148,12 +148,22 @@ func noteAgentPointer(_ point: CGPoint) {
     agentMovedSharedPointer = true
 }
 
-func guardGuideSession(_ verb: String?) throws {
+func guardGuideSession(_ verb: String?, argv: [String] = []) throws {
     guard let verb else { return }
-    if !GuideSessionPolicy.permits(command: verb, guideMode: GuideSessionPolicy.isGuideMode(envv("XYZLCU_MODE"))) {
+    let sub = argv.dropFirst().first { !$0.hasPrefix("-") }
+    if !GuideSessionPolicy.permits(command: verb, subcommand: sub, guideMode: currentGuideMode()) {
         throw XErr(msg: "Guide mode refuses mutating commands. Use xyzlcu guide --ref #N to point.",
                    code: 6, policyCode: "GUIDE_REFUSES_MUTATION")
     }
+}
+
+func commandIsReadOnly(_ argv: [String]) -> Bool {
+    guard let verb = commandVerb(argv) ?? argv.first else { return true }
+    if readOnlyCommands.contains(verb) || verb == "ocr" || verb == "guide-mode" { return true }
+    let sub = argv.dropFirst().first { !$0.hasPrefix("-") }
+    if verb == "dom" { return GuideSessionPolicy.readOnlyDOM.contains(sub ?? "status") }
+    if verb == "mobile" { return GuideSessionPolicy.readOnlyMobile.contains(sub ?? "devices") }
+    return false
 }
 
 func guardSessionScope(bundleId: String?) throws {

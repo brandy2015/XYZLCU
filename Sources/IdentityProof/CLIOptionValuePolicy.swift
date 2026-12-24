@@ -10,6 +10,15 @@ import Foundation
 public enum CLIOptionValuePolicy {
     /// Options whose value is a comma-separated list of numbers (global point coordinates).
     public static let coordinateListOptions: Set<String> = ["--region", "--at"]
+    /// Options added by the 0.15.3 breakthrough commands. Runtime option
+    /// validation consumes this set so `--lang zh-Hans,en-US` is never treated
+    /// as a missing value.
+    public static let breakthroughValuedOptions: Set<String> = [
+        "--lang", "--min-confidence", "--cdp-port", "--selector", "--udid", "--serial",
+        "--platform", "--device", "--bundle", "--package", "--url", "--duration",
+        "--query", "--x", "--y", "--x2", "--y2", "--browser", "--target-id",
+        "--eval-js", "--ocr-text",
+    ]
 
     /// True when `value` is two or more comma-separated finite numbers.
     public static func isNumericList(_ value: String) -> Bool {
