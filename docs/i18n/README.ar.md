@@ -4,7 +4,7 @@
 
 **محرك تحكم محلي سريع يعمل في الخلفية لنظام macOS (واجهة سطر أوامر + MCP + وكيل شريط القوائم)**
 
-[![Release](https://img.shields.io/badge/release-v1.1.0-2563eb?style=flat-square)](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.0)
+[![Release](https://img.shields.io/badge/release-v1.1.1-2563eb?style=flat-square)](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.1)
 [![macOS](https://img.shields.io/badge/macOS-13%2B%20Universal%20(arm64%20%7C%20x86__64)-111827?style=flat-square&logo=apple)](https://github.com/brandy2015/XYZLCU/releases/latest)
 [![Swift & C](https://img.shields.io/badge/Swift%20%26%20C-native-F05138?style=flat-square&logo=swift&logoColor=white)](../../Sources/)
 [![MCP](https://img.shields.io/badge/MCP-44%20Tools%20%C2%B7%20stdio-10b981?style=flat-square)](../validation/MCP_DOCTOR.md)
@@ -23,7 +23,7 @@
 
 يتيح **XYZLCU** للطرفية أو لأي عميل يدعم بروتوكول Model Context Protocol (MCP) — مثل **Codex** أو **Claude** أو **Cursor** — قراءة نافذة macOS محددة والتحكم بها في الخلفية بينما تواصل استخدام الفأرة ولوحة المفاتيح بحرية في تطبيق آخر. يتطلب **macOS 13+** (معمارية موحدة `arm64` + `x86_64`).
 
-## معاينة الواجهة — `XYZLCU.app` (v1.1.0)
+## معاينة الواجهة — `XYZLCU.app` (v1.1.1)
 
 يضم مركز التحكم المعاد تصميمه **XYZLCU** في شريط القوائم نافذة **فحص الجاهزية** الأصلية بنظام البطاقات، وفحصاً غير متطفل للأذونات واتصال MCP، وتسجيل Codex MCP بنقرة واحدة، وقياس زمن الاستجابة المباشر، ودعماً كاملاً لـ **12 لغة أصلية** (بما في ذلك التخطيط العربي الكامل من اليمين إلى اليسار RTL) مع التبديل الفوري من شريط القوائم.
 
@@ -60,19 +60,21 @@
 
 ## البدء السريع
 
-### 1. التثبيت أو الترقية (الإصدار `v1.1.0`)
+### 1. التثبيت أو الترقية (الإصدار `v1.1.1`)
 
-قم بتنزيل `xyzlcu-v1.1.0-macos-universal.zip` و`SHA256SUMS` من [GitHub Releases](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.0):
+قم بتنزيل `xyzlcu-v1.1.1-macos-universal.zip` و`SHA256SUMS` من [GitHub Releases](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.1):
 
 </div>
 
 ```sh
 shasum -a 256 -c SHA256SUMS
-unzip xyzlcu-v1.1.0-macos-universal.zip
-cd xyzlcu-v1.1.0-macos-universal
-python3 install_pair.py --from-build .
+unzip xyzlcu-v1.1.1-macos-universal.zip
+cd xyzlcu-v1.1.1-macos-universal
+./install.sh
 xyzlcu --version && xyzlcu --client-version
 ```
+
+ملف ZIP الخاص بالإصدار هو الحزمة الكاملة: يتضمن `xyzlcu` و`xyzlcu-core` وتطبيق شريط القوائم الكامل والشامل `XYZLCU.app` (موقّع ad-hoc للتوزيع) إضافة إلى `install.sh`. يقوم `./install.sh` بتثبيت `~/.local/bin/xyzlcu` + `xyzlcu-core` و`/Applications/XYZLCU.app` معًا، ويحذف `/Applications/XYZLCU Agent.app` القديم ويشغّل تطبيق شريط القوائم. لا حاجة إلى البناء باستخدام Swift/Xcode على جهاز Mac الهدف.
 
 <div dir="rtl">
 
