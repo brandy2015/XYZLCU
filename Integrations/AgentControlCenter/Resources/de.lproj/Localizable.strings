@@ -43,10 +43,12 @@
 "speed.fast.title" = "Schnell";
 "speed.turbo.title" = "Turbo";
 "speed.instant.title" = "Sofort";
+"speed.hyper.title" = "Hyper";
 "speed.normal.hint" = "Normal · Ruhiges Tempo, gut verfolgbar";
 "speed.fast.hint" = "Schnell · Kürzere Eingabe und Animationen";
 "speed.turbo.hint" = "Turbo · Hohe Frequenz, geringe Latenz";
 "speed.instant.hint" = "Sofort · Minimale Eingabeverzögerung";
+"speed.hyper.hint" = "Hyper · Tempo ohne Wartezeit";
 "upgrade.mode_line" = "Modus · %@";
 "upgrade.mode.guide" = "Guide";
 "upgrade.mode.live" = "Live";

@@ -738,6 +738,7 @@ private func showKeyboardHighlight(kind: KeyboardHighlightPolicy.Kind, label: St
                                    pid: pid_t?, windowFrame: CGRect? = nil,
                                    clone: CursorHighlightPolicy.CloneIdentity = .default, anchorFrame: CGRect? = nil) {
     guard keyboardHighlightEnabled(), !steps.isEmpty || !label.isEmpty else { return }
+    if activeSpeedProfile.skipsOverlayAnimation { return }
     let dir = keyboardMarkDirectory()
     let clonesDir = keyboardMarkClonesDirectory()
     try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])

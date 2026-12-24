@@ -46,7 +46,7 @@
 
 | 分野 | ハイライト |
 | --- | --- |
-| **常駐デーモン＆バッチ** | 常駐デーモン（`xyzlcu serve`）、`batch` コマンド一括実行、4 段階の速度プロファイル（`safe` / `normal` / `fast` / `instant`）。 |
+| **常駐デーモン＆バッチ** | 常駐デーモン（`xyzlcu serve`）、`batch` コマンド一括実行、5 段階の速度プロファイル（`normal` / `fast` / `turbo` / `instant` / `hyper`）。 |
 | **バックグラウンド操作** | アクセシビリティ API による非前面 `type` / `key` / `click` / `scroll --background`、最小化ウィンドウの一時復元 `--unminimize-restore` 対応。 |
 | **オンデバイス Vision OCR** | Apple Vision を用いたローカル OCR（`ocr`、`find --ocr`、`click --ocr`）。クラウド不要。 |
 | **ブラウザ DOM ブリッジ** | オプトイン `dom` ブリッジ（Chrome/Electron のローカル CDP、Safari JavaScript）。 |

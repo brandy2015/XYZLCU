@@ -7,7 +7,7 @@
 [![Release](https://img.shields.io/badge/release-v1.0.1-2563eb?style=flat-square)](https://github.com/brandy2015/XYZLCU/releases/tag/v1.0.1)
 [![macOS](https://img.shields.io/badge/macOS-13%2B%20Universal%20(arm64%20%7C%20x86__64)-111827?style=flat-square&logo=apple)](https://github.com/brandy2015/XYZLCU/releases/latest)
 [![Swift & C](https://img.shields.io/badge/Swift%20%26%20C-native-F05138?style=flat-square&logo=swift&logoColor=white)](Sources/)
-[![MCP](https://img.shields.io/badge/MCP-34%20Tools%20%C2%B7%20stdio-10b981?style=flat-square)](docs/validation/MCP_DOCTOR.md)
+[![MCP](https://img.shields.io/badge/MCP-stdio%20tools-10b981?style=flat-square)](docs/validation/MCP_DOCTOR.md)
 [![i18n](https://img.shields.io/badge/i18n-12%20Languages%20%2B%20RTL-6366f1?style=flat-square)](Integrations/AgentControlCenter/Resources/)
 [![License](https://img.shields.io/badge/license-MIT-16a34a?style=flat-square)](LICENSE)
 
@@ -46,7 +46,7 @@
 
 | 模块 | 特性亮点 |
 | --- | --- |
-| **常驻守护与批处理** | 常驻守护进程（`xyzlcu serve`）、`batch` 与本机 `plan`（MCP `run_plan`，含等待与断言），以及四档速度预设（`safe` / `normal` / `fast` / `instant`）。 |
+| **常驻守护与批处理** | 常驻守护进程（`xyzlcu serve`）、`batch` 与本机 `plan`（MCP `run_plan`，含等待与断言），以及五档速度预设（`normal` / `fast` / `turbo` / `instant` / `hyper`）。 |
 | **真正后台操控** | 基于辅助功能 API 的无前景 `type` / `key` / 选择器或坐标 `click` / `scroll` / `drag` / `stroke --background`，可选 `--unminimize-restore` 自动恢复最小化窗口并还原。 |
 | **本机 Vision OCR** | 内置 Apple Vision 本机 OCR（`ocr`、`ocr --private`、`find --ocr`、`click --ocr`、`locate`），无需联网或云端依赖。定位时先查 AX，再回退 OCR。 |
 | **浏览器 DOM 桥** | 可选 `dom` 桥接，支持 Chrome/Electron（本机 CDP）与显式开启的 Safari JavaScript。 |
@@ -54,7 +54,8 @@
 | **统一移动端控制** | `xyzlcu mobile` 统一封装 iOS Simulator（`simctl`）与 Android（`adb`），可与 `batch` 组合调用。 |
 | **XYZLCU Agent.app** | 菜单栏控制中心与全新就绪检查窗口：一键辅助功能/屏幕录制引导、访达定位、1.5 秒自动权限轮询、屏幕录制后一键重启、紧急停止行内恢复，以及一键注册 Codex MCP（自动备份配置并支持复制 JSON）。 |
 | **12 国语言本地化** | 完整原生支持 `en`、`zh-Hans`、`zh-Hant`、`ja`、`ko`、`de`、`fr`、`es`、`pt-BR`、`it`、`ru`、`ar`（完整 RTL），菜单栏随时即时切换，无需重启。 |
-| **MCP 深度集成** | `xyzlcu-core mcp` 通过 stdio 暴露含 `run_plan`、`locate`、`locate_click`、`drag`、`stroke` 的工具，兼容 3 个协议版本；可选 `lane` 隔离并发代理。`xyzlcu doctor --mcp` 四层检测核心程序、握手、`focus_status` 与客户端注册状态。 |
+| **实时流与校验点击** | 常驻内存帧流（`xyzlcu stream`、MCP `live_latest_frame`）、AX 校验点击（`checked-click` / `checked_click`），以及对接 OpenAI Realtime 与 Gemini Live 的 `xyzlcu live`。见 [Live Mode](docs/LIVE_MODE.md)。 |
+| **MCP 深度集成** | `xyzlcu-core mcp` 通过 stdio 暴露含 `run_plan`、`locate`、`locate_click`、`drag`、`stroke`、实时流与 `checked_click` 的工具，兼容 3 个协议版本；可选 `lane` 隔离并发代理。`xyzlcu doctor --mcp` 四层检测核心程序、握手、`focus_status` 与客户端注册状态。 |
 
 `main` 上尚未单独打标签的开发增量：修复选择器后台点击、专注会话 + `--unminimize-restore`、`--assert-no-contention` 把用户移动鼠标误判为争用，以及 `ocr --private` 末行精度。详见[更新日志](CHANGELOG.md)。
 
@@ -115,6 +116,7 @@ xyzlcu doctor --mcp
 | [用户手册](docs/USER_GUIDE.zh-CN.md) ([English](docs/USER_GUIDE.md)) | 专注模式、窗口锁、权限配置与常见问题排查。 |
 | [XYZLCU Agent 控制中心](Integrations/AgentControlCenter/README.md) | 菜单栏功能、就绪检查界面、稳定本地签名与 12 国语言说明。 |
 | [MCP Doctor 诊断说明](docs/validation/MCP_DOCTOR.md) | `xyzlcu doctor --mcp` 四层检测项与客户端注册判定规则。 |
+| [Live Mode](docs/LIVE_MODE.md) | `hyper` 速度档、常驻帧流、AX 校验点击与 `xyzlcu live`。 |
 | [更新日志](CHANGELOG.md) | 包含 `v1.0.1` 与 `v1.0.0` 的完整版本记录。 |
 | [安全说明](SECURITY.md) · [参与贡献](CONTRIBUTING.md) | 安全模型、权限边界与贡献指南。 |
 

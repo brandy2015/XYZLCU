@@ -48,7 +48,7 @@
 
 | المجال | أبرز المزايا |
 | --- | --- |
-| **الخدمة المقيمة والدفعات** | خدمة مقيمة (`xyzlcu serve`)، وتنفيذ دفعي للأوامر (`batch`)، و4 ملفات سرعة (`safe` / `normal` / `fast` / `instant`). |
+| **الخدمة المقيمة والدفعات** | خدمة مقيمة (`xyzlcu serve`)، وتنفيذ دفعي للأوامر (`batch`)، و5 ملفات سرعة (`normal` / `fast` / `turbo` / `instant` / `hyper`). |
 | **التحكم في الخلفية** | أوامر `type` و`key` و`click` و`scroll --background` دون نقل النافذة للمقدمة عبر واجهات تسهيلات الاستخدام، مع خيار `--unminimize-restore`. |
 | **التعرف الضوئي المحلي OCR** | محرك Apple Vision OCR على الجهاز (`ocr` و`find --ocr` و`click --ocr`) دون أي اعتماد سحابي. |
 | **جسر DOM للمتصفح** | جسر `dom` اختياري لمتصفحات Chrome/Electron (عبر CDP المحلي) وSafari JavaScript عند التفعيل الصريح. |

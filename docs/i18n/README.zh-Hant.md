@@ -46,7 +46,7 @@
 
 | 模組 | 特色亮點 |
 | --- | --- |
-| **常駐守護與批次處理** | 常駐守護行程（`xyzlcu serve`）、`batch` 批次指令打包，以及四段速度設定（`safe` / `normal` / `fast` / `instant`）。 |
+| **常駐守護與批次處理** | 常駐守護行程（`xyzlcu serve`）、`batch` 批次指令打包，以及五段速度設定（`normal` / `fast` / `turbo` / `instant` / `hyper`）。 |
 | **真正背景操控** | 透過輔助使用 API 執行無前景 `type` / `key` / `click` / `scroll --background`，可選 `--unminimize-restore` 自動還原並重新最小化。 |
 | **本機 Vision OCR** | 內建 Apple Vision 本機 OCR（`ocr`、`find --ocr`、`click --ocr`），零雲端相依。 |
 | **瀏覽器 DOM 橋接** | 可選 `dom` 橋接，支援 Chrome/Electron（本機 CDP）與顯式開啟的 Safari JavaScript。 |

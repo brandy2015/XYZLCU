@@ -43,10 +43,12 @@
 "speed.fast.title" = "快速";
 "speed.turbo.title" = "极速";
 "speed.instant.title" = "瞬时";
+"speed.hyper.title" = "超瞬";
 "speed.normal.hint" = "常规 · 稳定节奏，便于观察";
 "speed.fast.hint" = "快速 · 更快的输入与动画";
 "speed.turbo.hint" = "极速 · 高频操作与低延迟";
 "speed.instant.hint" = "瞬时 · 输入等待压到最短";
+"speed.hyper.hint" = "超瞬 · 机器速度，零等待";
 "upgrade.mode_line" = "模式 · %@";
 "upgrade.mode.guide" = "Guide";
 "upgrade.mode.live" = "Live";

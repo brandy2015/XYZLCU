@@ -46,7 +46,7 @@
 
 | 영역 | 주요 내용 |
 | --- | --- |
-| **상주 데몬 & 배치** | 상주 데몬(`xyzlcu serve`), `batch` 명령 일괄 실행, 4단계 속도 프로필(`safe` / `normal` / `fast` / `instant`). |
+| **상주 데몬 & 배치** | 상주 데몬(`xyzlcu serve`), `batch` 명령 일괄 실행, 5단계 속도 프로필(`normal` / `fast` / `turbo` / `instant` / `hyper`). |
 | **백그라운드 제어** | 손쉬운 사용 API 기반 비전면 `type` / `key` / `click` / `scroll --background` 및 선택적 `--unminimize-restore`. |
 | **온디바이스 Vision OCR** | 클라우드 없이 동작하는 Apple Vision 네이티브 OCR(`ocr`, `find --ocr`, `click --ocr`). |
 | **브라우저 DOM 브리지** | 선택형 `dom` 브리지 — Chrome/Electron(로컬 CDP) 및 Safari JavaScript 지원. |

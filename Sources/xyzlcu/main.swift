@@ -113,7 +113,7 @@ func speedCommandVerb(_ argv: [String]) -> String? {
     return nil
 }
 
-/// 取出 --speed normal|fast|turbo|instant；replay 的数字 --speed N 留给 replay 自己解析。
+/// 取出 --speed normal|fast|turbo|instant|hyper；replay 的数字 --speed N 留给 replay 自己解析。
 func takeSpeedProfileOption(_ argv: [String]) throws -> SpeedProfile? {
     guard let i = argumentOptionIndex("--speed"), i + 1 < args.count else { return nil }
     let raw = args[i + 1]
@@ -322,7 +322,7 @@ func typeText(_ text: String) throws {
     var i = 0
     while i < units.count {
         try checkCommandDeadline()
-        var end = min(i + 20, units.count)
+        var end = min(i + activeSpeedProfile.typeChunkUTF16, units.count)
         if end < units.count, UTF16.isLeadSurrogate(units[end - 1]) { end -= 1 } // 不拆开代理对
         var chunk = Array(units[i..<end])
         for down in [true, false] {
@@ -2153,6 +2153,7 @@ func invalidateScreenCaptureState() {
         for case let stream as LiveStream in liveStreams.values { stream.stop() }
     }
     liveStreams.removeAll()
+    stopContinuousLiveStream()
     prewarmKeys.removeAll()
     cachedContent = nil
     cachedAt = .distantPast
@@ -3226,7 +3227,7 @@ func typeTextBG(_ text: String, target: BGTarget) throws {
     while i < units.count {
         if commandFocusLock != nil { try bgEnsureKeyWindow(target) }
         try checkCommandDeadline()
-        var end = min(i + 20, units.count)
+        var end = min(i + activeSpeedProfile.typeChunkUTF16, units.count)
         if end < units.count, UTF16.isLeadSurrogate(units[end - 1]) { end -= 1 }
         var chunk = Array(units[i..<end])
         for down in [true, false] {
@@ -3944,7 +3945,8 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
   AX 目标可用 --pid N 替代应用名；输入结果带 frontmostBefore / frontmostAfter
   输入安全: 无锁全局输入须 --allow-global 或 --app/--pid 已在前台；每次事件前复核，失败 lock 后须 unlock/重新 lock
   输入时序: --hold ms（点击默认 60，按键默认 30）；XYZLCU_CLICK_HOLD；移动后 hover 等待 75 ms
-  速度档位: --speed normal|fast|turbo|instant（默认 normal，也可用 XYZLCU_SPEED）；fast: hover 15 / 点击 20 / 按键 10 ms，turbo: hover 5 / 点击 10 / 按键 5 ms，instant: hover 0 / 点击 1 / 按键 1 ms（拖拽步进 normal 8 / fast 5 / turbo 3 / instant 0 ms），光标高亮移动动画同步加快；显式 --hold / --delay 优先；replay --speed N 仍是数字倍率
+  速度档位: --speed normal|fast|turbo|instant|hyper（默认 normal，也可用 XYZLCU_SPEED）；fast: hover 15 / 点击 20 / 按键 10 ms，turbo: hover 5 / 点击 10 / 按键 5 ms，instant: hover 0 / 点击 1 / 按键 1 ms，hyper: 全部等待 0、合并输入、跳过叠加动画（拖拽步进 normal 8 / fast 5 / turbo 3 / instant 0 / hyper 0 ms）；显式 --hold / --delay 优先；replay --speed N 仍是数字倍率
+  speed get | speed set hyper | status     读取 / 设置速度档，status 同时报告守护进程与实时流
   截图大小: screenshot --max-side N（限制最长像素边）
   screenshot [path] [--scale 0.5] [--display N] [--format png|jpg|heic] [--quality 0.7] [--fast] [--cli]
              [--window "App" [--title 标题] | --window-id N] [--region x,y,w,h]   （N 来自 windows 的 id）      （--fast = jpg、质量 0.6、缩放 0.5，给智能体用最快）
@@ -3962,6 +3964,10 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
   drag --background x1 y1 x2 y2 | stroke --background --points "x1,y1;x2,y2;..." [--steps N] [--duration-ms N]
   locate [--text TEXT | --title T | --role R | --id I]   AX first, then on-device OCR; returns window/screen coordinates
   locate-click ... [--background]                         locate and click in one call
+  checked-click x y --target LABEL [--role R] [--app App] [--window-id N] [--background] [--max-drift-pt N]
+  click x y --verify-target LABEL                         AX-checked click; snaps when the vision point drifted
+  stream start|stop|status|frame [--fps 2-10] [--quality 0.6] [--window-id N | --display N | --app App]
+  live [--provider openai|gemini] [--fps 5] [--quality 0.6] [--max-duration 120] [--window-id N] [--audio] [--yes]
   plan [--json JSON | FILE] [--continue-on-error]         local wait/assert/action steps, no extra LLM round-trip
   --lane NAME                                            isolate focus/lock/clone state; default lane matches previous behaviour
   ocr [--app App | --pid N | --window-id N] [--private] [--region x,y,w,h] [--lang zh-Hans,en-US] [--query TEXT] [--contains]
@@ -4023,7 +4029,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
                  drag / move / activate 等需要前台的命令会被拒绝，除非加 --allow-foreground；--no-lock 让单条命令忽略锁定
   --background / XYZLCU_BACKGROUND=1   不锁定也走后台路线（目标：--app App [--window-title 标题]）
   cursor | version | taps（诊断输入卡顿） | check（权限 + 各输入路径健康状态）
-  batch [--continue-on-error] [--speed normal|fast|turbo|instant] [脚本文件 | -c '步骤; 步骤']
+  batch [--continue-on-error] [--speed normal|fast|turbo|instant|hyper] [脚本文件 | -c '步骤; 步骤']
         （从 stdin、文件或 -c/--command 内联步骤逐行读取命令，一次调用执行多步；可重复 -c。
          连续动作请打包进一次 batch，例如 xyzlcu batch -c 'open Safari' -c 'key cmd+l; type example.com; key return'）
   守护进程: 没有守护进程时第一条命令会自动在后台启动常驻守护进程（XYZLCU_AUTOSTART=0 关闭）；serve --status / --stop
@@ -4036,7 +4042,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
                              绑定当前或指定窗口，默认显示动态边框。
   mcp-config                 输出 MCP 客户端 JSON 配置，不修改任何配置文件
   doctor --mcp               检查 MCP 四层就绪：二进制与签名、stdio 握手、只读 focus_status、Codex 或插件注册。二进制或握手失败时退出码为 1；未注册或被停用只警告，退出码仍为 0
-  通用选项: --delay N  事件间隔毫秒（默认 2，也可用环境变量 XYZLCU_DELAY）；--speed normal|fast|turbo|instant  速度档位（默认 normal，也可用 XYZLCU_SPEED）
+  通用选项: --delay N  事件间隔毫秒（默认 2，也可用环境变量 XYZLCU_DELAY）；--speed normal|fast|turbo|instant|hyper  速度档位（默认 normal，也可用 XYZLCU_SPEED）
   环境变量: XYZLCU_DAEMON=0 不用守护进程；=1 必须用守护进程
             XYZLCU_EVENTS_HEALTH=bad 模拟事件流卡住（测试备用路径）；XYZLCU_TAP_THRESHOLD_MS 卡住阈值（默认 1000）
             XYZLCU_PREWARM=1 守护进程启动时预开主屏截图流（默认关闭）；XYZLCU_PREWARM_SCALES 预开哪些缩放（默认 1,0.5）
@@ -4620,6 +4626,11 @@ case "screenshot":
                    format: format, quality: quality, forceCLI: forceCLI, base64: b64, toStdout: toStdout, timing: timing, diff: diff, maxSide: maxSide, pendingBaseline: &pendingBaseline)
 case "click":
     try guardUnlocked(); let right = flag("--right"), double = flag("--double")
+    if let verify = option("--verify-target") {
+        args.append("--target"); args.append(verify)
+        try executeCheckedClickCommand()
+        break
+    }
     let ocrClick = flag("--ocr")
     let confirmClick = flag("--confirm")
     if ocrClick {
@@ -4708,6 +4719,16 @@ case "locate":
     try executeLocateCommand(click: false)
 case "locate-click", "locate_click":
     try executeLocateCommand(click: true)
+case "checked-click", "checked_click":
+    try executeCheckedClickCommand()
+case "stream":
+    try executeStreamCommand(args)
+case "live":
+    try executeLiveCommand()
+case "speed":
+    try executeSpeedCommand(args)
+case "status":
+    try executeStatusCommand()
 case "plan":
     try executePlanCommand(args)
 case "scroll":
@@ -5704,6 +5725,9 @@ case "__status":
          "diffBaselines": prevFrames.keys.sorted(),
          "diffBaselinePixelBytes": prevFrames.values.compactMap(baselinePixelBytes).reduce(0, +),
          "diffBaselinePixelBudgetBytes": ScreenshotBaselineBudget.maximumBytes,
+         "speed": (SpeedProfile.resolve(cli: nil, inherited: nil, env: envv("XYZLCU_SPEED"), ui: agentControlUISpeed()) ?? .normal).rawValue,
+         "profiles": SpeedProfile.allCases.map(\.rawValue),
+         "liveStream": continuousLiveCapture != nil,
          "protocol": 2])
 case "ocr":
     try executeOCRCommand()
@@ -5795,7 +5819,7 @@ func batchOptions(_ rest: [String], allowInline: Bool = false) throws -> (rest: 
 let readOnlyCommands: Set<String> = ["help", "-h", "--help", "version", "--version", "-v", "check", "whoami", "screenshot", "value", "cursor",
                                      "selftest", "doctor", "observe", "wait-text", "sleep", "wait", "find", "apps", "displays", "windows", "ax", "taps", "__status", "serve",
                                      "dry-run", "guide", "agent-control", "emergency-stop", "bench", "session-scope", "ocr", "guide-mode",
-                                     "locate"]
+                                     "locate", "status"]
 func markIfMutating(_ argv: [String]) { if !commandIsReadOnly(argv), argv != ["request"], argv != ["focus", "status"] { lastInputAt = Date() } }
 func runMain(_ top: [String], stdinText: () -> String, err: (String) -> Void) -> Int32 {
     func inputError(_ message: String, _ code: Int32, hint: String? = nil, policyCode: String? = nil) {
@@ -6329,7 +6353,7 @@ func mcpTools() -> [[String: Any]] {
         t("type_text", "Insert Unicode text. Background text fields prefer focused AX writes with readback.", ["text": s, "window": s, "via": s], ["text"]),
         t("key", "Press combos, e.g. cmd+s. Background prefers AX menus then pid events.", ["keys": ["type": "array", "items": s], "via": s, "hold": n, "speed": s], ["keys"]),
         t("activate", "Bring an app to the front.", ["app": s], ["app"]),
-        t("batch", "Run command strings in sequence; returns each result. Stops on error by default. Pack sequential actions (open, move, click, type, key, scroll, wait, ax, observe, screenshot, cursor, windows) into one batch call instead of one round trip per step. Each step honours --speed normal|fast|turbo|instant / XYZLCU_SPEED / the menu-bar speed. Read the AX text tree (ax compact / observe) before taking screenshots.", ["steps": ["type": "array", "items": s], "continue_on_error": b], ["steps"]),
+        t("batch", "Run command strings in sequence; returns each result. Stops on error by default. Pack sequential actions (open, move, click, type, key, scroll, wait, ax, observe, screenshot, cursor, windows) into one batch call instead of one round trip per step. Each step honours --speed normal|fast|turbo|instant|hyper / XYZLCU_SPEED / the menu-bar speed. Read the AX text tree (ax compact / observe) before taking screenshots.", ["steps": ["type": "array", "items": s], "continue_on_error": b], ["steps"]),
         t("run_plan", "Execute a local multi-step plan with wait_for_text / wait_for_element / wait_for_window / assert_text / assert_element and existing action steps. Waits poll on the Mac; no extra LLM round-trip.",
           ["steps": ["type": "array"], "plan": s, "continue_on_error": b, "stop_on_error": b]),
         t("locate", "Find a UI target by text/label/role. AX is checked first; Apple Vision OCR is the fallback. Returns window and screen coordinates, confidence, and source ax|ocr.",
@@ -6346,6 +6370,14 @@ func mcpTools() -> [[String: Any]] {
           ["subcommand": s, "selector": s, "text": s, "cdp_port": integer, "safari": b, "allow_eval": b, "eval_js": s]),
         t("mobile", "Unified iOS Simulator (simctl) and Android (adb) control. devices/screenshot are read-only.",
           ["subcommand": s, "platform": s, "device": s, "x": n, "y": n, "x2": n, "y2": n, "text": s, "url": s, "app": s]),
+        t("live_stream_start", "Start the resident in-memory ScreenCaptureKit frame stream. FPS is 2...10. Identical frames are skipped. No disk writes.",
+          ["fps": n, "quality": n, "window_id": integer, "display": integer], readOnly: false),
+        t("live_stream_stop", "Stop the resident live frame stream and clear the in-memory ring buffer.", readOnly: false),
+        t("live_stream_status", "Read live stream state, latest sequence, and skip counts.", readOnly: true),
+        t("live_latest_frame", "Return the latest in-memory JPEG from the live stream without a fresh screenshot round-trip.",
+          readOnly: true),
+        t("checked_click", "Inspect the AX element at x,y against target. Click immediately on a match; otherwise snap to the labelled control within max_drift_pt.",
+          ["x": n, "y": n, "target": s, "role": s, "window_id": integer, "window_title": s, "max_drift_pt": n, "right": b, "double": b], ["x", "y", "target"]),
         t("xyzlcu", "Run CLI arguments. Use screenshot for images; serve/record/replay are unavailable.", ["args": ["type": "array", "items": s]], ["args"]),
     ]
 }
@@ -6687,6 +6719,26 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
     case "activate":
         argv = ["activate", str("app") ?? ""]
         if !on("allowGlobal") && !on("allow_global") { argv += target(positional: false) }
+    case "live_stream_start":
+        argv = ["stream", "start"]
+        if let v = str("fps") { argv += ["--fps", v] }
+        if let v = str("quality") { argv += ["--quality", v] }
+        if let v = str("window_id") { argv += ["--window-id", v] }
+        if let v = str("display") { argv += ["--display", v] }
+        argv += target(positional: false)
+    case "live_stream_stop":
+        argv = ["stream", "stop"]
+    case "live_stream_status":
+        argv = ["stream", "status"]
+    case "live_latest_frame":
+        argv = ["stream", "frame", "--stdout"]
+    case "checked_click":
+        argv = ["checked-click", str("x") ?? "", str("y") ?? "", "--target", str("target") ?? ""] + target(positional: false)
+        if let v = str("role") { argv += ["--role", v] }
+        if let v = str("window_id") { argv += ["--window-id", v] }
+        if let v = str("window_title") { argv += ["--window-title", v] }
+        if let v = str("max_drift_pt") { argv += ["--max-drift-pt", v] }
+        for k in ["right", "double"] where on(k) { argv.append("--\(k)") }
     case "xyzlcu":
         argv = (a["args"] as? [String]) ?? []
         if argv.contains("--stdout") { return text("Use the screenshot tool for image output.", true) }
@@ -6703,7 +6755,7 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
     for k in ["hold", "via", "speed"] { if let v = str(k) { common += ["--\(k)", v] } }
     argv.insert(contentsOf: common, at: argv.firstIndex(of: "--") ?? argv.endIndex)
     let r = mcpRunSelf(argv)
-    if name == "screenshot", r.code == 0 { return ["content": mcpImageContent(r), "isError": false] }
+    if (name == "screenshot" || name == "live_latest_frame"), r.code == 0 { return ["content": mcpImageContent(r), "isError": false] }
     var s = r.out
     if !r.err.isEmpty { s += (s.isEmpty ? "" : "\n") + r.err }
     if r.code != 0 { s += "\nexit code \(r.code)" }
@@ -6838,7 +6890,7 @@ let daemonEnv = ProcessInfo.processInfo.environment["XYZLCU_DAEMON"]
 // record / replay 运行时间长，总在当前进程里执行，不占用守护进程
 let localIdentityCommands: Set<String> = ["capabilities", "identity-observe", "identity-check", "open-app", "bind-window"]
 if namedAgentSession == nil, daemonEnv != "0", let verb = top.first,
-   !["help", "-h", "--help", "record", "replay", "mcp-config", "selftest", "doctor", "agent-control", "emergency-stop", "bench"].contains(verb),
+   !["help", "-h", "--help", "record", "replay", "mcp-config", "selftest", "doctor", "agent-control", "emergency-stop", "bench", "live"].contains(verb),
    !localIdentityCommands.contains(verb),
    !top.contains(where: { ["--assurance", "--consumer", "--request-fd", "--proof-protocol", "--hmac-key-fd", "--thumbnails", "--show-all"].contains($0) }) {
     if let code = forward(top) { exit(code) }

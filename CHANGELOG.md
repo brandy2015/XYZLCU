@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — `hyper` speed, live stream, checked clicks, and `xyzlcu live` (development on main)
+
+- Add speed tier `hyper` above `instant` (`normal` / `fast` / `turbo` / `instant` / `hyper`): zero artificial waits, coalesced type chunks, skipped overlay animation, CLI `--speed hyper` / `speed set|get` / `status` / `doctor --mcp`, MCP `speed`, daemon `__status`, and the Agent menu-bar switch in all 12 languages.
+- Add a resident in-memory frame stream (`xyzlcu stream start|stop|status|frame`, MCP `live_stream_*` / `live_latest_frame`) with 2–10 Hz capture, perceptual skip of identical frames, JPEG encoding in RAM, and a thread-safe ring buffer.
+- Add AX-checked clicks (`checked-click`, `click --verify-target`, MCP `checked_click`) that hit-test the labelled control and snap within `--max-drift-pt` when a vision coordinate drifted.
+- Add `xyzlcu live` for OpenAI Realtime and Gemini Live bridges: stream frames, optional audio chunks, hyper-mode daemon actions, mouse / double-Esc abort, and a sensitive-action confirmation hook. API keys stay in environment variables.
+- Linux `swift test` covers the new policy modules. ScreenCaptureKit streaming and live WebSocket sessions remain macOS runtime paths. See [docs/LIVE_MODE.md](docs/LIVE_MODE.md).
+
 ## Unreleased — live-benchmark fixes and Skydive parity (development on main)
 
 - Fix background `click --background` selector resolution: `--role` / `--title` / `--id` / `--ref` now resolve clickable AX elements (compact roles such as `Button` included) and no longer go through the editable-field lookup that returned `找不到要输入的元素`. `AXPress` is preferred; background coordinate fallback stays available when `AXPress` is unsupported.

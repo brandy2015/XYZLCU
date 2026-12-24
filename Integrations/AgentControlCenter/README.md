@@ -4,7 +4,7 @@ Menu-bar control center and Readiness Check app for **XYZLCU** (`com.xyztech.xyz
 
 ## Features
 
-- **Menu-Bar Control Center**: live session, target window, last action/result from `~/.xyzlcu/agent-control.json`; one-click **Allow next**, **Deny**, **Take over**, **Emergency stop**, **Resume**, speed profile switch (`safe` / `normal` / `fast` / `instant`), **Guide** read-only toggle, session-scope & clipboard guards, takeover / loop-breaker reset, manual daemon restart, and live p50/p95 latency from `~/.xyzlcu/latency.jsonl`. Double-Esc also triggers emergency stop.
+- **Menu-Bar Control Center**: live session, target window, last action/result from `~/.xyzlcu/agent-control.json`; one-click **Allow next**, **Deny**, **Take over**, **Emergency stop**, **Resume**, speed profile switch (`normal` / `fast` / `turbo` / `instant` / `hyper`), **Guide** read-only toggle, session-scope & clipboard guards, takeover / loop-breaker reset, manual daemon restart, and live p50/p95 latency from `~/.xyzlcu/latency.jsonl`. Double-Esc also triggers emergency stop.
 - **Redesigned First-Launch Readiness UI**: native macOS card layout checking System Permissions (Accessibility & Screen Recording), Runtime (signing identity & `xyzlcu-core` version), and MCP & Connections (stdio handshake across 3 protocol versions, read-only `focus_status`, and client registration):
   - One-click Accessibility & Screen Recording guidance with System Settings deep links and Finder reveal.
   - Automatic 1.5 s permission polling while waiting for grants, plus a one-click relaunch button after granting Screen Recording.

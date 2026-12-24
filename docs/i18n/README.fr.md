@@ -46,7 +46,7 @@ Le centre de contrôle **XYZLCU Agent** repensé inclut une fenêtre native **V�
 
 | Domaine | Points forts |
 | --- | --- |
-| **Daemon & Batch** | Démon résident (`xyzlcu serve`), regroupement `batch` et 4 profils de vitesse (`safe` / `normal` / `fast` / `instant`). |
+| **Daemon & Batch** | Démon résident (`xyzlcu serve`), regroupement `batch` et 5 profils de vitesse (`normal` / `fast` / `turbo` / `instant` / `hyper`). |
 | **Contrôle en arrière-plan** | `type`, `key`, `click` et `scroll --background` sans mise au premier plan via les API d'accessibilité, avec option `--unminimize-restore`. |
 | **Vision OCR local** | OCR Apple Vision embarqué (`ocr`, `find --ocr`, `click --ocr`), sans aucun cloud. |
 | **Pont DOM navigateur** | Pont `dom` optionnel pour Chrome/Electron (CDP local) et Safari JavaScript activé explicitement. |
