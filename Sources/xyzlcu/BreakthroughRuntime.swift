@@ -38,11 +38,8 @@ func failPolicy(_ message: String, code: Int32 = 6, policy: String) throws -> Ne
 }
 
 func windowIsMinimized(_ t: BGTarget) -> Bool {
-    if let w = t.axWin, (attr(w, kAXMinimizedAttribute) as? Bool) == true { return true }
-    if let info = cgWindowInfo(t.windowId), (info[kCGWindowIsOnscreen as String] as? Bool) != true {
-        return t.axWin.flatMap { attr($0, kAXMinimizedAttribute) as? Bool } ?? true
-    }
-    return false
+    guard let w = t.axWin else { return false }
+    return (attr(w, kAXMinimizedAttribute) as? Bool) == true
 }
 
 func setWindowMinimized(_ t: BGTarget, _ minimized: Bool) throws {

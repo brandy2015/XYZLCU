@@ -11,10 +11,11 @@ public enum GuideSessionPolicy {
         "click", "click-el", "move", "drag", "scroll", "type", "key", "set-text", "settext",
         "insert", "menu", "press", "select", "file-panel", "scroll-to", "activate", "open",
         "hide", "movewin", "replay", "act", "request", "dom", "mobile",
+        "locate-click", "locate_click", "stroke", "plan",
     ]
 
     public static let pointing: Set<String> = [
-        "guide", "dry-run", "observe", "screenshot", "ax", "find", "windows", "ocr",
+        "guide", "dry-run", "observe", "screenshot", "ax", "find", "windows", "ocr", "locate",
     ]
 
     public static let readOnlyDOM: Set<String> = ["status", "query", "text"]

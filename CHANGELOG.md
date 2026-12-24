@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — live-benchmark fixes and Skydive parity (development on main)
+
+- Fix background `click --background` selector resolution: `--role` / `--title` / `--id` / `--ref` now resolve clickable AX elements (compact roles such as `Button` included) and no longer go through the editable-field lookup that returned `找不到要输入的元素`. `AXPress` is preferred; background coordinate fallback stays available when `AXPress` is unsupported.
+- Fix focus sessions so `--unminimize-restore` can restore a Dock-minimized focused window, run the action, and re-minimize. Without the flag, minimized windows still refuse with `FOCUS_TARGET_UNAVAILABLE`.
+- Fix `--assert-no-contention` false positives: user pointer drift during a background command with `globalEventsPosted == 0` is classified as `userPointer` and does not fail the assertion. XYZLCU global events, shared-cursor moves, and foreground steals still fail.
+- Fix `ocr --private` fidelity: native window capture, no downscaled live-frame reuse, 1× upscale, and edge padding so the last line matches regular window OCR while remaining window-private.
+- Add local `plan` / MCP `run_plan` with `wait_for_text`, `wait_for_element`, `wait_for_window`, `assert_text`, and `assert_element`.
+- Add optional `--lane` / MCP `lane` so concurrent agents can bind different windows; the default lane keeps the previous lock file. Two lanes cannot own the same window.
+- Add `locate` / `locate-click` (AX then OCR) and background `drag` / `stroke --points`.
+- Add `scripts/benchmark.sh` for structured JSON + Markdown timings. Linux `swift test` covers the new policy modules. macOS GUI acceptance remains a live-host check.
+
 ## 1.0.1 — redesigned Readiness UI, 12-language i18n, and MCP doctor fix (2026-12-24)
 
 - Redesign `XYZLCU Agent.app` first-launch Readiness UI with native macOS cards, one-click Accessibility & Screen Recording guidance + Finder reveal + 1.5 s automatic permission polling + Screen Recording relaunch button, inline emergency-stop resume, and one-click Codex MCP registration with config backup & JSON copy.
