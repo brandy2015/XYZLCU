@@ -26,6 +26,9 @@ To separate a broken install from a missing client entry, run `xyzlcu doctor --m
 | List TextEdit windows | `windows` | `{"app":"com.apple.TextEdit"}` |
 | Select one window | `focus` | `{"action":"start","window_id":123}` using an actual `id` from the list |
 | Read controls | `observe` | `{"snapshot":true}` |
+| Preview a numbered control | `dry_run` | `{"ref":"#1","action":"press"}` |
+| Point at a control without acting | `guide` | `{"ref":"#1","label":"Body","circle":true}` |
+| Act on a numbered control and read back | `act` | `{"ref":"#1","action":"press"}` |
 | Replace the body of the test document | `set_text` | `{"role":"AXTextArea","text":"Meeting Thursday at 15:00"}` |
 | Wait for text to appear | `wait_text` | `{"text":"Meeting Thursday at 15:00","timeout":5}` |
 | Release the window | `focus` | `{"action":"stop"}` |

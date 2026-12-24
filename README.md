@@ -4,18 +4,32 @@
 
 XYZLCU lets a terminal or a Model Context Protocol (MCP) client read and operate one macOS window while you use the mouse in another app. Focus mode uses the selected window's Accessibility controls for background edits, clicks and scrolling. An optional animated border shows which window is selected. Requires macOS 13 or later.
 
+Published opt-in 0.15.0 preview: the independently signed Agent identity probe and opt-in permission guide have compiled on M4 and passed mocked permission-policy checks. Actual independent grants, AX/capture, IPC and production integration are still open. See [probe](Integrations/AgentIdentityProbe/README.md), [backlog](todolist.md) and [handoff](codex.md). The CLI/Core preview is available for isolated QA, not a stable upgrade.
+
+Development 0.15.1-dev.1 on this branch adds a menu-bar Agent control center, dry-run/guide preview, compact `#N` re-check/read-back, and a stable local signing helper. These are not in the published 0.15.0 ZIP. See [Agent control center](Integrations/AgentControlCenter/README.md) and [development notes](docs/validation/AGENT_CONTROL_CENTER_0.15.1_DEV1.md).
+
+Development 0.15.2-dev.1 absorbs capture-invisible overlays, user-takeover guards, loop breaking, six-stage latency telemetry, private window capture, optional session scope, and hybrid-route policy. The `instant` profile now uses 1 ms click/key hold, a 3 ms double-click gap, and a 0 ms drag step. Unpublished; macOS GUI acceptance remains open. See [absorbed upgrade](docs/ABSORBED_UPGRADE.md) and [validation notes](docs/validation/ABSORBED_UPGRADE_0.15.2_DEV1.md).
+
+Development 0.15.3-dev.1 adds complete background `key` / `click` / `scroll` with optional `--unminimize-restore`, on-device Apple Vision OCR, an opt-in Chrome/Electron/Safari DOM bridge, Agent menu-bar controls for Guide / session-scope / takeover / latency, and unified `xyzlcu mobile` Simulator/`adb` commands. Unpublished; Linux policy tests passed, macOS GUI acceptance remains open. See [breakthrough upgrade](docs/BREAKTHROUGH_UPGRADE_0.15.3.md).
+
 ## Project status · 2026-12-09
 
 Updated 2026-12-09: the integrated RC9 / independent Lab 0.1.10 combines the M6-2, M6-1 and M4 work; MBP historical branches are already ancestors. Stable 0.14.1 remains recommended. [Unified validation](docs/validation/UNIFIED_RC9_20261209.md).
 
 | Channel | Version | Status |
 | --- | --- | --- |
+| [Current preview](https://github.com/brandy2015/XYZLCU/releases/tag/v0.15.0) | 0.15.0 | Published and re-downloaded, 228 XCTest, universal CLI/Core; Agent/Lab excluded. [Acceptance](docs/validation/RELEASE_0.15.0_20261215.md) |
+| [IPC receipt lifecycle A06](docs/validation/AGENT_IPC_RECEIPT_A06_20261215.md) | 0.15.0-dev.1, isolated process fixture | 228 XCTest, 4 real child-process cases; synthetic identity, production authentication and publication open |
+| [IPC transport A06](docs/validation/AGENT_IPC_TRANSPORT_A06_20261215.md) | 0.15.0-dev.1, isolated transport | 220 XCTest, real socketpair framing; cross-process authentication and publication open |
+| [IPC admission A06](docs/validation/AGENT_IPC_ADMISSION_A06_20261214.md) | 0.15.0-dev.1, isolated model | 210 XCTest; Swift 6 dual-architecture type checks passed; no live transport or OS peer authentication |
+| [Core capture A05](docs/validation/CORE_CAPTURE_PERMISSION_A05_20261214.md) | 0.15.0-dev.1, isolated build | 198 XCTest, 110 selftests, 68 assertions and 25 transport checks passed; actual revocation/Agent permissions open |
+| [Agent probe A02/A03](docs/validation/AGENT_PROBE_V5_20261214.md) | 0.15.0 dev.1, isolated QA | Fresh signed v5: 14 signed checks + 1 offscreen source check passed; real permission and visible UI unverified |
 | Main integration baseline | 0.14.3 | Rebuilt integrated version-only candidate; distribution verification pending |
 | Historical M4 AX verification branch | RC8 source + unpublished patch | 187 XCTest, arm64 Release build, native text 8/8 and deep search 9/9 in Debug and Release; both WebKit multiline gates still fail; no installation |
 | Historical M4 Safari Lab receipt candidate | Lab 0.1.6 / native 1.1.6 | Unsigned build; routing 40/40, journal policy 9/9, real disposable WebKit journal/reload 15/15, existing WebKit 32/32, packaged UI 72/72; live Safari extension-origin lifecycle unverified |
 | Historical M4 Safari Lab binding candidate | Lab 0.1.7 / native 1.1.7 | 9/9 binding lifecycle, 34/34 actual owned WebKit, 74/74 packaged UI; unsigned build, not installed |
 | [Stable release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.1) | 0.14.1 | Universal Release and upgrade checks passed; see release acceptance for scope |
-| [Current pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.9) | 0.14.2-rc.9 | Published 2026-12-09T15:15:11Z; verified universal archive; known Safari multiline failures remain |
+| [Historical pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.9) | 0.14.2-rc.9 | Published 2026-12-09T15:15:11Z; verified universal archive; known Safari multiline failures remain |
 | [Previous pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.7) | 0.14.2-rc.7 | Historical scheduler checkpoint release |
 | [Historical pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.6) | 0.14.2-rc.6 | Published 2026-12-09; downloaded universal package, signatures and isolated installer regression verified |
 | [Historical pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.5) | 0.14.2-rc.5 | Published 2026-12-09; universal archive checksum and signatures verified; Safari multiline acceptance failed |
@@ -82,6 +96,9 @@ XYZLCU is a local macOS CLI/MCP accessibility controller, not a general remote d
 | Capture and resource management | On-demand window screenshots, full/thumbnail diff baselines committed after successful output; maximum four retained pixel baselines and 96 MiB per process; synchronized frame publication/stop/fail, late-frame rejection, allocation failure cleanup | [Release notes](docs/RELEASE_NOTES_0.13.0.md), [validation](docs/validation/RELEASE_0.13.0.md) |
 | Packaging | Paired client/core installer, checksum, upgrade/rollback and reconnect guidance; ad-hoc signed universal binary | [Release](https://github.com/brandy2015/XYZLCU/releases/tag/v0.13.0) |
 | MCP readiness | Development command `xyzlcu doctor --mcp`. Reports the core binary and signature, the stdio handshake, one read-only `focus_status` call, and Codex or plugin registration. Exit 1 when the binary or handshake fails. A missing registration exits 0 with a warning. macOS execution of this command is not recorded yet. | [MCP doctor](docs/validation/MCP_DOCTOR.md) |
+| Agent control center (dev) | 0.15.1-dev.1 menu-bar app, dry-run/guide, `#N` re-check. Unpublished; macOS UI unverified on this Linux run. | [Development notes](docs/validation/AGENT_CONTROL_CENTER_0.15.1_DEV1.md) |
+| Absorbed upgrade (dev) | 0.15.2-dev.1 overlay capture hiding, takeover/loop guards, latency bench, private capture, session scope. Unpublished; Linux policy tests only. | [Absorbed upgrade](docs/ABSORBED_UPGRADE.md) |
+| Breakthrough upgrade (dev) | 0.15.3-dev.1 background key/click/scroll, Vision OCR, optional DOM bridge, Agent safety toggles, unified mobile control. Unpublished; Linux policy tests only. | [Breakthrough upgrade](docs/BREAKTHROUGH_UPGRADE_0.15.3.md) |
 
 ### Multi-agent quick start
 

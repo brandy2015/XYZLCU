@@ -4,18 +4,32 @@
 
 XYZLCU 让终端或支持 MCP 的客户端操作一个 macOS 窗口，同时你可以在别的应用里继续用鼠标。专注模式通过所选窗口的辅助功能控件读取文字、编辑、点击和滚动。可选的紫青色跑边标出当前目标。需要 macOS 13 或更高版本。
 
+0.15.0 已发布预发行：M4 独立签名 Agent 原型和主动授权引导已编译、模拟权限策略自检通过；真实独立授权、AX/截图、IPC 和正式接入仍未完成。见[原型](Integrations/AgentIdentityProbe/README.md)、[未完成清单](todolist.md)及[交接](codex.md)，CLI/Core 预发行包用于隔离验收，不是稳定升级。
+
+本分支的开发版 0.15.1-dev.1 增加菜单栏 Agent 操作中心、dry-run/guide 预览、紧凑 `#N` 复核与读回，以及稳定本地签名脚本。这些内容不在已发布的 0.15.0 安装包中。见 [Agent 操作中心](Integrations/AgentControlCenter/README.md) 与[开发说明](docs/validation/AGENT_CONTROL_CENTER_0.15.1_DEV1.md)。
+
+开发版 0.15.2-dev.1 吸收了截图不可见覆盖层、用户接管保护、循环熔断、六段延迟遥测、单窗口私有截图、可选会话范围和混合路由策略。`instant` 档现为点击/按键保持 1 ms、双击间隔 3 ms、拖拽步进 0 ms。尚未发布；macOS 界面验收仍待完成。见[吸收升级说明](docs/ABSORBED_UPGRADE.md)与[验收说明](docs/validation/ABSORBED_UPGRADE_0.15.2_DEV1.md)。
+
+开发版 0.15.3-dev.1 补齐后台 `key` / `click` / `scroll` 与可选 `--unminimize-restore`，加入本机 Apple Vision OCR、可选 Chrome/Electron/Safari DOM 桥、Agent 菜单栏的 Guide / 会话范围 / 接管 / 延迟控制，以及统一的 `xyzlcu mobile` 模拟器与 `adb` 命令。尚未发布；Linux 策略测试已通过，macOS 界面验收仍待完成。见[突破升级说明](docs/BREAKTHROUGH_UPGRADE_0.15.3.md)。
+
 ## 项目状态 · 2026-12-09
 
 2026-12-09 更新：RC9 与独立 Lab 0.1.10 整合 M6-2、M6-1、M4 开发成果；MBP 历史提交均已包含。正式版仍推荐 0.14.1。详见[统一整合验收](docs/validation/UNIFIED_RC9_20261209.md)。
 
 | 渠道 | 版本 | 当前状态 |
 | --- | --- | --- |
+| [当前预发行](https://github.com/brandy2015/XYZLCU/releases/tag/v0.15.0) | 0.15.0 | 已发布及重新下载验证，228 项 XCTest、通用 CLI/Core；不含 Agent/Lab。[验收](docs/validation/RELEASE_0.15.0_20261215.md) |
+| [IPC 回执生命周期 A06](docs/validation/AGENT_IPC_RECEIPT_A06_20261215.md) | 0.15.0-dev.1，隔离进程测试 | 228 项 XCTest、4 组实际子进程通信；模拟身份，生产认证及输出发布待完成 |
+| [IPC 传输 A06](docs/validation/AGENT_IPC_TRANSPORT_A06_20261215.md) | 0.15.0-dev.1，隔离传输 | 220 项 XCTest、实际 socketpair 帧传输；跨进程认证及发布待完成 |
+| [IPC 准入 A06](docs/validation/AGENT_IPC_ADMISSION_A06_20261214.md) | 0.15.0-dev.1，隔离模型 | 210 项 XCTest、Swift 6 双架构类型检查通过；真实传输与系统对端认证待完成 |
+| [Core 录屏撤销保护 A05](docs/validation/CORE_CAPTURE_PERMISSION_A05_20261214.md) | 0.15.0-dev.1，隔离构建 | 198 项 XCTest、110 自检、68 断言、25 传输通过；真实撤销及独立授权待验收 |
+| [独立 Agent 原型 A02/A03](docs/validation/AGENT_PROBE_V5_20261214.md) | 0.15.0 dev.1 隔离验证 | 新签名 v5 的 14 项及离屏源码组件 1 项通过；真实授权及可见界面待验收 |
 | main 整合基线 | 0.14.3 | 整合源码重新构建，仅版本变更；发行校验待完成 |
 | M4 历史 AX 验证分支 | RC8 源码 + 未发布补丁 | 187 项 XCTest、arm64 Release 构建、Debug/Release 原生文本各 8/8、深度搜索各 9/9；两条 WebKit 多行写入仍失败；未安装 |
 | M4 历史 Safari Lab 回执候选 | Lab 0.1.6 / 原生 1.1.6 | 未签名构建；路由 40/40、记录策略 9/9、自有真实 WebKit 数据库与重载 15/15、原有 WebKit 32/32、打包界面 72/72；真实 Safari 扩展生命周期待验收 |
 | M4 历史 Safari Lab 绑定候选 | Lab 0.1.7 / 原生 1.1.7 | 生命周期 9/9、实际自有 WebKit 34/34、打包界面 74/74；未签名构建，未安装 |
 | [正式发行](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.1) | 0.14.1 | 通用 Release 与升级专项已验收；具体范围见发行报告 |
-| [当前预发行版](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.9) | 0.14.2-rc.9 | 已发布，真实重新下载校验通过；Safari 多行限制仍存在 |
+| [历史预发行版](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.9) | 0.14.2-rc.9 | 已发布，真实重新下载校验通过；Safari 多行限制仍存在 |
 | [上一预发行版](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.7) | 0.14.2-rc.7 | 历史调度检查点候选 |
 | [历史预发行版](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.6) | 0.14.2-rc.6 | 2026-12-09 已发布；重新下载的通用发行包、签名和隔离安装回归已验证 |
 | [历史预发行版](https://github.com/brandy2015/XYZLCU/releases/tag/v0.14.2-rc.5) | 0.14.2-rc.5 | 2026-12-09 已发布；通用发行包校验值和签名已验证；Safari 多行文本验收失败 |
@@ -82,6 +96,9 @@ XYZLCU 是本地 macOS CLI/MCP 辅助功能控制器，不是通用远程桌面�
 | 截图及资源治理 | 按需窗口截图、原图/缩略图差分、成功导出才提交基准；每进程最多四份差分像素基准且 96 MiB 预算；帧发布/停止/失败状态同步、拒绝迟到帧及分配失败清理 | [发行说明](docs/RELEASE_NOTES_0.13.0.md)、[验收](docs/validation/RELEASE_0.13.0.md) |
 | 安装与回滚 | 客户端和核心配对安装、SHA256、升级与回滚、重连指引；ad-hoc 签名通用包 | [正式发行](https://github.com/brandy2015/XYZLCU/releases/tag/v0.13.0) |
 | MCP 就绪检查 | 开发命令 `xyzlcu doctor --mcp`。报告核心二进制与签名、stdio 握手、一次只读 `focus_status`，以及 Codex 或插件注册。二进制或握手失败时退出码为 1。未注册时退出码为 0 并给出警告。这项命令尚未在 macOS 上记录运行结果。 | [MCP doctor](docs/validation/MCP_DOCTOR.md) |
+| Agent 操作中心（开发） | 0.15.1-dev.1 菜单栏应用、dry-run/guide、`#N` 复核。尚未发布；本次 Linux 环境未做 macOS 界面验收。 | [开发说明](docs/validation/AGENT_CONTROL_CENTER_0.15.1_DEV1.md) |
+| 吸收升级（开发） | 0.15.2-dev.1 覆盖层对截图隐藏、接管/循环保护、延迟基准、私有截图、会话范围。尚未发布；本次仅完成 Linux 策略测试。 | [吸收升级](docs/ABSORBED_UPGRADE.md) |
+| 突破升级（开发） | 0.15.3-dev.1 后台按键/点击/滚动、Vision OCR、可选 DOM 桥、Agent 安全开关、统一移动设备控制。尚未发布；本次仅完成 Linux 策略测试。 | [突破升级](docs/BREAKTHROUGH_UPGRADE_0.15.3.md) |
 
 ### 二、多智能体独立控制
 

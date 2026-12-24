@@ -2,9 +2,36 @@
 
 本页面向复现问题的用户和维护者。想完成安装、授权或第一次后台编辑，请先看[中文操作指南](USER_GUIDE.zh-CN.md)。下表保留历史可复现检查；最新整合版本及后续验收以本页顶部清单为准。[版本更新](../CHANGELOG.md)
 
+## 当前接续检查点（2026-12-24）
+
+- 0.15.3-dev.1（开发中，未发布）：突破升级已写入源码——完整后台按键/点击/滚动与可选最小化恢复、本机 Vision OCR、可选 DOM 桥、Agent 菜单栏安全开关、统一 mobile 命令。Linux 策略测试通过。macOS 实机验收仍 OPEN。见[突破升级](BREAKTHROUGH_UPGRADE_0.15.3.md)。已发布 0.15.0 标签与资产不变。
+
+## 当前接续检查点（2026-12-23）
+
+- 0.15.2-dev.1（开发中，未发布）：吸收升级已写入源码——截图隐藏覆盖层、用户接管与循环熔断、延迟基准、私有窗口截图、会话范围与混合路由。Linux 策略测试通过。macOS 实机验收仍 OPEN。见[吸收升级](ABSORBED_UPGRADE.md)与[验收说明](validation/ABSORBED_UPGRADE_0.15.2_DEV1.md)。已发布 0.15.0 标签与资产不变。
+
+## 当前接续检查点（2026-12-20）
+
+- 0.15.1-dev.1（开发中，未发布）：菜单栏操作中心、dry-run/guide、`#N` 复核读回、稳定本地签名脚本已写入源码。Linux 策略自检通过。macOS 界面、双击 Esc、描边像素、TCC 跨重建保留仍待 Brando 在 MacBook Pro 上验收。见[开发说明](validation/AGENT_CONTROL_CENTER_0.15.1_DEV1.md)。已发布 0.15.0 标签与资产不变。
+
+## 当前接续检查点（2026-12-14）
+
+- 0.15.0（2026-12-15 M4）：按用户指定数字版本发布预发行，标签 v0.15.0 对应 6b53cca；228 XCTest、110 自检、68 断言、25 传输、安装器、10 项异常包及实际解压安装通过；已发布资产重新下载校验一致。独立 Agent 与 Lab 未打包，生产安装仍保持原状，稳定版 0.14.1 不变。见[发行验收](validation/RELEASE_0.15.0_20261215.md)。继续开发须使用新版本，不复用标签。
+
+- 开发机 M4；源码分支 dev/0.15.0-agent-identity；独立 worktree 为 ~/Developer/XYZLCU-0.15.0-agent-identity。0.14.3 生产安装未替换，main 保留原有版本基线；接手先 git fetch、核对分支与工作区，禁止重置未提交修改。
+- 实现基线 863d9385757fa4611471d8d91a62172885f41b79（独立 Probe 权限引导）。M4 实际 Xcode 27.2 / Swift 6.4.2、Swift 6 语言模式、macOS 27.2.1，最低部署 macOS 13.0。v4 Probe arm64+x86_64 编译、Apple Development 严格签名和指定要求验证成功，权限策略 mock 自检退出码 0。实际产物位于 ~/Developer/XYZLCU-Agent-Probe-20261214-v4；构建日志 ~/Developer/XYZLCU-Agent-Probe-build-20261214-v4.log。
+- v2 实测相同签名身份：直接执行三个 preflight 为 true，Launch Services 独立启动三个为 false；不证明真实独立 Agent TCC 授权。v4 引导新增显式 AX/录屏按钮、被动检查、输入监控仅显示状态。Swift 6 导入 C 常量错误已用最小 C 桥接修复，未关闭并发检查。
+- 尚未真实点击或授予系统权限，未验证界面实拍、独立 AX、真实截图、IPC、菜单栏中心、签名升级、权限撤销后的实际派发、Intel 真机、公证和正式发行。dev.1 保持 OPEN；无真实用户授权时先完成可独立测试的 A02/A03 及 IPC 协议模型与负例，不冒用已获授权的宿主替代测试。
+- 接续顺序：A02/A03 原型验收 → A04/A05 真实授权及实际能力（需要用户系统授权）→ A06/A07 IPC 与接入 → A08/A09 操作中心 → A10/A11 安全及升级回归；S01-S06 既有 P0 可独立推进；之后 C01-C10、R01-R06。仅在真实门禁通过后更新完成状态。
+- 真实证据与入口：Integrations/AgentIdentityProbe/README.md、main.swift、PermissionGuide.swift、PermissionRequestBridge.h、build.sh；历史门禁见 docs/TODO.md、docs/validation/STABLE_RELEASE_READINESS_20261209.md 与 codex.md 后续章节。所有历史未完成项保留。
+
+完整按编号汇总清单：[todolist.md](../todolist.md)。下方原清单全部保留，未通过正式验收的项不得勾选。
+
 ## 0.15.0 — 独立授权 Agent（P0，2026-12-14）
 
-**状态：已确认开发方向，尚未实现、编译、测试或发布。** 本节是下一版新增最高优先级的权限基础设施门禁；下方 RC9、0.14.x 历史任务与未完成门禁继续保留。
+最新 A06：诊断准入、限长帧、摘要回执及一次性消费账本通过 228 项 XCTest、4 组实际独立子进程测试；生产身份认证、实际输出发布及 GUI 执行仍未完成。详见[本轮验收](validation/AGENT_IPC_RECEIPT_A06_20261215.md)及根目录 todolist.md。
+
+**状态：独立原型和权限引导已实现、编译及模拟自检通过；真实授权、正式 Agent 接入及发行未完成。** 本节是下一版新增最高优先级的权限基础设施门禁；下方 RC9、0.14.x 历史任务与未完成门禁继续保留。
 
 实际阻断：2026-12-14 MBP 的 XYZLCU 0.14.3 MCP check 返回 accessibility=false、screenRecording=false、inputMonitoring=false，responsibleProcess 为 tunnel-client 0.0.22；最近一次 contention=false，说明输入竞争会变化，不能与权限拒绝混为一谈。目标是减少宿主更新、路径和运行身份变化导致的重复授权，不承诺 macOS 永久保留授权。
 
@@ -18,6 +45,10 @@
 - [ ] P0-H：保留 macOS 13+、Swift 6、C/Swift 双程序兼容入口；Agent 独立签名打包，Apple Silicon/Intel 通用构建，最低系统与 Intel 真机验收、安装/升级/回滚及 Developer ID 公证门禁。实际验证稳定身份与宿主升级解耦后才发布 0.15.0。
 
 执行设计、入口与验收矩阵见 [codex.md 的 0.15.0 P0 交接](../codex.md#0150--独立授权-agent-执行交接p0)。不自动升级生产安装，不修改 XYZShare 或生产网页代替 fixture 验收。已有 Safari Lab、原生多行写入及调度未完成项继续独立跟踪。
+
+### dev.1 实际进展（2026-12-14，隔离开发分支）
+
+独立只读签名原型位于 [AgentIdentityProbe](../Integrations/AgentIdentityProbe/README.md)。M4 Swift 6 双架构、Apple Development 严格签名及指定要求验证通过。直接执行权限三项为 true，Launch Services 独立 App 三项为 false，签名身份一致；这不证明独立 App 已获授权。无系统权限修改、无生产安装、无 IPC、无 GUI 派发。现有 Core 截图正向缓存 30 秒应在后续真实 Agent 权限撤销门禁单独评估。dev.1 保持 OPEN：下一步由用户明确授权独立 App，验证同一进程实际 AX 和截图能力；再做宿主更新及 Agent 升级对比。
 
 ## 当前主线与下一版优先级（2026-12-09）
 
