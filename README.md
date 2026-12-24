@@ -46,15 +46,17 @@ The redesigned **XYZLCU Agent** menu-bar control center includes a native card-b
 
 | Area | Highlights |
 | --- | --- |
-| **Daemon & Batch** | Resident daemon (`xyzlcu serve`), `batch` command packing, and 4 speed profiles (`safe` / `normal` / `fast` / `instant`). |
-| **Background Control** | Non-foreground `type`, `key`, `click`, and `scroll --background` via Accessibility APIs, plus optional `--unminimize-restore`. |
-| **On-Device Vision OCR** | Native Apple Vision OCR (`ocr`, `find --ocr`, `click --ocr`) with zero cloud dependency. |
+| **Daemon & Batch** | Resident daemon (`xyzlcu serve`), `batch` / local `plan` (`run_plan`) with on-Mac waits and assertions, and 4 speed profiles (`safe` / `normal` / `fast` / `instant`). |
+| **Background Control** | Non-foreground `type`, `key`, selector or coordinate `click`, `scroll`, `drag`, and `stroke --background` via Accessibility APIs, plus optional `--unminimize-restore`. |
+| **On-Device Vision OCR** | Native Apple Vision OCR (`ocr`, `ocr --private`, `find --ocr`, `click --ocr`, `locate`) with zero cloud dependency. AX grounding is tried before OCR. |
 | **Browser DOM Bridge** | Opt-in `dom` bridge for Chrome/Electron (local CDP) and Safari JavaScript. |
 | **Safety & Visuals** | Capture-invisible overlays (`sharingType = .none`), physical mouse takeover abort, double-Esc emergency stop, loop breaker, `guide` read-only mode, `session-scope` allowlist & clipboard guard, `screenshot --private`, and six-stage latency telemetry. |
 | **Unified Mobile Control** | `xyzlcu mobile` wrapping iOS Simulator (`simctl`) and Android (`adb`), composable inside `batch`. |
 | **XYZLCU Agent.app** | Menu-bar control center with redesigned Readiness Check: one-click Accessibility & Screen Recording guidance, Finder reveal, 1.5 s auto-polling, Screen Recording relaunch button, inline emergency-stop resume, and one-click Codex MCP registration with config backup & JSON copy. |
 | **12-Language i18n** | Full native localization (`en`, `zh-Hans`, `zh-Hant`, `ja`, `ko`, `de`, `fr`, `es`, `pt-BR`, `it`, `ru`, `ar` RTL) with instant menu-bar switching and zero restart. |
-| **MCP Integration** | `xyzlcu-core mcp` exposes 34 stdio tools across 3 protocol versions; `xyzlcu doctor --mcp` verifies binary, handshake, `focus_status`, and client registration. |
+| **MCP Integration** | `xyzlcu-core mcp` exposes stdio tools including `run_plan`, `locate`, `locate_click`, `drag`, and `stroke` across 3 protocol versions; optional `lane` isolates concurrent agents. `xyzlcu doctor --mcp` verifies binary, handshake, `focus_status`, and client registration. |
+
+Unreleased on `main` (not a new tagged install): live-benchmark fixes for selector background click, focus + `--unminimize-restore`, `--assert-no-contention` user-pointer drift, and `ocr --private` last-line fidelity. See [Changelog](CHANGELOG.md).
 
 ## Quick Start
 

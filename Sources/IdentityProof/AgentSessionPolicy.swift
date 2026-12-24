@@ -11,9 +11,9 @@ public enum AgentSessionPolicy {
     public static let discovery: Set<String> = ["help", "-h", "--help", "version", "--version", "-v",
         "check", "apps", "windows", "displays", "cursor", "mcp-config", "worker-status", "worker-ack",
         "bench"]
-    public static let reads: Set<String> = ["ax", "observe", "find", "value", "wait", "wait-text", "screenshot"]
+    public static let reads: Set<String> = ["ax", "observe", "find", "value", "wait", "wait-text", "screenshot", "locate", "ocr"]
     public static let writes: Set<String> = ["click-el", "set-text", "settext", "insert", "scroll", "scroll-to",
-        "press", "select", "file-panel", "table-rows", "web-choice", "range-control"]
+        "press", "select", "file-panel", "table-rows", "web-choice", "range-control", "locate-click", "locate_click"]
     public static let forbiddenFlags: Set<String> = ["--allow-global", "--allow-foreground", "--no-lock", "--unsafe",
         "--activate", "--assurance", "--consumer", "--request-fd", "--proof-protocol", "--hmac-key-fd",
         "--thumbnails", "--show-all", "--click", "--double", "--right"]

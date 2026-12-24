@@ -68,7 +68,11 @@ final class ProtectedPolicyTests: XCTestCase {
     }
 }
 
+#if canImport(Darwin)
 import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 
 extension ProtectedPolicyTests {
     func withPolicyDirectory(_ body: (URL, Int32) throws -> Void) throws {
