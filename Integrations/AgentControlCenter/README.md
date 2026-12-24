@@ -1,4 +1,4 @@
-# XYZLCU Agent Control Center (`v1.0.1`)
+# XYZLCU Agent Control Center (`v1.1.0`)
 
 Menu-bar control center and Readiness Check app for **XYZLCU** (`com.xyztech.xyzlcu.agent.control`, macOS 13+ Universal `arm64` + `x86_64`).
 

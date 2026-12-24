@@ -4,7 +4,7 @@
 
 **高速、后台优先的 macOS 本地计算机操控引擎（CLI + MCP + 菜单栏 Agent）**
 
-[![Release](https://img.shields.io/badge/release-v1.0.1-2563eb?style=flat-square)](https://github.com/brandy2015/XYZLCU/releases/tag/v1.0.1)
+[![Release](https://img.shields.io/badge/release-v1.1.0-2563eb?style=flat-square)](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.0)
 [![macOS](https://img.shields.io/badge/macOS-13%2B%20Universal%20(arm64%20%7C%20x86__64)-111827?style=flat-square&logo=apple)](https://github.com/brandy2015/XYZLCU/releases/latest)
 [![Swift & C](https://img.shields.io/badge/Swift%20%26%20C-native-F05138?style=flat-square&logo=swift&logoColor=white)](Sources/)
 [![MCP](https://img.shields.io/badge/MCP-stdio%20tools-10b981?style=flat-square)](docs/validation/MCP_DOCTOR.md)
@@ -21,7 +21,7 @@
 
 **XYZLCU** 让终端或支持 Model Context Protocol（MCP）的客户端（如 **Codex**、**Claude**、**Cursor**）在后台读取并操作指定的 macOS 窗口，同时你可以在其他应用里继续自由使用鼠标和键盘。支持 **macOS 13+**（Universal 通用架构 `arm64` + `x86_64`）。
 
-## 界面预览 — `XYZLCU Agent.app` (v1.0.1)
+## 界面预览 — `XYZLCU Agent.app` (v1.1.0)
 
 全新设计的 **XYZLCU Agent** 菜单栏控制中心提供原生卡片式**就绪检查**窗口、只读权限与 MCP 诊断、一键注册 Codex MCP、实时延迟监控，以及 **12 国原生语言**（含完整阿拉伯语 RTL 从右到左镜像排版）与菜单栏即时切换。
 
@@ -57,23 +57,23 @@
 | **实时流与校验点击** | 常驻内存帧流（`xyzlcu stream`、MCP `live_latest_frame`）、AX 校验点击（`checked-click` / `checked_click`），以及对接 OpenAI Realtime 与 Gemini Live 的 `xyzlcu live`。见 [Live Mode](docs/LIVE_MODE.md)。 |
 | **MCP 深度集成** | `xyzlcu-core mcp` 通过 stdio 暴露含 `run_plan`、`locate`、`locate_click`、`drag`、`stroke`、实时流与 `checked_click` 的工具，兼容 3 个协议版本；可选 `lane` 隔离并发代理。`xyzlcu doctor --mcp` 四层检测核心程序、握手、`focus_status` 与客户端注册状态。 |
 
-`main` 上尚未单独打标签的开发增量：修复选择器后台点击、专注会话 + `--unminimize-restore`、`--assert-no-contention` 把用户移动鼠标误判为争用，以及 `ocr --private` 末行精度。详见[更新日志](CHANGELOG.md)。
+`v1.1.0` 已包含：`hyper` 速度档、常驻实时帧流、AX 校验点击、`xyzlcu live`，以及选择器后台点击、专注会话 + `--unminimize-restore`、`--assert-no-contention` 误报与 `ocr --private` 末行精度修复。详见[更新日志](CHANGELOG.md)与 [Live Mode](docs/LIVE_MODE.md)。
 
 ## 快速开始
 
-### 1. 安装或升级（正式版 `v1.0.1`）
+### 1. 安装或升级（正式版 `v1.1.0`）
 
-从 [GitHub Releases](https://github.com/brandy2015/XYZLCU/releases/tag/v1.0.1) 下载 `xyzlcu-v1.0.1-macos-universal.zip` 和 `SHA256SUMS`：
+从 [GitHub Releases](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.0) 下载 `xyzlcu-v1.1.0-macos-universal.zip` 和 `SHA256SUMS`：
 
 ```sh
 shasum -a 256 -c SHA256SUMS
-unzip xyzlcu-v1.0.1-macos-universal.zip
-cd xyzlcu-v1.0.1-macos-universal
+unzip xyzlcu-v1.1.0-macos-universal.zip
+cd xyzlcu-v1.1.0-macos-universal
 python3 install_pair.py --from-build .
 xyzlcu --version && xyzlcu --client-version
 ```
 
-两条命令均应输出 `1.0.1`。如需随时回滚到上一个已安装版本，可执行 `./build.sh --rollback` 或 `python3 scripts/install_pair.py --rollback`。
+两条命令均应输出 `1.1.0`。如需随时回滚到上一个已安装版本，可执行 `./build.sh --rollback` 或 `python3 scripts/install_pair.py --rollback`。
 
 ### 2. 从源码编译安装
 
@@ -117,11 +117,14 @@ xyzlcu doctor --mcp
 | [XYZLCU Agent 控制中心](Integrations/AgentControlCenter/README.md) | 菜单栏功能、就绪检查界面、稳定本地签名与 12 国语言说明。 |
 | [MCP Doctor 诊断说明](docs/validation/MCP_DOCTOR.md) | `xyzlcu doctor --mcp` 四层检测项与客户端注册判定规则。 |
 | [Live Mode](docs/LIVE_MODE.md) | `hyper` 速度档、常驻帧流、AX 校验点击与 `xyzlcu live`。 |
-| [更新日志](CHANGELOG.md) | 包含 `v1.0.1` 与 `v1.0.0` 的完整版本记录。 |
+| [更新日志](CHANGELOG.md) | 包含 `v1.1.0`、`v1.0.1` 与 `v1.0.0` 的完整版本记录。 |
 | [安全说明](SECURITY.md) · [参与贡献](CONTRIBUTING.md) | 安全模型、权限边界与贡献指南。 |
 
-## `v1.0.1` 更新亮点
+## `v1.1.0` 更新亮点
 
-- **全新 `XYZLCU Agent.app` 就绪检查界面**：原生 macOS 卡片布局、一键辅助功能/屏幕录制权限引导与访达定位、1.5 秒自动权限轮询、屏幕录制后一键重启、行内紧急停止恢复、一键注册 Codex MCP（自动备份与复制 JSON）。
-- **12 国语言彻底本地化**：完整支持英语、简繁中文、日、韩、德、法、西、葡、意、俄、阿拉伯语（完整 RTL 镜像排版），菜单栏即时切换生效。
-- **`doctor --mcp` 根因修复**：扫描插件缓存目录时自动跳过 `node_modules` 与 `.git`，且已注册的主配置文件不再因缓存扫描上限被误降级。
+- **第 5 档速度 `hyper`（超瞬）**：位于 `instant` 之上，默认等待归零、输入合并、跳过叠加动画阻塞，菜单栏 12 国语言同步支持；Guide 模式、`focus` 锁、`--lane` 与后台零抢焦点隔离全部保留。
+- **常驻实时帧流**：`xyzlcu stream start|stop|status|frame` 与 MCP `live_stream_*` / `live_latest_frame`，基于 ScreenCaptureKit 持续采集到内存环形缓冲。
+- **AX 校验点击**：`checked-click`、`click --verify-target` 与 MCP `checked_click`，自动校验并吸附漂移坐标，超出 `--max-drift-pt` 则拒绝。
+- **实时桥接**：`xyzlcu live` 对接 OpenAI Realtime 与 Gemini Live，密钥仅从环境变量读取。见 [Live Mode](docs/LIVE_MODE.md)。
+- **对标 Skydive 的操控能力（PR #6）**：本地 `plan` / MCP `run_plan`、多 Agent `--lane` 隔离、`locate` / `locate-click`、后台 `drag` / `stroke --points`；并修复后台选择器点击、最小化 `focus` + `--unminimize-restore`、`--assert-no-contention` 误报与 `ocr --private` 精度。
+- **MCP 工具增至 44 个**，并修复全部 12 份 README 的 HTML 语言切换栏。

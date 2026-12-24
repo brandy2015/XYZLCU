@@ -8,7 +8,7 @@
 
 第一次使用 Codex、Claude 或 Cursor 时，可按客户端选择接入步骤，再复制聊天示例，在一份空白文稿里试用。[智能体入门指南](AGENT_QUICKSTART.zh-CN.md)
 
-先按[首页快速开始](../README.zh-CN.md#快速开始)安装 `v1.0.1` 正式版。在终端执行 `xyzlcu --client-version`、`xyzlcu --version` 和 `xyzlcu doctor --mcp`，确认两端版本均为 `1.0.1`，且接入客户端后 `doctor --mcp` 返回 `registration.status: "pass"`。RC9 适用范围以实际验收为准，不能据此认定任意 Safari 文本编辑可用；独立 Lab 0.1.10 不在安装包中。
+先按[首页快速开始](../README.zh-CN.md#快速开始)安装 `v1.1.0` 正式版。在终端执行 `xyzlcu --client-version`、`xyzlcu --version` 和 `xyzlcu doctor --mcp`，确认两端版本均为 `1.1.0`，且接入客户端后 `doctor --mcp` 返回 `registration.status: "pass"`。RC9 适用范围以实际验收为准，不能据此认定任意 Safari 文本编辑可用；独立 Lab 0.1.10 不在安装包中。
 
 **已安装 Codex CLI** 的用户可以用下面两行注册并查看本地工具。这里使用安装器的默认路径。如果你选过其他安装目录，请换成那个目录中的 `xyzlcu-core` 绝对路径。
 

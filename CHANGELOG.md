@@ -1,14 +1,18 @@
 # Changelog
 
-## Unreleased — `hyper` speed, live stream, checked clicks, and `xyzlcu live` (development on main)
+## 1.1.0 — `hyper` speed, live stream, checked clicks, and Skydive-parity controls (2026-12-24)
 
-- Add speed tier `hyper` above `instant` (`normal` / `fast` / `turbo` / `instant` / `hyper`): zero artificial waits, coalesced type chunks, skipped overlay animation, CLI `--speed hyper` / `speed set|get` / `status` / `doctor --mcp`, MCP `speed`, daemon `__status`, and the Agent menu-bar switch in all 12 languages.
-- Add a resident in-memory frame stream (`xyzlcu stream start|stop|status|frame`, MCP `live_stream_*` / `live_latest_frame`) with 2–10 Hz capture, perceptual skip of identical frames, JPEG encoding in RAM, and a thread-safe ring buffer.
+### `hyper` speed, live stream, checked clicks, and `xyzlcu live` (PR #7)
+
+- Add speed tier `hyper` above `instant` (`normal` / `fast` / `turbo` / `instant` / `hyper`): zero artificial waits, coalesced type chunks, skipped overlay animation, CLI `--speed hyper` / `speed set|get` / `status` / `doctor --mcp`, MCP `speed`, daemon `__status`, and the Agent menu-bar switch in all 12 languages (中文「超瞬」).
+- Add a resident in-memory frame stream (`xyzlcu stream start|stop|status|frame`, MCP `live_stream_*` / `live_latest_frame`) with 2–10 Hz ScreenCaptureKit capture, perceptual skip of identical frames, JPEG encoding in RAM, and a thread-safe ring buffer.
 - Add AX-checked clicks (`checked-click`, `click --verify-target`, MCP `checked_click`) that hit-test the labelled control and snap within `--max-drift-pt` when a vision coordinate drifted.
-- Add `xyzlcu live` for OpenAI Realtime and Gemini Live bridges: stream frames, optional audio chunks, hyper-mode daemon actions, mouse / double-Esc abort, and a sensitive-action confirmation hook. API keys stay in environment variables.
-- Linux `swift test` covers the new policy modules. ScreenCaptureKit streaming and live WebSocket sessions remain macOS runtime paths. See [docs/LIVE_MODE.md](docs/LIVE_MODE.md).
+- Add `xyzlcu live` for OpenAI Realtime and Gemini Live bridges: stream frames, optional audio chunks, hyper-mode daemon actions, mouse / double-Esc abort, and a sensitive-action confirmation hook. API keys stay in environment variables. See [docs/LIVE_MODE.md](docs/LIVE_MODE.md).
+- Expand the MCP catalog to 44 tools.
+- Fix the 12-language switcher in all 12 READMEs (`README.md`, `README.zh-CN.md`, and `docs/i18n/README.<lang>.md`) by replacing Markdown links inside `<p align="center">` with HTML `<a>` links.
+- macOS fixes: `LiveStreamRuntime.swift` macOS 14 availability guard, Dock-minimized thumbnail filtering, refreshed live window bounds for `click`, `checked-click`, and `locate` after `--unminimize-restore`, and the `selftest.sh` read-only MCP annotation set.
 
-## Unreleased — live-benchmark fixes and Skydive parity (development on main)
+### Live-benchmark fixes and Skydive parity (PR #6)
 
 - Fix background `click --background` selector resolution: `--role` / `--title` / `--id` / `--ref` now resolve clickable AX elements (compact roles such as `Button` included) and no longer go through the editable-field lookup that returned `找不到要输入的元素`. `AXPress` is preferred; background coordinate fallback stays available when `AXPress` is unsupported.
 - Fix focus sessions so `--unminimize-restore` can restore a Dock-minimized focused window, run the action, and re-minimize. Without the flag, minimized windows still refuse with `FOCUS_TARGET_UNAVAILABLE`.
@@ -17,7 +21,8 @@
 - Add local `plan` / MCP `run_plan` with `wait_for_text`, `wait_for_element`, `wait_for_window`, `assert_text`, and `assert_element`.
 - Add optional `--lane` / MCP `lane` so concurrent agents can bind different windows; the default lane keeps the previous lock file. Two lanes cannot own the same window.
 - Add `locate` / `locate-click` (AX then OCR) and background `drag` / `stroke --points`.
-- Add `scripts/benchmark.sh` for structured JSON + Markdown timings. Linux `swift test` covers the new policy modules. macOS GUI acceptance remains a live-host check.
+- Add `scripts/benchmark.sh` for structured JSON + Markdown timings.
+- macOS verification on the release source: native `swift test`, universal build, `unit_test.sh`, `selftest.sh`, and live `benchmark.sh`.
 
 ## 1.0.1 — redesigned Readiness UI, 12-language i18n, and MCP doctor fix (2026-12-24)
 

@@ -4,7 +4,7 @@
 
 **Fast, background-first macOS Local Computer Use (CLI + MCP + Menu-Bar Agent)**
 
-[![Release](https://img.shields.io/badge/release-v1.0.1-2563eb?style=flat-square)](https://github.com/brandy2015/XYZLCU/releases/tag/v1.0.1)
+[![Release](https://img.shields.io/badge/release-v1.1.0-2563eb?style=flat-square)](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.0)
 [![macOS](https://img.shields.io/badge/macOS-13%2B%20Universal%20(arm64%20%7C%20x86__64)-111827?style=flat-square&logo=apple)](https://github.com/brandy2015/XYZLCU/releases/latest)
 [![Swift & C](https://img.shields.io/badge/Swift%20%26%20C-native-F05138?style=flat-square&logo=swift&logoColor=white)](Sources/)
 [![MCP](https://img.shields.io/badge/MCP-stdio%20tools-10b981?style=flat-square)](docs/validation/MCP_DOCTOR.md)
@@ -21,7 +21,7 @@
 
 **XYZLCU** lets a terminal or Model Context Protocol (MCP) client—such as **Codex**, **Claude**, or **Cursor**—inspect and operate a macOS window while you keep using your mouse and keyboard in another app. Requires **macOS 13+** (Universal `arm64` + `x86_64`).
 
-## Interface Showcase — `XYZLCU Agent.app` (v1.0.1)
+## Interface Showcase — `XYZLCU Agent.app` (v1.1.0)
 
 The redesigned **XYZLCU Agent** menu-bar control center includes a native card-based **Readiness Check** window, passive permission & MCP diagnostics, one-click Codex MCP registration, live latency telemetry, and **12 native languages** (including full Arabic RTL mirroring) with instant menu-bar switching.
 
@@ -57,23 +57,23 @@ The redesigned **XYZLCU Agent** menu-bar control center includes a native card-b
 | **Live stream & checked clicks** | Resident in-memory frame stream (`xyzlcu stream`, MCP `live_latest_frame`), AX-checked clicks (`checked-click` / `checked_click`), and `xyzlcu live` bridges to OpenAI Realtime and Gemini Live. See [Live Mode](docs/LIVE_MODE.md). |
 | **MCP Integration** | `xyzlcu-core mcp` exposes stdio tools including `run_plan`, `locate`, `locate_click`, `drag`, `stroke`, live stream, and `checked_click` across 3 protocol versions; optional `lane` isolates concurrent agents. `xyzlcu doctor --mcp` verifies binary, handshake, `focus_status`, and client registration. |
 
-Unreleased on `main` (not a new tagged install): `hyper` speed, resident frame stream, AX-checked clicks, `xyzlcu live`, plus the earlier live-benchmark fixes. See [Changelog](CHANGELOG.md) and [Live Mode](docs/LIVE_MODE.md).
+Released in `v1.1.0`: `hyper` speed, resident frame stream, AX-checked clicks, `xyzlcu live`, plus the live-benchmark fixes. See [Changelog](CHANGELOG.md) and [Live Mode](docs/LIVE_MODE.md).
 
 ## Quick Start
 
-### 1. Install or Upgrade (Release `v1.0.1`)
+### 1. Install or Upgrade (Release `v1.1.0`)
 
-Download `xyzlcu-v1.0.1-macos-universal.zip` and `SHA256SUMS` from [GitHub Releases](https://github.com/brandy2015/XYZLCU/releases/tag/v1.0.1):
+Download `xyzlcu-v1.1.0-macos-universal.zip` and `SHA256SUMS` from [GitHub Releases](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.0):
 
 ```sh
 shasum -a 256 -c SHA256SUMS
-unzip xyzlcu-v1.0.1-macos-universal.zip
-cd xyzlcu-v1.0.1-macos-universal
+unzip xyzlcu-v1.1.0-macos-universal.zip
+cd xyzlcu-v1.1.0-macos-universal
 python3 install_pair.py --from-build .
 xyzlcu --version && xyzlcu --client-version
 ```
 
-Both commands should report `1.0.1`. To roll back to the previous installed pair at any time, run `./build.sh --rollback` or `python3 scripts/install_pair.py --rollback`.
+Both commands should report `1.1.0`. To roll back to the previous installed pair at any time, run `./build.sh --rollback` or `python3 scripts/install_pair.py --rollback`.
 
 ### 2. Build from Source
 
@@ -117,11 +117,14 @@ xyzlcu doctor --mcp
 | [XYZLCU Agent Control Center](Integrations/AgentControlCenter/README.md) | Menu-bar controls, Readiness UI, stable local signing, and 12-language i18n. |
 | [MCP Doctor](docs/validation/MCP_DOCTOR.md) | Four-layer `xyzlcu doctor --mcp` diagnostics and registration rules. |
 | [Live Mode](docs/LIVE_MODE.md) | `hyper` speed, resident frame stream, AX-checked clicks, and `xyzlcu live`. |
-| [Changelog](CHANGELOG.md) | Release history including `v1.0.1` and `v1.0.0`. |
+| [Changelog](CHANGELOG.md) | Release history including `v1.1.0`, `v1.0.1`, and `v1.0.0`. |
 | [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) | Security model, permissions, and contribution guidelines. |
 
-## What's New in `v1.0.1`
+## What's New in `v1.1.0`
 
-- **Redesigned `XYZLCU Agent.app` Readiness UI**: native macOS card layout, one-click Accessibility/Screen Recording permission flow with Finder reveal, 1.5 s automatic permission polling, Screen Recording relaunch button, inline emergency-stop resume, and one-click Codex MCP registration with config backup & JSON copy.
-- **12-Language Native Localization**: `en`, `zh-Hans`, `zh-Hant`, `ja`, `ko`, `de`, `fr`, `es`, `pt-BR`, `it`, `ru`, and `ar` (complete RTL layout mirroring) with instant menu-bar switching.
-- **`doctor --mcp` Root-Cause Fix**: skips `node_modules` / `.git` during plugin-cache scanning and prevents registered primary client configs from being downgraded by cache scan caps.
+- **5th speed tier `hyper`**: above `instant`, with zero artificial waits, coalesced typing, skipped overlay animation blocking, and a 12-language menu-bar switch (中文「超瞬」). Guide mode, focus locks, `--lane`, and background zero-focus-steal isolation stay enforced.
+- **Resident live frame stream**: `xyzlcu stream start|stop|status|frame` and MCP `live_stream_*` / `live_latest_frame` keep a ScreenCaptureKit capture in an in-memory ring buffer.
+- **AX-checked clicks**: `checked-click`, `click --verify-target`, and MCP `checked_click` snap drifted coordinates to the labelled control or refuse beyond `--max-drift-pt`.
+- **Realtime bridge**: `xyzlcu live` connects OpenAI Realtime and Gemini Live sessions; API keys are read only from environment variables. See [Live Mode](docs/LIVE_MODE.md).
+- **Skydive-parity controls (PR #6)**: local `plan` / MCP `run_plan`, multi-agent `--lane` isolation, `locate` / `locate-click`, and background `drag` / `stroke --points`; fixes for background selector clicks, minimized `focus` + `--unminimize-restore`, `--assert-no-contention`, and `ocr --private`.
+- **44 MCP tools**, and fixed HTML language switchers across all 12 READMEs.
