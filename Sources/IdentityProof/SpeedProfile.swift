@@ -1,7 +1,7 @@
 import Foundation
 
 /// Input-timing speed profiles selected with `--speed normal|fast|turbo|instant|hyper`, `XYZLCU_SPEED`,
-/// or the speed switch in the XYZLCU Agent control center.
+/// or the speed switch in the XYZLCU control center.
 ///
 /// A profile only supplies the *defaults* for one command. Explicit `--delay` /
 /// `XYZLCU_DELAY` and `--hold` / `XYZLCU_CLICK_HOLD` still override their own values.

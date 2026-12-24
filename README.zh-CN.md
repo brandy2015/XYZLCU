@@ -21,22 +21,22 @@
 
 **XYZLCU** 让终端或支持 Model Context Protocol（MCP）的客户端（如 **Codex**、**Claude**、**Cursor**）在后台读取并操作指定的 macOS 窗口，同时你可以在其他应用里继续自由使用鼠标和键盘。支持 **macOS 13+**（Universal 通用架构 `arm64` + `x86_64`）。
 
-## 界面预览 — `XYZLCU Agent.app` (v1.1.0)
+## 界面预览 — `XYZLCU.app` (v1.1.0)
 
-全新设计的 **XYZLCU Agent** 菜单栏控制中心提供原生卡片式**就绪检查**窗口、只读权限与 MCP 诊断、一键注册 Codex MCP、实时延迟监控，以及 **12 国原生语言**（含完整阿拉伯语 RTL 从右到左镜像排版）与菜单栏即时切换。
+全新设计的 **XYZLCU** 菜单栏控制中心提供原生卡片式**就绪检查**窗口、只读权限与 MCP 诊断、一键注册 Codex MCP、实时延迟监控，以及 **12 国原生语言**（含完整阿拉伯语 RTL 从右到左镜像排版）与菜单栏即时切换。
 
 <table>
   <tr>
     <td align="center" width="33%">
-      <img src="docs/assets/agent-readiness-en.png" alt="XYZLCU Agent 就绪检查（英文）" width="100%" /><br />
+      <img src="docs/assets/agent-readiness-en.png" alt="XYZLCU 就绪检查（英文）" width="100%" /><br />
       <sub><b>English</b> — Readiness Check (All Ready)</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/assets/agent-readiness-zh-hans.png" alt="XYZLCU Agent 就绪检查（简体中文）" width="100%" /><br />
+      <img src="docs/assets/agent-readiness-zh-hans.png" alt="XYZLCU 就绪检查（简体中文）" width="100%" /><br />
       <sub><b>简体中文</b> — 就绪检查与一键配置</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/assets/agent-readiness-ar-rtl.png" alt="XYZLCU Agent 就绪检查（阿拉伯语 RTL）" width="100%" /><br />
+      <img src="docs/assets/agent-readiness-ar-rtl.png" alt="XYZLCU 就绪检查（阿拉伯语 RTL）" width="100%" /><br />
       <sub><b>العربية (RTL)</b> — 完整从右到左镜像排版</sub>
     </td>
   </tr>
@@ -52,7 +52,7 @@
 | **浏览器 DOM 桥** | 可选 `dom` 桥接，支持 Chrome/Electron（本机 CDP）与显式开启的 Safari JavaScript。 |
 | **安全护栏与视觉反馈** | 截屏不可见悬浮层（`sharingType = .none`）、物理鼠标接管自动中止、双击 Esc 紧急停止、循环熔断、`guide` 只读模式、`session-scope` 白名单与剪贴板保护、`screenshot --private` 隐私截屏，以及六阶段延迟统计。 |
 | **统一移动端控制** | `xyzlcu mobile` 统一封装 iOS Simulator（`simctl`）与 Android（`adb`），可与 `batch` 组合调用。 |
-| **XYZLCU Agent.app** | 菜单栏控制中心与全新就绪检查窗口：一键辅助功能/屏幕录制引导、访达定位、1.5 秒自动权限轮询、屏幕录制后一键重启、紧急停止行内恢复，以及一键注册 Codex MCP（自动备份配置并支持复制 JSON）。 |
+| **XYZLCU.app** | 菜单栏控制中心与全新就绪检查窗口：一键辅助功能/屏幕录制引导、访达定位、1.5 秒自动权限轮询、屏幕录制后一键重启、紧急停止行内恢复，以及一键注册 Codex MCP（自动备份配置并支持复制 JSON）。 |
 | **12 国语言本地化** | 完整原生支持 `en`、`zh-Hans`、`zh-Hant`、`ja`、`ko`、`de`、`fr`、`es`、`pt-BR`、`it`、`ru`、`ar`（完整 RTL），菜单栏随时即时切换，无需重启。 |
 | **实时流与校验点击** | 常驻内存帧流（`xyzlcu stream`、MCP `live_latest_frame`）、AX 校验点击（`checked-click` / `checked_click`），以及对接 OpenAI Realtime 与 Gemini Live 的 `xyzlcu live`。见 [Live Mode](docs/LIVE_MODE.md)。 |
 | **MCP 深度集成** | `xyzlcu-core mcp` 通过 stdio 暴露含 `run_plan`、`locate`、`locate_click`、`drag`、`stroke`、实时流与 `checked_click` 的工具，兼容 3 个协议版本；可选 `lane` 隔离并发代理。`xyzlcu doctor --mcp` 四层检测核心程序、握手、`focus_status` 与客户端注册状态。 |
@@ -82,23 +82,24 @@ xyzlcu --version && xyzlcu --client-version
 xyzlcu --version
 ```
 
-### 3. 安装 `/Applications/XYZLCU Agent.app`（稳定本地签名）
+### 3. 安装 `/Applications/XYZLCU.app`（稳定本地签名）
 
 使用 `XYZLCU_AGENT_STABLE=1` 可让辅助功能与屏幕录制授权在重新编译后持续保留：
 
 ```sh
 AGENT_STAGE="$(mktemp -d /tmp/xyzlcu-agent-XXXXXX)" && rm -rf "$AGENT_STAGE"
 (cd Integrations/AgentControlCenter && XYZLCU_AGENT_STABLE=1 ./build.sh "$AGENT_STAGE")
-rm -rf "/Applications/XYZLCU Agent.app"
-ditto "$AGENT_STAGE/XYZLCU Agent.app" "/Applications/XYZLCU Agent.app"
+rm -rf "/Applications/XYZLCU.app"
+ditto "$AGENT_STAGE/XYZLCU.app" "/Applications/XYZLCU.app"
+rm -rf "/Applications/XYZLCU Agent.app"  # remove the legacy bundle name, if present
 rm -rf "$AGENT_STAGE"
-open "/Applications/XYZLCU Agent.app"
+open "/Applications/XYZLCU.app"
 ```
 
 ### 4. 连接 MCP 并验证就绪状态
 
 ```sh
-# 注册到 Codex CLI（或直接在 XYZLCU Agent 就绪检查窗口点击「一键注册」）
+# 注册到 Codex CLI（或直接在 XYZLCU 就绪检查窗口点击「一键注册」）
 codex mcp add xyzlcu -- "$HOME/.local/bin/xyzlcu-core" mcp
 
 # 或打印适用于 Claude Desktop / Cursor 等客户端的 JSON 配置
@@ -114,7 +115,7 @@ xyzlcu doctor --mcp
 | --- | --- |
 | [智能体入门指南](docs/AGENT_QUICKSTART.zh-CN.md) ([English](docs/AGENT_QUICKSTART.md)) | 连接 Codex、Claude 或 Cursor 并完成第一次后台文档编辑。 |
 | [用户手册](docs/USER_GUIDE.zh-CN.md) ([English](docs/USER_GUIDE.md)) | 专注模式、窗口锁、权限配置与常见问题排查。 |
-| [XYZLCU Agent 控制中心](Integrations/AgentControlCenter/README.md) | 菜单栏功能、就绪检查界面、稳定本地签名与 12 国语言说明。 |
+| [XYZLCU 控制中心](Integrations/AgentControlCenter/README.md) | 菜单栏功能、就绪检查界面、稳定本地签名与 12 国语言说明。 |
 | [MCP Doctor 诊断说明](docs/validation/MCP_DOCTOR.md) | `xyzlcu doctor --mcp` 四层检测项与客户端注册判定规则。 |
 | [Live Mode](docs/LIVE_MODE.md) | `hyper` 速度档、常驻帧流、AX 校验点击与 `xyzlcu live`。 |
 | [更新日志](CHANGELOG.md) | 包含 `v1.1.0`、`v1.0.1` 与 `v1.0.0` 的完整版本记录。 |

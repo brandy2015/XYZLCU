@@ -5,7 +5,7 @@
 ## 当前最新正式版（2026-12-24 · `v1.1.0`）
 
 - **`v1.1.0`**（最新稳定版）：第 5 档速度 `hyper`（超瞬，12 语菜单栏）、常驻实时帧流 `xyzlcu stream`、AX 校验点击 `checked-click`、`xyzlcu live` 实时桥接、`plan` / `--lane` / `locate` / 后台 `drag`·`stroke`，MCP 工具增至 44 个，并修复 12 份 README 语言栏。
-- **`v1.0.1`**：全新 `XYZLCU Agent.app` 就绪检查界面、12 国语言彻底本地化（含完整阿拉伯语 RTL 与菜单栏即时切换）、`xyzlcu doctor --mcp` 根因修复，以及重构后的 12 国语言 README 与文档。
+- **`v1.0.1`**：全新 `XYZLCU.app` 就绪检查界面、12 国语言彻底本地化（含完整阿拉伯语 RTL 与菜单栏即时切换）、`xyzlcu doctor --mcp` 根因修复，以及重构后的 12 国语言 README 与文档。
 - **`v1.0.0`**：已正式将 0.15.1 / 0.15.2 / 0.15.3 开发线合并升级为稳定版。
 
 ## 历史接续检查点（2026-12-24）
@@ -41,7 +41,7 @@
 
 实际阻断：2026-12-14 MBP 的 XYZLCU 0.14.3 MCP check 返回 accessibility=false、screenRecording=false、inputMonitoring=false，responsibleProcess 为 tunnel-client 0.0.22；最近一次 contention=false，说明输入竞争会变化，不能与权限拒绝混为一谈。目标是减少宿主更新、路径和运行身份变化导致的重复授权，不承诺 macOS 永久保留授权。
 
-- [ ] P0-A：核查现有 C Client、Swift Core、daemon、MCP 和签名/权限归属；设计独立签名的 XYZLCU Agent.app，确定稳定 Bundle ID、Team ID、指定签名要求、安装路径和用户 GUI 会话生命周期。
+- [ ] P0-A：核查现有 C Client、Swift Core、daemon、MCP 和签名/权限归属；设计独立签名的 XYZLCU.app，确定稳定 Bundle ID、Team ID、指定签名要求、安装路径和用户 GUI 会话生命周期。
 - [ ] P0-B：Tunnel Client 仅作为通信层；GUI/AX/截图能力通过受控本地 IPC 交给 Agent。验证实际 TCC 授权主体、CLI/MCP/Agent 版本与连接身份；不把进程存活当作授权。
 - [ ] P0-C：提供中英文首次启动授权引导和实时诊断：辅助功能用于 AX 操作、屏幕录制用于截图、输入监控仅按功能需要申请。只读检查不得触发授权请求；授权由用户通过系统正常流程完成，撤销或拒绝立即限制相应能力。
 - [ ] P0-D：新增菜单栏状态与操作中心，显示当前代理/会话、目标应用与窗口、操作类型、范围、进度、结果与不确定状态；提供允许、拒绝、停止后续派发、人工接管及明确范围的会话信任。不得承诺已派发动作可撤销或强制取消。

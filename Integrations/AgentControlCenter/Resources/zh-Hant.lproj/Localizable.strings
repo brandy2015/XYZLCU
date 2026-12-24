@@ -1,6 +1,6 @@
-/* XYZLCU Agent — zh-Hant localization */
+/* XYZLCU — zh-Hant localization */
 
-"app.status_accessibility" = "XYZLCU Agent 控制中心";
+"app.status_accessibility" = "XYZLCU 控制中心";
 "menu.section.speed" = "速度檔位";
 "menu.section.daemon" = "背景服務";
 "menu.section.safety" = "安全與範圍";
@@ -64,8 +64,8 @@
 "upgrade.takeover.ready" = "可派發";
 "upgrade.latency.none" = "延遲 · 尚無樣本";
 "upgrade.latency.summary" = "延遲 p50 %@ ms · p95 %@ ms";
-"readiness.window.title" = "XYZLCU Agent — 就緒檢查";
-"readiness.header.title" = "XYZLCU Agent 就緒檢查";
+"readiness.window.title" = "XYZLCU — 就緒檢查";
+"readiness.header.title" = "XYZLCU 就緒檢查";
 "readiness.header.subtitle" = "檢查系統權限、簽章身分、核心程式與 MCP 連線";
 "readiness.recheck" = "重新檢查";
 "readiness.checking" = "檢查中…";
@@ -90,10 +90,10 @@
 "readiness.perm.badge_granted" = "已授權";
 "readiness.perm.button_grant" = "前往授權";
 "readiness.perm.button_grant_a11y" = "請求%@授權";
-"readiness.perm.reveal_tooltip" = "在 Finder 中顯示 XYZLCU Agent.app";
+"readiness.perm.reveal_tooltip" = "在 Finder 中顯示 XYZLCU.app";
 "readiness.perm.reveal_a11y" = "在 Finder 中顯示";
 "readiness.perm.relaunch" = "重啟生效";
-"readiness.perm.relaunch_tooltip" = "重新啟動 XYZLCU Agent，讓新的螢幕錄製授權生效";
+"readiness.perm.relaunch_tooltip" = "重新啟動 XYZLCU，讓新的螢幕錄製授權生效";
 "readiness.signing.title" = "簽章身分";
 "readiness.signing.stable" = "穩定本機簽章，重新編譯後系統授權可保留";
 "readiness.signing.adhoc" = "ad-hoc 簽章每次重簽都會更換身分並遺失授權";

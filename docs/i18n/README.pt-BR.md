@@ -21,22 +21,22 @@
 
 O **XYZLCU** permite que um terminal ou cliente Model Context Protocol (MCP) — como **Codex**, **Claude** ou **Cursor** — inspecione e opere uma janela do macOS em segundo plano enquanto você continua usando o mouse e o teclado em outro aplicativo. Requer **macOS 13+** (Universal `arm64` + `x86_64`).
 
-## Prévia da interface — `XYZLCU Agent.app` (v1.1.0)
+## Prévia da interface — `XYZLCU.app` (v1.1.0)
 
-O redesenhado centro de controle **XYZLCU Agent** na barra de menus traz uma janela nativa de **Verificação de prontidão** baseada em cartões, diagnósticos passivos de permissões e MCP, registro do Codex MCP em um clique, telemetria de latência ao vivo e **12 idiomas nativos** (incluindo espelhamento RTL completo em árabe) com troca instantânea.
+O redesenhado centro de controle **XYZLCU** na barra de menus traz uma janela nativa de **Verificação de prontidão** baseada em cartões, diagnósticos passivos de permissões e MCP, registro do Codex MCP em um clique, telemetria de latência ao vivo e **12 idiomas nativos** (incluindo espelhamento RTL completo em árabe) com troca instantânea.
 
 <table>
   <tr>
     <td align="center" width="33%">
-      <img src="../assets/agent-readiness-en.png" alt="XYZLCU Agent Readiness Check (English)" width="100%" /><br />
+      <img src="../assets/agent-readiness-en.png" alt="XYZLCU Readiness Check (English)" width="100%" /><br />
       <sub><b>English</b> — Readiness Check (All Ready)</sub>
     </td>
     <td align="center" width="33%">
-      <img src="../assets/agent-readiness-zh-hans.png" alt="XYZLCU Agent Readiness Check (Chinese)" width="100%" /><br />
+      <img src="../assets/agent-readiness-zh-hans.png" alt="XYZLCU Readiness Check (Chinese)" width="100%" /><br />
       <sub><b>简体中文</b> — Verificação e configuração em um clique</sub>
     </td>
     <td align="center" width="33%">
-      <img src="../assets/agent-readiness-ar-rtl.png" alt="XYZLCU Agent Readiness Check (Arabic RTL)" width="100%" /><br />
+      <img src="../assets/agent-readiness-ar-rtl.png" alt="XYZLCU Readiness Check (Arabic RTL)" width="100%" /><br />
       <sub><b>العربية (RTL)</b> — Layout completo da direita para a esquerda</sub>
     </td>
   </tr>
@@ -52,7 +52,7 @@ O redesenhado centro de controle **XYZLCU Agent** na barra de menus traz uma jan
 | **Ponte DOM do navegador** | Ponte `dom` opcional para Chrome/Electron (CDP local) e Safari JavaScript ativado explicitamente. |
 | **Segurança e visuais** | Overlays invisíveis a capturas (`sharingType = .none`), interrupção ao mover o mouse físico, parada de emergência com duplo Esc, disjuntor de loop, modo somente leitura `guide`, lista de permissões `session-scope` e proteção da área de transferência, `screenshot --private` e telemetria de latência em 6 etapas. |
 | **Controle móvel unificado** | `xyzlcu mobile` integrando iOS Simulator (`simctl`) e Android (`adb`), componível dentro de `batch`. |
-| **XYZLCU Agent.app** | Nova janela de prontidão: guia em um clique para Acessibilidade e Gravação de Tela, revelar no Finder, verificação automática a cada 1,5 s, botão de reinício após Gravação de Tela, retomada inline após parada de emergência e registro do Codex MCP em um clique com backup da configuração e cópia JSON. |
+| **XYZLCU.app** | Nova janela de prontidão: guia em um clique para Acessibilidade e Gravação de Tela, revelar no Finder, verificação automática a cada 1,5 s, botão de reinício após Gravação de Tela, retomada inline após parada de emergência e registro do Codex MCP em um clique com backup da configuração e cópia JSON. |
 | **12 idiomas (i18n)** | Localização nativa completa (`en`, `zh-Hans`, `zh-Hant`, `ja`, `ko`, `de`, `fr`, `es`, `pt-BR`, `it`, `ru`, `ar` RTL) com troca instantânea sem reiniciar. |
 | **Integração MCP** | `xyzlcu-core mcp` expõe 44 ferramentas stdio em 3 versões de protocolo; `xyzlcu doctor --mcp` valida binário, handshake, `focus_status` e registro do cliente. |
 
@@ -77,15 +77,16 @@ xyzlcu --version && xyzlcu --client-version
 xyzlcu --version
 ```
 
-### 3. Instalar `/Applications/XYZLCU Agent.app` (assinatura local estável)
+### 3. Instalar `/Applications/XYZLCU.app` (assinatura local estável)
 
 ```sh
 AGENT_STAGE="$(mktemp -d /tmp/xyzlcu-agent-XXXXXX)" && rm -rf "$AGENT_STAGE"
 (cd Integrations/AgentControlCenter && XYZLCU_AGENT_STABLE=1 ./build.sh "$AGENT_STAGE")
-rm -rf "/Applications/XYZLCU Agent.app"
-ditto "$AGENT_STAGE/XYZLCU Agent.app" "/Applications/XYZLCU Agent.app"
+rm -rf "/Applications/XYZLCU.app"
+ditto "$AGENT_STAGE/XYZLCU.app" "/Applications/XYZLCU.app"
+rm -rf "/Applications/XYZLCU Agent.app"  # remove the legacy bundle name, if present
 rm -rf "$AGENT_STAGE"
-open "/Applications/XYZLCU Agent.app"
+open "/Applications/XYZLCU.app"
 ```
 
 ### 4. Conectar MCP e verificar
@@ -99,5 +100,5 @@ xyzlcu doctor --mcp
 ## Documentação
 
 - [Início rápido para agentes](../AGENT_QUICKSTART.md) · [Guia do usuário](../USER_GUIDE.md)
-- [Centro de controle XYZLCU Agent](../../Integrations/AgentControlCenter/README.md)
+- [Centro de controle XYZLCU](../../Integrations/AgentControlCenter/README.md)
 - [MCP Doctor](../validation/MCP_DOCTOR.md) · [Changelog](../../CHANGELOG.md) · [Segurança](../../SECURITY.md)

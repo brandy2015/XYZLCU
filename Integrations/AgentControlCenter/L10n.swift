@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
 
-/// Supported UI languages for XYZLCU Agent (12 major global markets).
+/// Supported UI languages for XYZLCU (12 major global markets).
 enum AppLanguage: String, CaseIterable, Equatable, Sendable {
     case en = "en"
     case zhHans = "zh-Hans"

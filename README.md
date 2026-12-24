@@ -21,22 +21,22 @@
 
 **XYZLCU** lets a terminal or Model Context Protocol (MCP) client—such as **Codex**, **Claude**, or **Cursor**—inspect and operate a macOS window while you keep using your mouse and keyboard in another app. Requires **macOS 13+** (Universal `arm64` + `x86_64`).
 
-## Interface Showcase — `XYZLCU Agent.app` (v1.1.0)
+## Interface Showcase — `XYZLCU.app` (v1.1.0)
 
-The redesigned **XYZLCU Agent** menu-bar control center includes a native card-based **Readiness Check** window, passive permission & MCP diagnostics, one-click Codex MCP registration, live latency telemetry, and **12 native languages** (including full Arabic RTL mirroring) with instant menu-bar switching.
+The redesigned **XYZLCU** menu-bar control center includes a native card-based **Readiness Check** window, passive permission & MCP diagnostics, one-click Codex MCP registration, live latency telemetry, and **12 native languages** (including full Arabic RTL mirroring) with instant menu-bar switching.
 
 <table>
   <tr>
     <td align="center" width="33%">
-      <img src="docs/assets/agent-readiness-en.png" alt="XYZLCU Agent Readiness Check (English)" width="100%" /><br />
+      <img src="docs/assets/agent-readiness-en.png" alt="XYZLCU Readiness Check (English)" width="100%" /><br />
       <sub><b>English</b> — Readiness Check (All Ready)</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/assets/agent-readiness-zh-hans.png" alt="XYZLCU Agent Readiness Check (Simplified Chinese)" width="100%" /><br />
+      <img src="docs/assets/agent-readiness-zh-hans.png" alt="XYZLCU Readiness Check (Simplified Chinese)" width="100%" /><br />
       <sub><b>简体中文</b> — 就绪检查与一键配置</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/assets/agent-readiness-ar-rtl.png" alt="XYZLCU Agent Readiness Check (Arabic RTL)" width="100%" /><br />
+      <img src="docs/assets/agent-readiness-ar-rtl.png" alt="XYZLCU Readiness Check (Arabic RTL)" width="100%" /><br />
       <sub><b>العربية (RTL)</b> — Full Right-to-Left Layout</sub>
     </td>
   </tr>
@@ -52,7 +52,7 @@ The redesigned **XYZLCU Agent** menu-bar control center includes a native card-b
 | **Browser DOM Bridge** | Opt-in `dom` bridge for Chrome/Electron (local CDP) and Safari JavaScript. |
 | **Safety & Visuals** | Capture-invisible overlays (`sharingType = .none`), physical mouse takeover abort, double-Esc emergency stop, loop breaker, `guide` read-only mode, `session-scope` allowlist & clipboard guard, `screenshot --private`, and six-stage latency telemetry. |
 | **Unified Mobile Control** | `xyzlcu mobile` wrapping iOS Simulator (`simctl`) and Android (`adb`), composable inside `batch`. |
-| **XYZLCU Agent.app** | Menu-bar control center with redesigned Readiness Check: one-click Accessibility & Screen Recording guidance, Finder reveal, 1.5 s auto-polling, Screen Recording relaunch button, inline emergency-stop resume, and one-click Codex MCP registration with config backup & JSON copy. |
+| **XYZLCU.app** | Menu-bar control center with redesigned Readiness Check: one-click Accessibility & Screen Recording guidance, Finder reveal, 1.5 s auto-polling, Screen Recording relaunch button, inline emergency-stop resume, and one-click Codex MCP registration with config backup & JSON copy. |
 | **12-Language i18n** | Full native localization (`en`, `zh-Hans`, `zh-Hant`, `ja`, `ko`, `de`, `fr`, `es`, `pt-BR`, `it`, `ru`, `ar` RTL) with instant menu-bar switching and zero restart. |
 | **Live stream & checked clicks** | Resident in-memory frame stream (`xyzlcu stream`, MCP `live_latest_frame`), AX-checked clicks (`checked-click` / `checked_click`), and `xyzlcu live` bridges to OpenAI Realtime and Gemini Live. See [Live Mode](docs/LIVE_MODE.md). |
 | **MCP Integration** | `xyzlcu-core mcp` exposes stdio tools including `run_plan`, `locate`, `locate_click`, `drag`, `stroke`, live stream, and `checked_click` across 3 protocol versions; optional `lane` isolates concurrent agents. `xyzlcu doctor --mcp` verifies binary, handshake, `focus_status`, and client registration. |
@@ -82,23 +82,24 @@ Both commands should report `1.1.0`. To roll back to the previous installed pair
 xyzlcu --version
 ```
 
-### 3. Install `/Applications/XYZLCU Agent.app` (Stable Local Signing)
+### 3. Install `/Applications/XYZLCU.app` (Stable Local Signing)
 
 Use `XYZLCU_AGENT_STABLE=1` so macOS Accessibility and Screen Recording grants persist across rebuilds:
 
 ```sh
 AGENT_STAGE="$(mktemp -d /tmp/xyzlcu-agent-XXXXXX)" && rm -rf "$AGENT_STAGE"
 (cd Integrations/AgentControlCenter && XYZLCU_AGENT_STABLE=1 ./build.sh "$AGENT_STAGE")
-rm -rf "/Applications/XYZLCU Agent.app"
-ditto "$AGENT_STAGE/XYZLCU Agent.app" "/Applications/XYZLCU Agent.app"
+rm -rf "/Applications/XYZLCU.app"
+ditto "$AGENT_STAGE/XYZLCU.app" "/Applications/XYZLCU.app"
+rm -rf "/Applications/XYZLCU Agent.app"  # remove the legacy bundle name, if present
 rm -rf "$AGENT_STAGE"
-open "/Applications/XYZLCU Agent.app"
+open "/Applications/XYZLCU.app"
 ```
 
 ### 4. Connect MCP & Verify Readiness
 
 ```sh
-# Register with Codex CLI (or click "Register" inside XYZLCU Agent Readiness Check)
+# Register with Codex CLI (or click "Register" inside XYZLCU Readiness Check)
 codex mcp add xyzlcu -- "$HOME/.local/bin/xyzlcu-core" mcp
 
 # Or print JSON config for Claude Desktop / Cursor / other MCP clients
@@ -114,7 +115,7 @@ xyzlcu doctor --mcp
 | --- | --- |
 | [Agent Quickstart](docs/AGENT_QUICKSTART.md) ([中文](docs/AGENT_QUICKSTART.zh-CN.md)) | Connect Codex, Claude, or Cursor and run your first background edit. |
 | [User Guide](docs/USER_GUIDE.md) ([中文](docs/USER_GUIDE.zh-CN.md)) | Focus mode, window locks, permissions, and troubleshooting. |
-| [XYZLCU Agent Control Center](Integrations/AgentControlCenter/README.md) | Menu-bar controls, Readiness UI, stable local signing, and 12-language i18n. |
+| [XYZLCU Control Center](Integrations/AgentControlCenter/README.md) | Menu-bar controls, Readiness UI, stable local signing, and 12-language i18n. |
 | [MCP Doctor](docs/validation/MCP_DOCTOR.md) | Four-layer `xyzlcu doctor --mcp` diagnostics and registration rules. |
 | [Live Mode](docs/LIVE_MODE.md) | `hyper` speed, resident frame stream, AX-checked clicks, and `xyzlcu live`. |
 | [Changelog](CHANGELOG.md) | Release history including `v1.1.0`, `v1.0.1`, and `v1.0.0`. |

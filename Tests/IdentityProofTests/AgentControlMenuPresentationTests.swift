@@ -53,7 +53,7 @@ final class AgentControlMenuPresentationTests: XCTestCase {
     }
 
     func testRelaunchArgumentsKeepBundlePathAsSeparateArgument() {
-        let path = "/tmp/Some Dir/XYZLCU Agent.app"
+        let path = "/tmp/Some Dir/XYZLCU.app"
         let args = AgentControlMenuPresentation.relaunchArguments(bundlePath: path)
         XCTAssertEqual(AgentControlMenuPresentation.relaunchShell, "/bin/sh")
         XCTAssertEqual(args.last, path)

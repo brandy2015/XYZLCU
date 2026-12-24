@@ -21,22 +21,22 @@
 
 **XYZLCU**를 사용하면 터미널 또는 Model Context Protocol(MCP) 클라이언트(**Codex**, **Claude**, **Cursor** 등)가 사용자가 다른 앱에서 마우스와 키보드를 계속 사용하는 동안 지정된 macOS 창을 백그라운드에서 읽고 제어할 수 있습니다. **macOS 13+** (Universal `arm64` + `x86_64`) 지원.
 
-## UI 미리보기 — `XYZLCU Agent.app` (v1.1.0)
+## UI 미리보기 — `XYZLCU.app` (v1.1.0)
 
-새롭게 디자인된 **XYZLCU Agent** 메뉴 막대 제어 센터는 네이티브 카드형 **준비 상태 확인** 창, 읽기 전용 권한 및 MCP 진단, 원클릭 Codex MCP 등록, 실시간 지연 시간 측정, 그리고 **12개 언어 네이티브 현지화**(아랍어 RTL 완전 반전 포함)와 메뉴 막대 즉시 전환 기능을 제공합니다.
+새롭게 디자인된 **XYZLCU** 메뉴 막대 제어 센터는 네이티브 카드형 **준비 상태 확인** 창, 읽기 전용 권한 및 MCP 진단, 원클릭 Codex MCP 등록, 실시간 지연 시간 측정, 그리고 **12개 언어 네이티브 현지화**(아랍어 RTL 완전 반전 포함)와 메뉴 막대 즉시 전환 기능을 제공합니다.
 
 <table>
   <tr>
     <td align="center" width="33%">
-      <img src="../assets/agent-readiness-en.png" alt="XYZLCU Agent Readiness Check (English)" width="100%" /><br />
+      <img src="../assets/agent-readiness-en.png" alt="XYZLCU Readiness Check (English)" width="100%" /><br />
       <sub><b>English</b> — Readiness Check (All Ready)</sub>
     </td>
     <td align="center" width="33%">
-      <img src="../assets/agent-readiness-zh-hans.png" alt="XYZLCU Agent Readiness Check (Chinese)" width="100%" /><br />
+      <img src="../assets/agent-readiness-zh-hans.png" alt="XYZLCU Readiness Check (Chinese)" width="100%" /><br />
       <sub><b>简体中文</b> — 준비 상태 확인 및 원클릭 설정</sub>
     </td>
     <td align="center" width="33%">
-      <img src="../assets/agent-readiness-ar-rtl.png" alt="XYZLCU Agent Readiness Check (Arabic RTL)" width="100%" /><br />
+      <img src="../assets/agent-readiness-ar-rtl.png" alt="XYZLCU Readiness Check (Arabic RTL)" width="100%" /><br />
       <sub><b>العربية (RTL)</b> — 완전한 오른쪽에서 왼쪽 레이아웃</sub>
     </td>
   </tr>
@@ -52,7 +52,7 @@
 | **브라우저 DOM 브리지** | 선택형 `dom` 브리지 — Chrome/Electron(로컬 CDP) 및 Safari JavaScript 지원. |
 | **안전 가드 & 시각화** | 화면 캡처에 보이지 않는 오버레이(`sharingType = .none`), 물리 마우스 개입 시 자동 중단, Esc 두 번 긴급 정지, 루프 차단기, `guide` 읽기 전용 모드, `session-scope` 허용 목록 및 클립보드 보호, `screenshot --private`, 6단계 지연 시간 계측. |
 | **통합 모바일 제어** | `xyzlcu mobile`로 iOS Simulator(`simctl`)와 Android(`adb`) 통합 제어(`batch` 조합 지원). |
-| **XYZLCU Agent.app** | 새로운 준비 상태 확인 UI: 원클릭 손쉬운 사용/화면 기록 안내, Finder 표시, 1.5초 자동 폴링, 화면 기록 후 재실행 버튼, 긴급 정지 인라인 해제, 원클릭 Codex MCP 등록(설정 백업 및 JSON 복사 포함). |
+| **XYZLCU.app** | 새로운 준비 상태 확인 UI: 원클릭 손쉬운 사용/화면 기록 안내, Finder 표시, 1.5초 자동 폴링, 화면 기록 후 재실행 버튼, 긴급 정지 인라인 해제, 원클릭 Codex MCP 등록(설정 백업 및 JSON 복사 포함). |
 | **12개 언어 현지화** | `en`, `zh-Hans`, `zh-Hant`, `ja`, `ko`, `de`, `fr`, `es`, `pt-BR`, `it`, `ru`, `ar`(RTL) 완벽 지원 및 재시작 없는 즉시 전환. |
 | **MCP 통합** | `xyzlcu-core mcp`가 3개 프로토콜 버전으로 44개 stdio 도구를 제공하며 `xyzlcu doctor --mcp`로 4계층 진단을 수행합니다. |
 
@@ -77,15 +77,16 @@ xyzlcu --version && xyzlcu --client-version
 xyzlcu --version
 ```
 
-### 3. `/Applications/XYZLCU Agent.app` 설치 (안정적 로컬 서명)
+### 3. `/Applications/XYZLCU.app` 설치 (안정적 로컬 서명)
 
 ```sh
 AGENT_STAGE="$(mktemp -d /tmp/xyzlcu-agent-XXXXXX)" && rm -rf "$AGENT_STAGE"
 (cd Integrations/AgentControlCenter && XYZLCU_AGENT_STABLE=1 ./build.sh "$AGENT_STAGE")
-rm -rf "/Applications/XYZLCU Agent.app"
-ditto "$AGENT_STAGE/XYZLCU Agent.app" "/Applications/XYZLCU Agent.app"
+rm -rf "/Applications/XYZLCU.app"
+ditto "$AGENT_STAGE/XYZLCU.app" "/Applications/XYZLCU.app"
+rm -rf "/Applications/XYZLCU Agent.app"  # remove the legacy bundle name, if present
 rm -rf "$AGENT_STAGE"
-open "/Applications/XYZLCU Agent.app"
+open "/Applications/XYZLCU.app"
 ```
 
 ### 4. MCP 연결 및 확인
@@ -99,5 +100,5 @@ xyzlcu doctor --mcp
 ## 문서
 
 - [Agent 빠른 시작](../AGENT_QUICKSTART.md) · [사용자 가이드](../USER_GUIDE.md)
-- [XYZLCU Agent 제어 센터](../../Integrations/AgentControlCenter/README.md)
+- [XYZLCU 제어 센터](../../Integrations/AgentControlCenter/README.md)
 - [MCP Doctor](../validation/MCP_DOCTOR.md) · [변경 로그](../../CHANGELOG.md) · [보안](../../SECURITY.md)
