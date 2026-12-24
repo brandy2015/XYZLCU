@@ -96,6 +96,7 @@
 "readiness.perm.relaunch_tooltip" = "XYZLCU neu starten, um die Bildschirmaufnahme zu aktivieren";
 "readiness.signing.title" = "Signaturidentität";
 "readiness.signing.stable" = "Stabile lokale Signatur; Berechtigungen bleiben bei Builds erhalten";
+"readiness.signing.developer_id" = "Developer-ID-Signatur; Berechtigungen bleiben bei Updates erhalten";
 "readiness.signing.adhoc" = "Ad-hoc-Signaturen ändern sich bei jedem Build und verlieren Rechte";
 "readiness.signing.missing" = "Signaturidentität nicht gemeldet";
 "readiness.signing.other" = "Signaturidentität: %@";

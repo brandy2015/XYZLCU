@@ -75,6 +75,14 @@ public enum MCPDoctor {
             return ("ad-hoc", "warn", note + " codesign --verify --strict exited \(verifyExit ?? 1).")
         }
         if verifyExit == 0 {
+            if display.contains("Authority=Developer ID Application:") {
+                let team = display.split(whereSeparator: \.isNewline)
+                    .first { $0.hasPrefix("TeamIdentifier=") }
+                    .map { String($0.dropFirst("TeamIdentifier=".count)).trimmingCharacters(in: .whitespaces) }
+                let teamText = team.map { " (TeamIdentifier=\($0))" } ?? ""
+                return ("signed", "pass",
+                         "Developer ID Application signature\(teamText); codesign --verify --strict accepted this binary. The identity stays the same across upgrades, so macOS Accessibility grants persist.")
+            }
             return ("signed", "pass", "codesign --verify --strict accepted this binary.")
         }
         if unsigned {

@@ -96,6 +96,7 @@
 "readiness.perm.relaunch_tooltip" = "أعد تشغيل XYZLCU لتفعيل إذن تسجيل الشاشة الجديد";
 "readiness.signing.title" = "هوية التوقيع";
 "readiness.signing.stable" = "توقيع محلي ثابت؛ تبقى أذونات النظام محفوظة بعد إعادة البناء";
+"readiness.signing.developer_id" = "توقيع Developer ID؛ تبقى أذونات النظام محفوظة بعد التحديثات";
 "readiness.signing.adhoc" = "تتغير توقيعات ad-hoc في كل بناء وتفقد الأذونات";
 "readiness.signing.missing" = "لم يتم الإبلاغ عن هوية التوقيع";
 "readiness.signing.other" = "هوية التوقيع: %@";

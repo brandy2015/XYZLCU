@@ -96,6 +96,7 @@
 "readiness.perm.relaunch_tooltip" = "Reiniciar o XYZLCU para aplicar a gravação de tela";
 "readiness.signing.title" = "Identidade de assinatura";
 "readiness.signing.stable" = "Assinatura local estável; permissões mantidas ao recompilar";
+"readiness.signing.developer_id" = "Assinatura Developer ID; permissões mantidas nas atualizações";
 "readiness.signing.adhoc" = "Assinaturas ad-hoc mudam a cada build e perdem permissões";
 "readiness.signing.missing" = "Identidade de assinatura não informada";
 "readiness.signing.other" = "Identidade de assinatura: %@";

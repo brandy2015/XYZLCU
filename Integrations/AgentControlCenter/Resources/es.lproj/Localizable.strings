@@ -96,6 +96,7 @@
 "readiness.perm.relaunch_tooltip" = "Reiniciar XYZLCU para aplicar la grabación de pantalla";
 "readiness.signing.title" = "Identidad de firma";
 "readiness.signing.stable" = "Firma local estable; los permisos se conservan al recompilar";
+"readiness.signing.developer_id" = "Firma Developer ID; los permisos se conservan al actualizar";
 "readiness.signing.adhoc" = "Las firmas ad-hoc cambian en cada compilación y pierden permisos";
 "readiness.signing.missing" = "Identidad de firma no informada";
 "readiness.signing.other" = "Identidad de firma: %@";

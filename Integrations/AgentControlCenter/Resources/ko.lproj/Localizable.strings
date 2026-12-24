@@ -96,6 +96,7 @@
 "readiness.perm.relaunch_tooltip" = "새 화면 기록 권한을 적용하려면 XYZLCU를 재시작하세요";
 "readiness.signing.title" = "서명 ID";
 "readiness.signing.stable" = "안정적인 로컬 서명 · 재빌드 후에도 시스템 권한 유지";
+"readiness.signing.developer_id" = "Developer ID 서명 · 업그레이드 후에도 시스템 권한 유지";
 "readiness.signing.adhoc" = "ad-hoc 서명은 재빌드마다 ID가 바뀌어 권한이 초기화됩니다";
 "readiness.signing.missing" = "서명 ID가 보고되지 않았습니다";
 "readiness.signing.other" = "서명 ID: %@";

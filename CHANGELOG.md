@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.2 — native app icon and official Developer ID signing (2026-12-24)
+
+- Add the native macOS app icon for `XYZLCU.app`: `Integrations/AgentControlCenter/Resources/AppIcon.icns` (silver-metal design, `Assets/Brand/XYZLCUAppIcon-1024.png` master), referenced by `CFBundleIconFile` = `AppIcon` and bundled by `Integrations/AgentControlCenter/build.sh`.
+- Sign `xyzlcu`, `xyzlcu-core`, and `XYZLCU.app` with `Developer ID Application: Dalian Xinyuzhi Software Development Co., Ltd. (9GZYHL8TWB)` plus the hardened runtime and a secure timestamp, so macOS Accessibility and Screen Recording permissions stay stable across upgrades on every Mac.
+- `build.sh`, `Integrations/AgentControlCenter/build.sh`, and `scripts/package_release.sh` accept `XYZLCU_SIGN_IDENTITY` / `XYZLCU_AGENT_SIGN_IDENTITY` and automatically detect a valid `Developer ID Application` certificate (`scripts/signing-identity.sh`). Contributors without one fall back to ad-hoc (`build.sh`) or the stable local identity / ad-hoc (`XYZLCU.app`); `XYZLCU_AGENT_ADHOC=1` and the new `XYZLCU_RELEASE_ADHOC=1` still force ad-hoc.
+- Fix the macOS bash 3.2 `SIGN_ARGS[@]: unbound variable` error in `Integrations/AgentControlCenter/build.sh` when an explicit signing identity is passed.
+- The `XYZLCU.app` Readiness UI "Signing identity" row reports a Developer ID signature as stable (pass), and `xyzlcu doctor --mcp` names the Developer ID Application signature and team in the binary layer.
+- `scripts/verify_release_archive.py` accepts Developer ID Application signatures (recording `signature: "developer-id"`, `authority`, and `team_identifier`) and ad-hoc contributor archives, requires the same signature type on all three components, and verifies `XYZLCU.app/Contents/Resources/AppIcon.icns`.
+
 ## 1.1.1 — complete release package with the menu-bar app (2026-12-24)
 
 - Bundle the full universal (`arm64` + `x86_64`) menu-bar app `XYZLCU.app` in every GitHub Release archive `xyzlcu-vX.Y.Z-macos-universal.zip`, alongside `xyzlcu` and `xyzlcu-core`. The bundled app is ad-hoc signed (`codesign --force --deep --sign -`, identifier `com.xyztech.xyzlcu.agent.control`) so it verifies on any Mac; local installs on a development Mac keep `XYZLCU_AGENT_STABLE=1`. `Integrations/AgentControlCenter/build.sh` accepts `XYZLCU_AGENT_ADHOC=1` for this release signing only.

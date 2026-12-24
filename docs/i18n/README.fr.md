@@ -4,7 +4,7 @@
 
 **Moteur local macOS rapide et orienté arrière-plan (CLI + MCP + Agent de barre des menus)**
 
-[![Release](https://img.shields.io/badge/release-v1.1.1-2563eb?style=flat-square)](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.1)
+[![Release](https://img.shields.io/badge/release-v1.1.2-2563eb?style=flat-square)](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.2)
 [![macOS](https://img.shields.io/badge/macOS-13%2B%20Universal%20(arm64%20%7C%20x86__64)-111827?style=flat-square&logo=apple)](https://github.com/brandy2015/XYZLCU/releases/latest)
 [![Swift & C](https://img.shields.io/badge/Swift%20%26%20C-native-F05138?style=flat-square&logo=swift&logoColor=white)](../../Sources/)
 [![MCP](https://img.shields.io/badge/MCP-44%20Tools%20%C2%B7%20stdio-10b981?style=flat-square)](../validation/MCP_DOCTOR.md)
@@ -21,7 +21,7 @@
 
 **XYZLCU** permet à un terminal ou à un client Model Context Protocol (MCP) — tel que **Codex**, **Claude** ou **Cursor** — d'inspecter et de piloter une fenêtre macOS en arrière-plan pendant que vous continuez à utiliser votre souris et votre clavier dans une autre application. Nécessite **macOS 13+** (Universal `arm64` + `x86_64`).
 
-## Aperçu de l'interface — `XYZLCU.app` (v1.1.1)
+## Aperçu de l'interface — `XYZLCU.app` (v1.1.2)
 
 Le centre de contrôle **XYZLCU** repensé inclut une fenêtre native **Vérification de disponibilité** en cartes, des diagnostics passifs de permissions et MCP, l'enregistrement Codex MCP en un clic, la télémétrie de latence en direct et **12 langues natives** (dont le miroir arabe RTL complet) avec bascule instantanée depuis la barre des menus.
 
@@ -58,19 +58,19 @@ Le centre de contrôle **XYZLCU** repensé inclut une fenêtre native **Vérific
 
 ## Démarrage rapide
 
-### 1. Installer ou mettre à jour (version `v1.1.1`)
+### 1. Installer ou mettre à jour (version `v1.1.2`)
 
-Téléchargez `xyzlcu-v1.1.1-macos-universal.zip` et `SHA256SUMS` depuis [GitHub Releases](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.1) :
+Téléchargez `xyzlcu-v1.1.2-macos-universal.zip` et `SHA256SUMS` depuis [GitHub Releases](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.2) :
 
 ```sh
 shasum -a 256 -c SHA256SUMS
-unzip xyzlcu-v1.1.1-macos-universal.zip
-cd xyzlcu-v1.1.1-macos-universal
+unzip xyzlcu-v1.1.2-macos-universal.zip
+cd xyzlcu-v1.1.2-macos-universal
 ./install.sh
 xyzlcu --version && xyzlcu --client-version
 ```
 
-Le ZIP de la version est le paquet complet : `xyzlcu`, `xyzlcu-core` et l'application complète universelle de barre de menus `XYZLCU.app` (signée ad-hoc pour la distribution), ainsi que `install.sh`. `./install.sh` installe `~/.local/bin/xyzlcu` + `xyzlcu-core` et `/Applications/XYZLCU.app`, supprime l'ancien `/Applications/XYZLCU Agent.app` et lance l'application de barre de menus. Aucune compilation Swift/Xcode n'est nécessaire sur le Mac cible.
+Le ZIP de la version est le paquet complet : `xyzlcu`, `xyzlcu-core` et l'application complète universelle de barre de menus `XYZLCU.app` (signée avec Developer ID Application, équipe 9GZYHL8TWB), ainsi que `install.sh`. `./install.sh` installe `~/.local/bin/xyzlcu` + `xyzlcu-core` et `/Applications/XYZLCU.app`, supprime l'ancien `/Applications/XYZLCU Agent.app` et lance l'application de barre de menus. Aucune compilation Swift/Xcode n'est nécessaire sur le Mac cible.
 
 ### 2. Compiler depuis les sources
 

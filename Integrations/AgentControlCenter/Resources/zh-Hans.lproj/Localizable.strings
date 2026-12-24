@@ -96,6 +96,7 @@
 "readiness.perm.relaunch_tooltip" = "重新启动 XYZLCU，让新的屏幕录制授权生效";
 "readiness.signing.title" = "签名身份";
 "readiness.signing.stable" = "稳定本地签名，重新编译后系统授权可保留";
+"readiness.signing.developer_id" = "Developer ID 正式签名，升级后系统授权可保留";
 "readiness.signing.adhoc" = "ad-hoc 签名每次重签都会更换身份并丢失授权";
 "readiness.signing.missing" = "未报告签名身份";
 "readiness.signing.other" = "签名身份：%@";

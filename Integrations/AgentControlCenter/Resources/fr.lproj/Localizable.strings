@@ -96,6 +96,7 @@
 "readiness.perm.relaunch_tooltip" = "Relancer XYZLCU pour appliquer l'enregistrement d'écran";
 "readiness.signing.title" = "Identité de signature";
 "readiness.signing.stable" = "Signature locale stable ; les autorisations persistent";
+"readiness.signing.developer_id" = "Signature Developer ID ; les autorisations persistent après les mises à jour";
 "readiness.signing.adhoc" = "Les signatures ad-hoc changent à chaque build et perdent les droits";
 "readiness.signing.missing" = "Identité de signature non signalée";
 "readiness.signing.other" = "Identité de signature : %@";

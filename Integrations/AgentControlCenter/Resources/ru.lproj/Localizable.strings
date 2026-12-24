@@ -96,6 +96,7 @@
 "readiness.perm.relaunch_tooltip" = "Перезапустите XYZLCU, чтобы применить право записи экрана";
 "readiness.signing.title" = "Подпись кода";
 "readiness.signing.stable" = "Стабильная локальная подпись; права сохраняются при пересборке";
+"readiness.signing.developer_id" = "Подпись Developer ID; права сохраняются при обновлениях";
 "readiness.signing.adhoc" = "Ad-hoc подпись меняется при каждой сборке и сбрасывает права";
 "readiness.signing.missing" = "Подпись кода не определена";
 "readiness.signing.other" = "Подпись: %@";

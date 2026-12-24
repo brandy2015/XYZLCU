@@ -96,6 +96,7 @@
 "readiness.perm.relaunch_tooltip" = "重新啟動 XYZLCU，讓新的螢幕錄製授權生效";
 "readiness.signing.title" = "簽章身分";
 "readiness.signing.stable" = "穩定本機簽章，重新編譯後系統授權可保留";
+"readiness.signing.developer_id" = "Developer ID 正式簽章，升級後系統授權可保留";
 "readiness.signing.adhoc" = "ad-hoc 簽章每次重簽都會更換身分並遺失授權";
 "readiness.signing.missing" = "未回報簽章身分";
 "readiness.signing.other" = "簽章身分：%@";

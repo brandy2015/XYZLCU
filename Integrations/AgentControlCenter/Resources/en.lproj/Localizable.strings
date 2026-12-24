@@ -96,6 +96,7 @@
 "readiness.perm.relaunch_tooltip" = "Relaunch XYZLCU to apply the new Screen Recording grant";
 "readiness.signing.title" = "Signing Identity";
 "readiness.signing.stable" = "Stable local signature; system grants persist across rebuilds";
+"readiness.signing.developer_id" = "Developer ID signature; system grants persist across upgrades";
 "readiness.signing.adhoc" = "Ad-hoc signatures change identity on every rebuild and lose grants";
 "readiness.signing.missing" = "Signing identity not reported";
 "readiness.signing.other" = "Signing identity: %@";
