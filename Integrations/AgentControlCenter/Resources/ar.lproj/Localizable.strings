@@ -43,10 +43,12 @@
 "speed.fast.title" = "سريع";
 "speed.turbo.title" = "توربو";
 "speed.instant.title" = "فوري";
+"speed.hyper.title" = "فائق";
 "speed.normal.hint" = "عادي · إيقاع ثابت وسهل المتابعة";
 "speed.fast.hint" = "سريع · إدخال وحركات أسرع";
 "speed.turbo.hint" = "توربو · وتيرة عالية وزمن استجابة منخفض";
 "speed.instant.hint" = "فوري · أقل زمن انتظار للإدخال";
+"speed.hyper.hint" = "فائق · سرعة آلية بلا انتظار";
 "upgrade.mode_line" = "الوضع · %@";
 "upgrade.mode.guide" = "Guide";
 "upgrade.mode.live" = "Live";

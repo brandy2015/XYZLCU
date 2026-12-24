@@ -77,6 +77,7 @@ enum LocalizedMenuPresentation {
         case .fast: return L10n.t("speed.fast.title")
         case .turbo: return L10n.t("speed.turbo.title")
         case .instant: return L10n.t("speed.instant.title")
+        case .hyper: return L10n.t("speed.hyper.title")
         }
     }
 
@@ -86,6 +87,7 @@ enum LocalizedMenuPresentation {
         case .fast: return L10n.t("speed.fast.hint")
         case .turbo: return L10n.t("speed.turbo.hint")
         case .instant: return L10n.t("speed.instant.hint")
+        case .hyper: return L10n.t("speed.hyper.hint")
         }
     }
 
@@ -429,7 +431,7 @@ final class UpgradeStatusView: NSView {
     }
 }
 
-/// Speed section: segmented control with the four tiers and a one-line hint.
+/// Speed section: segmented control with the five tiers and a one-line hint.
 final class SpeedControlView: NSView {
     let segments = MenuSegmentedControl()
     private let hint = label("", size: 11, weight: .regular, color: .tertiaryLabelColor)

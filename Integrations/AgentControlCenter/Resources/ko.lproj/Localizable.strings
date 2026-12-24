@@ -43,10 +43,12 @@
 "speed.fast.title" = "빠름";
 "speed.turbo.title" = "터보";
 "speed.instant.title" = "즉시";
+"speed.hyper.title" = "초순";
 "speed.normal.hint" = "보통 · 안정적인 속도로 관찰 용이";
 "speed.fast.hint" = "빠름 · 더 빠른 입력과 애니메이션";
 "speed.turbo.hint" = "터보 · 고빈도 작업 및 저지연";
 "speed.instant.hint" = "즉시 · 입력 대기 시간 최소화";
+"speed.hyper.hint" = "초순 · 대기 없는 초고속";
 "upgrade.mode_line" = "모드 · %@";
 "upgrade.mode.guide" = "Guide";
 "upgrade.mode.live" = "Live";

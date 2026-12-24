@@ -12,7 +12,7 @@
 [![License](https://img.shields.io/badge/license-MIT-16a34a?style=flat-square)](../../LICENSE)
 
 <p>
-[English](../../README.md) · [简体中文](../../README.zh-CN.md) · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · **Deutsch** · [Français](README.fr.md) · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · [Italiano](README.it.md) · [Русский](README.ru.md) · [العربية](README.ar.md)
+<a href="../../README.md">English</a> · <a href="../../README.zh-CN.md">简体中文</a> · <a href="README.zh-Hant.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <strong>Deutsch</strong> · <a href="README.fr.md">Français</a> · <a href="README.es.md">Español</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.it.md">Italiano</a> · <a href="README.ru.md">Русский</a> · <a href="README.ar.md">العربية</a>
 </p>
 
 </div>
@@ -46,7 +46,7 @@ Das neu gestaltete **XYZLCU Agent**-Menüleisten-Kontrollzentrum bietet ein nati
 
 | Bereich | Highlights |
 | --- | --- |
-| **Daemon & Batch** | Residenter Daemon (`xyzlcu serve`), `batch`-Befehlsbündelung und 4 Geschwindigkeitsprofile (`safe` / `normal` / `fast` / `instant`). |
+| **Daemon & Batch** | Residenter Daemon (`xyzlcu serve`), `batch`-Befehlsbündelung und 5 Geschwindigkeitsprofile (`normal` / `fast` / `turbo` / `instant` / `hyper`). |
 | **Hintergrundsteuerung** | Nicht-Vordergrund-`type`, `key`, `click` und `scroll --background` über Bedienungshilfen-APIs sowie optionales `--unminimize-restore`. |
 | **Lokales Vision OCR** | Natives Apple Vision OCR (`ocr`, `find --ocr`, `click --ocr`) vollständig auf dem Gerät ohne Cloud-Abhängigkeit. |
 | **Browser-DOM-Brücke** | Optionale `dom`-Brücke für Chrome/Electron (lokales CDP) und explizit aktiviertes Safari-JavaScript. |

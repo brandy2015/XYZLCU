@@ -12,7 +12,7 @@
 [![License](https://img.shields.io/badge/license-MIT-16a34a?style=flat-square)](../../LICENSE)
 
 <p>
-[English](../../README.md) · [简体中文](../../README.zh-CN.md) · **繁體中文** · [日本語](README.ja.md) · [한국어](README.ko.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · [Italiano](README.it.md) · [Русский](README.ru.md) · [العربية](README.ar.md)
+<a href="../../README.md">English</a> · <a href="../../README.zh-CN.md">简体中文</a> · <strong>繁體中文</strong> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.de.md">Deutsch</a> · <a href="README.fr.md">Français</a> · <a href="README.es.md">Español</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.it.md">Italiano</a> · <a href="README.ru.md">Русский</a> · <a href="README.ar.md">العربية</a>
 </p>
 
 </div>
@@ -46,7 +46,7 @@
 
 | 模組 | 特色亮點 |
 | --- | --- |
-| **常駐守護與批次處理** | 常駐守護行程（`xyzlcu serve`）、`batch` 批次指令打包，以及四段速度設定（`safe` / `normal` / `fast` / `instant`）。 |
+| **常駐守護與批次處理** | 常駐守護行程（`xyzlcu serve`）、`batch` 批次指令打包，以及五段速度設定（`normal` / `fast` / `turbo` / `instant` / `hyper`）。 |
 | **真正背景操控** | 透過輔助使用 API 執行無前景 `type` / `key` / `click` / `scroll --background`，可選 `--unminimize-restore` 自動還原並重新最小化。 |
 | **本機 Vision OCR** | 內建 Apple Vision 本機 OCR（`ocr`、`find --ocr`、`click --ocr`），零雲端相依。 |
 | **瀏覽器 DOM 橋接** | 可選 `dom` 橋接，支援 Chrome/Electron（本機 CDP）與顯式開啟的 Safari JavaScript。 |

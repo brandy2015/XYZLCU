@@ -92,6 +92,7 @@ public enum CursorHighlightPolicy {
         if d < 2 { return 0 }
         let base = min(0.6, max(0.18, travelSeconds * (0.6 + d / 900)))
         if profile == .normal { return base }
+        if profile == .hyper { return 0 }
         let bounds = profile.highlightTravelBounds
         return min(bounds.max, max(bounds.min, base * profile.highlightTravelScale))
     }
@@ -164,6 +165,7 @@ public enum CursorHighlightPolicy {
         case .fast: return 0.68
         case .turbo: return 0.62
         case .instant: return 0.56
+        case .hyper: return 0
         }
     }
 

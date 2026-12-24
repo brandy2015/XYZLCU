@@ -12,7 +12,7 @@
 [![License](https://img.shields.io/badge/license-MIT-16a34a?style=flat-square)](../../LICENSE)
 
 <p>
-[English](../../README.md) · [简体中文](../../README.zh-CN.md) · [繁體中文](README.zh-Hant.md) · **日本語** · [한국어](README.ko.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · [Italiano](README.it.md) · [Русский](README.ru.md) · [العربية](README.ar.md)
+<a href="../../README.md">English</a> · <a href="../../README.zh-CN.md">简体中文</a> · <a href="README.zh-Hant.md">繁體中文</a> · <strong>日本語</strong> · <a href="README.ko.md">한국어</a> · <a href="README.de.md">Deutsch</a> · <a href="README.fr.md">Français</a> · <a href="README.es.md">Español</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.it.md">Italiano</a> · <a href="README.ru.md">Русский</a> · <a href="README.ar.md">العربية</a>
 </p>
 
 </div>
@@ -46,7 +46,7 @@
 
 | 分野 | ハイライト |
 | --- | --- |
-| **常駐デーモン＆バッチ** | 常駐デーモン（`xyzlcu serve`）、`batch` コマンド一括実行、4 段階の速度プロファイル（`safe` / `normal` / `fast` / `instant`）。 |
+| **常駐デーモン＆バッチ** | 常駐デーモン（`xyzlcu serve`）、`batch` コマンド一括実行、5 段階の速度プロファイル（`normal` / `fast` / `turbo` / `instant` / `hyper`）。 |
 | **バックグラウンド操作** | アクセシビリティ API による非前面 `type` / `key` / `click` / `scroll --background`、最小化ウィンドウの一時復元 `--unminimize-restore` 対応。 |
 | **オンデバイス Vision OCR** | Apple Vision を用いたローカル OCR（`ocr`、`find --ocr`、`click --ocr`）。クラウド不要。 |
 | **ブラウザ DOM ブリッジ** | オプトイン `dom` ブリッジ（Chrome/Electron のローカル CDP、Safari JavaScript）。 |

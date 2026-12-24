@@ -427,6 +427,7 @@ final class CursorHighlightPolicyTests: XCTestCase {
         XCTAssertTrue((0.55...0.75).contains(n))
         XCTAssertGreaterThanOrEqual(P.scrollRollSeconds(profile: .fast), P.scrollRollSeconds(profile: .turbo))
         XCTAssertGreaterThanOrEqual(P.scrollRollSeconds(profile: .turbo), P.scrollRollSeconds(profile: .instant))
+        XCTAssertEqual(P.scrollRollSeconds(profile: .hyper), 0)
         for profile in [SpeedProfile.normal, .fast, .turbo, .instant] {
             let secs = P.scrollRollSeconds(profile: profile)
             XCTAssertGreaterThanOrEqual(secs, 0.5, profile.rawValue)
