@@ -17,6 +17,8 @@ func executeStrokeCommand(dragShorthand: Bool) throws {
     case .failure(let error): try failPolicy("stroke refused: \(error.rawValue)", code: 4, policy: error.rawValue)
     case .success(let value): duration = value
     }
+    let appHint = option("--app") ?? explicitGlobalApp
+    let windowTitle = option("--window-title")
     let waypoints: [StrokePathPolicy.Point]
     if dragShorthand && pointsRaw == nil {
         try need(4, "drag x1 y1 x2 y2 | drag --background --points \"x1,y1;x2,y2\"")
@@ -33,8 +35,6 @@ func executeStrokeCommand(dragShorthand: Bool) throws {
         }
         if pointsRaw == nil, !args.isEmpty { args.removeFirst() }
     }
-    let appHint = option("--app") ?? explicitGlobalApp
-    let windowTitle = option("--window-title")
     try rejectUnknownOptions(dragShorthand ? "drag" : "stroke")
     switch StrokePathPolicy.plan(points: waypoints, steps: steps, durationMs: duration) {
     case .failure(let error):

@@ -13,8 +13,10 @@ import IdentityProof
 /// with confidence plus window-relative and global point boxes.
 
 func executeOCRCommand() throws {
+    let rawLang = option("--lang")
+    let explicitLang = rawLang != nil
     let langs: [String]
-    switch VisionOCRPolicy.parseLanguages(option("--lang")) {
+    switch VisionOCRPolicy.parseLanguages(rawLang) {
     case .failure(let error): try failPolicy("ocr refused: \(error.rawValue)", code: 4, policy: error.rawValue)
     case .success(let value): langs = value
     }
@@ -56,7 +58,7 @@ func executeOCRCommand() throws {
     let t = try bgTarget(appHint: ocrAppHint, titleHint: windowTitle, windowIdHint: windowIdHint)
     try guardSessionScope(bundleId: t.app?.bundleIdentifier)
     let blocks = try withBackgroundWindowRestore(t) {
-        try recognizeWindowText(t, languages: langs, region: region, minConfidence: minConfidence, privateMode: privateMode)
+        try recognizeWindowText(t, languages: langs, region: region, minConfidence: minConfidence, privateMode: privateMode, explicitLanguages: explicitLang)
     }
     if let query, !query.isEmpty {
         switch VisionOCRPolicy.lookup(blocks, query: query, contains: contains, minConfidence: minConfidence) {
@@ -96,7 +98,7 @@ func ocrFallbackHit(query: String, contains: Bool, appHint: String? = nil) throw
 }
 
 func recognizeWindowText(_ t: BGTarget, languages: [String], region: VisionOCRPolicy.Region?,
-                         minConfidence: Double, privateMode: Bool) throws -> [VisionOCRPolicy.Block] {
+                         minConfidence: Double, privateMode: Bool, explicitLanguages: Bool = false) throws -> [VisionOCRPolicy.Block] {
 #if canImport(Vision)
     if #available(macOS 13.0, *) {
         let (image, rect) = try captureWindowImageForOCR(t, privateMode: privateMode)
@@ -120,13 +122,14 @@ func recognizeWindowText(_ t: BGTarget, languages: [String], region: VisionOCRPo
         }
         contentWidth = Double(cgImage.width)
         contentHeight = Double(cgImage.height)
-        let pad = OCRCapturePolicy.padPixels
-        if let padded = ocrPadImage(cgImage, pad: pad) { cgImage = padded }
+        let pad = region != nil ? OCRCapturePolicy.padPixels : 0
+        if pad > 0, let padded = ocrPadImage(cgImage, pad: pad) { cgImage = padded }
         let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
         let ocr = VNRecognizeTextRequest()
         ocr.recognitionLevel = .accurate
-        ocr.usesLanguageCorrection = false
-        ocr.recognitionLanguages = languages
+        ocr.usesLanguageCorrection = true
+        ocr.automaticallyDetectsLanguage = true
+        if explicitLanguages { ocr.recognitionLanguages = languages }
         try handler.perform([ocr])
         let observations = ocr.results ?? []
         var blocks: [VisionOCRPolicy.Block] = []

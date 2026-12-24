@@ -4,12 +4,14 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-CORE="${XYZLCU_CORE:-}"
+CORE="${XYZLCU_CORE:-${XYZLCU_BIN:-}}"
 if [[ -z "$CORE" ]]; then
-  if [[ -x ./build/xyzlcu-core ]]; then CORE=./build/xyzlcu-core
+  if [[ -x ./build/xyzlcu ]]; then CORE=./build/xyzlcu
+  elif [[ -x ./build/xyzlcu-core ]]; then CORE=./build/xyzlcu-core
+  elif command -v xyzlcu >/dev/null 2>&1; then CORE="$(command -v xyzlcu)"
   elif command -v xyzlcu-core >/dev/null 2>&1; then CORE="$(command -v xyzlcu-core)"
   elif [[ "$(uname -s)" != "Darwin" ]]; then CORE=""
-  else echo "xyzlcu-core not found; build first or set XYZLCU_CORE" >&2; exit 2
+  else echo "xyzlcu not found; build first or set XYZLCU_CORE" >&2; exit 2
   fi
 fi
 
@@ -28,8 +30,8 @@ cleanup() {
     "$CORE" focus stop >/dev/null 2>&1 || true
     "$CORE" unlock >/dev/null 2>&1 || true
   fi
-  if [[ -n "${APP_PID}" ]] && kill -0 "$APP_PID" 2>/dev/null; then
-    kill "$APP_PID" >/dev/null 2>&1 || true
+  if [[ "$(uname -s)" == "Darwin" ]]; then
+    osascript -e 'tell application "TextEdit" to close (every window whose name contains "xyzlcu-bench.txt") saving no' >/dev/null 2>&1 || true
   fi
 }
 trap cleanup EXIT
@@ -69,8 +71,6 @@ PY
 echo "[]" >"$JSON"
 echo "# XYZLCU benchmark" >"$MD"
 
-# Fixture: a disposable TextEdit document when AppKit is available; otherwise
-# record skip rows so Linux can still emit the summary shape.
 if [[ "$(uname -s)" != "Darwin" ]]; then
   python3 - "$JSON" "$MD" <<'PY'
 import json, sys
@@ -94,36 +94,38 @@ unminimize-restore line
 Save
 EOF
 
-open -a TextEdit "$FIX" >/dev/null 2>&1 || true
-sleep 0.6
-APP_PID=$(python3 - <<'PY'
-from AppKit import NSWorkspace
-for app in NSWorkspace.sharedWorkspace().runningApplications():
-    if app.bundleIdentifier() == "com.apple.TextEdit":
-        print(int(app.processIdentifier())); break
-PY
-)
-
-run_step windows windows --app TextEdit
-WID=$("$CORE" windows --app TextEdit | python3 -c 'import json,sys; rows=json.load(sys.stdin); rows=rows if isinstance(rows,list) else rows.get("windows",[]); print(rows[0]["id"] if rows else "")')
-if [[ -z "$WID" ]]; then
-  echo "No TextEdit window; remaining GUI steps will fail closed." >&2
+open -g -a TextEdit "$FIX" >/dev/null 2>&1 || true
+sleep 0.8
+APP_PID="$(pgrep -x TextEdit | head -n 1 || true)"
+if [[ -z "$APP_PID" ]]; then
+  echo "TextEdit PID not found." >&2
+  exit 2
 fi
 
-run_step observe observe --background --app TextEdit --window-id "${WID:-0}"
-run_step value value --background --app TextEdit --role AXTextArea
-run_step type_background type --background --app TextEdit --role AXTextArea --replace "benchmark typed"
-run_step key_background key --background --app TextEdit --role AXTextArea left
-run_step click_coord click --background --app TextEdit 40 80
-run_step click_selector click --background --app TextEdit --role AXButton --contains --title Close || true
-run_step scroll scroll --background --app TextEdit 0 1
-run_step plan_wait plan --json '{"steps":[{"op":"wait_for_window","app":"TextEdit","timeout_ms":2000,"poll_ms":100},{"op":"assert_text","text":"benchmark","source":"ax"}]}'
-run_step screenshot_compact screenshot --private --compact --app TextEdit --window-id "${WID:-0}" --out "$OUT_DIR/compact.jpg"
-run_step ocr ocr --app TextEdit --window-id "${WID:-0}"
-run_step ocr_private ocr --private --app TextEdit --window-id "${WID:-0}"
-run_step locate locate --app TextEdit --text Save --contains
+run_step windows windows --pid "$APP_PID"
+WID=$("$CORE" windows --pid "$APP_PID" | python3 -c 'import json,sys; rows=json.load(sys.stdin); rows=rows if isinstance(rows,list) else rows.get("windows",[]); hits=[r for r in rows if "xyzlcu-bench.txt" in (r.get("title") or "")]; print(hits[0]["id"] if hits else (rows[0]["id"] if rows else ""))')
+if [[ -z "$WID" ]]; then
+  echo "No TextEdit benchmark window; remaining GUI steps will fail closed." >&2
+fi
+
+run_step observe observe --background --pid "$APP_PID"
+run_step value value --background --pid "$APP_PID" --role AXTextArea
+run_step type_background type --background --pid "$APP_PID" --window-title "xyzlcu-bench.txt" --role AXTextArea --replace "benchmark line one
+benchmark line two
+unminimize-restore line
+Save"
+run_step key_background key --background --pid "$APP_PID" --window-title "xyzlcu-bench.txt" --role AXTextArea left
+run_step click_coord click --background --pid "$APP_PID" --window-title "xyzlcu-bench.txt" 40 80
+run_step click_selector click --background --pid "$APP_PID" --window-title "xyzlcu-bench.txt" --role AXTextArea
+run_step scroll scroll --background --pid "$APP_PID" --window-title "xyzlcu-bench.txt" 0 1
+run_step plan_wait plan --json "{\"steps\":[{\"op\":\"wait_for_window\",\"app\":\"pid:${APP_PID}\",\"window_title\":\"xyzlcu-bench.txt\",\"timeout_ms\":2000,\"poll_ms\":100},{\"op\":\"assert_text\",\"app\":\"pid:${APP_PID}\",\"window_title\":\"xyzlcu-bench.txt\",\"text\":\"benchmark\",\"source\":\"ax\"}]}"
+run_step screenshot_compact screenshot --private --compact --window-id "${WID:-0}" "$OUT_DIR/compact.jpg"
+run_step ocr ocr --window-id "${WID:-0}"
+run_step ocr_private ocr --private --window-id "${WID:-0}"
+run_step locate locate --pid "$APP_PID" --window-title "xyzlcu-bench.txt" --text Save --contains
+
 start=$(now_ms)
-if XYZLCU_MODE=guide "$CORE" click --background --app TextEdit 10 10 >"$OUT_DIR/guide_refuse.out" 2>"$OUT_DIR/guide_refuse.err"; then
+if XYZLCU_MODE=guide "$CORE" click --background --pid "$APP_PID" --window-title "xyzlcu-bench.txt" 10 10 >"$OUT_DIR/guide_refuse.out" 2>"$OUT_DIR/guide_refuse.err"; then
   guide_code=0
 else
   guide_code=$?
@@ -140,8 +142,9 @@ json.dump(rows, open(path, "w"), indent=2)
 print(f"guide_refuse: {'PASS' if ok else 'FAIL'} {ms} ms")
 PY
 
-# Minimized restore: best-effort; skip if the fixture cannot minimize.
-run_step unminimize_restore click --background --app TextEdit --unminimize-restore 40 80
+osascript -e 'tell application "TextEdit" to set miniaturized of (first window whose name contains "xyzlcu-bench.txt") to true' >/dev/null 2>&1 || true
+sleep 0.5
+run_step unminimize_restore click --background --pid "$APP_PID" --window-title "xyzlcu-bench.txt" --unminimize-restore 40 80
 
 python3 - "$JSON" "$MD" <<'PY'
 import json, sys
