@@ -173,3 +173,5 @@
 "readiness.action.check_updates_help" = "GitHub Releases에서 XYZLCU 새 버전 확인";
 "readiness.action.upgrade_now" = "지금 업그레이드";
 "readiness.action.upgrade_now_help" = "SHA-256 및 Developer ID 서명 검증 후 XYZLCU 업그레이드";
+"menu.submenu.control_policy" = "제어 및 정책";
+"menu.submenu.daemon_updates" = "데몬 및 업데이트";

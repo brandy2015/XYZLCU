@@ -173,3 +173,5 @@
 "readiness.action.check_updates_help" = "التحقق من توفر إصدار أحدث من XYZLCU على GitHub Releases";
 "readiness.action.upgrade_now" = "الترقية الآن";
 "readiness.action.upgrade_now_help" = "التحقق من SHA-256 وتوقيع Developer ID وترقية XYZLCU";
+"menu.submenu.control_policy" = "التحكم والسياسة";
+"menu.submenu.daemon_updates" = "الخدمة والتحديثات";

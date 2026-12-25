@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.5 — compact menu-bar dropdown redesign (2026-12-25)
+
+- Redesign the `XYZLCU.app` menu-bar dropdown into a compact native layout, about 40% shorter, with no features removed. Top-level order: status header, update banner (only when a newer release is available), telemetry card, speed tier, quick control bar, the `Guide 只读模式` and `允许剪贴板读写` toggles, the `控制与策略`, `守护进程与更新` and `语言` submenus, then `就绪检查…`, `重启应用` and `退出 XYZLCU`.
+- Header (`StatusHeaderView`): 32×32 pt app icon; bold `XYZLCU` title with the monospaced version capsule on the first row and a higher-contrast subtitle underneath; the two stacked badges (daemon state and session mode) are merged into one unified high-contrast status pill such as `● 运行中 · 开放`, green while running and open, amber/red/gray for restarting, takeover, confirmation, denied, stopped or pending states.
+- Replace the four raw status lines with `TelemetryCardView`, a rounded translucent card with a hairline border: mode · app scope · clipboard state on row one; dispatch state with a colored dot on the left and monospaced p50/p95 latency on the right of row two.
+- Speed tier (`SpeedSegmentView`): the `速度档位` title and the active tier hint share one line above the five-tier segmented control.
+- Add `QuickControlBarView`, a side-by-side two-button bar: `人工接管` normally, `恢复派发` when paused, denied, stopped, taken over or loop-tripped; `紧急停止`, or `重置接管 / 循环熔断` when stopped or loop-tripped. Each button runs the existing control action and closes the menu.
+- Move `允许下一次`, `拒绝后续`, `恢复派发` and `重置接管 / 循环熔断` into the `控制与策略` submenu, and `自动保活`, `重启守护进程 ⌘R`, `检查更新…` and `自动检查更新` into the `守护进程与更新` submenu. New submenu titles are localized in all 12 languages.
+- Rasterize the vector menu-bar logo into 1x and 2x bitmap representations so the status item displays reliably.
+- `XYZLCU.app --selftest` now verifies the unified header pill, 32 pt icon, telemetry card, same-line speed title, quick control bar states, menu structure, submenu contents, reachable actions and layout in all 12 languages.
+
 ## 1.1.4 — menu-bar logo and version in the menu header (2026-12-25)
 
 - Replace the plain-text `XYZLCU` menu-bar title with a crisp 18×18 pt vector template logo (`StatusBarLogo`): a rounded macOS window frame with a title-bar divider and three window dots, overlapped at the lower-right by a filled pointer arrow with a knock-out gap. Template rendering adapts automatically to light mode, dark mode, and the highlighted menu-bar state.

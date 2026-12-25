@@ -4,7 +4,7 @@
 
 **Fast, background-first macOS Local Computer Use (CLI + MCP + Menu-Bar Agent)**
 
-[![Release](https://img.shields.io/badge/release-v1.1.4-2563eb?style=flat-square)](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.4)
+[![Release](https://img.shields.io/badge/release-v1.1.5-2563eb?style=flat-square)](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.5)
 [![macOS](https://img.shields.io/badge/macOS-13%2B%20Universal%20(arm64%20%7C%20x86__64)-111827?style=flat-square&logo=apple)](https://github.com/brandy2015/XYZLCU/releases/latest)
 [![Swift & C](https://img.shields.io/badge/Swift%20%26%20C-native-F05138?style=flat-square&logo=swift&logoColor=white)](Sources/)
 [![MCP](https://img.shields.io/badge/MCP-stdio%20tools-10b981?style=flat-square)](docs/validation/MCP_DOCTOR.md)
@@ -21,7 +21,7 @@
 
 **XYZLCU** lets a terminal or Model Context Protocol (MCP) client—such as **Codex**, **Claude**, or **Cursor**—inspect and operate a macOS window while you keep using your mouse and keyboard in another app. Requires **macOS 13+** (Universal `arm64` + `x86_64`).
 
-## Interface Showcase — `XYZLCU.app` (v1.1.4)
+## Interface Showcase — `XYZLCU.app` (v1.1.5)
 
 The redesigned **XYZLCU** menu-bar control center includes a native card-based **Readiness Check** window, passive permission & MCP diagnostics, one-click Codex MCP registration, live latency telemetry, and **12 native languages** (including full Arabic RTL mirroring) with instant menu-bar switching.
 
@@ -62,21 +62,21 @@ Released in `v1.1.0`: `hyper` speed, resident frame stream, AX-checked clicks, `
 
 ## Quick Start
 
-### 1. Install or Upgrade (Release `v1.1.4`)
+### 1. Install or Upgrade (Release `v1.1.5`)
 
-Download `xyzlcu-v1.1.4-macos-universal.zip` and `SHA256SUMS` from [GitHub Releases](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.4):
+Download `xyzlcu-v1.1.5-macos-universal.zip` and `SHA256SUMS` from [GitHub Releases](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.5):
 
 ```sh
 shasum -a 256 -c SHA256SUMS
-unzip xyzlcu-v1.1.4-macos-universal.zip
-cd xyzlcu-v1.1.4-macos-universal
+unzip xyzlcu-v1.1.5-macos-universal.zip
+cd xyzlcu-v1.1.5-macos-universal
 ./install.sh
 xyzlcu --version && xyzlcu --client-version
 ```
 
 The release ZIP is the complete package: `xyzlcu`, `xyzlcu-core`, and the full universal menu-bar app `XYZLCU.app` (signed with Developer ID Application, Team 9GZYHL8TWB), plus `install.sh`. `./install.sh` installs `~/.local/bin/xyzlcu` + `xyzlcu-core` and `/Applications/XYZLCU.app`, removes a legacy `/Applications/XYZLCU Agent.app`, and launches the menu-bar app. No Swift/Xcode build is needed.
 
-Both commands should report `1.1.4`. To roll back to the previous installed pair at any time, run `./build.sh --rollback` or `python3 scripts/install_pair.py --rollback`.
+Both commands should report `1.1.5`. To roll back to the previous installed pair at any time, run `./build.sh --rollback` or `python3 scripts/install_pair.py --rollback`.
 
 ### 2. Build from Source
 
@@ -121,8 +121,18 @@ xyzlcu doctor --mcp
 | [XYZLCU Control Center](Integrations/AgentControlCenter/README.md) | Menu-bar controls, Readiness UI, stable local signing, and 12-language i18n. |
 | [MCP Doctor](docs/validation/MCP_DOCTOR.md) | Four-layer `xyzlcu doctor --mcp` diagnostics and registration rules. |
 | [Live Mode](docs/LIVE_MODE.md) | `hyper` speed, resident frame stream, AX-checked clicks, and `xyzlcu live`. |
-| [Changelog](CHANGELOG.md) | Release history including `v1.1.4`, `v1.1.3`, `v1.1.1`, `v1.1.0`, `v1.0.1`, and `v1.0.0`. |
+| [Changelog](CHANGELOG.md) | Release history including `v1.1.5`, `v1.1.4`, `v1.1.3`, `v1.1.1`, `v1.1.0`, `v1.0.1`, and `v1.0.0`. |
 | [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) | Security model, permissions, and contribution guidelines. |
+
+## What's New in `v1.1.5`
+
+- **Compact menu-bar dropdown**: the `XYZLCU.app` menu is reorganized into a shorter, native macOS layout (about 40% shorter) with no features removed.
+- **Header**: a 32×32 pt app icon, the bold `XYZLCU` title with the `v1.1.5` version capsule, a higher-contrast subtitle, and one unified status pill (for example `● 运行中 · 开放`) instead of two stacked badges.
+- **Telemetry card**: the four status lines under "Security & Scope" become one rounded translucent card showing mode, app scope and clipboard state on the first row, and the dispatch state plus monospaced p50/p95 latency on the second.
+- **Speed tier**: the section title and the active tier hint share one line above the five-tier segmented control.
+- **Quick controls**: `人工接管` (or `恢复派发` when paused, stopped or taken over) and `紧急停止` (or `重置接管 / 循环熔断` when halted) sit side by side in one two-button bar.
+- **Submenus**: `Guide 只读模式` and `允许剪贴板读写` stay at the top level; the other controls move into `控制与策略` / `Control & Policy`, `守护进程与更新` / `Daemon & Updates` and `语言` submenus, localized in all 12 languages including Arabic RTL.
+- **Menu-bar logo rendering**: the vector status-item logo is rasterized into 1x and 2x bitmap representations so it displays reliably in the menu bar.
 
 ## What's New in `v1.1.4`
 

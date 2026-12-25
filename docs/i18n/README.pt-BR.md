@@ -4,7 +4,7 @@
 
 **Controle local rápido e em segundo plano para macOS (CLI + MCP + Agente na barra de menus)**
 
-[![Release](https://img.shields.io/badge/release-v1.1.4-2563eb?style=flat-square)](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.4)
+[![Release](https://img.shields.io/badge/release-v1.1.5-2563eb?style=flat-square)](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.5)
 [![macOS](https://img.shields.io/badge/macOS-13%2B%20Universal%20(arm64%20%7C%20x86__64)-111827?style=flat-square&logo=apple)](https://github.com/brandy2015/XYZLCU/releases/latest)
 [![Swift & C](https://img.shields.io/badge/Swift%20%26%20C-native-F05138?style=flat-square&logo=swift&logoColor=white)](../../Sources/)
 [![MCP](https://img.shields.io/badge/MCP-44%20Tools%20%C2%B7%20stdio-10b981?style=flat-square)](../validation/MCP_DOCTOR.md)
@@ -21,7 +21,7 @@
 
 O **XYZLCU** permite que um terminal ou cliente Model Context Protocol (MCP) — como **Codex**, **Claude** ou **Cursor** — inspecione e opere uma janela do macOS em segundo plano enquanto você continua usando o mouse e o teclado em outro aplicativo. Requer **macOS 13+** (Universal `arm64` + `x86_64`).
 
-## Prévia da interface — `XYZLCU.app` (v1.1.4)
+## Prévia da interface — `XYZLCU.app` (v1.1.5)
 
 O redesenhado centro de controle **XYZLCU** na barra de menus traz uma janela nativa de **Verificação de prontidão** baseada em cartões, diagnósticos passivos de permissões e MCP, registro do Codex MCP em um clique, telemetria de latência ao vivo e **12 idiomas nativos** (incluindo espelhamento RTL completo em árabe) com troca instantânea.
 
@@ -59,14 +59,14 @@ O redesenhado centro de controle **XYZLCU** na barra de menus traz uma janela na
 
 ## Início rápido
 
-### 1. Instalar ou atualizar (versão `v1.1.4`)
+### 1. Instalar ou atualizar (versão `v1.1.5`)
 
-Baixe `xyzlcu-v1.1.4-macos-universal.zip` e `SHA256SUMS` em [GitHub Releases](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.4):
+Baixe `xyzlcu-v1.1.5-macos-universal.zip` e `SHA256SUMS` em [GitHub Releases](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.5):
 
 ```sh
 shasum -a 256 -c SHA256SUMS
-unzip xyzlcu-v1.1.4-macos-universal.zip
-cd xyzlcu-v1.1.4-macos-universal
+unzip xyzlcu-v1.1.5-macos-universal.zip
+cd xyzlcu-v1.1.5-macos-universal
 ./install.sh
 xyzlcu --version && xyzlcu --client-version
 ```

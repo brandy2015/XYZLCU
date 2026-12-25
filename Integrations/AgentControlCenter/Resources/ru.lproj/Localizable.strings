@@ -173,3 +173,5 @@
 "readiness.action.check_updates_help" = "Проверить наличие новой версии XYZLCU в GitHub Releases";
 "readiness.action.upgrade_now" = "Обновить сейчас";
 "readiness.action.upgrade_now_help" = "Проверить SHA-256 и подпись Developer ID и обновить XYZLCU";
+"menu.submenu.control_policy" = "Управление и политика";
+"menu.submenu.daemon_updates" = "Служба и обновления";

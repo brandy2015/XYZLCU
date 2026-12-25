@@ -4,7 +4,7 @@
 
 **高速、后台优先的 macOS 本地计算机操控引擎（CLI + MCP + 菜单栏 Agent）**
 
-[![Release](https://img.shields.io/badge/release-v1.1.4-2563eb?style=flat-square)](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.4)
+[![Release](https://img.shields.io/badge/release-v1.1.5-2563eb?style=flat-square)](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.5)
 [![macOS](https://img.shields.io/badge/macOS-13%2B%20Universal%20(arm64%20%7C%20x86__64)-111827?style=flat-square&logo=apple)](https://github.com/brandy2015/XYZLCU/releases/latest)
 [![Swift & C](https://img.shields.io/badge/Swift%20%26%20C-native-F05138?style=flat-square&logo=swift&logoColor=white)](Sources/)
 [![MCP](https://img.shields.io/badge/MCP-stdio%20tools-10b981?style=flat-square)](docs/validation/MCP_DOCTOR.md)
@@ -21,7 +21,7 @@
 
 **XYZLCU** 让终端或支持 Model Context Protocol（MCP）的客户端（如 **Codex**、**Claude**、**Cursor**）在后台读取并操作指定的 macOS 窗口，同时你可以在其他应用里继续自由使用鼠标和键盘。支持 **macOS 13+**（Universal 通用架构 `arm64` + `x86_64`）。
 
-## 界面预览 — `XYZLCU.app` (v1.1.4)
+## 界面预览 — `XYZLCU.app` (v1.1.5)
 
 全新设计的 **XYZLCU** 菜单栏控制中心提供原生卡片式**就绪检查**窗口、只读权限与 MCP 诊断、一键注册 Codex MCP、实时延迟监控，以及 **12 国原生语言**（含完整阿拉伯语 RTL 从右到左镜像排版）与菜单栏即时切换。
 
@@ -62,21 +62,21 @@
 
 ## 快速开始
 
-### 1. 安装或升级（正式版 `v1.1.4`）
+### 1. 安装或升级（正式版 `v1.1.5`）
 
-从 [GitHub Releases](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.4) 下载 `xyzlcu-v1.1.4-macos-universal.zip` 和 `SHA256SUMS`：
+从 [GitHub Releases](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.5) 下载 `xyzlcu-v1.1.5-macos-universal.zip` 和 `SHA256SUMS`：
 
 ```sh
 shasum -a 256 -c SHA256SUMS
-unzip xyzlcu-v1.1.4-macos-universal.zip
-cd xyzlcu-v1.1.4-macos-universal
+unzip xyzlcu-v1.1.5-macos-universal.zip
+cd xyzlcu-v1.1.5-macos-universal
 ./install.sh
 xyzlcu --version && xyzlcu --client-version
 ```
 
 发布 ZIP 是完整安装包：包含 `xyzlcu`、`xyzlcu-core` 和完整的通用版菜单栏应用 `XYZLCU.app`（Developer ID Application 正式签名，Team 9GZYHL8TWB），以及 `install.sh`。运行 `./install.sh` 会同时安装 `~/.local/bin/xyzlcu` + `xyzlcu-core` 与 `/Applications/XYZLCU.app`，移除旧的 `/Applications/XYZLCU Agent.app` 并启动菜单栏应用，目标 Mac 无需 Swift/Xcode 编译。
 
-两条命令均应输出 `1.1.4`。如需随时回滚到上一个已安装版本，可执行 `./build.sh --rollback` 或 `python3 scripts/install_pair.py --rollback`。
+两条命令均应输出 `1.1.5`。如需随时回滚到上一个已安装版本，可执行 `./build.sh --rollback` 或 `python3 scripts/install_pair.py --rollback`。
 
 ### 2. 从源码编译安装
 
@@ -121,12 +121,22 @@ xyzlcu doctor --mcp
 | [XYZLCU 控制中心](Integrations/AgentControlCenter/README.md) | 菜单栏功能、就绪检查界面、稳定本地签名与 12 国语言说明。 |
 | [MCP Doctor 诊断说明](docs/validation/MCP_DOCTOR.md) | `xyzlcu doctor --mcp` 四层检测项与客户端注册判定规则。 |
 | [Live Mode](docs/LIVE_MODE.md) | `hyper` 速度档、常驻帧流、AX 校验点击与 `xyzlcu live`。 |
-| [更新日志](CHANGELOG.md) | 包含 `v1.1.4`、`v1.1.3`、`v1.1.1`、`v1.1.0`、`v1.0.1` 与 `v1.0.0` 的完整版本记录。 |
+| [更新日志](CHANGELOG.md) | 包含 `v1.1.5`、`v1.1.4`、`v1.1.3`、`v1.1.1`、`v1.1.0`、`v1.0.1` 与 `v1.0.0` 的完整版本记录。 |
 | [安全说明](SECURITY.md) · [参与贡献](CONTRIBUTING.md) | 安全模型、权限边界与贡献指南。 |
+
+## `v1.1.5` 更新亮点
+
+- **更紧凑的菜单栏下拉菜单**：`XYZLCU.app` 菜单改为更短、更原生的 macOS 布局（整体缩短约 40%），功能一个不少。
+- **顶部状态栏**：32×32 pt 应用图标，粗体 `XYZLCU` 标题旁显示 `v1.1.5` 版本胶囊，副标题对比度更高；原来上下叠放的两个徽标合并为一个统一状态胶囊（如 `● 运行中 · 开放`）。
+- **指标卡片**：「安全与范围」下的 4 行状态文字合并为一张圆角半透明卡片：第一行显示模式、应用范围与剪贴板状态，第二行显示派发状态和等宽数字的 p50/p95 延迟。
+- **速度档位**：分区标题与当前档位说明放在分段控件上方的同一行。
+- **快捷控制**：「人工接管」（暂停、停止或接管时变为「恢复派发」）与「紧急停止」（已停止或循环熔断时变为「重置接管 / 循环熔断」）并排组成双按钮栏。
+- **二级菜单**：「Guide 只读模式」和「允许剪贴板读写」保留在一级菜单，其余控制项收进「控制与策略」「守护进程与更新」「语言」二级菜单，12 种语言（含阿拉伯语 RTL）均已本地化。
+- **菜单栏 Logo 渲染**：矢量状态栏 Logo 改为栅格化为 1x 与 2x 位图，确保在菜单栏中稳定显示。
 
 ## `v1.1.4` 更新亮点
 
-- **菜单栏 Logo**：顶部状态栏原来的纯文字 `XYZLCU` 换成清晰的矢量模板 Logo（macOS 窗口加鼠标指针），自动适配浅色与深色菜单栏；紧急停止时右上角显示小方块标记，有可用更新时显示小圆点标记。
+- **菜单栏 Logo**：原纯文字 `XYZLCU` 状态栏标题改为清晰的矢量模板 Logo（带指针箭头的 macOS 窗口），自动适配浅色与深色菜单栏；紧急停止时显示小方块角标，有可用更新时显示圆点角标。
 - **菜单内显示 Logo 与版本号**：下拉菜单顶部在标题旁显示 `XYZLCU` 应用图标和 `v1.1.4` 版本胶囊，12 种语言（含阿拉伯语 RTL）均保持整齐。
 
 ## `v1.1.3` 更新亮点

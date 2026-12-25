@@ -173,3 +173,5 @@
 "readiness.action.check_updates_help" = "從 GitHub Releases 檢查 XYZLCU 新版本";
 "readiness.action.upgrade_now" = "立即升級";
 "readiness.action.upgrade_now_help" = "驗證 SHA-256 與 Developer ID 簽章並一鍵升級 XYZLCU";
+"menu.submenu.control_policy" = "控制與策略";
+"menu.submenu.daemon_updates" = "守護程序與更新";

@@ -128,6 +128,9 @@ enum LocalizedMenuPresentation {
 final class StatusPillView: NSView {
     private let text = label("", size: 11, weight: .medium, color: .labelColor)
     private var tone: NSColor = .systemGray
+    /// Higher-contrast rendering: tinted text and a stronger fill (unified header status pill).
+    var emphasized = false
+    var displayedText: String { text.stringValue }
 
     /// Measured text width (never the possibly compressed intrinsic size of the field).
     var textWidth: CGFloat {
@@ -149,6 +152,10 @@ final class StatusPillView: NSView {
     func update(_ value: String, tone: AgentControlMenuPresentation.Tone) {
         text.stringValue = value
         self.tone = .tone(tone)
+        if emphasized {
+            text.font = .systemFont(ofSize: 11, weight: .semibold)
+            text.textColor = tone == .gray ? .secondaryLabelColor : self.tone
+        }
         userInterfaceLayoutDirection = L10n.layoutDirection
         text.alignment = L10n.isRTL ? .right : .left
         invalidateIntrinsicContentSize()
@@ -162,9 +169,9 @@ final class StatusPillView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: bounds.height / 2, yRadius: bounds.height / 2)
-        tone.withAlphaComponent(0.16).setFill()
+        tone.withAlphaComponent(emphasized ? 0.22 : 0.16).setFill()
         path.fill()
-        tone.withAlphaComponent(0.35).setStroke()
+        tone.withAlphaComponent(emphasized ? 0.5 : 0.35).setStroke()
         path.lineWidth = 0.5
         path.stroke()
         tone.setFill()
@@ -235,24 +242,54 @@ final class ModeBadgeView: NSView {
     }
 }
 
-/// Top-of-menu status card: app logo, title, version pill, daemon pill, session badge and compact activity rows.
+/// Top-of-menu status card: 32 pt app logo, bold title + version pill, high-contrast subtitle,
+/// one unified status pill (daemon state · session mode) on the trailing side, and compact activity rows.
 final class StatusHeaderView: NSView {
     private let logoView = NSImageView()
     private let title = label("XYZLCU", size: 13, weight: .bold, color: .labelColor)
     private let versionPill = VersionPillView()
-    private let daemonPill = StatusPillView()
-    private let modeBadge = ModeBadgeView()
-    private let idleLabel = label("", size: 11, weight: .regular, color: .secondaryLabelColor)
+    private let statusPill = StatusPillView()
+    private let idleLabel = label("", size: 11, weight: .medium, color: .labelColor.withAlphaComponent(0.72))
     private var rowLabels: [(NSTextField, NSTextField)] = []
     private var rows: [AgentControlMenuPresentation.DetailRow] = []
     private let separator = NSBox()
-    private static let logoSide: CGFloat = 28
-    private static let blockHeight: CGFloat = 40
-    private static let badgeHeight: CGFloat = 18
-    private static let badgeGap: CGFloat = 3
+    private static let logoSide: CGFloat = 32
+    private static let blockHeight: CGFloat = 36
+    private static let pillHeight: CGFloat = 20
 
     var displayedVersion: String { versionPill.displayedValue }
     var hasBrandLogo: Bool { logoView.image != nil }
+    var logoFrame: NSRect { logoView.frame }
+    /// Text of the single unified status pill, e.g. "运行中 · 开放".
+    var unifiedStatusText: String { statusPill.displayedText }
+    /// Exactly one status capsule is visible in the header (no stacked badges).
+    var visibleStatusBadgeCount: Int {
+        subviews.filter { ($0 is StatusPillView || $0 is ModeBadgeView) && !$0.isHidden }.count
+    }
+    var statusPillFrame: NSRect { statusPill.frame }
+    var titleFrame: NSRect { title.frame }
+    var versionFrame: NSRect { versionPill.frame }
+    var subtitleFrame: NSRect { idleLabel.frame }
+
+    /// Combines daemon state and session mode into one pill; the tone reflects the most severe state.
+    static func unifiedStatus(record: AgentControlRecord, daemon: AgentDaemonDisplayState,
+                              keepalive: Bool, agentGranted: Bool) -> (text: String, tone: AgentControlMenuPresentation.Tone) {
+        let pill = LocalizedMenuPresentation.daemonPill(daemon, keepalive: keepalive, agentGranted: agentGranted)
+        let badge = LocalizedMenuPresentation.sessionBadge(mode: record.mode, allowOnce: record.allowOnce)
+        let tone: AgentControlMenuPresentation.Tone
+        if record.mode == .stopped || record.mode == .denied {
+            tone = .red
+        } else if daemon == .stopped && pill.tone == .red {
+            tone = .red
+        } else if record.mode == .takeover || record.mode == .confirm || daemon == .restarting {
+            tone = .orange
+        } else if daemon != .running {
+            tone = .gray
+        } else {
+            tone = badge.tone
+        }
+        return (pill.text + " · " + badge.text, tone)
+    }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: NSRect(x: 0, y: 0, width: AgentMenuLayout.width, height: 76))
@@ -261,7 +298,8 @@ final class StatusHeaderView: NSView {
         logoView.imageScaling = .scaleProportionallyUpOrDown
         logoView.imageAlignment = .alignCenter
         logoView.setAccessibilityElement(false)
-        for view in [logoView, title, versionPill, daemonPill, modeBadge, idleLabel] as [NSView] {
+        statusPill.emphasized = true
+        for view in [logoView, title, versionPill, statusPill, idleLabel] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = true
             addSubview(view)
         }
@@ -269,7 +307,7 @@ final class StatusHeaderView: NSView {
         separator.boxType = .separator
         addSubview(separator)
         for _ in 0..<4 {
-            let key = label("", size: 11, weight: .regular, color: .tertiaryLabelColor)
+            let key = label("", size: 11, weight: .regular, color: .secondaryLabelColor)
             let value = label("", size: 11, weight: .regular, color: .labelColor)
             addSubview(key)
             addSubview(value)
@@ -287,13 +325,14 @@ final class StatusHeaderView: NSView {
             logoView.image = Bundle.main.image(forResource: "AppIcon") ?? NSApp.applicationIconImage
         }
         versionPill.update(AppVersionInfo.displayVersion)
+        let unified = Self.unifiedStatus(record: record, daemon: daemon, keepalive: keepalive, agentGranted: agentGranted)
+        statusPill.update(unified.text, tone: unified.tone)
         let pill = LocalizedMenuPresentation.daemonPill(daemon, keepalive: keepalive, agentGranted: agentGranted)
-        daemonPill.update(pill.text, tone: pill.tone)
         let badge = LocalizedMenuPresentation.sessionBadge(mode: record.mode, allowOnce: record.allowOnce)
-        modeBadge.update(badge.text, tone: badge.tone)
         rows = LocalizedMenuPresentation.detailRows(record)
         let idleText = L10n.t("header.idle")
         idleLabel.stringValue = idleText
+        idleLabel.textColor = .labelColor.withAlphaComponent(0.72)
         idleLabel.alignment = rtl ? .right : .left
         idleLabel.isHidden = !rows.isEmpty
         for (index, pair) in rowLabels.enumerated() {
@@ -324,23 +363,14 @@ final class StatusHeaderView: NSView {
         let blockBottom = blockTop - Self.blockHeight
         let logoY = blockBottom + (Self.blockHeight - logo) / 2
         let titleRowHeight: CGFloat = 17
-        // Title sits in the upper part of the block, subtitle underneath, both beside the logo.
         let titleRowY = blockTop - 1 - titleRowHeight
-        let subtitleY = titleRowY - 17
+        let subtitleY = blockBottom + 1
 
         title.sizeToFit()
         let versionSize = versionPill.intrinsicContentSize
-        let badgeSize = modeBadge.intrinsicContentSize
-        let pillSize = daemonPill.intrinsicContentSize
-        let gap: CGFloat = 8
-
-        // Status badges are stacked vertically on the trailing side so the version
-        // capsule beside the title never collides with them, in any language.
-        let stackWidth = max(badgeSize.width, pillSize.width)
-        let stackHeight = Self.badgeHeight * 2 + Self.badgeGap
-        let stackBottom = blockBottom + (Self.blockHeight - stackHeight) / 2
-        let modeY = stackBottom + Self.badgeHeight + Self.badgeGap
-        let daemonY = stackBottom
+        let pillSize = statusPill.intrinsicContentSize
+        let gap: CGFloat = 9
+        let pillY = blockBottom + (Self.blockHeight - Self.pillHeight) / 2
 
         if rtl {
             logoView.frame = NSRect(x: bounds.width - inset - logo, y: logoY, width: logo, height: logo)
@@ -349,8 +379,7 @@ final class StatusHeaderView: NSView {
                                  width: title.frame.width, height: title.frame.height)
             versionPill.frame = NSRect(x: title.frame.minX - 6 - versionSize.width, y: titleRowY + (titleRowHeight - 16) / 2,
                                        width: versionSize.width, height: 16)
-            modeBadge.frame = NSRect(x: inset, y: modeY, width: badgeSize.width, height: Self.badgeHeight)
-            daemonPill.frame = NSRect(x: inset, y: daemonY, width: pillSize.width, height: Self.badgeHeight)
+            statusPill.frame = NSRect(x: inset, y: pillY, width: pillSize.width, height: Self.pillHeight)
         } else {
             logoView.frame = NSRect(x: inset, y: logoY, width: logo, height: logo)
             let titleLeft = logoView.frame.maxX + gap
@@ -358,14 +387,13 @@ final class StatusHeaderView: NSView {
                                  width: title.frame.width, height: title.frame.height)
             versionPill.frame = NSRect(x: title.frame.maxX + 6, y: titleRowY + (titleRowHeight - 16) / 2,
                                        width: versionSize.width, height: 16)
-            modeBadge.frame = NSRect(x: bounds.width - inset - badgeSize.width, y: modeY, width: badgeSize.width, height: Self.badgeHeight)
-            daemonPill.frame = NSRect(x: bounds.width - inset - pillSize.width, y: daemonY, width: pillSize.width, height: Self.badgeHeight)
+            statusPill.frame = NSRect(x: bounds.width - inset - pillSize.width, y: pillY, width: pillSize.width, height: Self.pillHeight)
         }
 
-        // Subtitle stays on the leading edge under the logo + title, ending before the badge stack.
+        // Subtitle sits directly under the title, aligned with its leading edge, ending before the status pill.
         let textLeading = rtl ? title.frame.maxX : title.frame.minX
-        let leadingLimit = rtl ? (inset + stackWidth + 8) : textLeading
-        let trailingLimit = rtl ? textLeading : (bounds.width - inset - stackWidth - 8)
+        let leadingLimit = rtl ? (statusPill.frame.maxX + 8) : textLeading
+        let trailingLimit = rtl ? textLeading : (statusPill.frame.minX - 8)
         var y = blockBottom - 6
         if rows.isEmpty {
             idleLabel.frame = NSRect(x: leadingLimit, y: subtitleY, width: max(40, trailingLimit - leadingLimit), height: 16)
@@ -383,7 +411,7 @@ final class StatusHeaderView: NSView {
                 let (key, value) = rowLabels[index]
                 if rtl {
                     key.frame = NSRect(x: bounds.width - inset - keyWidth, y: y, width: keyWidth, height: 16)
-                    value.frame = NSRect(x: inset, y: y, width: valWidth, height: 16)
+                    value.frame = NSRect(x: inset, y: y, width: keyWidth, height: 16)
                 } else {
                     key.frame = NSRect(x: inset, y: y, width: keyWidth, height: 16)
                     value.frame = NSRect(x: inset + keyWidth + rowGap, y: y, width: valWidth, height: 16)
@@ -422,80 +450,128 @@ final class MenuSegmentedControl: NSSegmentedControl {
     }
 }
 
-/// Compact status lines: Guide, session-scope, takeover, latency.
-/// Labels wrap instead of truncating so longer languages stay readable.
-final class UpgradeStatusView: NSView {
-    private let guide = label("", size: 11, weight: .regular, color: .secondaryLabelColor)
-    private let scope = label("", size: 11, weight: .regular, color: .secondaryLabelColor)
-    private let takeover = label("", size: 11, weight: .regular, color: .secondaryLabelColor)
+/// Compact rounded telemetry & scope card replacing the four raw status lines:
+/// row 1 = mode · app scope · clipboard, row 2 = dispatch state (with dot) and monospaced latency.
+final class TelemetryCardView: NSView {
+    private let card = NSView()
+    private let summary = label("", size: 11, weight: .medium, color: .labelColor.withAlphaComponent(0.82))
+    private let dispatchDot = NSView()
+    private let dispatch = label("", size: 11, weight: .semibold, color: .labelColor)
     private let latency = label("", size: 11, weight: .regular, color: .secondaryLabelColor)
+    private var tone: NSColor = .systemGreen
+    private static let cardHeight: CGFloat = 54
+
+    var summaryText: String { summary.stringValue }
+    var dispatchText: String { dispatch.stringValue }
+    var latencyText: String { latency.stringValue }
+    var cardFrame: NSRect { card.frame }
 
     override init(frame frameRect: NSRect) {
-        super.init(frame: NSRect(x: 0, y: 0, width: AgentMenuLayout.width, height: 78))
+        super.init(frame: NSRect(x: 0, y: 0, width: AgentMenuLayout.width, height: Self.cardHeight + 8))
         translatesAutoresizingMaskIntoConstraints = true
-        for field in [guide, scope, takeover, latency] {
-            field.translatesAutoresizingMaskIntoConstraints = true
-            field.maximumNumberOfLines = 2
-            field.lineBreakMode = .byWordWrapping
-            field.cell?.truncatesLastVisibleLine = false
-            addSubview(field)
+        card.wantsLayer = true
+        card.layer?.cornerRadius = 9
+        card.layer?.cornerCurve = .continuous
+        card.layer?.borderWidth = 1
+        card.translatesAutoresizingMaskIntoConstraints = true
+        addSubview(card)
+        dispatchDot.wantsLayer = true
+        dispatchDot.layer?.cornerRadius = 3
+        latency.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+        for view in [summary, dispatchDot, dispatch, latency] as [NSView] {
+            view.translatesAutoresizingMaskIntoConstraints = true
+            card.addSubview(view)
         }
+        setAccessibilityElement(true)
+        setAccessibilityRole(.staticText)
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    func update(guideText: String, scopeText: String, takeoverText: String, latencyText: String) {
+    private func applyCardColors() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            card.layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.055).cgColor
+            card.layer?.borderColor = NSColor.labelColor.withAlphaComponent(0.12).cgColor
+            dispatchDot.layer?.backgroundColor = tone.cgColor
+        }
+    }
+
+    func update(summaryText: String, dispatchText: String, tone dispatchTone: AgentControlMenuPresentation.Tone, latencyText: String) {
         userInterfaceLayoutDirection = L10n.layoutDirection
-        let align: NSTextAlignment = L10n.isRTL ? .right : .left
-        guide.stringValue = guideText
-        scope.stringValue = scopeText
-        takeover.stringValue = takeoverText
+        summary.stringValue = summaryText
+        dispatch.stringValue = dispatchText
         latency.stringValue = latencyText
-        for field in [guide, scope, takeover, latency] {
-            field.alignment = align
-        }
-        let inset = AgentMenuLayout.inset
-        let width = AgentMenuLayout.width - inset * 2
-        var totalHeight: CGFloat = 8
-        for field in [guide, scope, takeover, latency] {
-            let h = max(16, ceil(field.sizeThatFits(NSSize(width: width, height: 40)).height))
-            totalHeight += h + 2
-        }
-        if abs(frame.height - totalHeight) > 0.5 {
-            setFrameSize(NSSize(width: AgentMenuLayout.width, height: totalHeight))
-        }
+        tone = .tone(dispatchTone)
+        dispatch.textColor = dispatchTone == .gray ? .secondaryLabelColor : tone
+        applyCardColors()
         needsLayout = true
-        setAccessibilityLabel([guideText, scopeText, takeoverText, latencyText].joined(separator: ", "))
+        setAccessibilityLabel([summaryText, dispatchText, latencyText].joined(separator: ", "))
     }
 
     override func layout() {
         super.layout()
         let inset = AgentMenuLayout.inset
-        let width = bounds.width - inset * 2
-        var y = bounds.height - 4
-        for field in [guide, scope, takeover, latency] {
-            let h = max(16, ceil(field.sizeThatFits(NSSize(width: width, height: 40)).height))
-            y -= h
-            field.frame = NSRect(x: inset, y: y, width: width, height: h)
-            y -= 2
+        card.frame = NSRect(x: inset, y: 4, width: bounds.width - inset * 2, height: bounds.height - 8)
+        let pad: CGFloat = 11
+        let cw = card.bounds.width
+        let ch = card.bounds.height
+        let rtl = L10n.isRTL
+        let inner = cw - pad * 2
+        let row1Y = ch - 8 - 16
+        let row2Y: CGFloat = 8
+        summary.alignment = rtl ? .right : .left
+        summary.frame = NSRect(x: pad, y: row1Y, width: inner, height: 16)
+
+        latency.sizeToFit()
+        let latencyW = min(ceil(latency.frame.width) + 2, inner * 0.6)
+        dispatch.sizeToFit()
+        let dot: CGFloat = 6
+        let dispatchW = min(ceil(dispatch.frame.width) + 2, inner - latencyW - dot - 6 - 10)
+        if rtl {
+            dispatchDot.frame = NSRect(x: cw - pad - dot, y: row2Y + 5, width: dot, height: dot)
+            dispatch.alignment = .right
+            dispatch.frame = NSRect(x: cw - pad - dot - 6 - dispatchW, y: row2Y, width: dispatchW, height: 16)
+            latency.alignment = .left
+            latency.frame = NSRect(x: pad, y: row2Y, width: latencyW, height: 16)
+        } else {
+            dispatchDot.frame = NSRect(x: pad, y: row2Y + 5, width: dot, height: dot)
+            dispatch.alignment = .left
+            dispatch.frame = NSRect(x: pad + dot + 6, y: row2Y, width: dispatchW, height: 16)
+            latency.alignment = .right
+            latency.frame = NSRect(x: cw - pad - latencyW, y: row2Y, width: latencyW, height: 16)
         }
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyCardColors()
     }
 }
 
-/// Speed section: segmented control with the five tiers and a one-line hint.
-final class SpeedControlView: NSView {
+/// Legacy name kept for source compatibility.
+typealias UpgradeStatusView = TelemetryCardView
+/// Speed section: "速度档位" title on the left and the active tier hint on the right of the same
+/// top line, with the five-tier segmented control underneath.
+final class SpeedSegmentView: NSView {
     let segments = MenuSegmentedControl()
-    private let hint = label("", size: 11, weight: .regular, color: .tertiaryLabelColor)
+    private let titleLabel = label("", size: 11, weight: .semibold, color: .secondaryLabelColor)
+    private let hint = label("", size: 11, weight: .regular, color: .secondaryLabelColor)
+
     let profiles = AgentControlMenuPresentation.speedOrder
 
+    var titleText: String { titleLabel.stringValue }
+    var hintText: String { hint.stringValue }
+    var titleFrame: NSRect { titleLabel.frame }
+    var hintFrame: NSRect { hint.frame }
+
     override init(frame frameRect: NSRect) {
-        super.init(frame: NSRect(x: 0, y: 0, width: AgentMenuLayout.width, height: 54))
+        super.init(frame: NSRect(x: 0, y: 0, width: AgentMenuLayout.width, height: 50))
         segments.segmentCount = profiles.count
         segments.trackingMode = .selectOne
         segments.segmentDistribution = .fillEqually
         segments.controlSize = .small
         segments.segmentStyle = .rounded
         translatesAutoresizingMaskIntoConstraints = true
-        for view in [segments, hint] as [NSView] {
+        for view in [segments, titleLabel, hint] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = true
             addSubview(view)
         }
@@ -508,8 +584,11 @@ final class SpeedControlView: NSView {
         for (index, profile) in profiles.enumerated() {
             segments.setLabel(LocalizedMenuPresentation.speedTitle(profile), forSegment: index)
         }
+        titleLabel.stringValue = L10n.t("menu.section.speed")
         segments.setAccessibilityLabel(L10n.t("menu.section.speed"))
-        hint.alignment = L10n.isRTL ? .right : .left
+        let rtl = L10n.isRTL
+        titleLabel.alignment = rtl ? .right : .left
+        hint.alignment = rtl ? .left : .right
     }
 
     func update(speed: SpeedProfile) {
@@ -518,14 +597,209 @@ final class SpeedControlView: NSView {
             segments.selectedSegment = index
         }
         hint.stringValue = LocalizedMenuPresentation.speedHint(speed)
+        needsLayout = true
     }
 
     override func layout() {
         super.layout()
         let inset = AgentMenuLayout.inset
         let width = bounds.width - inset * 2
-        segments.frame = NSRect(x: inset, y: bounds.height - 5 - 22, width: width, height: 22)
-        hint.frame = NSRect(x: inset, y: 7, width: width, height: 15)
+        let rtl = L10n.isRTL
+        let topY = bounds.height - 5 - 15
+        titleLabel.sizeToFit()
+        let titleW = min(ceil(titleLabel.frame.width) + 2, width * 0.45)
+        hint.sizeToFit()
+        let hintW = max(20, width - titleW - 8)
+        if rtl {
+            titleLabel.frame = NSRect(x: bounds.width - inset - titleW, y: topY, width: titleW, height: 15)
+            hint.frame = NSRect(x: inset, y: topY, width: hintW, height: 15)
+        } else {
+            titleLabel.frame = NSRect(x: inset, y: topY, width: titleW, height: 15)
+            hint.frame = NSRect(x: bounds.width - inset - hintW, y: topY, width: hintW, height: 15)
+        }
+        segments.frame = NSRect(x: inset, y: 6, width: width, height: 22)
+    }
+}
+
+/// Legacy name kept for source compatibility.
+typealias SpeedControlView = SpeedSegmentView
+
+/// Rounded pill button used by the quick control bar; handles clicks while the menu tracks events.
+final class QuickControlButton: NSView {
+    enum Style { case neutral, danger, success }
+
+    private(set) var title = ""
+    private var symbolName = ""
+    private var style: Style = .neutral
+    var onClick: (() -> Void)?
+    private let font = NSFont.systemFont(ofSize: 12, weight: .semibold)
+    private var pressed = false
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        translatesAutoresizingMaskIntoConstraints = true
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    var displayedTitle: String { title }
+    var currentStyle: Style { style }
+
+    func configure(title: String, symbol: String, style: Style) {
+        self.title = title
+        self.symbolName = symbol
+        self.style = style
+        setAccessibilityLabel(title)
+        needsDisplay = true
+    }
+
+    private var tint: NSColor {
+        switch style {
+        case .neutral: return .labelColor
+        case .danger: return .systemRed
+        case .success: return .systemGreen
+        }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 8, yRadius: 8)
+        let base = tint
+        let fillAlpha: CGFloat
+        switch style {
+        case .neutral: fillAlpha = pressed ? 0.16 : 0.08
+        case .danger: fillAlpha = pressed ? 0.30 : 0.18
+        case .success: fillAlpha = pressed ? 0.34 : 0.22
+        }
+        base.withAlphaComponent(fillAlpha).setFill()
+        path.fill()
+        base.withAlphaComponent(style == .neutral ? 0.16 : 0.42).setStroke()
+        path.lineWidth = 1
+        path.stroke()
+
+        let textColor: NSColor = style == .neutral ? .labelColor : base
+        let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: textColor]
+        let textSize = (title as NSString).size(withAttributes: attrs)
+        var icon: NSImage? = nil
+        if let symbol = NSImage(systemSymbolName: symbolName, accessibilityDescription: title) {
+            let config = NSImage.SymbolConfiguration(pointSize: 12, weight: .semibold)
+                .applying(NSImage.SymbolConfiguration(paletteColors: [textColor]))
+            icon = symbol.withSymbolConfiguration(config)
+        }
+        let iconSide: CGFloat = icon == nil ? 0 : 15
+        let gap: CGFloat = icon == nil ? 0 : 5
+        let total = iconSide + gap + textSize.width
+        var x = (bounds.width - total) / 2
+        let rtl = L10n.isRTL
+        if rtl { x = bounds.width - x - total }
+        // Draw icon then text along the leading direction.
+        let iconX = rtl ? x + textSize.width + gap : x
+        let textX = rtl ? x : x + iconSide + gap
+        if let icon {
+            icon.draw(in: NSRect(x: iconX, y: (bounds.height - iconSide) / 2, width: iconSide, height: iconSide))
+        }
+        (title as NSString).draw(at: NSPoint(x: textX, y: (bounds.height - textSize.height) / 2), withAttributes: attrs)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        pressed = true
+        needsDisplay = true
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        let wasPressed = pressed
+        pressed = false
+        needsDisplay = true
+        let point = convert(event.locationInWindow, from: nil)
+        guard wasPressed, bounds.contains(point) else { return }
+        enclosingMenuItem?.menu?.cancelTracking()
+        onClick?()
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        enclosingMenuItem?.menu?.cancelTracking()
+        onClick?()
+        return true
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+}
+
+/// Side-by-side quick control bar: 人工接管 / 恢复派发 on the leading side, 紧急停止 (or 重置接管 when halted) on the trailing side.
+final class QuickControlBarView: NSView {
+    enum LeadingAction: Equatable { case takeover, resume }
+    enum TrailingAction: Equatable { case emergencyStop, reset }
+
+    let leadingButton = QuickControlButton()
+    let trailingButton = QuickControlButton()
+    private(set) var leadingAction: LeadingAction = .takeover
+    private(set) var trailingAction: TrailingAction = .emergencyStop
+
+    var onTakeover: (() -> Void)?
+    var onResume: (() -> Void)?
+    var onEmergencyStop: (() -> Void)?
+    var onReset: (() -> Void)?
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: NSRect(x: 0, y: 0, width: AgentMenuLayout.width, height: 42))
+        translatesAutoresizingMaskIntoConstraints = true
+        addSubview(leadingButton)
+        addSubview(trailingButton)
+        leadingButton.onClick = { [weak self] in
+            guard let self else { return }
+            if self.leadingAction == .resume { self.onResume?() } else { self.onTakeover?() }
+        }
+        trailingButton.onClick = { [weak self] in
+            guard let self else { return }
+            if self.trailingAction == .reset { self.onReset?() } else { self.onEmergencyStop?() }
+        }
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    /// Decide which actions the two buttons offer for the current state.
+    static func actions(mode: AgentControlMode, takeoverPending: Bool, loopTripped: Bool) -> (LeadingAction, TrailingAction) {
+        let halted = mode == .stopped || loopTripped
+        let needsResume = halted || mode == .takeover || mode == .denied || takeoverPending
+        return (needsResume ? .resume : .takeover, halted ? .reset : .emergencyStop)
+    }
+
+    func update(mode: AgentControlMode, takeoverPending: Bool, loopTripped: Bool) {
+        userInterfaceLayoutDirection = L10n.layoutDirection
+        let (leading, trailing) = Self.actions(mode: mode, takeoverPending: takeoverPending, loopTripped: loopTripped)
+        leadingAction = leading
+        trailingAction = trailing
+        if leading == .resume {
+            leadingButton.configure(title: L10n.t("menu.control.resume"), symbol: "play.fill", style: .success)
+        } else {
+            leadingButton.configure(title: L10n.t("menu.control.takeover"), symbol: "hand.raised.fill", style: .neutral)
+        }
+        if trailing == .reset {
+            trailingButton.configure(title: L10n.t("menu.safety.reset_loop"), symbol: "arrow.counterclockwise", style: .danger)
+        } else {
+            trailingButton.configure(title: L10n.t("menu.control.emergency_stop"), symbol: "stop.fill", style: .danger)
+        }
+        needsLayout = true
+    }
+
+    override func layout() {
+        super.layout()
+        let inset = AgentMenuLayout.inset
+        let gap: CGFloat = 8
+        let width = (bounds.width - inset * 2 - gap) / 2
+        let h: CGFloat = 32
+        let y = (bounds.height - h) / 2
+        if L10n.isRTL {
+            leadingButton.frame = NSRect(x: bounds.width - inset - width, y: y, width: width, height: h)
+            trailingButton.frame = NSRect(x: inset, y: y, width: width, height: h)
+        } else {
+            leadingButton.frame = NSRect(x: inset, y: y, width: width, height: h)
+            trailingButton.frame = NSRect(x: inset + width + gap, y: y, width: width, height: h)
+        }
     }
 }
 
@@ -658,9 +932,23 @@ enum StatusBarLogo {
         case .update: key = 2
         }
         if let cached = cache[key] { return cached }
-        let image = NSImage(size: size, flipped: false) { _ in
+        // Rasterize into bitmap representations (1x and 2x). A drawing-handler
+        // NSImage assigned to an NSStatusBarButton did not render in the menu bar,
+        // while bitmap-backed template images display reliably.
+        let image = NSImage(size: size)
+        for scale in [1, 2] {
+            let side = Int(size.width) * scale
+            guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side,
+                                             bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                             colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+                  let context = NSGraphicsContext(bitmapImageRep: rep) else { continue }
+            rep.size = size
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = context
+            context.cgContext.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
             draw(badge: badge)
-            return true
+            NSGraphicsContext.restoreGraphicsState()
+            image.addRepresentation(rep)
         }
         image.isTemplate = true
         cache[key] = image
@@ -780,7 +1068,7 @@ enum AppVersionInfo {
     static var shortVersion: String {
         let raw = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "1.1.4" : raw
+        return raw.isEmpty ? "1.1.5" : raw
     }
 
     static var displayVersion: String { "v" + shortVersion }
