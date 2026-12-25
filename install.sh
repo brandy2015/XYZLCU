@@ -87,7 +87,7 @@ fi
 # Sweep legacy XYZLCU leftovers (macctl alias, versioned xyzlcu-* binaries,
 # ~/.local/lib/xyzlcu old versions, .xyzlcu-install/saved-* backups, the legacy
 # "XYZLCU Agent.app" bundle and old scratch screenshots). Never fails the install.
-if [[ "[$]{XYZLCU_SKIP_LEGACY_CLEANUP:-}" != "1" && -x "$BIN_DIR/xyzlcu" ]]; then
+if [[ "${XYZLCU_SKIP_LEGACY_CLEANUP:-}" != "1" && -x "$BIN_DIR/xyzlcu" ]]; then
   if XYZLCU_DAEMON=0 "$BIN_DIR/xyzlcu" cache clean --json >/dev/null 2>&1; then
     echo "==> Removed legacy XYZLCU leftovers and caches (xyzlcu cache clean)."
   fi
