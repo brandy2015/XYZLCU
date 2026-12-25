@@ -235,23 +235,37 @@ final class ModeBadgeView: NSView {
     }
 }
 
-/// Top-of-menu status card: title, daemon pill, session badge and compact activity rows.
+/// Top-of-menu status card: app logo, title, version pill, daemon pill, session badge and compact activity rows.
 final class StatusHeaderView: NSView {
+    private let logoView = NSImageView()
     private let title = label("XYZLCU", size: 13, weight: .bold, color: .labelColor)
+    private let versionPill = VersionPillView()
     private let daemonPill = StatusPillView()
     private let modeBadge = ModeBadgeView()
     private let idleLabel = label("", size: 11, weight: .regular, color: .secondaryLabelColor)
     private var rowLabels: [(NSTextField, NSTextField)] = []
     private var rows: [AgentControlMenuPresentation.DetailRow] = []
     private let separator = NSBox()
+    private static let logoSide: CGFloat = 28
+    private static let blockHeight: CGFloat = 40
+    private static let badgeHeight: CGFloat = 18
+    private static let badgeGap: CGFloat = 3
+
+    var displayedVersion: String { versionPill.displayedValue }
+    var hasBrandLogo: Bool { logoView.image != nil }
 
     override init(frame frameRect: NSRect) {
-        super.init(frame: NSRect(x: 0, y: 0, width: AgentMenuLayout.width, height: 64))
+        super.init(frame: NSRect(x: 0, y: 0, width: AgentMenuLayout.width, height: 76))
         translatesAutoresizingMaskIntoConstraints = true
-        for view in [title, daemonPill, modeBadge, idleLabel] as [NSView] {
+        logoView.image = Bundle.main.image(forResource: "AppIcon") ?? NSApp.applicationIconImage
+        logoView.imageScaling = .scaleProportionallyUpOrDown
+        logoView.imageAlignment = .alignCenter
+        logoView.setAccessibilityElement(false)
+        for view in [logoView, title, versionPill, daemonPill, modeBadge, idleLabel] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = true
             addSubview(view)
         }
+        versionPill.update(AppVersionInfo.displayVersion)
         separator.boxType = .separator
         addSubview(separator)
         for _ in 0..<4 {
@@ -269,6 +283,10 @@ final class StatusHeaderView: NSView {
     func update(record: AgentControlRecord, daemon: AgentDaemonDisplayState, keepalive: Bool, agentGranted: Bool) {
         let rtl = L10n.isRTL
         userInterfaceLayoutDirection = L10n.layoutDirection
+        if logoView.image == nil {
+            logoView.image = Bundle.main.image(forResource: "AppIcon") ?? NSApp.applicationIconImage
+        }
+        versionPill.update(AppVersionInfo.displayVersion)
         let pill = LocalizedMenuPresentation.daemonPill(daemon, keepalive: keepalive, agentGranted: agentGranted)
         daemonPill.update(pill.text, tone: pill.tone)
         let badge = LocalizedMenuPresentation.sessionBadge(mode: record.mode, allowOnce: record.allowOnce)
@@ -289,36 +307,68 @@ final class StatusHeaderView: NSView {
                 pair.1.stringValue = rows[index].value
             }
         }
-        let detailHeight: CGFloat = rows.isEmpty ? 16 : CGFloat(rows.count) * 17
-        let height = 10 + 18 + 8 + detailHeight + 9
+        let detailHeight: CGFloat = rows.isEmpty ? 0 : 6 + CGFloat(rows.count) * 17
+        let height = 8 + Self.blockHeight + detailHeight + 9
         if frame.height != height { setFrameSize(NSSize(width: AgentMenuLayout.width, height: height)) }
         needsLayout = true
         let detailDesc = rows.isEmpty ? idleText : rows.map { "\($0.label) \($0.value)" }.joined(separator: ", ")
-        setAccessibilityLabel(L10n.f("header.accessibility", pill.text, badge.text, detailDesc))
+        setAccessibilityLabel("XYZLCU " + AppVersionInfo.displayVersion + ", " + L10n.f("header.accessibility", pill.text, badge.text, detailDesc))
     }
 
     override func layout() {
         super.layout()
         let inset = AgentMenuLayout.inset
-        let top = bounds.height - 10 - 18
         let rtl = L10n.isRTL
+        let logo = Self.logoSide
+        let blockTop = bounds.height - 8
+        let blockBottom = blockTop - Self.blockHeight
+        let logoY = blockBottom + (Self.blockHeight - logo) / 2
+        let titleRowHeight: CGFloat = 17
+        // Title sits in the upper part of the block, subtitle underneath, both beside the logo.
+        let titleRowY = blockTop - 1 - titleRowHeight
+        let subtitleY = titleRowY - 17
+
         title.sizeToFit()
+        let versionSize = versionPill.intrinsicContentSize
         let badgeSize = modeBadge.intrinsicContentSize
         let pillSize = daemonPill.intrinsicContentSize
+        let gap: CGFloat = 8
+
+        // Status badges are stacked vertically on the trailing side so the version
+        // capsule beside the title never collides with them, in any language.
+        let stackWidth = max(badgeSize.width, pillSize.width)
+        let stackHeight = Self.badgeHeight * 2 + Self.badgeGap
+        let stackBottom = blockBottom + (Self.blockHeight - stackHeight) / 2
+        let modeY = stackBottom + Self.badgeHeight + Self.badgeGap
+        let daemonY = stackBottom
+
         if rtl {
-            title.frame.origin = NSPoint(x: bounds.width - inset - title.frame.width, y: top + (18 - title.frame.height) / 2)
-            modeBadge.frame = NSRect(x: inset, y: top, width: badgeSize.width, height: 18)
-            daemonPill.frame = NSRect(x: modeBadge.frame.maxX + 5, y: top, width: pillSize.width, height: 18)
+            logoView.frame = NSRect(x: bounds.width - inset - logo, y: logoY, width: logo, height: logo)
+            let titleRight = logoView.frame.minX - gap
+            title.frame = NSRect(x: titleRight - title.frame.width, y: titleRowY + (titleRowHeight - title.frame.height) / 2,
+                                 width: title.frame.width, height: title.frame.height)
+            versionPill.frame = NSRect(x: title.frame.minX - 6 - versionSize.width, y: titleRowY + (titleRowHeight - 16) / 2,
+                                       width: versionSize.width, height: 16)
+            modeBadge.frame = NSRect(x: inset, y: modeY, width: badgeSize.width, height: Self.badgeHeight)
+            daemonPill.frame = NSRect(x: inset, y: daemonY, width: pillSize.width, height: Self.badgeHeight)
         } else {
-            title.frame.origin = NSPoint(x: inset, y: top + (18 - title.frame.height) / 2)
-            modeBadge.frame = NSRect(x: bounds.width - inset - badgeSize.width, y: top, width: badgeSize.width, height: 18)
-            daemonPill.frame = NSRect(x: modeBadge.frame.minX - 5 - pillSize.width, y: top, width: pillSize.width, height: 18)
+            logoView.frame = NSRect(x: inset, y: logoY, width: logo, height: logo)
+            let titleLeft = logoView.frame.maxX + gap
+            title.frame = NSRect(x: titleLeft, y: titleRowY + (titleRowHeight - title.frame.height) / 2,
+                                 width: title.frame.width, height: title.frame.height)
+            versionPill.frame = NSRect(x: title.frame.maxX + 6, y: titleRowY + (titleRowHeight - 16) / 2,
+                                       width: versionSize.width, height: 16)
+            modeBadge.frame = NSRect(x: bounds.width - inset - badgeSize.width, y: modeY, width: badgeSize.width, height: Self.badgeHeight)
+            daemonPill.frame = NSRect(x: bounds.width - inset - pillSize.width, y: daemonY, width: pillSize.width, height: Self.badgeHeight)
         }
 
-        var y = top - 8
+        // Subtitle stays on the leading edge under the logo + title, ending before the badge stack.
+        let textLeading = rtl ? title.frame.maxX : title.frame.minX
+        let leadingLimit = rtl ? (inset + stackWidth + 8) : textLeading
+        let trailingLimit = rtl ? textLeading : (bounds.width - inset - stackWidth - 8)
+        var y = blockBottom - 6
         if rows.isEmpty {
-            y -= 16
-            idleLabel.frame = NSRect(x: inset, y: y, width: bounds.width - inset * 2, height: 16)
+            idleLabel.frame = NSRect(x: leadingLimit, y: subtitleY, width: max(40, trailingLimit - leadingLimit), height: 16)
         } else {
             let keyFont = NSFont.systemFont(ofSize: 11, weight: .regular)
             var keyWidth: CGFloat = 34
@@ -326,8 +376,8 @@ final class StatusHeaderView: NSView {
                 let w = ceil((rows[index].label as NSString).size(withAttributes: [.font: keyFont]).width) + 8
                 keyWidth = max(keyWidth, min(w, 92))
             }
-            let gap: CGFloat = 6
-            let valWidth = bounds.width - inset * 2 - keyWidth - gap
+            let rowGap: CGFloat = 6
+            let valWidth = bounds.width - inset * 2 - keyWidth - rowGap
             for index in 0..<rows.count {
                 y -= 17
                 let (key, value) = rowLabels[index]
@@ -336,7 +386,7 @@ final class StatusHeaderView: NSView {
                     value.frame = NSRect(x: inset, y: y, width: valWidth, height: 16)
                 } else {
                     key.frame = NSRect(x: inset, y: y, width: keyWidth, height: 16)
-                    value.frame = NSRect(x: inset + keyWidth + gap, y: y, width: valWidth, height: 16)
+                    value.frame = NSRect(x: inset + keyWidth + rowGap, y: y, width: valWidth, height: 16)
                 }
             }
         }
@@ -582,5 +632,206 @@ final class UpdateBannerView: NSView {
             upgradeButton.frame = NSRect(x: pad, y: 8, width: upgradeButton.frame.width, height: btnH)
             notesButton.frame = NSRect(x: pad + upgradeButton.frame.width + gap, y: 8, width: notesButton.frame.width, height: btnH)
         }
+    }
+}
+
+/// Vector menu-bar template logo: a rounded macOS window with a title bar and
+/// three window dots, overlapped at the lower-right by a filled pointer arrow
+/// with a knock-out gap so it stays crisp at 18 pt on Retina displays.
+/// Template rendering lets macOS tint it for light, dark and highlighted states.
+@MainActor
+enum StatusBarLogo {
+    enum Badge {
+        case none
+        case stopped
+        case update
+    }
+
+    static let size = NSSize(width: 18, height: 18)
+    private static var cache: [Int: NSImage] = [:]
+
+    static func image(badge: Badge) -> NSImage {
+        let key: Int
+        switch badge {
+        case .none: key = 0
+        case .stopped: key = 1
+        case .update: key = 2
+        }
+        if let cached = cache[key] { return cached }
+        let image = NSImage(size: size, flipped: false) { _ in
+            draw(badge: badge)
+            return true
+        }
+        image.isTemplate = true
+        cache[key] = image
+        return image
+    }
+
+    /// Renders every badge variant into a bitmap and reports whether each one
+    /// produced visible pixels. Used by the app self-test.
+    static func rendersNonEmpty() -> Bool {
+        for badge in [Badge.none, .stopped, .update] {
+            let image = image(badge: badge)
+            guard image.isTemplate, image.size == size else { return false }
+            let side = 36
+            guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side,
+                                             bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                             colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+                  let context = NSGraphicsContext(bitmapImageRep: rep) else { return false }
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = context
+            NSColor.clear.setFill()
+            NSRect(x: 0, y: 0, width: side, height: side).fill(using: .copy)
+            image.draw(in: NSRect(x: 0, y: 0, width: side, height: side))
+            NSGraphicsContext.restoreGraphicsState()
+            var visible = 0
+            for y in 0..<side {
+                for x in 0..<side where (rep.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.2 {
+                    visible += 1
+                }
+            }
+            guard visible > 80 else { return false }
+        }
+        return true
+    }
+
+    private static func cursorPath() -> NSBezierPath {
+        let points: [NSPoint] = [
+            NSPoint(x: 7.3, y: 11.3),
+            NSPoint(x: 7.3, y: 1.1),
+            NSPoint(x: 9.75, y: 3.45),
+            NSPoint(x: 11.35, y: 0.15),
+            NSPoint(x: 13.25, y: 1.05),
+            NSPoint(x: 11.65, y: 4.3),
+            NSPoint(x: 15.05, y: 4.3),
+        ]
+        let path = NSBezierPath()
+        path.move(to: points[0])
+        for point in points.dropFirst() { path.line(to: point) }
+        path.close()
+        path.lineJoinStyle = .round
+        return path
+    }
+
+    private static func knockOut(_ draw: () -> Void) {
+        guard let context = NSGraphicsContext.current else { return }
+        context.saveGraphicsState()
+        context.compositingOperation = .destinationOut
+        NSColor.black.setFill()
+        NSColor.black.setStroke()
+        draw()
+        context.restoreGraphicsState()
+        NSColor.black.setFill()
+        NSColor.black.setStroke()
+    }
+
+    private static func draw(badge: Badge) {
+        NSColor.black.setStroke()
+        NSColor.black.setFill()
+
+        let window = NSRect(x: 1.0, y: 3.0, width: 13.4, height: 13.6)
+        let frame = NSBezierPath(roundedRect: window.insetBy(dx: 0.72, dy: 0.72), xRadius: 2.6, yRadius: 2.6)
+        frame.lineWidth = 1.45
+        frame.stroke()
+
+        let dividerY = window.maxY - 3.7
+        let divider = NSBezierPath()
+        divider.move(to: NSPoint(x: window.minX + 0.4, y: dividerY))
+        divider.line(to: NSPoint(x: window.maxX - 0.4, y: dividerY))
+        divider.lineWidth = 1.0
+        divider.stroke()
+
+        let dotY = (dividerY + window.maxY) / 2 - 0.55
+        for index in 0..<3 {
+            let x = window.minX + 2.0 + CGFloat(index) * 1.75
+            NSBezierPath(ovalIn: NSRect(x: x, y: dotY, width: 1.1, height: 1.1)).fill()
+        }
+
+        let cursor = cursorPath()
+        knockOut {
+            cursor.lineWidth = 2.6
+            cursor.stroke()
+            cursor.fill()
+        }
+        cursor.fill()
+
+        switch badge {
+        case .none:
+            break
+        case .stopped:
+            let rect = NSRect(x: 13.6, y: 13.6, width: 4.2, height: 4.2)
+            knockOut {
+                NSBezierPath(roundedRect: rect.insetBy(dx: -1.1, dy: -1.1), xRadius: 1.6, yRadius: 1.6).fill()
+            }
+            NSBezierPath(roundedRect: rect, xRadius: 0.8, yRadius: 0.8).fill()
+        case .update:
+            let rect = NSRect(x: 13.4, y: 13.4, width: 4.6, height: 4.6)
+            knockOut {
+                NSBezierPath(ovalIn: rect.insetBy(dx: -1.1, dy: -1.1)).fill()
+            }
+            NSBezierPath(ovalIn: rect).fill()
+        }
+    }
+}
+
+/// Version shown in the menu header, read from the bundle so it never goes stale.
+@MainActor
+enum AppVersionInfo {
+    static var shortVersion: String {
+        let raw = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return raw.isEmpty ? "1.1.4" : raw
+    }
+
+    static var displayVersion: String { "v" + shortVersion }
+}
+
+/// Small monospaced capsule showing the app version beside the menu title.
+final class VersionPillView: NSView {
+    private var value = ""
+    private let font = NSFont.monospacedDigitSystemFont(ofSize: 10.5, weight: .semibold)
+    private let horizontalPadding: CGFloat = 6
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        translatesAutoresizingMaskIntoConstraints = true
+        setAccessibilityElement(true)
+        setAccessibilityRole(.staticText)
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    private var attributes: [NSAttributedString.Key: Any] {
+        [.font: font, .foregroundColor: NSColor.secondaryLabelColor]
+    }
+
+    var displayedValue: String { value }
+
+    func update(_ value: String) {
+        self.value = value
+        invalidateIntrinsicContentSize()
+        needsDisplay = true
+        setAccessibilityLabel(value)
+    }
+
+    override var intrinsicContentSize: NSSize {
+        let w = ceil((value as NSString).size(withAttributes: attributes).width)
+        return NSSize(width: w + horizontalPadding * 2, height: 16)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: bounds.height / 2, yRadius: bounds.height / 2)
+        NSColor.labelColor.withAlphaComponent(0.08).setFill()
+        path.fill()
+        NSColor.labelColor.withAlphaComponent(0.14).setStroke()
+        path.lineWidth = 0.5
+        path.stroke()
+        let text = value as NSString
+        let size = text.size(withAttributes: attributes)
+        text.draw(at: NSPoint(x: (bounds.width - size.width) / 2, y: (bounds.height - size.height) / 2), withAttributes: attributes)
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
     }
 }

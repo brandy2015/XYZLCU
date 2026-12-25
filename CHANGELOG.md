@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.4 — menu-bar logo and version in the menu header (2026-12-25)
+
+- Replace the plain-text `XYZLCU` menu-bar title with a crisp 18×18 pt vector template logo (`StatusBarLogo`): a rounded macOS window frame with a title-bar divider and three window dots, overlapped at the lower-right by a filled pointer arrow with a knock-out gap. Template rendering adapts automatically to light mode, dark mode, and the highlighted menu-bar state.
+- Show state on the logo itself: a small filled square badge at the top-right while Emergency Stop is active, and a small dot badge when a newer GitHub Release is available. The tooltip reads `XYZLCU v<version>` (plus the stopped state or the available version), and the accessibility label is `XYZLCU`.
+- Show the colorful `XYZLCU` app icon (28×28 pt) and a monospaced capsule `v<CFBundleShortVersionString>` beside the bold `XYZLCU` title at the top of the menu-bar dropdown, with the status subtitle aligned underneath. The version is read from the bundle at runtime. Layout mirrors correctly in Arabic (RTL) and stays clean in all 12 languages.
+- `XYZLCU.app --selftest` now also checks that all three menu-bar logo variants render non-empty template images and that the menu header shows the app logo and the bundle version.
+
 ## 1.1.3 — GitHub Release update monitoring and one-click verified upgrade (2026-12-25)
 
 - Add shared update policy and verification engine (`Sources/IdentityProof/UpdatePolicy.swift`): semantic version comparison, GitHub Releases Latest parsing, `~/.xyzlcu/update-status.json` atomic cache, strict SHA-256 verification against `SHA256SUMS`, and Developer ID Application + Team ID (`9GZYHL8TWB`) codesign inspection.

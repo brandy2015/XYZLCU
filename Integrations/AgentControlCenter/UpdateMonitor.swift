@@ -26,7 +26,7 @@ final class UpdateMonitor {
     private var started = false
 
     var currentVersion: String {
-        (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "1.1.3"
+        (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "1.1.4"
     }
 
     var cachePath: String {
