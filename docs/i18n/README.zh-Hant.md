@@ -4,7 +4,7 @@
 
 **高速、背景優先的 macOS 本機電腦操控引擎（CLI + MCP + 選單列 Agent）**
 
-[![Release](https://img.shields.io/badge/release-v1.1.2-2563eb?style=flat-square)](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.2)
+[![Release](https://img.shields.io/badge/release-v1.1.3-2563eb?style=flat-square)](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.3)
 [![macOS](https://img.shields.io/badge/macOS-13%2B%20Universal%20(arm64%20%7C%20x86__64)-111827?style=flat-square&logo=apple)](https://github.com/brandy2015/XYZLCU/releases/latest)
 [![Swift & C](https://img.shields.io/badge/Swift%20%26%20C-native-F05138?style=flat-square&logo=swift&logoColor=white)](../../Sources/)
 [![MCP](https://img.shields.io/badge/MCP-44%20Tools%20%C2%B7%20stdio-10b981?style=flat-square)](../validation/MCP_DOCTOR.md)
@@ -21,7 +21,7 @@
 
 **XYZLCU** 讓終端機或支援 Model Context Protocol（MCP）的用戶端（如 **Codex**、**Claude**、**Cursor**）在背景讀取並操作指定的 macOS 視窗，同時你可以在其他應用程式中繼續自由使用滑鼠與鍵盤。支援 **macOS 13+**（Universal 通用架構 `arm64` + `x86_64`）。
 
-## 介面預覽 — `XYZLCU.app` (v1.1.2)
+## 介面預覽 — `XYZLCU.app` (v1.1.3)
 
 全新設計的 **XYZLCU** 選單列控制中心提供原生卡片式**就緒檢查**視窗、唯讀權限與 MCP 診斷、一鍵註冊 Codex MCP、即時延遲監控，以及 **12 國原生語言**（含完整阿拉伯語 RTL 由右至左鏡像排版）與選單列即時切換。
 
@@ -55,17 +55,18 @@
 | **XYZLCU.app** | 選單列控制中心與全新就緒檢查：一鍵輔助使用/螢幕錄製引導、Finder 定位、1.5 秒自動輪詢、螢幕錄製後一鍵重啟、行內緊急停止恢復，以及一鍵註冊 Codex MCP（自動備份設定並複製 JSON）。 |
 | **12 國語言在地化** | 完整支援 `en`、`zh-Hans`、`zh-Hant`、`ja`、`ko`、`de`、`fr`、`es`、`pt-BR`、`it`、`ru`、`ar`（完整 RTL），選單列即時切換免重啟。 |
 | **MCP 深度整合** | `xyzlcu-core mcp` 透過 stdio 提供 44 個工具，支援 3 個協定版本；`xyzlcu doctor --mcp` 四層檢查核心程式、握手、`focus_status` 與用戶端註冊。 |
+| **版本監控與一鍵升級** | `XYZLCU.app` 背景自動監控 GitHub Releases（啟動後 15 秒與每 6 小時檢查，可切換），支援於選單列、就緒檢查視窗及 CLI（`xyzlcu update` / `xyzlcu upgrade`）一鍵升級，安裝前強制驗證 SHA-256 與 Developer ID（`9GZYHL8TWB`）簽章。 |
 
 ## 快速開始
 
-### 1. 安裝或升級（正式版 `v1.1.2`）
+### 1. 安裝或升級（正式版 `v1.1.3`）
 
-從 [GitHub Releases](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.2) 下載 `xyzlcu-v1.1.2-macos-universal.zip` 與 `SHA256SUMS`：
+從 [GitHub Releases](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.3) 下載 `xyzlcu-v1.1.3-macos-universal.zip` 與 `SHA256SUMS`：
 
 ```sh
 shasum -a 256 -c SHA256SUMS
-unzip xyzlcu-v1.1.2-macos-universal.zip
-cd xyzlcu-v1.1.2-macos-universal
+unzip xyzlcu-v1.1.3-macos-universal.zip
+cd xyzlcu-v1.1.3-macos-universal
 ./install.sh
 xyzlcu --version && xyzlcu --client-version
 ```

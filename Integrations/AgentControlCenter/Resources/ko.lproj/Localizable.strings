@@ -149,3 +149,27 @@
 "readiness.note.failed" = "등록 실패: %@";
 "readiness.error.read_config" = "~/.codex/config.toml을 읽을 수 없습니다";
 "readiness.error.backup_failed" = "백업 실패: %@";
+
+/* Software updates */
+"menu.section.updates" = "업데이트";
+"menu.updates.check" = "업데이트 확인…";
+"menu.updates.checking" = "업데이트 확인 중…";
+"menu.updates.auto_check" = "자동 업데이트 확인";
+"menu.updates.banner_title" = "새 버전 사용 가능: v%@";
+"menu.updates.banner_subtitle" = "SHA-256 및 Developer ID 서명 검증 업그레이드";
+"menu.updates.upgrading_title" = "XYZLCU 업그레이드 중…";
+"menu.updates.upgrading_subtitle" = "서명을 검증하고 새 버전을 설치하는 중";
+"menu.updates.upgrade_now" = "지금 업그레이드";
+"menu.updates.release_notes" = "릴리스 노트";
+"menu.updates.error" = "업그레이드 실패: %@";
+"readiness.update.title" = "소프트웨어 업데이트";
+"readiness.update.checking" = "GitHub Releases 확인 중…";
+"readiness.update.upgrading" = "다운로드, 서명 검증 및 설치 중…";
+"readiness.update.available" = "GitHub에 새 버전 v%@이(가) 출시되었습니다.";
+"readiness.update.up_to_date" = "XYZLCU v%@은(는) 최신 버전입니다.";
+"readiness.update.not_checked" = "설치된 버전 v%@ (아직 확인 안 함).";
+"readiness.update.error" = "업데이트 확인/설치 오류: %@";
+"readiness.action.check_updates" = "업데이트 확인";
+"readiness.action.check_updates_help" = "GitHub Releases에서 XYZLCU 새 버전 확인";
+"readiness.action.upgrade_now" = "지금 업그레이드";
+"readiness.action.upgrade_now_help" = "SHA-256 및 Developer ID 서명 검증 후 XYZLCU 업그레이드";

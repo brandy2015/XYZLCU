@@ -149,3 +149,27 @@
 "readiness.note.failed" = "註冊失敗：%@";
 "readiness.error.read_config" = "無法讀取 ~/.codex/config.toml";
 "readiness.error.backup_failed" = "備份失敗：%@";
+
+/* Software updates */
+"menu.section.updates" = "版本更新";
+"menu.updates.check" = "檢查更新…";
+"menu.updates.checking" = "正在檢查更新…";
+"menu.updates.auto_check" = "自動檢查更新";
+"menu.updates.banner_title" = "發現新版本：v%@";
+"menu.updates.banner_subtitle" = "自動驗證 SHA-256 與 Developer ID 正式簽章";
+"menu.updates.upgrading_title" = "正在升級 XYZLCU…";
+"menu.updates.upgrading_subtitle" = "正在驗證簽章並安裝新版本";
+"menu.updates.upgrade_now" = "立即升級";
+"menu.updates.release_notes" = "更新說明";
+"menu.updates.error" = "升級失敗：%@";
+"readiness.update.title" = "版本更新";
+"readiness.update.checking" = "正在檢查 GitHub 最新版本…";
+"readiness.update.upgrading" = "正在下載、驗證簽章並安裝新版本…";
+"readiness.update.available" = "GitHub 已發布新版本 v%@，可一鍵驗證升級。";
+"readiness.update.up_to_date" = "目前 v%@ 已是最新版本。";
+"readiness.update.not_checked" = "目前版本 v%@（尚未檢查更新）。";
+"readiness.update.error" = "檢查或升級失敗：%@";
+"readiness.action.check_updates" = "檢查更新";
+"readiness.action.check_updates_help" = "從 GitHub Releases 檢查 XYZLCU 新版本";
+"readiness.action.upgrade_now" = "立即升級";
+"readiness.action.upgrade_now_help" = "驗證 SHA-256 與 Developer ID 簽章並一鍵升級 XYZLCU";

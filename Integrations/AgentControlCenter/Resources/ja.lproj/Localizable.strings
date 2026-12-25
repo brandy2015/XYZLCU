@@ -149,3 +149,27 @@
 "readiness.note.failed" = "登録に失敗しました: %@";
 "readiness.error.read_config" = "~/.codex/config.toml を読み込めません";
 "readiness.error.backup_failed" = "バックアップに失敗しました: %@";
+
+/* Software updates */
+"menu.section.updates" = "アップデート";
+"menu.updates.check" = "アップデートを確認…";
+"menu.updates.checking" = "アップデートを確認中…";
+"menu.updates.auto_check" = "自動でアップデートを確認";
+"menu.updates.banner_title" = "新しいバージョン: v%@";
+"menu.updates.banner_subtitle" = "SHA-256 と Developer ID 署名を自動検証";
+"menu.updates.upgrading_title" = "XYZLCU をアップグレード中…";
+"menu.updates.upgrading_subtitle" = "署名を検証して新バージョンをインストール中";
+"menu.updates.upgrade_now" = "今すぐアップグレード";
+"menu.updates.release_notes" = "リリースノート";
+"menu.updates.error" = "アップグレード失敗: %@";
+"readiness.update.title" = "ソフトウェアアップデート";
+"readiness.update.checking" = "GitHub Releases を確認中…";
+"readiness.update.upgrading" = "ダウンロード・検証・インストール中…";
+"readiness.update.available" = "GitHub で新しいバージョン v%@ が利用可能です。";
+"readiness.update.up_to_date" = "XYZLCU v%@ は最新です。";
+"readiness.update.not_checked" = "現在のバージョン v%@（未確認）。";
+"readiness.update.error" = "更新の確認・適用エラー: %@";
+"readiness.action.check_updates" = "アップデートを確認";
+"readiness.action.check_updates_help" = "GitHub Releases で XYZLCU の新バージョンを確認";
+"readiness.action.upgrade_now" = "今すぐアップグレード";
+"readiness.action.upgrade_now_help" = "SHA-256 と Developer ID 署名を検証してアップグレード";

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.3 — GitHub Release update monitoring and one-click verified upgrade (2026-12-25)
+
+- Add shared update policy and verification engine (`Sources/IdentityProof/UpdatePolicy.swift`): semantic version comparison, GitHub Releases Latest parsing, `~/.xyzlcu/update-status.json` atomic cache, strict SHA-256 verification against `SHA256SUMS`, and Developer ID Application + Team ID (`9GZYHL8TWB`) codesign inspection.
+- Add CLI commands `xyzlcu update [--check|--apply]` and `xyzlcu upgrade [--yes] [--force] [--json]` (`Sources/xyzlcu/UpdateCommand.swift`), routed directly to `xyzlcu-core` in `Sources/client/xyzlcu.c` (never through an old daemon): downloads the universal zip and `SHA256SUMS`, verifies SHA-256 and `codesign --verify --deep --strict` + Developer ID Team `9GZYHL8TWB` on `xyzlcu`, `xyzlcu-core`, and `XYZLCU.app` before running `install.sh`, restarts the resident daemon on `~/.xyzlcu/sock` if running, refreshes `~/.xyzlcu/update-status.json`, and cleans up all temporary files. Supports `--archive` / `--checksums` / `--allow-adhoc` and `XYZLCU_UPDATE_*` env overrides for offline testing.
+- Add background update monitoring and one-click upgrade to `XYZLCU.app` (`Integrations/AgentControlCenter/UpdateMonitor.swift`): non-blocking auto-check 15 s after launch and every 6 hours (with menu toggle, default ON), prominent menu-bar update banner (`UpdateBannerView`) + status indicator (`XYZLCU ↑`), Software Update row in the Readiness window, detached `POSIX_SPAWN_SETSID` upgrade execution so app self-replacement completes cleanly, and full 12-language localization.
+- Add offline unit tests in `Tests/IdentityProofTests/UpdatePolicyTests.swift` covering semver comparison, GitHub release JSON parsing, SHA-256 matching/rejection, Developer ID / Team ID verification, and update cache round-trip.
+
 ## 1.1.2 — native app icon and official Developer ID signing (2026-12-24)
 
 - Add the native macOS app icon for `XYZLCU.app`: `Integrations/AgentControlCenter/Resources/AppIcon.icns` (silver-metal design, `Assets/Brand/XYZLCUAppIcon-1024.png` master), referenced by `CFBundleIconFile` = `AppIcon` and bundled by `Integrations/AgentControlCenter/build.sh`.

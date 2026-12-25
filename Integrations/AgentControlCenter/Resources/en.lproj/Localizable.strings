@@ -149,3 +149,27 @@
 "readiness.note.failed" = "Registration failed: %@";
 "readiness.error.read_config" = "Unable to read ~/.codex/config.toml";
 "readiness.error.backup_failed" = "Backup failed: %@";
+
+/* Software updates */
+"menu.section.updates" = "Updates";
+"menu.updates.check" = "Check for Updates…";
+"menu.updates.checking" = "Checking for Updates…";
+"menu.updates.auto_check" = "Auto-check Updates";
+"menu.updates.banner_title" = "Update Available: v%@";
+"menu.updates.banner_subtitle" = "SHA-256 & Developer ID verified upgrade";
+"menu.updates.upgrading_title" = "Upgrading XYZLCU…";
+"menu.updates.upgrading_subtitle" = "Verifying signature and installing new version";
+"menu.updates.upgrade_now" = "Upgrade Now";
+"menu.updates.release_notes" = "Release Notes";
+"menu.updates.error" = "Upgrade failed: %@";
+"readiness.update.title" = "Software Update";
+"readiness.update.checking" = "Checking GitHub Releases…";
+"readiness.update.upgrading" = "Downloading, verifying and installing update…";
+"readiness.update.available" = "New version v%@ is available on GitHub.";
+"readiness.update.up_to_date" = "XYZLCU v%@ is up to date.";
+"readiness.update.not_checked" = "Installed v%@ (not checked yet).";
+"readiness.update.error" = "Update check/install error: %@";
+"readiness.action.check_updates" = "Check for Updates";
+"readiness.action.check_updates_help" = "Check GitHub Releases for a newer version of XYZLCU";
+"readiness.action.upgrade_now" = "Upgrade Now";
+"readiness.action.upgrade_now_help" = "Verify SHA-256 and Developer ID signature and upgrade XYZLCU";

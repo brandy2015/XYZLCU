@@ -4044,6 +4044,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
   batch [--continue-on-error] [--speed normal|fast|turbo|instant|hyper] [脚本文件 | -c '步骤; 步骤']
         （从 stdin、文件或 -c/--command 内联步骤逐行读取命令，一次调用执行多步；可重复 -c。
          连续动作请打包进一次 batch，例如 xyzlcu batch -c 'open Safari' -c 'key cmd+l; type example.com; key return'）
+  更新升级: update [--check|--apply] 检查 GitHub 新版本（写入 ~/.xyzlcu/update-status.json）；upgrade [--yes] [--force] 校验 SHA-256 与 Developer ID 后一键升级
   守护进程: 没有守护进程时第一条命令会自动在后台启动常驻守护进程（XYZLCU_AUTOSTART=0 关闭）；serve --status / --stop
   读取界面: 先用 ax --compact / observe（无障碍文本树）判断，需要看像素时再用 screenshot --compact（jpg 质量 0.7，最长边 1280）
   run [--continue-on-error] 'click 10 20; type 你好; key return'
@@ -4064,7 +4065,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
             XYZLCU_PNG=imageio 用系统 PNG 编码器；XYZLCU_PNG_LEVEL 压缩级别 1–9（默认 1）
             XYZLCU_CONNECT_WAIT_MS 守护进程正在启动时最多等多久（默认 3000）；XYZLCU_CORE 客户端调用的主程序路径
 """
-let version = "1.1.2"
+let version = "1.1.3"
 var inBatch = false
 let startedAt = Date()
 
@@ -6899,12 +6900,14 @@ if let verb = top.first, ["schedule", "schedule-serve", "schedule-service", "sch
     catch { out(["ok": false, "error": String(describing: error)]); exit(6) }
 }
 if top.first == "doctor" { exit(runMCPDoctor(Array(top.dropFirst()))) }
+if top.first == "update" { exit(runUpdateCommand(Array(top.dropFirst()), invokedAsUpgrade: false)) }
+if top.first == "upgrade" { exit(runUpdateCommand(Array(top.dropFirst()), invokedAsUpgrade: true)) }
 if top.first == "mcp" { mcpServe() }
 let daemonEnv = ProcessInfo.processInfo.environment["XYZLCU_DAEMON"]
 // record / replay 运行时间长，总在当前进程里执行，不占用守护进程
 let localIdentityCommands: Set<String> = ["capabilities", "identity-observe", "identity-check", "open-app", "bind-window"]
 if namedAgentSession == nil, daemonEnv != "0", let verb = top.first,
-   !["help", "-h", "--help", "record", "replay", "mcp-config", "selftest", "doctor", "agent-control", "emergency-stop", "bench", "live"].contains(verb),
+   !["help", "-h", "--help", "record", "replay", "mcp-config", "selftest", "doctor", "update", "upgrade", "agent-control", "emergency-stop", "bench", "live"].contains(verb),
    !localIdentityCommands.contains(verb),
    !top.contains(where: { ["--assurance", "--consumer", "--request-fd", "--proof-protocol", "--hmac-key-fd", "--thumbnails", "--show-all"].contains($0) }) {
     if let code = forward(top) { exit(code) }

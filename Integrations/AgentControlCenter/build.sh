@@ -80,11 +80,12 @@ PROOF=(
   "$ROOT/Sources/IdentityProof/UserTakeoverPolicy.swift"
   "$ROOT/Sources/IdentityProof/ActionLoopBreaker.swift"
   "$ROOT/Sources/IdentityProof/AgentUpgradePresentation.swift"
+  "$ROOT/Sources/IdentityProof/UpdatePolicy.swift"
 )
 for arch in arm64 x86_64; do
   xcrun swiftc -swift-version 6 -parse-as-library -O -target "$arch-apple-macos13" \
     -import-objc-header PermissionRequestBridge.h \
-    main.swift L10n.swift ControlCenter.swift MenuViews.swift Onboarding.swift EscapeMonitor.swift "${PROOF[@]}" \
+    main.swift L10n.swift UpdateMonitor.swift ControlCenter.swift MenuViews.swift Onboarding.swift EscapeMonitor.swift "${PROOF[@]}" \
     -framework AppKit -framework ApplicationServices -framework CoreGraphics \
     -o "$out/agent-$arch"
 done

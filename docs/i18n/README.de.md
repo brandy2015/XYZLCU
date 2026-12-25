@@ -4,7 +4,7 @@
 
 **Schnelle, hintergrundorientierte lokale macOS-Steuerung (CLI + MCP + Menüleisten-Agent)**
 
-[![Release](https://img.shields.io/badge/release-v1.1.2-2563eb?style=flat-square)](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.2)
+[![Release](https://img.shields.io/badge/release-v1.1.3-2563eb?style=flat-square)](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.3)
 [![macOS](https://img.shields.io/badge/macOS-13%2B%20Universal%20(arm64%20%7C%20x86__64)-111827?style=flat-square&logo=apple)](https://github.com/brandy2015/XYZLCU/releases/latest)
 [![Swift & C](https://img.shields.io/badge/Swift%20%26%20C-native-F05138?style=flat-square&logo=swift&logoColor=white)](../../Sources/)
 [![MCP](https://img.shields.io/badge/MCP-44%20Tools%20%C2%B7%20stdio-10b981?style=flat-square)](../validation/MCP_DOCTOR.md)
@@ -21,7 +21,7 @@
 
 Mit **XYZLCU** können Terminals oder Model-Context-Protocol-(MCP)-Clients wie **Codex**, **Claude** oder **Cursor** ein macOS-Fenster im Hintergrund auslesen und steuern, während Sie Maus und Tastatur ungestört in einer anderen App weiterverwenden. Erfordert **macOS 13+** (Universal `arm64` + `x86_64`).
 
-## Oberflächen-Vorschau — `XYZLCU.app` (v1.1.2)
+## Oberflächen-Vorschau — `XYZLCU.app` (v1.1.3)
 
 Das neu gestaltete **XYZLCU**-Menüleisten-Kontrollzentrum bietet ein natives kartenbasiertes **Bereitschaftsprüfungs**-Fenster, passive Rechte- & MCP-Diagnose, Ein-Klick-Codex-MCP-Registrierung, Live-Latenzmessung und **12 native Sprachen** (inklusive vollständiger arabischer RTL-Spiegelung) mit sofortigem Wechsel über die Menüleiste.
 
@@ -55,17 +55,18 @@ Das neu gestaltete **XYZLCU**-Menüleisten-Kontrollzentrum bietet ein natives ka
 | **XYZLCU.app** | Neu gestaltete Bereitschaftsprüfung: Ein-Klick-Anleitung für Bedienungshilfen & Bildschirmaufnahme, Finder-Anzeige, 1,5-s-Auto-Polling, Neustart-Taste nach Bildschirmaufnahme-Freigabe, Inline-Fortsetzen nach Notstopp sowie Ein-Klick-Codex-MCP-Registrierung mit Konfigurations-Backup & JSON-Kopie. |
 | **12 Sprachen (i18n)** | Vollständige Lokalisierung in `en`, `zh-Hans`, `zh-Hant`, `ja`, `ko`, `de`, `fr`, `es`, `pt-BR`, `it`, `ru`, `ar` (RTL) mit Sofortwechsel ohne Neustart. |
 | **MCP-Integration** | `xyzlcu-core mcp` stellt 44 stdio-Tools über 3 Protokollversionen bereit; `xyzlcu doctor --mcp` prüft Binärdatei, Handshake, `focus_status` und Client-Registrierung. |
+| **Update-Monitor & Ein-Klick-Upgrade** | `XYZLCU.app` prüft GitHub Releases automatisch (15 s nach Start & alle 6 Std., umschaltbar) und bietet Ein-Klick-Upgrades in Menüleiste, Readiness-Fenster und CLI (`xyzlcu update` / `xyzlcu upgrade`) mit strikter SHA-256- und Developer-ID-Prüfung (`9GZYHL8TWB`). |
 
 ## Schnellstart
 
-### 1. Release `v1.1.2` installieren oder aktualisieren
+### 1. Release `v1.1.3` installieren oder aktualisieren
 
-Laden Sie `xyzlcu-v1.1.2-macos-universal.zip` und `SHA256SUMS` von [GitHub Releases](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.2) herunter:
+Laden Sie `xyzlcu-v1.1.3-macos-universal.zip` und `SHA256SUMS` von [GitHub Releases](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.3) herunter:
 
 ```sh
 shasum -a 256 -c SHA256SUMS
-unzip xyzlcu-v1.1.2-macos-universal.zip
-cd xyzlcu-v1.1.2-macos-universal
+unzip xyzlcu-v1.1.3-macos-universal.zip
+cd xyzlcu-v1.1.3-macos-universal
 ./install.sh
 xyzlcu --version && xyzlcu --client-version
 ```
