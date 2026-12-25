@@ -149,3 +149,27 @@
 "readiness.note.failed" = "Registrierung fehlgeschlagen: %@";
 "readiness.error.read_config" = "~/.codex/config.toml konnte nicht gelesen werden";
 "readiness.error.backup_failed" = "Backup fehlgeschlagen: %@";
+
+/* Software updates */
+"menu.section.updates" = "Aktualisierungen";
+"menu.updates.check" = "Nach Updates suchen…";
+"menu.updates.checking" = "Suche nach Updates…";
+"menu.updates.auto_check" = "Automatisch nach Updates suchen";
+"menu.updates.banner_title" = "Update verfügbar: v%@";
+"menu.updates.banner_subtitle" = "Upgrade mit SHA-256- & Developer-ID-Prüfung";
+"menu.updates.upgrading_title" = "XYZLCU wird aktualisiert…";
+"menu.updates.upgrading_subtitle" = "Signatur wird geprüft und neue Version installiert";
+"menu.updates.upgrade_now" = "Jetzt aktualisieren";
+"menu.updates.release_notes" = "Hinweise";
+"menu.updates.error" = "Upgrade fehlgeschlagen: %@";
+"readiness.update.title" = "Softwareupdate";
+"readiness.update.checking" = "GitHub Releases werden geprüft…";
+"readiness.update.upgrading" = "Update wird geladen, geprüft und installiert…";
+"readiness.update.available" = "Neue Version v%@ ist auf GitHub verfügbar.";
+"readiness.update.up_to_date" = "XYZLCU v%@ ist aktuell.";
+"readiness.update.not_checked" = "Installiert v%@ (noch nicht geprüft).";
+"readiness.update.error" = "Fehler beim Prüfen/Installieren: %@";
+"readiness.action.check_updates" = "Nach Updates suchen";
+"readiness.action.check_updates_help" = "Auf GitHub Releases nach einer neueren XYZLCU-Version suchen";
+"readiness.action.upgrade_now" = "Jetzt aktualisieren";
+"readiness.action.upgrade_now_help" = "SHA-256 und Developer-ID-Signatur prüfen und XYZLCU aktualisieren";

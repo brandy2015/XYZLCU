@@ -478,3 +478,109 @@ final class SpeedControlView: NSView {
         hint.frame = NSRect(x: inset, y: 7, width: width, height: 15)
     }
 }
+
+
+/// Compact update banner displayed at the top of the menu when a newer GitHub Release is available.
+final class UpdateBannerView: NSView {
+    private let card = NSView()
+    private let titleField = label("", size: 12, weight: .semibold, color: .labelColor)
+    private let subtitleField = label("", size: 11, weight: .regular, color: .secondaryLabelColor)
+    private let upgradeButton = NSButton(title: "", target: nil, action: nil)
+    private let notesButton = NSButton(title: "", target: nil, action: nil)
+
+    var onUpgrade: (() -> Void)?
+    var onReleaseNotes: (() -> Void)?
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: NSRect(x: 0, y: 0, width: AgentMenuLayout.width, height: 84))
+        translatesAutoresizingMaskIntoConstraints = true
+        card.wantsLayer = true
+        card.layer?.cornerRadius = 8
+        card.layer?.borderWidth = 1
+        card.translatesAutoresizingMaskIntoConstraints = true
+        addSubview(card)
+
+        subtitleField.lineBreakMode = .byWordWrapping
+        subtitleField.maximumNumberOfLines = 2
+        upgradeButton.bezelStyle = .rounded
+        upgradeButton.controlSize = .small
+        upgradeButton.bezelColor = .controlAccentColor
+        upgradeButton.target = self
+        upgradeButton.action = #selector(handleUpgrade)
+
+        notesButton.bezelStyle = .rounded
+        notesButton.controlSize = .small
+        notesButton.target = self
+        notesButton.action = #selector(handleReleaseNotes)
+
+        for view in [titleField, subtitleField, upgradeButton, notesButton] as [NSView] {
+            view.translatesAutoresizingMaskIntoConstraints = true
+            card.addSubview(view)
+        }
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    @objc private func handleUpgrade() {
+        enclosingMenuItem?.menu?.cancelTracking()
+        onUpgrade?()
+    }
+
+    @objc private func handleReleaseNotes() {
+        enclosingMenuItem?.menu?.cancelTracking()
+        onReleaseNotes?()
+    }
+
+    func update(status: UpdateStatusRecord?, isUpgrading: Bool, upgradeError: String?) {
+        userInterfaceLayoutDirection = L10n.layoutDirection
+        let align: NSTextAlignment = L10n.isRTL ? .right : .left
+        titleField.alignment = align
+        subtitleField.alignment = align
+
+        let hasError = upgradeError != nil && !(upgradeError?.isEmpty ?? true)
+        let accent: NSColor = hasError ? .systemRed : .controlAccentColor
+        card.layer?.backgroundColor = accent.withAlphaComponent(0.10).cgColor
+        card.layer?.borderColor = accent.withAlphaComponent(0.30).cgColor
+
+        if isUpgrading {
+            titleField.stringValue = L10n.t("menu.updates.upgrading_title")
+            subtitleField.stringValue = L10n.t("menu.updates.upgrading_subtitle")
+            upgradeButton.isEnabled = false
+        } else if let err = upgradeError, !err.isEmpty {
+            titleField.stringValue = L10n.f("menu.updates.banner_title", status?.latestVersion ?? "")
+            subtitleField.stringValue = L10n.f("menu.updates.error", err)
+            upgradeButton.isEnabled = status?.updateAvailable == true
+        } else {
+            let latest = status?.latestVersion ?? ""
+            titleField.stringValue = L10n.f("menu.updates.banner_title", latest)
+            subtitleField.stringValue = L10n.t("menu.updates.banner_subtitle")
+            upgradeButton.isEnabled = true
+        }
+        upgradeButton.title = L10n.t("menu.updates.upgrade_now")
+        notesButton.title = L10n.t("menu.updates.release_notes")
+        needsLayout = true
+    }
+
+    override func layout() {
+        super.layout()
+        let inset = AgentMenuLayout.inset
+        card.frame = NSRect(x: inset, y: 4, width: bounds.width - inset * 2, height: bounds.height - 8)
+        let pad: CGFloat = 10
+        let cw = card.bounds.width - pad * 2
+        let ch = card.bounds.height
+        titleField.frame = NSRect(x: pad, y: ch - pad - 16, width: cw, height: 16)
+        subtitleField.frame = NSRect(x: pad, y: ch - pad - 16 - 26, width: cw, height: 24)
+        upgradeButton.sizeToFit()
+        notesButton.sizeToFit()
+        let btnH: CGFloat = 22
+        let gap: CGFloat = 6
+        if L10n.isRTL {
+            let ux = card.bounds.width - pad - upgradeButton.frame.width
+            upgradeButton.frame = NSRect(x: ux, y: 8, width: upgradeButton.frame.width, height: btnH)
+            let nx = ux - gap - notesButton.frame.width
+            notesButton.frame = NSRect(x: max(pad, nx), y: 8, width: notesButton.frame.width, height: btnH)
+        } else {
+            upgradeButton.frame = NSRect(x: pad, y: 8, width: upgradeButton.frame.width, height: btnH)
+            notesButton.frame = NSRect(x: pad + upgradeButton.frame.width + gap, y: 8, width: notesButton.frame.width, height: btnH)
+        }
+    }
+}

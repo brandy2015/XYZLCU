@@ -4,7 +4,7 @@
 
 **Быстрый локальный движок управления macOS с приоритетом фоновой работы (CLI + MCP + агент в строке меню)**
 
-[![Release](https://img.shields.io/badge/release-v1.1.2-2563eb?style=flat-square)](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.2)
+[![Release](https://img.shields.io/badge/release-v1.1.3-2563eb?style=flat-square)](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.3)
 [![macOS](https://img.shields.io/badge/macOS-13%2B%20Universal%20(arm64%20%7C%20x86__64)-111827?style=flat-square&logo=apple)](https://github.com/brandy2015/XYZLCU/releases/latest)
 [![Swift & C](https://img.shields.io/badge/Swift%20%26%20C-native-F05138?style=flat-square&logo=swift&logoColor=white)](../../Sources/)
 [![MCP](https://img.shields.io/badge/MCP-44%20Tools%20%C2%B7%20stdio-10b981?style=flat-square)](../validation/MCP_DOCTOR.md)
@@ -21,7 +21,7 @@
 
 **XYZLCU** позволяет терминалу или клиенту Model Context Protocol (MCP) — например, **Codex**, **Claude** или **Cursor** — читать и управлять выбранным окном macOS в фоновом режиме, пока вы свободно пользуетесь мышью и клавиатурой в другом приложении. Требуется **macOS 13+** (Universal `arm64` + `x86_64`).
 
-## Обзор интерфейса — `XYZLCU.app` (v1.1.2)
+## Обзор интерфейса — `XYZLCU.app` (v1.1.3)
 
 Обновлённый центр управления **XYZLCU** в строке меню включает нативное карточное окно **Проверки готовности**, пассивную диагностику разрешений и MCP, регистрацию Codex MCP в один клик, телеметрию задержек в реальном времени и **12 родных языков** (включая полноценное зеркальное отображение RTL для арабского) с мгновенным переключением.
 
@@ -55,17 +55,18 @@
 | **XYZLCU.app** | Новое окно проверки готовности: пошаговый запрос Универсального доступа и Записи экрана в один клик, показ в Finder, автоопрос каждые 1,5 с, кнопка перезапуска после выдачи Записи экрана, возобновление после экстренной остановки и регистрация Codex MCP в один клик с резервной копией конфига и копированием JSON. |
 | **12 языков (i18n)** | Полная локализация (`en`, `zh-Hans`, `zh-Hant`, `ja`, `ko`, `de`, `fr`, `es`, `pt-BR`, `it`, `ru`, `ar` RTL) с мгновенным переключением без перезапуска. |
 | **Интеграция MCP** | `xyzlcu-core mcp` предоставляет 44 stdio-инструмента для 3 версий протокола; `xyzlcu doctor --mcp` проверяет бинарный файл, рукопожатие, `focus_status` и регистрацию клиента. |
+| **Мониторинг и обновление в один клик** | `XYZLCU.app` автоматически проверяет GitHub Releases (через 15 с после запуска и каждые 6 ч, отключаемо) и поддерживает обновление в один клик из строки меню, окна Readiness и CLI (`xyzlcu update` / `xyzlcu upgrade`) с проверкой SHA-256 и подписи Developer ID (`9GZYHL8TWB`). |
 
 ## Быстрый старт
 
-### 1. Установка или обновление (релиз `v1.1.2`)
+### 1. Установка или обновление (релиз `v1.1.3`)
 
-Скачайте `xyzlcu-v1.1.2-macos-universal.zip` и `SHA256SUMS` со страницы [GitHub Releases](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.2):
+Скачайте `xyzlcu-v1.1.3-macos-universal.zip` и `SHA256SUMS` со страницы [GitHub Releases](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.3):
 
 ```sh
 shasum -a 256 -c SHA256SUMS
-unzip xyzlcu-v1.1.2-macos-universal.zip
-cd xyzlcu-v1.1.2-macos-universal
+unzip xyzlcu-v1.1.3-macos-universal.zip
+cd xyzlcu-v1.1.3-macos-universal
 ./install.sh
 xyzlcu --version && xyzlcu --client-version
 ```

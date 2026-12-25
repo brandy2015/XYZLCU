@@ -11,6 +11,10 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
     private let statusHeader = StatusHeaderView()
     private let speedControl = SpeedControlView()
     private let upgradeStatus = UpgradeStatusView()
+    private let updateBanner = UpdateBannerView()
+    private var updateBannerItem = NSMenuItem()
+    private var checkUpdatesItem = NSMenuItem()
+    private var autoCheckUpdatesItem = NSMenuItem()
     private var guideModeItem = NSMenuItem()
     private var clipboardItem = NSMenuItem()
     private var loopResetItem = NSMenuItem()
@@ -115,6 +119,13 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
         headerItem.isEnabled = false
         menu.addItem(headerItem)
 
+        updateBanner.onUpgrade = { [weak self] in self?.upgradeNow() }
+        updateBanner.onReleaseNotes = { [weak self] in self?.openReleaseNotes() }
+        updateBannerItem = NSMenuItem()
+        updateBannerItem.view = updateBanner
+        updateBannerItem.isHidden = true
+        menu.addItem(updateBannerItem)
+
         menu.addItem(sectionHeader(L10n.t("menu.section.speed")))
         let speedItem = NSMenuItem()
         speedItem.view = speedControl
@@ -150,6 +161,12 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
         menu.addItem(self.item(L10n.t("menu.control.emergency_stop"), action: #selector(emergencyStop), symbol: "exclamationmark.octagon", tint: .systemRed))
         menu.addItem(self.item(L10n.t("menu.control.resume"), action: #selector(resume), symbol: "play.circle"))
 
+        menu.addItem(sectionHeader(L10n.t("menu.section.updates")))
+        checkUpdatesItem = self.item(L10n.t("menu.updates.check"), action: #selector(checkForUpdates), symbol: "arrow.down.circle")
+        menu.addItem(checkUpdatesItem)
+        autoCheckUpdatesItem = self.item(L10n.t("menu.updates.auto_check"), action: #selector(toggleAutoCheckUpdates), symbol: "clock.arrow.2.circlepath")
+        menu.addItem(autoCheckUpdatesItem)
+
         menu.addItem(.separator())
         menu.addItem(self.item(L10n.t("menu.readiness"), action: #selector(showOnboarding), symbol: "stethoscope"))
         menu.addItem(makeLanguageSubmenuItem())
@@ -173,6 +190,12 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
                 self?.rebuildMenu()
             }
         }
+        NotificationCenter.default.addObserver(forName: UpdateMonitor.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.refresh()
+            }
+        }
+        UpdateMonitor.shared.start()
 
         monitor.onEmergencyStop = { [weak self] in self?.emergencyStop() }
         monitor.start(accessibilityGranted: AXIsProcessTrusted())
@@ -422,6 +445,23 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    @objc private func checkForUpdates() {
+        UpdateMonitor.shared.checkNow(force: true)
+    }
+
+    @objc private func toggleAutoCheckUpdates() {
+        UpdateMonitor.shared.autoCheckEnabled.toggle()
+        refresh()
+    }
+
+    @objc private func upgradeNow() {
+        UpdateMonitor.shared.startUpgrade()
+    }
+
+    @objc private func openReleaseNotes() {
+        UpdateMonitor.shared.openReleaseNotes()
+    }
+
     @objc private func quit() { NSApp.terminate(nil) }
 
     @objc private func restartApp() {
@@ -507,7 +547,22 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
         daemonKeepaliveItem.state = daemonKeepalive ? .on : .off
         restartDaemonItem.isEnabled = !daemonRestarting
         restartDaemonItem.title = daemonRestarting ? L10n.t("menu.daemon.restarting") : L10n.t("menu.daemon.restart")
-        statusItem?.button?.title = record.mode == .stopped ? "XYZLCU ■" : "XYZLCU"
+        let um = UpdateMonitor.shared
+        let showBanner = um.isUpgrading || (um.status?.updateAvailable == true) || (um.upgradeError != nil)
+        updateBannerItem.isHidden = !showBanner
+        if showBanner {
+            updateBanner.update(status: um.status, isUpgrading: um.isUpgrading, upgradeError: um.upgradeError)
+        }
+        checkUpdatesItem.isEnabled = !um.isChecking && !um.isUpgrading
+        checkUpdatesItem.title = um.isChecking ? L10n.t("menu.updates.checking") : L10n.t("menu.updates.check")
+        autoCheckUpdatesItem.state = um.autoCheckEnabled ? .on : .off
+        if record.mode == .stopped {
+            statusItem?.button?.title = "XYZLCU ■"
+        } else if um.status?.updateAvailable == true {
+            statusItem?.button?.title = "XYZLCU ↑"
+        } else {
+            statusItem?.button?.title = "XYZLCU"
+        }
         monitor.start(accessibilityGranted: AXIsProcessTrusted())
     }
 

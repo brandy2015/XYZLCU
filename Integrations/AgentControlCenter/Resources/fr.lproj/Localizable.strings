@@ -149,3 +149,27 @@
 "readiness.note.failed" = "Échec de l'enregistrement : %@";
 "readiness.error.read_config" = "Impossible de lire ~/.codex/config.toml";
 "readiness.error.backup_failed" = "Échec de la sauvegarde : %@";
+
+/* Software updates */
+"menu.section.updates" = "Mises à jour";
+"menu.updates.check" = "Rechercher des mises à jour…";
+"menu.updates.checking" = "Recherche de mises à jour…";
+"menu.updates.auto_check" = "Vérification automatique";
+"menu.updates.banner_title" = "Mise à jour disponible : v%@";
+"menu.updates.banner_subtitle" = "Mise à niveau vérifiée par SHA-256 et Developer ID";
+"menu.updates.upgrading_title" = "Mise à jour de XYZLCU…";
+"menu.updates.upgrading_subtitle" = "Vérification de la signature et installation";
+"menu.updates.upgrade_now" = "Mettre à jour";
+"menu.updates.release_notes" = "Notes de version";
+"menu.updates.error" = "Échec de la mise à jour : %@";
+"readiness.update.title" = "Mise à jour logicielle";
+"readiness.update.checking" = "Vérification de GitHub Releases…";
+"readiness.update.upgrading" = "Téléchargement, vérification et installation…";
+"readiness.update.available" = "La nouvelle version v%@ est disponible sur GitHub.";
+"readiness.update.up_to_date" = "XYZLCU v%@ est à jour.";
+"readiness.update.not_checked" = "Version installée v%@ (non vérifiée).";
+"readiness.update.error" = "Erreur de vérification/mise à jour : %@";
+"readiness.action.check_updates" = "Vérifier les mises à jour";
+"readiness.action.check_updates_help" = "Rechercher une nouvelle version de XYZLCU sur GitHub Releases";
+"readiness.action.upgrade_now" = "Mettre à jour";
+"readiness.action.upgrade_now_help" = "Vérifier SHA-256 et la signature Developer ID puis mettre à jour XYZLCU";

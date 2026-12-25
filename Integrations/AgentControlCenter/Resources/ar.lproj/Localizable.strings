@@ -149,3 +149,27 @@
 "readiness.note.failed" = "فشل التسجيل: %@";
 "readiness.error.read_config" = "تعذر قراءة ~/.codex/config.toml";
 "readiness.error.backup_failed" = "فشل النسخ الاحتياطي: %@";
+
+/* Software updates */
+"menu.section.updates" = "التحديثات";
+"menu.updates.check" = "التحقق من التحديثات…";
+"menu.updates.checking" = "جارٍ التحقق من التحديثات…";
+"menu.updates.auto_check" = "التحقق التلقائي من التحديثات";
+"menu.updates.banner_title" = "يتوفر تحديث: v%@";
+"menu.updates.banner_subtitle" = "ترقية موثّقة عبر SHA-256 وتوقيع Developer ID";
+"menu.updates.upgrading_title" = "جارٍ ترقية XYZLCU…";
+"menu.updates.upgrading_subtitle" = "جارٍ التحقق من التوقيع وتثبيت الإصدار الجديد";
+"menu.updates.upgrade_now" = "الترقية الآن";
+"menu.updates.release_notes" = "ملاحظات الإصدار";
+"menu.updates.error" = "فشلت الترقية: %@";
+"readiness.update.title" = "تحديث البرنامج";
+"readiness.update.checking" = "جارٍ التحقق من GitHub Releases…";
+"readiness.update.upgrading" = "جارٍ التنزيل والتحقق والتثبيت…";
+"readiness.update.available" = "الإصدار الجديد v%@ متاح على GitHub.";
+"readiness.update.up_to_date" = "الإصدار XYZLCU v%@ محدّث.";
+"readiness.update.not_checked" = "الإصدار المثبّت v%@ (لم يتم التحقق بعد).";
+"readiness.update.error" = "خطأ في التحقق/التثبيت: %@";
+"readiness.action.check_updates" = "التحقق من التحديثات";
+"readiness.action.check_updates_help" = "التحقق من توفر إصدار أحدث من XYZLCU على GitHub Releases";
+"readiness.action.upgrade_now" = "الترقية الآن";
+"readiness.action.upgrade_now_help" = "التحقق من SHA-256 وتوقيع Developer ID وترقية XYZLCU";

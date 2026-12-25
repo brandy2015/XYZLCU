@@ -63,12 +63,16 @@ private enum RowAction {
     case resumeDispatch
     case registerCodex
     case copyConfig
+    case checkForUpdates
+    case upgradeNow
 
     @MainActor var title: String {
         switch self {
         case .resumeDispatch: return L10n.t("readiness.action.resume")
         case .registerCodex: return L10n.t("readiness.action.register")
         case .copyConfig: return L10n.t("readiness.action.copy")
+        case .checkForUpdates: return L10n.t("readiness.action.check_updates")
+        case .upgradeNow: return L10n.t("readiness.action.upgrade_now")
         }
     }
 
@@ -77,6 +81,8 @@ private enum RowAction {
         case .resumeDispatch: return L10n.t("readiness.action.resume_help")
         case .registerCodex: return L10n.t("readiness.action.register_help")
         case .copyConfig: return L10n.t("readiness.action.copy_help")
+        case .checkForUpdates: return L10n.t("readiness.action.check_updates_help")
+        case .upgradeNow: return L10n.t("readiness.action.upgrade_now_help")
         }
     }
 }
@@ -154,6 +160,45 @@ private enum ReadinessCopy {
         if let path = (layer["path"] as? String) ?? corePath, !detail.contains(path) { detail = path + "\n" + detail }
         return ReadinessItem(id: "binary", title: L10n.t("readiness.core.title"), summary: summary, tone: tone,
                              pill: version.map { "v" + $0 }, pillTone: tone, detail: detail)
+    }
+
+    static func softwareUpdate(status: UpdateStatusRecord?,
+                               isChecking: Bool,
+                               isUpgrading: Bool,
+                               upgradeError: String?,
+                               currentVersion: String) -> ReadinessItem {
+        let title = L10n.t("readiness.update.title")
+        if isUpgrading {
+            return ReadinessItem(id: "update", title: title, summary: L10n.t("readiness.update.upgrading"),
+                                 tone: .warn, pill: "v" + currentVersion, pillTone: .warn, detail: "")
+        }
+        if isChecking {
+            return ReadinessItem(id: "update", title: title, summary: L10n.t("readiness.update.checking"),
+                                 tone: .pass, pill: "v" + currentVersion, pillTone: .pass, detail: "")
+        }
+        if let err = upgradeError, !err.isEmpty {
+            let actions: [RowAction] = status?.updateAvailable == true ? [.checkForUpdates, .upgradeNow] : [.checkForUpdates]
+            return ReadinessItem(id: "update", title: title, summary: L10n.f("readiness.update.error", err),
+                                 tone: .fail, pill: "v" + currentVersion, pillTone: .fail, detail: err, actions: actions)
+        }
+        if let status {
+            if status.updateAvailable, let latest = status.latestVersion {
+                return ReadinessItem(id: "update", title: title, summary: L10n.f("readiness.update.available", latest),
+                                     tone: .warn, pill: "v" + latest, pillTone: .warn, pillEmphasized: true,
+                                     detail: status.releaseUrl ?? "", actions: [.checkForUpdates, .upgradeNow])
+            }
+            if let err = status.error, !err.isEmpty {
+                return ReadinessItem(id: "update", title: title, summary: L10n.f("readiness.update.error", err),
+                                     tone: .warn, pill: "v" + currentVersion, pillTone: .warn,
+                                     detail: err, actions: [.checkForUpdates])
+            }
+            return ReadinessItem(id: "update", title: title, summary: L10n.f("readiness.update.up_to_date", currentVersion),
+                                 tone: .pass, pill: "v" + currentVersion, pillTone: .pass,
+                                 detail: status.checkedAt, actions: [.checkForUpdates])
+        }
+        return ReadinessItem(id: "update", title: title, summary: L10n.f("readiness.update.not_checked", currentVersion),
+                             tone: .pass, pill: "v" + currentVersion, pillTone: .pass,
+                             detail: "", actions: [.checkForUpdates])
     }
 
     static func mcp(_ layer: [String: Any]?, fallback: AgentReadinessRow) -> ReadinessItem {
@@ -495,7 +540,7 @@ private final class ReadinessRowView: NSView {
                 button.tag = index
                 button.toolTip = action.help
                 button.setAccessibilityLabel(action.title)
-                if action != .copyConfig { button.bezelColor = .controlAccentColor }
+                if action != .copyConfig && action != .checkForUpdates { button.bezelColor = .controlAccentColor }
                 actionButtons.append(button)
                 controls.append(button)
             }
@@ -647,6 +692,13 @@ final class OnboardingController: NSWindowController {
         }
         NotificationCenter.default.addObserver(forName: L10n.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.applyLocalization() }
+        }
+        NotificationCenter.default.addObserver(forName: UpdateMonitor.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                if let snapshot = self?.lastSnapshot {
+                    self?.render(snapshot)
+                }
+            }
         }
         applyLocalization()
         refreshReadiness()
@@ -858,6 +910,10 @@ final class OnboardingController: NSWindowController {
             if let snapshot = lastSnapshot { render(snapshot) }
         case .registerCodex:
             confirmCodexRegistration()
+        case .checkForUpdates:
+            UpdateMonitor.shared.checkNow(force: true)
+        case .upgradeNow:
+            UpdateMonitor.shared.startUpgrade(preferredCLIPath: Self.installedXYZLCUPath())
         }
     }
 
@@ -1054,9 +1110,12 @@ final class OnboardingController: NSWindowController {
             ReadinessCopy.permission(id: "accessibility", title: L10n.t("readiness.perm.accessibility.title"), granted: snapshot.accessibility, kind: .accessibility),
             ReadinessCopy.permission(id: "screenRecording", title: L10n.t("readiness.perm.screen.title"), granted: snapshot.screenRecording, kind: .screenRecording),
         ]
+        let um = UpdateMonitor.shared
         let runtime = [
             ReadinessCopy.signing(kind: snapshot.signingKind, stable: snapshot.stableSigning),
             ReadinessCopy.core(layers["binary"] as? [String: Any], fallback: fallback("binary"), corePath: snapshot.corePath),
+            ReadinessCopy.softwareUpdate(status: um.status, isChecking: um.isChecking, isUpgrading: um.isUpgrading,
+                                         upgradeError: um.upgradeError, currentVersion: um.currentVersion),
         ]
         lastSnapshot = snapshot
         var permissionItems = permissions

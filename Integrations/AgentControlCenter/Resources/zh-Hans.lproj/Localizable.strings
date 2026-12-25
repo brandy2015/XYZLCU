@@ -149,3 +149,27 @@
 "readiness.note.failed" = "注册失败：%@";
 "readiness.error.read_config" = "无法读取 ~/.codex/config.toml";
 "readiness.error.backup_failed" = "备份失败：%@";
+
+/* Software updates */
+"menu.section.updates" = "版本更新";
+"menu.updates.check" = "检查更新…";
+"menu.updates.checking" = "正在检查更新…";
+"menu.updates.auto_check" = "自动检查更新";
+"menu.updates.banner_title" = "发现新版本：v%@";
+"menu.updates.banner_subtitle" = "自动校验 SHA-256 与 Developer ID 正式签名";
+"menu.updates.upgrading_title" = "正在升级 XYZLCU…";
+"menu.updates.upgrading_subtitle" = "正在校验签名并安装新版本";
+"menu.updates.upgrade_now" = "立即升级";
+"menu.updates.release_notes" = "更新说明";
+"menu.updates.error" = "升级失败：%@";
+"readiness.update.title" = "版本更新";
+"readiness.update.checking" = "正在检查 GitHub 最新版本…";
+"readiness.update.upgrading" = "正在下载、校验签名并安装新版本…";
+"readiness.update.available" = "GitHub 已发布新版本 v%@，可一键校验升级。";
+"readiness.update.up_to_date" = "当前 v%@ 已是最新版本。";
+"readiness.update.not_checked" = "当前版本 v%@（尚未检查更新）。";
+"readiness.update.error" = "检查或升级失败：%@";
+"readiness.action.check_updates" = "检查更新";
+"readiness.action.check_updates_help" = "从 GitHub Releases 检查 XYZLCU 新版本";
+"readiness.action.upgrade_now" = "立即升级";
+"readiness.action.upgrade_now_help" = "校验 SHA-256 与 Developer ID 签名并一键升级 XYZLCU";

@@ -4,7 +4,7 @@
 
 **Fast, background-first macOS Local Computer Use (CLI + MCP + Menu-Bar Agent)**
 
-[![Release](https://img.shields.io/badge/release-v1.1.2-2563eb?style=flat-square)](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.2)
+[![Release](https://img.shields.io/badge/release-v1.1.3-2563eb?style=flat-square)](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.3)
 [![macOS](https://img.shields.io/badge/macOS-13%2B%20Universal%20(arm64%20%7C%20x86__64)-111827?style=flat-square&logo=apple)](https://github.com/brandy2015/XYZLCU/releases/latest)
 [![Swift & C](https://img.shields.io/badge/Swift%20%26%20C-native-F05138?style=flat-square&logo=swift&logoColor=white)](Sources/)
 [![MCP](https://img.shields.io/badge/MCP-stdio%20tools-10b981?style=flat-square)](docs/validation/MCP_DOCTOR.md)
@@ -21,7 +21,7 @@
 
 **XYZLCU** lets a terminal or Model Context Protocol (MCP) client—such as **Codex**, **Claude**, or **Cursor**—inspect and operate a macOS window while you keep using your mouse and keyboard in another app. Requires **macOS 13+** (Universal `arm64` + `x86_64`).
 
-## Interface Showcase — `XYZLCU.app` (v1.1.2)
+## Interface Showcase — `XYZLCU.app` (v1.1.3)
 
 The redesigned **XYZLCU** menu-bar control center includes a native card-based **Readiness Check** window, passive permission & MCP diagnostics, one-click Codex MCP registration, live latency telemetry, and **12 native languages** (including full Arabic RTL mirroring) with instant menu-bar switching.
 
@@ -56,26 +56,27 @@ The redesigned **XYZLCU** menu-bar control center includes a native card-based *
 | **12-Language i18n** | Full native localization (`en`, `zh-Hans`, `zh-Hant`, `ja`, `ko`, `de`, `fr`, `es`, `pt-BR`, `it`, `ru`, `ar` RTL) with instant menu-bar switching and zero restart. |
 | **Live stream & checked clicks** | Resident in-memory frame stream (`xyzlcu stream`, MCP `live_latest_frame`), AX-checked clicks (`checked-click` / `checked_click`), and `xyzlcu live` bridges to OpenAI Realtime and Gemini Live. See [Live Mode](docs/LIVE_MODE.md). |
 | **MCP Integration** | `xyzlcu-core mcp` exposes stdio tools including `run_plan`, `locate`, `locate_click`, `drag`, `stroke`, live stream, and `checked_click` across 3 protocol versions; optional `lane` isolates concurrent agents. `xyzlcu doctor --mcp` verifies binary, handshake, `focus_status`, and client registration. |
+| **Update Monitor & Upgrade** | Automatic GitHub Release monitoring in `XYZLCU.app` (on launch + every 6 h, toggleable) with one-click verified upgrade in the menu bar, Readiness UI, and CLI (`xyzlcu update` / `xyzlcu upgrade`), enforcing SHA-256 and Developer ID (`9GZYHL8TWB`) verification before install. |
 
 Released in `v1.1.0`: `hyper` speed, resident frame stream, AX-checked clicks, `xyzlcu live`, plus the live-benchmark fixes. See [Changelog](CHANGELOG.md) and [Live Mode](docs/LIVE_MODE.md).
 
 ## Quick Start
 
-### 1. Install or Upgrade (Release `v1.1.2`)
+### 1. Install or Upgrade (Release `v1.1.3`)
 
-Download `xyzlcu-v1.1.2-macos-universal.zip` and `SHA256SUMS` from [GitHub Releases](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.2):
+Download `xyzlcu-v1.1.3-macos-universal.zip` and `SHA256SUMS` from [GitHub Releases](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.3):
 
 ```sh
 shasum -a 256 -c SHA256SUMS
-unzip xyzlcu-v1.1.2-macos-universal.zip
-cd xyzlcu-v1.1.2-macos-universal
+unzip xyzlcu-v1.1.3-macos-universal.zip
+cd xyzlcu-v1.1.3-macos-universal
 ./install.sh
 xyzlcu --version && xyzlcu --client-version
 ```
 
 The release ZIP is the complete package: `xyzlcu`, `xyzlcu-core`, and the full universal menu-bar app `XYZLCU.app` (signed with Developer ID Application, Team 9GZYHL8TWB), plus `install.sh`. `./install.sh` installs `~/.local/bin/xyzlcu` + `xyzlcu-core` and `/Applications/XYZLCU.app`, removes a legacy `/Applications/XYZLCU Agent.app`, and launches the menu-bar app. No Swift/Xcode build is needed.
 
-Both commands should report `1.1.2`. To roll back to the previous installed pair at any time, run `./build.sh --rollback` or `python3 scripts/install_pair.py --rollback`.
+Both commands should report `1.1.3`. To roll back to the previous installed pair at any time, run `./build.sh --rollback` or `python3 scripts/install_pair.py --rollback`.
 
 ### 2. Build from Source
 
@@ -120,10 +121,10 @@ xyzlcu doctor --mcp
 | [XYZLCU Control Center](Integrations/AgentControlCenter/README.md) | Menu-bar controls, Readiness UI, stable local signing, and 12-language i18n. |
 | [MCP Doctor](docs/validation/MCP_DOCTOR.md) | Four-layer `xyzlcu doctor --mcp` diagnostics and registration rules. |
 | [Live Mode](docs/LIVE_MODE.md) | `hyper` speed, resident frame stream, AX-checked clicks, and `xyzlcu live`. |
-| [Changelog](CHANGELOG.md) | Release history including `v1.1.2`, `v1.1.1`, `v1.1.0`, `v1.0.1`, and `v1.0.0`. |
+| [Changelog](CHANGELOG.md) | Release history including `v1.1.3`, `v1.1.1`, `v1.1.0`, `v1.0.1`, and `v1.0.0`. |
 | [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) | Security model, permissions, and contribution guidelines. |
 
-## What's New in `v1.1.2`
+## What's New in `v1.1.3`
 
 - **Native macOS app icon**: `XYZLCU.app` now ships the silver-metal app icon `AppIcon.icns` (`CFBundleIconFile`), shown in Finder, the Dock, and System Settings.
 - **Official Developer ID signing**: `xyzlcu`, `xyzlcu-core`, and `XYZLCU.app` in the release package are signed with `Developer ID Application: Dalian Xinyuzhi Software Development Co., Ltd. (9GZYHL8TWB)` and the hardened runtime (secure timestamp), so macOS Accessibility and Screen Recording grants stay stable across upgrades on every Mac. `build.sh`, `Integrations/AgentControlCenter/build.sh`, and `scripts/package_release.sh` pick up a valid Developer ID Application certificate automatically (override with `XYZLCU_SIGN_IDENTITY` / `XYZLCU_AGENT_SIGN_IDENTITY`) and fall back to local/ad-hoc signing for contributors without one; `XYZLCU_AGENT_ADHOC=1` still forces ad-hoc.
