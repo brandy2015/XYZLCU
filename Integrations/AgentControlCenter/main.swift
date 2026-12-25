@@ -8,7 +8,7 @@ struct XYZLCUAgentApp {
         let args = Array(CommandLine.arguments.dropFirst())
         if args == ["--selftest"] {
             guard agentControlSelfTest() else { exit(1) }
-            print("PASS: control admission, double-escape, guide refusal, readiness rows, 12-language l10n")
+            print("PASS: control admission, double-escape, guide refusal, readiness rows, 12-language l10n, menu-bar logo, header version")
             return
         }
         if args == ["--readiness-json"] {
@@ -39,5 +39,11 @@ func agentControlSelfTest() -> Bool {
     let rows = AgentReadiness.doctorRows(from: nil)
     guard rows.first?.status == "warn" else { return false }
     guard L10n.verifyAllLocalizations() else { return false }
+    guard StatusBarLogo.rendersNonEmpty() else { return false }
+    let header = StatusHeaderView()
+    header.update(record: AgentControlRecord(), daemon: .running, keepalive: true, agentGranted: true)
+    header.layoutSubtreeIfNeeded()
+    guard header.hasBrandLogo, header.displayedVersion == AppVersionInfo.displayVersion,
+          header.displayedVersion.hasPrefix("v"), header.frame.height > 40 else { return false }
     return true
 }

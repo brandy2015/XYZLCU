@@ -173,7 +173,7 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
         menu.addItem(self.item(L10n.t("menu.restart_app"), action: #selector(restartApp), symbol: "arrow.triangle.2.circlepath"))
         menu.addItem(self.item(L10n.t("menu.quit"), action: #selector(quit), symbol: "power", key: "q"))
 
-        statusItem?.button?.setAccessibilityLabel(L10n.t("app.status_accessibility"))
+        statusItem?.button?.setAccessibilityLabel("XYZLCU")
         statusItem?.menu = menu
         refresh()
     }
@@ -181,7 +181,7 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        item.button?.title = "XYZLCU"
+        configureStatusButton(item.button)
         statusItem = item
         rebuildMenu()
 
@@ -556,12 +556,19 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
         checkUpdatesItem.isEnabled = !um.isChecking && !um.isUpgrading
         checkUpdatesItem.title = um.isChecking ? L10n.t("menu.updates.checking") : L10n.t("menu.updates.check")
         autoCheckUpdatesItem.state = um.autoCheckEnabled ? .on : .off
+        let button = statusItem?.button
+        configureStatusButton(button)
+        let versionLabel = "XYZLCU v" + AppVersionInfo.shortVersion
         if record.mode == .stopped {
-            statusItem?.button?.title = "XYZLCU ■"
+            button?.image = StatusBarLogo.image(badge: .stopped)
+            button?.toolTip = versionLabel + " · " + L10n.t("session.stopped")
         } else if um.status?.updateAvailable == true {
-            statusItem?.button?.title = "XYZLCU ↑"
+            button?.image = StatusBarLogo.image(badge: .update)
+            let latest = um.status?.latestVersion ?? ""
+            button?.toolTip = latest.isEmpty ? versionLabel : versionLabel + " · " + L10n.f("menu.updates.banner_title", latest)
         } else {
-            statusItem?.button?.title = "XYZLCU"
+            button?.image = StatusBarLogo.image(badge: .none)
+            button?.toolTip = versionLabel
         }
         monitor.start(accessibilityGranted: AXIsProcessTrusted())
     }
@@ -593,5 +600,19 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
         let installed = NSHomeDirectory() + "/.local/bin/xyzlcu-core"
         if FileManager.default.isExecutableFile(atPath: installed) { return installed }
         return locateCore()
+    }
+
+    private func configureStatusButton(_ button: NSStatusBarButton?) {
+        guard let button else { return }
+        button.title = ""
+        button.imagePosition = .imageOnly
+        button.imageScaling = .scaleProportionallyDown
+        button.setAccessibilityLabel("XYZLCU")
+        if button.image == nil {
+            button.image = StatusBarLogo.image(badge: .none)
+        }
+        if button.toolTip == nil {
+            button.toolTip = "XYZLCU v" + AppVersionInfo.shortVersion
+        }
     }
 }
