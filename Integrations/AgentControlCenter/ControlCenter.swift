@@ -262,7 +262,7 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
 
     func menuWillOpen(_ menu: NSMenu) {
         if menu === statusItem?.menu {
-            cacheCleanableBytes = CacheCleanupPolicy.quickCleanableBytes(directory: xyzlcuDir())
+            cacheCleanableBytes = CacheCleanupPolicy.quickCleanableBytes(directory: xyzlcuDir(), legacy: .standard)
         }
         refresh()
         checkDaemon(startIfMissing: false)
@@ -489,9 +489,10 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
             if freed == nil {
                 // Fall back to the same policy in-process when the CLI is missing or failed.
                 let result = CacheCleanupPolicy.clean(directory: directory, dryRun: false)
-                if result.ok { freed = result.freedBytes }
+                let legacy = CacheCleanupPolicy.cleanLegacy(locations: .standard, dryRun: false)
+                if result.ok && legacy.errors.isEmpty { freed = result.freedBytes + legacy.freedBytes }
             }
-            let remaining = CacheCleanupPolicy.quickCleanableBytes(directory: directory)
+            let remaining = CacheCleanupPolicy.quickCleanableBytes(directory: directory, legacy: .standard)
             let freedResult = freed
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {

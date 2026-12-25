@@ -4,7 +4,7 @@
 
 **高速、后台优先的 macOS 本地计算机操控引擎（CLI + MCP + 菜单栏 Agent）**
 
-[![Release](https://img.shields.io/badge/release-v1.1.6-2563eb?style=flat-square)](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.6)
+[![Release](https://img.shields.io/badge/release-v1.1.7-2563eb?style=flat-square)](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.7)
 [![macOS](https://img.shields.io/badge/macOS-13%2B%20Universal%20(arm64%20%7C%20x86__64)-111827?style=flat-square&logo=apple)](https://github.com/brandy2015/XYZLCU/releases/latest)
 [![Swift & C](https://img.shields.io/badge/Swift%20%26%20C-native-F05138?style=flat-square&logo=swift&logoColor=white)](Sources/)
 [![MCP](https://img.shields.io/badge/MCP-stdio%20tools-10b981?style=flat-square)](docs/validation/MCP_DOCTOR.md)
@@ -21,7 +21,7 @@
 
 **XYZLCU** 让终端或支持 Model Context Protocol（MCP）的客户端（如 **Codex**、**Claude**、**Cursor**）在后台读取并操作指定的 macOS 窗口，同时你可以在其他应用里继续自由使用鼠标和键盘。支持 **macOS 13+**（Universal 通用架构 `arm64` + `x86_64`）。
 
-## 界面预览 — `XYZLCU.app` (v1.1.6)
+## 界面预览 — `XYZLCU.app` (v1.1.7)
 
 全新设计的 **XYZLCU** 菜单栏控制中心提供原生卡片式**就绪检查**窗口、只读权限与 MCP 诊断、一键注册 Codex MCP、实时延迟监控，以及 **12 国原生语言**（含完整阿拉伯语 RTL 从右到左镜像排版）与菜单栏即时切换。
 
@@ -62,21 +62,21 @@
 
 ## 快速开始
 
-### 1. 安装或升级（正式版 `v1.1.6`）
+### 1. 安装或升级（正式版 `v1.1.7`）
 
-从 [GitHub Releases](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.6) 下载 `xyzlcu-v1.1.6-macos-universal.zip` 和 `SHA256SUMS`：
+从 [GitHub Releases](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.7) 下载 `xyzlcu-v1.1.7-macos-universal.zip` 和 `SHA256SUMS`：
 
 ```sh
 shasum -a 256 -c SHA256SUMS
-unzip xyzlcu-v1.1.6-macos-universal.zip
-cd xyzlcu-v1.1.6-macos-universal
+unzip xyzlcu-v1.1.7-macos-universal.zip
+cd xyzlcu-v1.1.7-macos-universal
 ./install.sh
 xyzlcu --version && xyzlcu --client-version
 ```
 
 发布 ZIP 是完整安装包：包含 `xyzlcu`、`xyzlcu-core` 和完整的通用版菜单栏应用 `XYZLCU.app`（Developer ID Application 正式签名，Team 9GZYHL8TWB），以及 `install.sh`。运行 `./install.sh` 会同时安装 `~/.local/bin/xyzlcu` + `xyzlcu-core` 与 `/Applications/XYZLCU.app`，移除旧的 `/Applications/XYZLCU Agent.app` 并启动菜单栏应用，目标 Mac 无需 Swift/Xcode 编译。
 
-两条命令均应输出 `1.1.6`。如需随时回滚到上一个已安装版本，可执行 `./build.sh --rollback` 或 `python3 scripts/install_pair.py --rollback`。
+两条命令均应输出 `1.1.7`。如需随时回滚到上一个已安装版本，可执行 `./build.sh --rollback` 或 `python3 scripts/install_pair.py --rollback`。
 
 ### 2. 从源码编译安装
 
@@ -121,10 +121,16 @@ xyzlcu doctor --mcp
 | [XYZLCU 控制中心](Integrations/AgentControlCenter/README.md) | 菜单栏功能、就绪检查界面、稳定本地签名与 12 国语言说明。 |
 | [MCP Doctor 诊断说明](docs/validation/MCP_DOCTOR.md) | `xyzlcu doctor --mcp` 四层检测项与客户端注册判定规则。 |
 | [Live Mode](docs/LIVE_MODE.md) | `hyper` 速度档、常驻帧流、AX 校验点击与 `xyzlcu live`。 |
-| [更新日志](CHANGELOG.md) | 包含 `v1.1.6`、`v1.1.5`、`v1.1.4`、`v1.1.3`、`v1.1.1`、`v1.1.0`、`v1.0.1` 与 `v1.0.0` 的完整版本记录。 |
+| [更新日志](CHANGELOG.md) | 包含 `v1.1.7`、`v1.1.6`、`v1.1.5`、`v1.1.4`、`v1.1.3`、`v1.1.1`、`v1.1.0`、`v1.0.1` 与 `v1.0.0` 的完整版本记录。 |
 | [安全说明](SECURITY.md) · [参与贡献](CONTRIBUTING.md) | 安全模型、权限边界与贡献指南。 |
 
-## `v1.1.6` 更新亮点
+## `v1.1.7` 更新亮点
+
+- **旧版本与残留清理**：`xyzlcu cache status` 与 `xyzlcu cache clean [--dry-run]` 现在也会处理旧的 XYZLCU 残留：`~/.local/bin` 里的 `macctl` 别名和带版本号的 `xyzlcu-<版本>` / `xyzlcu-core-<版本>`，`~/.local/lib/xyzlcu` 下的旧版本（清空后删除空目录），`~/.local/bin/.xyzlcu-install` 里的 `saved-*` 备份及其他过期条目，旧的 `/Applications/XYZLCU Agent.app`，`/tmp` 下非套接字的 `xyzlcu-*` 临时文件，以及 `~/.xyzlcu` 里遗留的旧截图、HTML/文本导出和 QA 二进制。加 `--no-legacy` 可只清理缓存。输出新增 `legacyFiles`、`legacyBytes`、`legacyPaths`、`removedLegacy` 和 `legacyFreedBytes`。
+- **始终保留**：`~/.local/bin/xyzlcu`、`~/.local/bin/xyzlcu-core`、`.xyzlcu-install/active`、回滚槽 `previous`（以及它们引用的内容）、安装过程中的 `.stage-*` 目录、`/Applications/XYZLCU.app`、套接字与锁文件，以及 `agent-control.json`、sessions、transactions 等运行状态。
+- **菜单与升级**：菜单栏「清理缓存」会显示并清理缓存和旧残留；`install.sh`（`xyzlcu upgrade` 也会调用）在安装后执行同样的清理，让之后的升级保持干净。安装时设置 `XYZLCU_SKIP_LEGACY_CLEANUP=1` 可跳过。
+
+## `v1.1.7` 更新亮点
 
 - **缓存清理**：新增 `xyzlcu cache`（或 `xyzlcu cache status`）查看 `~/.xyzlcu` 下可清理的缓存：旧截图目录 `store_shots`、`shots`、`captures`，临时目录 `tmp`/`cache`，轮转的 `latency.jsonl.*` 备份，以及过大的 `latency.jsonl` 多余部分。`xyzlcu cache clean [--dry-run]` 会清理这些缓存，并把 `latency.jsonl` 裁剪为最新 1,000 条。`agent-control.json`、套接字、锁文件和更新状态等运行状态与配置不会被删除。
 - **延迟日志自动轮转**：`latency.jsonl` 超过 512 KB 时会原子地只保留最新 1,000 条，不再无限增长。
