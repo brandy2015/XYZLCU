@@ -190,4 +190,108 @@ final class CacheCleanupPolicyTests: XCTestCase {
         try write("latency.jsonl", latencyLines(5))
         XCTAssertEqual(CacheCleanupPolicy.quickCleanableBytes(directory: root), 300)
     }
+
+    // MARK: - Legacy cleanup (v1.1.7)
+
+    private func legacyLocations() -> CacheCleanupPolicy.LegacyCleanupLocations {
+        .under(home: root, applicationsDir: root + "/Applications", tmpDir: root + "/tmp")
+    }
+
+    private func makeLegacyFixture() throws {
+        for p in [".local/bin/xyzlcu", ".local/bin/xyzlcu-core", ".local/bin/xyzlcu-0.7.1",
+                  ".local/bin/xyzlcu-core-0.8.1", ".local/bin/macctl",
+                  ".local/lib/xyzlcu/0.7.1/xyzlcu", ".local/lib/xyzlcu/0.8.1/xyzlcu-core",
+                  ".local/bin/.xyzlcu-install/active/xyzlcu", ".local/bin/.xyzlcu-install/active/xyzlcu-core",
+                  ".local/bin/.xyzlcu-install/active/previous/xyzlcu", ".local/bin/.xyzlcu-install/previous/xyzlcu",
+                  ".local/bin/.xyzlcu-install/saved-v0.12.2-20261206/xyzlcu",
+                  ".local/bin/.xyzlcu-install/saved-v0.12.2-20261206/xyzlcu-core",
+                  ".local/bin/.xyzlcu-install/.stage-abc/candidate/xyzlcu",
+                  "Applications/XYZLCU.app/Contents/MacOS/XYZLCUAgent",
+                  "Applications/XYZLCU Agent.app/Contents/MacOS/XYZLCUAgent",
+                  "tmp/xyzlcu-axdump", "tmp/xyzlcu-axdump.swift",
+                  "tmp/xyzlcu-demo-0151-54384.sock.lock", "tmp/xyzlcu-upgrade-1234/file",
+                  ".xyzlcu/agent-control.json", ".xyzlcu/old_shot.png", ".xyzlcu/aliyun.jpg",
+                  ".xyzlcu/kb_en_full.txt", ".xyzlcu/page.html", ".xyzlcu/rb.sh",
+                  ".xyzlcu/dns5/s1.png", ".xyzlcu/verify_upload/a.png", ".xyzlcu/wp661/a.png",
+                  ".xyzlcu/t2/a.html", ".xyzlcu/qa-0142-rc3/xyzlcu-core",
+                  ".xyzlcu/sessions/s/state.json", ".xyzlcu/transactions/pid-1.lock",
+                  ".xyzlcu/latency.jsonl", ".xyzlcu/notes.txt"] {
+            try write(p, p.hasSuffix("agent-control.json") ? "{\"mode\":\"open\"}" : "data")
+        }
+    }
+
+    func testLegacyScanFindsOnlyLegacyItems() throws {
+        try makeLegacyFixture()
+        let report = CacheCleanupPolicy.scanLegacy(locations: legacyLocations())
+        let paths = Set(report.items.map { ($0.path as NSString).lastPathComponent })
+        for expected in ["macctl", "xyzlcu-0.7.1", "xyzlcu-core-0.8.1", "0.7.1", "0.8.1",
+                         "saved-v0.12.2-20261206", "XYZLCU Agent.app", "xyzlcu-axdump", "xyzlcu-axdump.swift",
+                         "old_shot.png", "aliyun.jpg", "kb_en_full.txt", "page.html", "rb.sh",
+                         "dns5", "verify_upload", "wp661", "t2", "qa-0142-rc3"] {
+            XCTAssertTrue(paths.contains(expected), expected)
+        }
+        for kept in ["xyzlcu", "xyzlcu-core", "active", "previous", ".stage-abc", "XYZLCU.app",
+                     "xyzlcu-demo-0151-54384.sock.lock", "xyzlcu-upgrade-1234", "agent-control.json",
+                     "sessions", "transactions", "latency.jsonl", "notes.txt"] {
+            XCTAssertFalse(paths.contains(kept), kept)
+        }
+        XCTAssertGreaterThan(report.bytes, 0)
+    }
+
+    func testLegacyCleanRemovesLegacyAndKeepsActiveInstall() throws {
+        try makeLegacyFixture()
+        let dry = CacheCleanupPolicy.cleanLegacy(locations: legacyLocations(), dryRun: true)
+        XCTAssertTrue(dry.errors.isEmpty)
+        XCTAssertTrue(exists(".local/bin/macctl"), "dry run deletes nothing")
+
+        let result = CacheCleanupPolicy.cleanLegacy(locations: legacyLocations(), dryRun: false)
+        XCTAssertTrue(result.errors.isEmpty, "\(result.errors)")
+        for gone in [".local/bin/macctl", ".local/bin/xyzlcu-0.7.1", ".local/bin/xyzlcu-core-0.8.1",
+                     ".local/lib/xyzlcu", ".local/bin/.xyzlcu-install/saved-v0.12.2-20261206",
+                     "Applications/XYZLCU Agent.app", "tmp/xyzlcu-axdump", "tmp/xyzlcu-axdump.swift",
+                     ".xyzlcu/old_shot.png", ".xyzlcu/aliyun.jpg", ".xyzlcu/kb_en_full.txt",
+                     ".xyzlcu/page.html", ".xyzlcu/rb.sh", ".xyzlcu/dns5",
+                     ".xyzlcu/verify_upload", ".xyzlcu/wp661", ".xyzlcu/t2", ".xyzlcu/qa-0142-rc3"] {
+            XCTAssertFalse(exists(gone), gone)
+        }
+        for kept in [".local/bin/xyzlcu", ".local/bin/xyzlcu-core",
+                     ".local/bin/.xyzlcu-install/active", ".local/bin/.xyzlcu-install/active/previous",
+                     ".local/bin/.xyzlcu-install/previous", ".local/bin/.xyzlcu-install/.stage-abc",
+                     "Applications/XYZLCU.app", "tmp/xyzlcu-demo-0151-54384.sock.lock",
+                     "tmp/xyzlcu-upgrade-1234", ".xyzlcu/agent-control.json", ".xyzlcu/sessions",
+                     ".xyzlcu/transactions", ".xyzlcu/latency.jsonl", ".xyzlcu/notes.txt"] {
+            XCTAssertTrue(exists(kept), kept)
+        }
+        XCTAssertEqual(try String(contentsOfFile: root + "/.xyzlcu/agent-control.json", encoding: .utf8), "{\"mode\":\"open\"}")
+        let again = CacheCleanupPolicy.scanLegacy(locations: legacyLocations())
+        XCTAssertEqual(again.items.count, 0)
+        XCTAssertEqual(again.bytes, 0)
+    }
+
+    func testLegacyKeepsSymlinkedRollbackSlotAndReferencedEntries() throws {
+        try write(".local/bin/.xyzlcu-install/releases-a/xyzlcu", "a")
+        try write(".local/bin/.xyzlcu-install/releases-b/xyzlcu", "b")
+        try write(".local/bin/.xyzlcu-install/saved-old/xyzlcu", "o")
+        let install = root + "/.local/bin/.xyzlcu-install"
+        try FileManager.default.createSymbolicLink(atPath: install + "/active", withDestinationPath: "releases-a")
+        try FileManager.default.createSymbolicLink(atPath: install + "/previous", withDestinationPath: "releases-b")
+        try FileManager.default.createSymbolicLink(atPath: root + "/.local/bin/macctl", withDestinationPath: "xyzlcu")
+        let result = CacheCleanupPolicy.cleanLegacy(locations: legacyLocations(), dryRun: false)
+        XCTAssertTrue(result.errors.isEmpty)
+        XCTAssertTrue(exists(".local/bin/.xyzlcu-install/releases-a/xyzlcu"))
+        XCTAssertTrue(exists(".local/bin/.xyzlcu-install/releases-b/xyzlcu"))
+        XCTAssertTrue(exists(".local/bin/.xyzlcu-install/active"))
+        XCTAssertTrue(exists(".local/bin/.xyzlcu-install/previous"))
+        XCTAssertFalse(exists(".local/bin/.xyzlcu-install/saved-old"))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root + "/.local/bin/macctl")
+                       || (try? FileManager.default.destinationOfSymbolicLink(atPath: root + "/.local/bin/macctl")) != nil)
+    }
+
+    func testQuickCleanableBytesIncludesLegacy() throws {
+        try write("store_shots/a.png", String(repeating: "x", count: 300))
+        try write(".local/bin/xyzlcu-0.8.1", String(repeating: "y", count: 50))
+        let locations = CacheCleanupPolicy.LegacyCleanupLocations.under(home: root + "")
+        XCTAssertEqual(CacheCleanupPolicy.quickCleanableBytes(directory: root, legacy: locations), 350)
+        XCTAssertEqual(CacheCleanupPolicy.quickCleanableBytes(directory: root, legacy: nil), 300)
+    }
 }

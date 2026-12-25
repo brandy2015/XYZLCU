@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.7 — legacy cleanup for old versions and leftovers (2026-12-25)
+
+- `xyzlcu cache status` / `xyzlcu cache clean [--dry-run]` also report and remove legacy XYZLCU leftovers by default (`--no-legacy` opts out): `~/.local/bin/macctl`, versioned `xyzlcu-<version>` and `xyzlcu-core-<version>` binaries, `~/.local/lib/xyzlcu/*` (removing the directory once empty), `saved-*` and other stale entries in `~/.local/bin/.xyzlcu-install`, `/Applications/XYZLCU Agent.app`, non-socket `/tmp/xyzlcu-*` temp files, and old scratch screenshots, image/HTML/text dumps, `rb.sh` and `qa-*` binaries directly under `~/.xyzlcu`. JSON adds `legacyIncluded`, `legacyFiles`, `legacyBytes`, `legacyPaths`, `removedLegacy`, `removedLegacyFiles` and `legacyFreedBytes`.
+- Never removed: `~/.local/bin/xyzlcu`, `~/.local/bin/xyzlcu-core`, `.xyzlcu-install/active`, `previous` and entries referenced by them, `.stage-*` installer directories, `/Applications/XYZLCU.app`, sockets, `*.lock` files, `/tmp/xyzlcu-upgrade-*`, and runtime state (`agent-control.json`, sessions, transactions, scheduler history). Symbolic links are removed as links, never followed.
+- The menu-bar `清理缓存` size and action include legacy leftovers. `install.sh`, and therefore `xyzlcu upgrade`, runs `xyzlcu cache clean` after installing (`XYZLCU_SKIP_LEGACY_CLEANUP=1` skips it).
+- `xyzlcu cache` in the core now imports `IdentityProof` explicitly so `swift test` builds the executable target.
+
 ## 1.1.6 — cache cleanup, latency log rotation and lower menu-bar idle CPU (2026-12-25)
 
 - Add `xyzlcu cache` / `xyzlcu cache status` and `xyzlcu cache clean [--dry-run]`. Status reports cleanable cache categories (`store_shots`, `shots`, `captures`, `tmp`, `cache`, rotated `latency.jsonl.*` backups, and the excess of an oversized `latency.jsonl`) with file counts and bytes. Clean removes those caches and trims `latency.jsonl` to its newest 1,000 samples, returning `ok`, `removedFiles`, `freedBytes`, `latencyLinesBefore`, `latencyLinesAfter` and `dryRun`. Runtime state and configuration (`agent-control.json`, sockets, locks, `update-status.json`, scope/guide/speed settings, sessions) are never deleted, and symbolic links are not followed.
