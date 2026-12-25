@@ -81,6 +81,7 @@ PROOF=(
   "$ROOT/Sources/IdentityProof/ActionLoopBreaker.swift"
   "$ROOT/Sources/IdentityProof/AgentUpgradePresentation.swift"
   "$ROOT/Sources/IdentityProof/UpdatePolicy.swift"
+  "$ROOT/Sources/IdentityProof/CacheCleanupPolicy.swift"
 )
 for arch in arm64 x86_64; do
   xcrun swiftc -swift-version 6 -parse-as-library -O -target "$arch-apple-macos13" \

@@ -175,3 +175,6 @@
 "readiness.action.upgrade_now_help" = "التحقق من SHA-256 وتوقيع Developer ID وترقية XYZLCU";
 "menu.submenu.control_policy" = "التحكم والسياسة";
 "menu.submenu.daemon_updates" = "الخدمة والتحديثات";
+"menu.cache.clean" = "مسح ذاكرة التخزين المؤقت";
+"menu.cache.clean_with_size" = "مسح ذاكرة التخزين المؤقت (%@)";
+"menu.cache.clean_done" = "تم مسح ذاكرة التخزين المؤقت (تم تحرير %@)";

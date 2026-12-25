@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.6 — cache cleanup, latency log rotation and lower menu-bar idle CPU (2026-12-25)
+
+- Add `xyzlcu cache` / `xyzlcu cache status` and `xyzlcu cache clean [--dry-run]`. Status reports cleanable cache categories (`store_shots`, `shots`, `captures`, `tmp`, `cache`, rotated `latency.jsonl.*` backups, and the excess of an oversized `latency.jsonl`) with file counts and bytes. Clean removes those caches and trims `latency.jsonl` to its newest 1,000 samples, returning `ok`, `removedFiles`, `freedBytes`, `latencyLinesBefore`, `latencyLinesAfter` and `dryRun`. Runtime state and configuration (`agent-control.json`, sockets, locks, `update-status.json`, scope/guide/speed settings, sessions) are never deleted, and symbolic links are not followed.
+- `latency.jsonl` is appended with `O_APPEND` under an exclusive lock and, once it exceeds 512 KB`, atomically trimmed to the newest 1,000 samples, so it no longer grows without bound.
+- Menu-bar idle CPU: the latency summary is cached by `latency.jsonl` modification time and size and, when it changes, only the last 64 KB` of the file is read instead of the whole log. The idle daemon probe (`serve --status`) now runs every 10 s instead of every 5 s, and still runs immediately when the menu opens.
+- Add `清理缓存` / `Clean Cache` to the `守护进程与更新` submenu. The label shows the cleanable size measured when the menu opens, runs `xyzlcu cache clean` in the background (falling back to the same policy in-process), then shows the freed size. Localized in all 12 languages.
+- Correct the README note that described the bundled `XYZLCU.app` as ad-hoc signed; release builds are signed with the official Developer ID.
+
 ## 1.1.5 — compact menu-bar dropdown redesign (2026-12-25)
 
 - Redesign the `XYZLCU.app` menu-bar dropdown into a compact native layout, about 40% shorter, with no features removed. Top-level order: status header, update banner (only when a newer release is available), telemetry card, speed tier, quick control bar, the `Guide 只读模式` and `允许剪贴板读写` toggles, the `控制与策略`, `守护进程与更新` and `语言` submenus, then `就绪检查…`, `重启应用` and `退出 XYZLCU`.

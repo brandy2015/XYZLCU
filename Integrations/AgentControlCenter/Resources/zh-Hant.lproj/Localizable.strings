@@ -175,3 +175,6 @@
 "readiness.action.upgrade_now_help" = "驗證 SHA-256 與 Developer ID 簽章並一鍵升級 XYZLCU";
 "menu.submenu.control_policy" = "控制與策略";
 "menu.submenu.daemon_updates" = "守護程序與更新";
+"menu.cache.clean" = "清理快取";
+"menu.cache.clean_with_size" = "清理快取 (%@)";
+"menu.cache.clean_done" = "已清理快取（釋放 %@）";

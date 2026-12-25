@@ -175,3 +175,6 @@
 "readiness.action.upgrade_now_help" = "校验 SHA-256 与 Developer ID 签名并一键升级 XYZLCU";
 "menu.submenu.control_policy" = "控制与策略";
 "menu.submenu.daemon_updates" = "守护进程与更新";
+"menu.cache.clean" = "清理缓存";
+"menu.cache.clean_with_size" = "清理缓存 (%@)";
+"menu.cache.clean_done" = "已清理缓存（释放 %@）";

@@ -175,3 +175,6 @@
 "readiness.action.upgrade_now_help" = "SHA-256 und Developer-ID-Signatur prüfen und XYZLCU aktualisieren";
 "menu.submenu.control_policy" = "Steuerung & Richtlinie";
 "menu.submenu.daemon_updates" = "Daemon & Updates";
+"menu.cache.clean" = "Cache leeren";
+"menu.cache.clean_with_size" = "Cache leeren (%@)";
+"menu.cache.clean_done" = "Cache geleert (%@ freigegeben)";
