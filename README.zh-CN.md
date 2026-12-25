@@ -4,7 +4,7 @@
 
 **高速、后台优先的 macOS 本地计算机操控引擎（CLI + MCP + 菜单栏 Agent）**
 
-[![Release](https://img.shields.io/badge/release-v1.1.5-2563eb?style=flat-square)](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.5)
+[![Release](https://img.shields.io/badge/release-v1.1.6-2563eb?style=flat-square)](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.6)
 [![macOS](https://img.shields.io/badge/macOS-13%2B%20Universal%20(arm64%20%7C%20x86__64)-111827?style=flat-square&logo=apple)](https://github.com/brandy2015/XYZLCU/releases/latest)
 [![Swift & C](https://img.shields.io/badge/Swift%20%26%20C-native-F05138?style=flat-square&logo=swift&logoColor=white)](Sources/)
 [![MCP](https://img.shields.io/badge/MCP-stdio%20tools-10b981?style=flat-square)](docs/validation/MCP_DOCTOR.md)
@@ -21,7 +21,7 @@
 
 **XYZLCU** 让终端或支持 Model Context Protocol（MCP）的客户端（如 **Codex**、**Claude**、**Cursor**）在后台读取并操作指定的 macOS 窗口，同时你可以在其他应用里继续自由使用鼠标和键盘。支持 **macOS 13+**（Universal 通用架构 `arm64` + `x86_64`）。
 
-## 界面预览 — `XYZLCU.app` (v1.1.5)
+## 界面预览 — `XYZLCU.app` (v1.1.6)
 
 全新设计的 **XYZLCU** 菜单栏控制中心提供原生卡片式**就绪检查**窗口、只读权限与 MCP 诊断、一键注册 Codex MCP、实时延迟监控，以及 **12 国原生语言**（含完整阿拉伯语 RTL 从右到左镜像排版）与菜单栏即时切换。
 
@@ -62,21 +62,21 @@
 
 ## 快速开始
 
-### 1. 安装或升级（正式版 `v1.1.5`）
+### 1. 安装或升级（正式版 `v1.1.6`）
 
-从 [GitHub Releases](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.5) 下载 `xyzlcu-v1.1.5-macos-universal.zip` 和 `SHA256SUMS`：
+从 [GitHub Releases](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.6) 下载 `xyzlcu-v1.1.6-macos-universal.zip` 和 `SHA256SUMS`：
 
 ```sh
 shasum -a 256 -c SHA256SUMS
-unzip xyzlcu-v1.1.5-macos-universal.zip
-cd xyzlcu-v1.1.5-macos-universal
+unzip xyzlcu-v1.1.6-macos-universal.zip
+cd xyzlcu-v1.1.6-macos-universal
 ./install.sh
 xyzlcu --version && xyzlcu --client-version
 ```
 
 发布 ZIP 是完整安装包：包含 `xyzlcu`、`xyzlcu-core` 和完整的通用版菜单栏应用 `XYZLCU.app`（Developer ID Application 正式签名，Team 9GZYHL8TWB），以及 `install.sh`。运行 `./install.sh` 会同时安装 `~/.local/bin/xyzlcu` + `xyzlcu-core` 与 `/Applications/XYZLCU.app`，移除旧的 `/Applications/XYZLCU Agent.app` 并启动菜单栏应用，目标 Mac 无需 Swift/Xcode 编译。
 
-两条命令均应输出 `1.1.5`。如需随时回滚到上一个已安装版本，可执行 `./build.sh --rollback` 或 `python3 scripts/install_pair.py --rollback`。
+两条命令均应输出 `1.1.6`。如需随时回滚到上一个已安装版本，可执行 `./build.sh --rollback` 或 `python3 scripts/install_pair.py --rollback`。
 
 ### 2. 从源码编译安装
 
@@ -121,8 +121,16 @@ xyzlcu doctor --mcp
 | [XYZLCU 控制中心](Integrations/AgentControlCenter/README.md) | 菜单栏功能、就绪检查界面、稳定本地签名与 12 国语言说明。 |
 | [MCP Doctor 诊断说明](docs/validation/MCP_DOCTOR.md) | `xyzlcu doctor --mcp` 四层检测项与客户端注册判定规则。 |
 | [Live Mode](docs/LIVE_MODE.md) | `hyper` 速度档、常驻帧流、AX 校验点击与 `xyzlcu live`。 |
-| [更新日志](CHANGELOG.md) | 包含 `v1.1.5`、`v1.1.4`、`v1.1.3`、`v1.1.1`、`v1.1.0`、`v1.0.1` 与 `v1.0.0` 的完整版本记录。 |
+| [更新日志](CHANGELOG.md) | 包含 `v1.1.6`、`v1.1.5`、`v1.1.4`、`v1.1.3`、`v1.1.1`、`v1.1.0`、`v1.0.1` 与 `v1.0.0` 的完整版本记录。 |
 | [安全说明](SECURITY.md) · [参与贡献](CONTRIBUTING.md) | 安全模型、权限边界与贡献指南。 |
+
+## `v1.1.6` 更新亮点
+
+- **缓存清理**：新增 `xyzlcu cache`（或 `xyzlcu cache status`）查看 `~/.xyzlcu` 下可清理的缓存：旧截图目录 `store_shots`、`shots`、`captures`，临时目录 `tmp`/`cache`，轮转的 `latency.jsonl.*` 备份，以及过大的 `latency.jsonl` 多余部分。`xyzlcu cache clean [--dry-run]` 会清理这些缓存，并把 `latency.jsonl` 裁剪为最新 1,000 条。`agent-control.json`、套接字、锁文件和更新状态等运行状态与配置不会被删除。
+- **延迟日志自动轮转**：`latency.jsonl` 超过 512 KB 时会原子地只保留最新 1,000 条，不再无限增长。
+- **降低菜单栏空闲 CPU**：延迟摘要按日志的修改时间和大小缓存，变化时只读取最后 64 KB；空闲时守护进程探测由每 5 秒一次改为每 10 秒一次，打开菜单时仍会立即探测。
+- **菜单中的清理缓存**：「守护进程与更新」二级菜单新增「清理缓存」，显示可清理大小，清理后显示释放的空间，12 种语言均已本地化。
+- README 中把发布包内 `XYZLCU.app` 描述为 ad-hoc 签名的旧说明，已更正为使用官方 Developer ID 签名。
 
 ## `v1.1.5` 更新亮点
 
@@ -148,7 +156,7 @@ xyzlcu doctor --mcp
 
 ## `v1.1.1` 更新亮点
 
-- **完整发布包**：每个 GitHub Release ZIP（`xyzlcu-vX.Y.Z-macos-universal.zip`）现在都同时包含完整的通用版菜单栏应用 `XYZLCU.app`（12 国语言，ad-hoc 签名便于跨 Mac 分发）、`xyzlcu`、`xyzlcu-core`，以及新增的 `install.sh`，一条命令即可安装命令行与 `/Applications/XYZLCU.app`，目标 Mac 无需编译。
+- **完整发布包**：每个 GitHub Release ZIP（`xyzlcu-vX.Y.Z-macos-universal.zip`）现在都同时包含完整的通用版菜单栏应用 `XYZLCU.app`（12 国语言，使用官方 Developer ID 签名）、`xyzlcu`、`xyzlcu-core`，以及新增的 `install.sh`，一条命令即可安装命令行与 `/Applications/XYZLCU.app`，目标 Mac 无需编译。
 - 菜单栏应用包名为 `XYZLCU.app`（原 `XYZLCU Agent.app`），Bundle ID `com.xyztech.xyzlcu.agent.control` 保持不变。
 - `scripts/package_release.sh` 负责构建完整发布包，`scripts/verify_release_archive.py` 现在会强制校验包内的 `XYZLCU.app` 与 `install.sh`。
 

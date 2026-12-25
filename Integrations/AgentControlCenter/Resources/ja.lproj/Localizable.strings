@@ -175,3 +175,6 @@
 "readiness.action.upgrade_now_help" = "SHA-256 と Developer ID 署名を検証してアップグレード";
 "menu.submenu.control_policy" = "操作とポリシー";
 "menu.submenu.daemon_updates" = "デーモンとアップデート";
+"menu.cache.clean" = "キャッシュを削除";
+"menu.cache.clean_with_size" = "キャッシュを削除 (%@)";
+"menu.cache.clean_done" = "キャッシュを削除しました（%@ 解放）";

@@ -4,7 +4,7 @@
 
 **Fast, background-first macOS Local Computer Use (CLI + MCP + Menu-Bar Agent)**
 
-[![Release](https://img.shields.io/badge/release-v1.1.5-2563eb?style=flat-square)](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.5)
+[![Release](https://img.shields.io/badge/release-v1.1.6-2563eb?style=flat-square)](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.6)
 [![macOS](https://img.shields.io/badge/macOS-13%2B%20Universal%20(arm64%20%7C%20x86__64)-111827?style=flat-square&logo=apple)](https://github.com/brandy2015/XYZLCU/releases/latest)
 [![Swift & C](https://img.shields.io/badge/Swift%20%26%20C-native-F05138?style=flat-square&logo=swift&logoColor=white)](Sources/)
 [![MCP](https://img.shields.io/badge/MCP-stdio%20tools-10b981?style=flat-square)](docs/validation/MCP_DOCTOR.md)
@@ -21,7 +21,7 @@
 
 **XYZLCU** lets a terminal or Model Context Protocol (MCP) client—such as **Codex**, **Claude**, or **Cursor**—inspect and operate a macOS window while you keep using your mouse and keyboard in another app. Requires **macOS 13+** (Universal `arm64` + `x86_64`).
 
-## Interface Showcase — `XYZLCU.app` (v1.1.5)
+## Interface Showcase — `XYZLCU.app` (v1.1.6)
 
 The redesigned **XYZLCU** menu-bar control center includes a native card-based **Readiness Check** window, passive permission & MCP diagnostics, one-click Codex MCP registration, live latency telemetry, and **12 native languages** (including full Arabic RTL mirroring) with instant menu-bar switching.
 
@@ -62,21 +62,21 @@ Released in `v1.1.0`: `hyper` speed, resident frame stream, AX-checked clicks, `
 
 ## Quick Start
 
-### 1. Install or Upgrade (Release `v1.1.5`)
+### 1. Install or Upgrade (Release `v1.1.6`)
 
-Download `xyzlcu-v1.1.5-macos-universal.zip` and `SHA256SUMS` from [GitHub Releases](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.5):
+Download `xyzlcu-v1.1.6-macos-universal.zip` and `SHA256SUMS` from [GitHub Releases](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.6):
 
 ```sh
 shasum -a 256 -c SHA256SUMS
-unzip xyzlcu-v1.1.5-macos-universal.zip
-cd xyzlcu-v1.1.5-macos-universal
+unzip xyzlcu-v1.1.6-macos-universal.zip
+cd xyzlcu-v1.1.6-macos-universal
 ./install.sh
 xyzlcu --version && xyzlcu --client-version
 ```
 
 The release ZIP is the complete package: `xyzlcu`, `xyzlcu-core`, and the full universal menu-bar app `XYZLCU.app` (signed with Developer ID Application, Team 9GZYHL8TWB), plus `install.sh`. `./install.sh` installs `~/.local/bin/xyzlcu` + `xyzlcu-core` and `/Applications/XYZLCU.app`, removes a legacy `/Applications/XYZLCU Agent.app`, and launches the menu-bar app. No Swift/Xcode build is needed.
 
-Both commands should report `1.1.5`. To roll back to the previous installed pair at any time, run `./build.sh --rollback` or `python3 scripts/install_pair.py --rollback`.
+Both commands should report `1.1.6`. To roll back to the previous installed pair at any time, run `./build.sh --rollback` or `python3 scripts/install_pair.py --rollback`.
 
 ### 2. Build from Source
 
@@ -121,8 +121,16 @@ xyzlcu doctor --mcp
 | [XYZLCU Control Center](Integrations/AgentControlCenter/README.md) | Menu-bar controls, Readiness UI, stable local signing, and 12-language i18n. |
 | [MCP Doctor](docs/validation/MCP_DOCTOR.md) | Four-layer `xyzlcu doctor --mcp` diagnostics and registration rules. |
 | [Live Mode](docs/LIVE_MODE.md) | `hyper` speed, resident frame stream, AX-checked clicks, and `xyzlcu live`. |
-| [Changelog](CHANGELOG.md) | Release history including `v1.1.5`, `v1.1.4`, `v1.1.3`, `v1.1.1`, `v1.1.0`, `v1.0.1`, and `v1.0.0`. |
+| [Changelog](CHANGELOG.md) | Release history including `v1.1.6`, `v1.1.5`, `v1.1.4`, `v1.1.3`, `v1.1.1`, `v1.1.0`, `v1.0.1`, and `v1.0.0`. |
 | [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) | Security model, permissions, and contribution guidelines. |
+
+## What's New in `v1.1.6`
+
+- **Cache cleanup**: `xyzlcu cache` (or `xyzlcu cache status`) reports cleanable caches under `~/.xyzlcu`: old screenshots in `store_shots`, `shots` and `captures`, temporary `tmp`/`cache` directories, rotated `latency.jsonl.*` backups, and the excess of an oversized `latency.jsonl`. `xyzlcu cache clean [--dry-run]` removes them and trims `latency.jsonl` to its newest 1,000 samples. Runtime state and configuration such as `agent-control.json`, sockets, locks and update status are never deleted.
+- **Bounded latency log**: `latency.jsonl` is trimmed atomically to the newest 1,000 samples once it exceeds 512 KB, so it no longer grows without bound.
+- **Lower menu-bar idle CPU**: the latency summary is cached by the log's modification time and size, and only the last 64 KB is read when it changes. The idle daemon probe runs every 10 s instead of every 5 s, and immediately when the menu opens.
+- **Clean Cache in the menu**: `守护进程与更新` / `Daemon & Updates` gains `清理缓存` / `Clean Cache`, showing the cleanable size and the freed size after cleanup, localized in all 12 languages.
+- The README note that described the bundled `XYZLCU.app` as ad-hoc signed now says it is signed with the official Developer ID.
 
 ## What's New in `v1.1.5`
 
@@ -148,7 +156,7 @@ xyzlcu doctor --mcp
 
 ## What's New in `v1.1.1`
 
-- **Complete release package**: every GitHub Release ZIP (`xyzlcu-vX.Y.Z-macos-universal.zip`) now bundles the full universal menu-bar app `XYZLCU.app` (12 languages, ad-hoc signed for portability) together with `xyzlcu`, `xyzlcu-core`, and a new `install.sh` that installs the CLI pair and `/Applications/XYZLCU.app` in one step, without building on the target Mac.
+- **Complete release package**: every GitHub Release ZIP (`xyzlcu-vX.Y.Z-macos-universal.zip`) now bundles the full universal menu-bar app `XYZLCU.app` (12 languages, signed with the official Developer ID) together with `xyzlcu`, `xyzlcu-core`, and a new `install.sh` that installs the CLI pair and `/Applications/XYZLCU.app` in one step, without building on the target Mac.
 - The menu-bar app bundle is named `XYZLCU.app` (previously `XYZLCU Agent.app`); the bundle identifier `com.xyztech.xyzlcu.agent.control` is unchanged.
 - `scripts/package_release.sh` builds the complete archive, and `scripts/verify_release_archive.py` now requires and verifies the bundled `XYZLCU.app` and `install.sh`.
 

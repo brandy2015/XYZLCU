@@ -8,7 +8,7 @@ struct XYZLCUAgentApp {
         let args = Array(CommandLine.arguments.dropFirst())
         if args == ["--selftest"] {
             guard agentControlSelfTest() else { exit(1) }
-            print("PASS: control admission, double-escape, guide refusal, readiness rows, 12-language l10n, menu-bar logo, header version, unified status pill, telemetry card, quick control bar, compact menu with submenus")
+            print("PASS: control admission, double-escape, guide refusal, readiness rows, 12-language l10n, menu-bar logo, header version, unified status pill, telemetry card, quick control bar, compact menu with submenus, cache cleanup")
             return
         }
         if args == ["--readiness-json"] {
@@ -87,8 +87,14 @@ func agentControlSelfTest() -> Bool {
               control.items.map({ $0.title }) == [L10n.t("menu.control.allow_once"), L10n.t("menu.control.deny"),
                                                   L10n.t("menu.control.resume"), L10n.t("menu.safety.reset_loop")] else { return fail("control submenu \(lang)") }
         guard let daemon = menu.items.first(where: { $0.title == L10n.t("menu.submenu.daemon_updates") })?.submenu,
-              daemon.items.count == 5, daemon.items[2].isSeparatorItem,
+              daemon.items.count == 7, daemon.items[2].isSeparatorItem, daemon.items[5].isSeparatorItem,
               daemon.items[1].keyEquivalent == "r" else { return fail("daemon submenu \(lang)") }
+        guard daemon.items[6].title.hasPrefix(L10n.t("menu.cache.clean")),
+              daemon.items[6].action.map({ NSStringFromSelector($0).hasPrefix("cleanCache") }) == true,
+              L10n.t("menu.cache.clean") != "menu.cache.clean",
+              L10n.t("menu.cache.clean_with_size") != "menu.cache.clean_with_size",
+              L10n.f("menu.cache.clean_with_size", "1 MB").contains("1 MB"),
+              L10n.t("menu.cache.clean_done") != "menu.cache.clean_done" else { return fail("cache clean item \(lang)") }
         guard menu.items.first(where: { $0.title == L10n.t("menu.language") })?.submenu != nil else { return fail("language submenu \(lang)") }
         // Every original action stays reachable somewhere in the menu tree.
         var actions = Set<String>()

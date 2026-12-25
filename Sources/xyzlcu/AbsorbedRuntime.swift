@@ -282,14 +282,27 @@ func appendLatencySample(_ sample: LatencyTelemetry.Sample) {
           var line = String(data: data, encoding: .utf8) else { return }
     line += "\n"
     let path = telemetryPath()
-    if FileManager.default.fileExists(atPath: path), let handle = FileHandle(forWritingAtPath: path) {
-        handle.seekToEndOfFile()
-        handle.write(Data(line.utf8))
-        handle.closeFile()
-    } else {
-        try? line.write(toFile: path, atomically: true, encoding: .utf8)
-        chmod(path, 0o600)
+    // O_APPEND keeps concurrent writers from overwriting each other; the same
+    // exclusive flock guards the size check and trim below.
+    let fd = open(path, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0o600)
+    guard fd >= 0 else { return }
+    _ = flock(fd, LOCK_EX)
+    let bytes = Array(line.utf8)
+    bytes.withUnsafeBufferPointer { buffer in
+        var offset = 0
+        while offset < buffer.count {
+            let n = write(fd, buffer.baseAddress! + offset, buffer.count - offset)
+            if n <= 0 { break }
+            offset += n
+        }
     }
+    var st = stat()
+    let overBudget = fstat(fd, &st) == 0 && Int64(st.st_size) > Int64(CacheCleanupPolicy.maxLatencyBytes)
+    _ = flock(fd, LOCK_UN)
+    close(fd)
+    chmod(path, 0o600)
+    // Bound the log: once it passes 512 KB, atomically keep only the newest 1000 samples.
+    if overBudget { CacheCleanupPolicy.trimLatencyIfNeeded(directory: absorbedStateDir()) }
 }
 
 func executeBenchCommand(_ argv: [String]) throws {

@@ -4054,6 +4054,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
   focus start [--app App | --pid PID] [--window-id ID] [--no-border] | focus switch --window-id ID | focus status | focus stop
                              绑定当前或指定窗口，默认显示动态边框。
   mcp-config                 输出 MCP 客户端 JSON 配置，不修改任何配置文件
+  cache [status] | cache clean [--dry-run]  查看或清理 ~/.xyzlcu 下的旧截图、临时缓存与 latency.jsonl 多余历史（只保留最新 1000 条）；不会删除运行状态与配置
   doctor --mcp               检查 MCP 四层就绪：二进制与签名、stdio 握手、只读 focus_status、Codex 或插件注册。二进制或握手失败时退出码为 1；未注册或被停用只警告，退出码仍为 0
   通用选项: --delay N  事件间隔毫秒（默认 2，也可用环境变量 XYZLCU_DELAY）；--speed normal|fast|turbo|instant|hyper  速度档位（默认 normal，也可用 XYZLCU_SPEED）
   环境变量: XYZLCU_DAEMON=0 不用守护进程；=1 必须用守护进程
@@ -4065,7 +4066,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
             XYZLCU_PNG=imageio 用系统 PNG 编码器；XYZLCU_PNG_LEVEL 压缩级别 1–9（默认 1）
             XYZLCU_CONNECT_WAIT_MS 守护进程正在启动时最多等多久（默认 3000）；XYZLCU_CORE 客户端调用的主程序路径
 """
-let version = "1.1.5"
+let version = "1.1.6"
 var inBatch = false
 let startedAt = Date()
 
@@ -4263,6 +4264,7 @@ if commandFocusLock != nil, let verb = commandVerb(argv) {
     }
 }
 if try handleIdentityCLI(argv) { return }
+if argv.first == "cache" { exit(runCacheCommand(Array(argv.dropFirst()))) }
 if argv.first == "agent-control" { try executeAgentControl(Array(argv.dropFirst())); return }
 if argv.first == "emergency-stop" { try executeAgentControl(["emergency-stop"]); return }
 if argv.first == "bench" { try executeBenchCommand(Array(argv.dropFirst())); return }
@@ -6902,6 +6904,7 @@ if let verb = top.first, ["schedule", "schedule-serve", "schedule-service", "sch
 if top.first == "doctor" { exit(runMCPDoctor(Array(top.dropFirst()))) }
 if top.first == "update" { exit(runUpdateCommand(Array(top.dropFirst()), invokedAsUpgrade: false)) }
 if top.first == "upgrade" { exit(runUpdateCommand(Array(top.dropFirst()), invokedAsUpgrade: true)) }
+if top.first == "cache" { exit(runCacheCommand(Array(top.dropFirst()))) }
 if top.first == "mcp" { mcpServe() }
 let daemonEnv = ProcessInfo.processInfo.environment["XYZLCU_DAEMON"]
 // record / replay 运行时间长，总在当前进程里执行，不占用守护进程

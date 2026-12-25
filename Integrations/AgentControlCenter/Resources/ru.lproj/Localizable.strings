@@ -175,3 +175,6 @@
 "readiness.action.upgrade_now_help" = "Проверить SHA-256 и подпись Developer ID и обновить XYZLCU";
 "menu.submenu.control_policy" = "Управление и политика";
 "menu.submenu.daemon_updates" = "Служба и обновления";
+"menu.cache.clean" = "Очистить кэш";
+"menu.cache.clean_with_size" = "Очистить кэш (%@)";
+"menu.cache.clean_done" = "Кэш очищен (освобождено %@)";

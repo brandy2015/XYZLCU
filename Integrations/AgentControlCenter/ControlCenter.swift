@@ -23,6 +23,12 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
     private var loopResetItem = NSMenuItem()
     private var daemonKeepaliveItem = NSMenuItem()
     private var restartDaemonItem = NSMenuItem()
+    private var cacheCleanItem = NSMenuItem()
+    private var cacheCleanBusy = false
+    /// Cleanable cache bytes measured when the menu opens (nil until first measured).
+    private var cacheCleanableBytes: Int64? = nil
+    private var latencyCacheKey: (mtime: Double, size: Int64)? = nil
+    private var latencyCacheText: String? = nil
     private static let daemonKeepaliveKey = "xyzlcu.agent.daemonKeepalive"
     /// Keepalive is on unless the user turned it off in this menu.
     private var daemonKeepalive: Bool {
@@ -197,6 +203,9 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
         daemonSub.addItem(checkUpdatesItem)
         autoCheckUpdatesItem = self.item(L10n.t("menu.updates.auto_check"), action: #selector(toggleAutoCheckUpdates), symbol: "clock.arrow.2.circlepath")
         daemonSub.addItem(autoCheckUpdatesItem)
+        daemonSub.addItem(.separator())
+        cacheCleanItem = self.item(L10n.t("menu.cache.clean"), action: #selector(cleanCache), symbol: "trash")
+        daemonSub.addItem(cacheCleanItem)
         menu.addItem(daemonParent)
 
         menu.addItem(makeLanguageSubmenuItem())
@@ -240,8 +249,9 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
                 guard let self else { return }
                 self.refresh()
                 self.daemonTick += 1
-                // Probe the daemon every 5 s; restart it only while keepalive is on.
-                if self.daemonTick % 5 == 0 { self.checkDaemon(startIfMissing: self.daemonKeepalive) }
+                // Probe the daemon every 10 s while idle; restart it only while keepalive is on.
+                // Opening the menu always probes immediately (menuWillOpen).
+                if self.daemonTick % 10 == 0 { self.checkDaemon(startIfMissing: self.daemonKeepalive) }
             }
         }
         if !UserDefaults.standard.bool(forKey: "xyzlcu.agent.onboarding.seen") {
@@ -251,6 +261,9 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
     }
 
     func menuWillOpen(_ menu: NSMenu) {
+        if menu === statusItem?.menu {
+            cacheCleanableBytes = CacheCleanupPolicy.quickCleanableBytes(directory: xyzlcuDir())
+        }
         refresh()
         checkDaemon(startIfMissing: false)
     }
@@ -410,11 +423,90 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
         FileManager.default.fileExists(atPath: xyzlcuDir() + "/user-takeover.json")
     }
 
+    /// Reads at most the last 64 KB of latency.jsonl and drops a leading partial line.
+    private func readLatencyTail(path: String, maxBytes: Int = 64 * 1024) -> String? {
+        guard let handle = FileHandle(forReadingAtPath: path) else { return nil }
+        defer { try? handle.close() }
+        let size = handle.seekToEndOfFile()
+        let start: UInt64 = size > UInt64(maxBytes) ? size - UInt64(maxBytes) : 0
+        handle.seek(toFileOffset: start)
+        let data = handle.readDataToEndOfFile()
+        let text = String(decoding: data, as: UTF8.self)
+        return CacheCleanupPolicy.droppingPartialFirstLine(text, startedMidFile: start > 0)
+    }
+
+    /// Cached by (mtime, size): refresh() runs every second, so only re-read the tail when the file changed.
     private func latencyLine() -> String {
-        guard let text = try? String(contentsOfFile: xyzlcuDir() + "/latency.jsonl", encoding: .utf8) else {
+        let path = xyzlcuDir() + "/latency.jsonl"
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: path) else {
+            latencyCacheKey = nil
+            latencyCacheText = nil
             return L10n.t("upgrade.latency.none")
         }
-        return LocalizedMenuPresentation.latencySummary(from: Array(LatencyTelemetry.parseJSONL(text).suffix(40)))
+        let size = (attrs[.size] as? NSNumber)?.int64Value ?? -1
+        let mtime = (attrs[.modificationDate] as? Date)?.timeIntervalSince1970 ?? -1
+        if let key = latencyCacheKey, let cached = latencyCacheText, key.mtime == mtime, key.size == size {
+            return cached
+        }
+        guard let text = readLatencyTail(path: path) else {
+            return L10n.t("upgrade.latency.none")
+        }
+        let summary = LocalizedMenuPresentation.latencySummary(from: Array(LatencyTelemetry.parseJSONL(text).suffix(40)))
+        latencyCacheKey = (mtime: mtime, size: size)
+        latencyCacheText = summary
+        return summary
+    }
+
+    private func cacheCleanTitle() -> String {
+        guard let bytes = cacheCleanableBytes, bytes > 0 else { return L10n.t("menu.cache.clean") }
+        return L10n.f("menu.cache.clean_with_size", CacheCleanupPolicy.formatBytes(bytes))
+    }
+
+    private func locateClient() -> String? {
+        let candidates = [
+            NSHomeDirectory() + "/.local/bin/xyzlcu",
+            Bundle.main.bundlePath + "/../../../build/xyzlcu",
+        ]
+        return candidates.first { FileManager.default.isExecutableFile(atPath: $0) }
+    }
+
+    @objc private func cleanCache() {
+        guard !cacheCleanBusy else { return }
+        cacheCleanBusy = true
+        cacheCleanItem.isEnabled = false
+        let client = locateClient()
+        let directory = xyzlcuDir()
+        DispatchQueue.global(qos: .utility).async {
+            var freed: Int64? = nil
+            if let client {
+                let (_, output) = Self.runCore(client, ["cache", "clean", "--json"], timeout: 60)
+                if let data = output.data(using: .utf8),
+                   let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   object["ok"] as? Bool == true {
+                    freed = (object["freedBytes"] as? NSNumber)?.int64Value
+                }
+            }
+            if freed == nil {
+                // Fall back to the same policy in-process when the CLI is missing or failed.
+                let result = CacheCleanupPolicy.clean(directory: directory, dryRun: false)
+                if result.ok { freed = result.freedBytes }
+            }
+            let remaining = CacheCleanupPolicy.quickCleanableBytes(directory: directory)
+            let freedResult = freed
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self.cacheCleanBusy = false
+                    self.cacheCleanItem.isEnabled = true
+                    self.cacheCleanableBytes = remaining
+                    self.latencyCacheKey = nil
+                    self.latencyCacheText = nil
+                    self.refresh()
+                    if let freedResult {
+                        self.cacheCleanItem.title = L10n.f("menu.cache.clean_done", CacheCleanupPolicy.formatBytes(freedResult))
+                    }
+                }
+            }
+        }
     }
 
     @objc private func selectSpeedSegment(_ sender: NSSegmentedControl) {
@@ -596,6 +688,10 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
         checkUpdatesItem.isEnabled = !um.isChecking && !um.isUpgrading
         checkUpdatesItem.title = um.isChecking ? L10n.t("menu.updates.checking") : L10n.t("menu.updates.check")
         autoCheckUpdatesItem.state = um.autoCheckEnabled ? .on : .off
+        if !cacheCleanBusy {
+            cacheCleanItem.title = cacheCleanTitle()
+        }
+        cacheCleanItem.isEnabled = !cacheCleanBusy
         let button = statusItem?.button
         configureStatusButton(button)
         let versionLabel = "XYZLCU v" + AppVersionInfo.shortVersion
