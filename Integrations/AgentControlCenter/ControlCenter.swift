@@ -10,7 +10,10 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
     private var timer: Timer?
     private let statusHeader = StatusHeaderView()
     private let speedControl = SpeedControlView()
-    private let upgradeStatus = UpgradeStatusView()
+    private let telemetryCard = TelemetryCardView()
+    private let quickControl = QuickControlBarView()
+    /// The menu built by the last rebuild (used by --selftest to verify structure).
+    private(set) var builtMenu: NSMenu?
     private let updateBanner = UpdateBannerView()
     private var updateBannerItem = NSMenuItem()
     private var checkUpdatesItem = NSMenuItem()
@@ -108,17 +111,33 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
         return parent
     }
 
+    private func submenuParent(_ title: String, symbol name: String) -> (NSMenuItem, NSMenu) {
+        let parent = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        parent.image = symbol(name, description: title)
+        Self.showImage(parent)
+        let sub = NSMenu(title: title)
+        sub.autoenablesItems = false
+        sub.userInterfaceLayoutDirection = L10n.layoutDirection
+        parent.submenu = sub
+        return (parent, sub)
+    }
+
+    /// Builds the menu without installing a status item (used by --selftest).
+    func rebuildMenuForSelfTest() { rebuildMenu() }
+
     private func rebuildMenu() {
         let menu = NSMenu()
         menu.autoenablesItems = false
         menu.delegate = self
         menu.userInterfaceLayoutDirection = L10n.layoutDirection
 
+        // 1. Header
         let headerItem = NSMenuItem()
         headerItem.view = statusHeader
         headerItem.isEnabled = false
         menu.addItem(headerItem)
 
+        // 2. Update banner (only when a newer release is available)
         updateBanner.onUpgrade = { [weak self] in self?.upgradeNow() }
         updateBanner.onReleaseNotes = { [weak self] in self?.openReleaseNotes() }
         updateBannerItem = NSMenuItem()
@@ -126,24 +145,30 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
         updateBannerItem.isHidden = true
         menu.addItem(updateBannerItem)
 
-        menu.addItem(sectionHeader(L10n.t("menu.section.speed")))
+        // 3. Telemetry & scope card
+        let telemetryItem = NSMenuItem()
+        telemetryItem.view = telemetryCard
+        telemetryItem.isEnabled = false
+        menu.addItem(telemetryItem)
+
+        // 4. Speed tier (title + hint on one line inside the view)
         let speedItem = NSMenuItem()
         speedItem.view = speedControl
         menu.addItem(speedItem)
         speedControl.segments.target = self
         speedControl.segments.action = #selector(selectSpeedSegment(_:))
 
-        menu.addItem(sectionHeader(L10n.t("menu.section.daemon")))
-        daemonKeepaliveItem = self.item(L10n.t("menu.daemon.keepalive"), action: #selector(toggleDaemonKeepalive), symbol: "bolt.shield")
-        menu.addItem(daemonKeepaliveItem)
-        restartDaemonItem = self.item(L10n.t("menu.daemon.restart"), action: #selector(restartDaemon), symbol: "arrow.clockwise", key: "r")
-        menu.addItem(restartDaemonItem)
+        // 5. Quick control bar: takeover / resume + emergency stop / reset
+        quickControl.onTakeover = { [weak self] in self?.takeover() }
+        quickControl.onResume = { [weak self] in self?.resume() }
+        quickControl.onEmergencyStop = { [weak self] in self?.emergencyStop() }
+        quickControl.onReset = { [weak self] in self?.resetTakeoverAndLoop() }
+        let quickItem = NSMenuItem()
+        quickItem.view = quickControl
+        menu.addItem(quickItem)
 
-        menu.addItem(sectionHeader(L10n.t("menu.section.safety")))
-        let upgradeItem = NSMenuItem()
-        upgradeItem.view = upgradeStatus
-        upgradeItem.isEnabled = false
-        menu.addItem(upgradeItem)
+        // 6-7. Quick toggles
+        menu.addItem(.separator())
         guideModeItem = self.item(L10n.t("menu.safety.guide_mode"), action: #selector(toggleGuideMode), symbol: "eye")
         menu.addItem(guideModeItem)
         clipboardItem = NSMenuItem(title: L10n.t("menu.safety.clipboard"), action: #selector(toggleClipboardScope), keyEquivalent: "")
@@ -151,28 +176,38 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
         clipboardItem.image = symbol("doc.on.clipboard", description: L10n.t("menu.safety.clipboard_guard"))
         Self.showImage(clipboardItem)
         menu.addItem(clipboardItem)
+
+        // 8-9. Native submenus
+        menu.addItem(.separator())
+        let (controlParent, controlSub) = submenuParent(L10n.t("menu.submenu.control_policy"), symbol: "slider.horizontal.3")
+        controlSub.addItem(self.item(L10n.t("menu.control.allow_once"), action: #selector(allow), symbol: "checkmark.circle"))
+        controlSub.addItem(self.item(L10n.t("menu.control.deny"), action: #selector(deny), symbol: "xmark.circle"))
+        controlSub.addItem(self.item(L10n.t("menu.control.resume"), action: #selector(resume), symbol: "play.circle"))
         loopResetItem = self.item(L10n.t("menu.safety.reset_loop"), action: #selector(resetTakeoverAndLoop), symbol: "arrow.counterclockwise")
-        menu.addItem(loopResetItem)
+        controlSub.addItem(loopResetItem)
+        menu.addItem(controlParent)
 
-        menu.addItem(sectionHeader(L10n.t("menu.section.control")))
-        menu.addItem(self.item(L10n.t("menu.control.allow_once"), action: #selector(allow), symbol: "checkmark.circle"))
-        menu.addItem(self.item(L10n.t("menu.control.deny"), action: #selector(deny), symbol: "xmark.circle"))
-        menu.addItem(self.item(L10n.t("menu.control.takeover"), action: #selector(takeover), symbol: "hand.raised"))
-        menu.addItem(self.item(L10n.t("menu.control.emergency_stop"), action: #selector(emergencyStop), symbol: "exclamationmark.octagon", tint: .systemRed))
-        menu.addItem(self.item(L10n.t("menu.control.resume"), action: #selector(resume), symbol: "play.circle"))
-
-        menu.addItem(sectionHeader(L10n.t("menu.section.updates")))
+        let (daemonParent, daemonSub) = submenuParent(L10n.t("menu.submenu.daemon_updates"), symbol: "gearshape.2")
+        daemonKeepaliveItem = self.item(L10n.t("menu.daemon.keepalive"), action: #selector(toggleDaemonKeepalive), symbol: "bolt.shield")
+        daemonSub.addItem(daemonKeepaliveItem)
+        restartDaemonItem = self.item(L10n.t("menu.daemon.restart"), action: #selector(restartDaemon), symbol: "arrow.clockwise", key: "r")
+        daemonSub.addItem(restartDaemonItem)
+        daemonSub.addItem(.separator())
         checkUpdatesItem = self.item(L10n.t("menu.updates.check"), action: #selector(checkForUpdates), symbol: "arrow.down.circle")
-        menu.addItem(checkUpdatesItem)
+        daemonSub.addItem(checkUpdatesItem)
         autoCheckUpdatesItem = self.item(L10n.t("menu.updates.auto_check"), action: #selector(toggleAutoCheckUpdates), symbol: "clock.arrow.2.circlepath")
-        menu.addItem(autoCheckUpdatesItem)
+        daemonSub.addItem(autoCheckUpdatesItem)
+        menu.addItem(daemonParent)
 
+        menu.addItem(makeLanguageSubmenuItem())
+
+        // 10-11. Bottom essentials
         menu.addItem(.separator())
         menu.addItem(self.item(L10n.t("menu.readiness"), action: #selector(showOnboarding), symbol: "stethoscope"))
-        menu.addItem(makeLanguageSubmenuItem())
         menu.addItem(self.item(L10n.t("menu.restart_app"), action: #selector(restartApp), symbol: "arrow.triangle.2.circlepath"))
         menu.addItem(self.item(L10n.t("menu.quit"), action: #selector(quit), symbol: "power", key: "q"))
 
+        builtMenu = menu
         statusItem?.button?.setAccessibilityLabel("XYZLCU")
         statusItem?.menu = menu
         refresh()
@@ -532,16 +567,21 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
         speedControl.update(speed: record.speed ?? .normal)
         let guideOn = loadGuideModeEnabled()
         let scope = loadScope()
-        let takeover = LocalizedMenuPresentation.takeoverSummary(takeoverPending: takeoverPending(),
-                                                                 loopHistory: loopHistoryCount(),
+        let loopCount = loopHistoryCount()
+        let pendingTakeover = takeoverPending()
+        let takeover = LocalizedMenuPresentation.takeoverSummary(takeoverPending: pendingTakeover,
+                                                                 loopHistory: loopCount,
                                                                  agentMode: record.mode)
-        upgradeStatus.update(
-            guideText: LocalizedMenuPresentation.guideLine(enabled: guideOn),
-            scopeText: LocalizedMenuPresentation.scopeSummary(allowedCount: scope.allowedBundleIds.count,
-                                                              clipboardRead: scope.clipboardRead,
-                                                              clipboardWrite: scope.clipboardWrite),
-            takeoverText: takeover.text,
+        let scopeText = LocalizedMenuPresentation.scopeSummary(allowedCount: scope.allowedBundleIds.count,
+                                                               clipboardRead: scope.clipboardRead,
+                                                               clipboardWrite: scope.clipboardWrite)
+        telemetryCard.update(
+            summaryText: LocalizedMenuPresentation.guideLine(enabled: guideOn) + " · " + scopeText,
+            dispatchText: takeover.text,
+            tone: takeover.tone,
             latencyText: latencyLine())
+        quickControl.update(mode: record.mode, takeoverPending: pendingTakeover,
+                            loopTripped: loopCount >= ActionLoopBreaker.identicalClickLimit)
         guideModeItem.state = guideOn ? .on : .off
         clipboardItem.state = (scope.clipboardRead && scope.clipboardWrite) ? .on : .off
         daemonKeepaliveItem.state = daemonKeepalive ? .on : .off

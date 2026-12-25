@@ -4,7 +4,7 @@
 
 **高速・バックグラウンド優先の macOS ローカル操作エンジン（CLI + MCP + メニューバー Agent）**
 
-[![Release](https://img.shields.io/badge/release-v1.1.4-2563eb?style=flat-square)](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.4)
+[![Release](https://img.shields.io/badge/release-v1.1.5-2563eb?style=flat-square)](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.5)
 [![macOS](https://img.shields.io/badge/macOS-13%2B%20Universal%20(arm64%20%7C%20x86__64)-111827?style=flat-square&logo=apple)](https://github.com/brandy2015/XYZLCU/releases/latest)
 [![Swift & C](https://img.shields.io/badge/Swift%20%26%20C-native-F05138?style=flat-square&logo=swift&logoColor=white)](../../Sources/)
 [![MCP](https://img.shields.io/badge/MCP-44%20Tools%20%C2%B7%20stdio-10b981?style=flat-square)](../validation/MCP_DOCTOR.md)
@@ -21,7 +21,7 @@
 
 **XYZLCU** は、ターミナルや Model Context Protocol（MCP）クライアント（**Codex**、**Claude**、**Cursor** など）から指定した macOS ウィンドウをバックグラウンドで読み取り・操作できるツールです。あなたは別のアプリでマウスやキーボードをそのまま使い続けられます。対応環境：**macOS 13 以降**（Universal `arm64` + `x86_64`）。
 
-## UI プレビュー — `XYZLCU.app` (v1.1.4)
+## UI プレビュー — `XYZLCU.app` (v1.1.5)
 
 刷新された **XYZLCU** メニューバーコントロールセンターには、ネイティブカード型**準備チェック**ウィンドウ、読み取り専用の権限・MCP 診断、ワンクリック Codex MCP 登録、リアルタイム遅延計測、そして **12 言語ネイティブ対応**（アラビア語 RTL 完全反転対応を含む）の即時切り替え機能を備えています。
 
@@ -59,14 +59,14 @@
 
 ## クイックスタート
 
-### 1. リリース `v1.1.4` のインストール／更新
+### 1. リリース `v1.1.5` のインストール／更新
 
-[GitHub Releases](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.4) から `xyzlcu-v1.1.4-macos-universal.zip` と `SHA256SUMS` をダウンロード：
+[GitHub Releases](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.5) から `xyzlcu-v1.1.5-macos-universal.zip` と `SHA256SUMS` をダウンロード：
 
 ```sh
 shasum -a 256 -c SHA256SUMS
-unzip xyzlcu-v1.1.4-macos-universal.zip
-cd xyzlcu-v1.1.4-macos-universal
+unzip xyzlcu-v1.1.5-macos-universal.zip
+cd xyzlcu-v1.1.5-macos-universal
 ./install.sh
 xyzlcu --version && xyzlcu --client-version
 ```
