@@ -64,6 +64,12 @@ public enum VisionOCRPolicy {
         public init(x: Double, y: Double, w: Double, h: Double) {
             self.x = x; self.y = y; self.w = w; self.h = h
         }
+
+        public func fits(windowWidth: Double, windowHeight: Double) -> Bool {
+            guard windowWidth.isFinite, windowHeight.isFinite,
+                  x >= 0, y >= 0, w > 0, h > 0 else { return false }
+            return x + w > x && y + h > y && x + w <= windowWidth && y + h <= windowHeight
+        }
     }
 
     public static func parseLanguages(_ raw: String?) -> Result<[String], Failure> {
@@ -95,7 +101,7 @@ public enum VisionOCRPolicy {
     }
 
     public static func parseRegion(_ raw: String?) -> Result<Region?, Failure> {
-        guard let raw, !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        guard let raw else {
             return .success(nil)
         }
         let parts = raw.split(separator: ",", omittingEmptySubsequences: false).map {
@@ -104,7 +110,7 @@ public enum VisionOCRPolicy {
         guard parts.count == 4,
               let x = Double(parts[0]), let y = Double(parts[1]),
               let w = Double(parts[2]), let h = Double(parts[3]),
-              x.isFinite, y.isFinite, w.isFinite, h.isFinite, w > 0, h > 0 else {
+              x.isFinite, y.isFinite, w.isFinite, h.isFinite, x >= 0, y >= 0, w > 0, h > 0 else {
             return .failure(.invalidRegion)
         }
         return .success(Region(x: x, y: y, w: w, h: h))
@@ -124,22 +130,29 @@ public enum VisionOCRPolicy {
     }
 
     /// Vision reports normalized boxes with origin at the lower-left of the image.
-    /// Convert to top-left window points, then add the window origin for global points.
+    /// Vision uses the bottom-left of the sampled pixels. Always report the
+    /// top-left of the whole window as the local origin, including for crops.
     public static func boxes(normalizedX: Double, normalizedY: Double, normalizedW: Double, normalizedH: Double,
                              imageWidth: Double, imageHeight: Double,
                              windowOriginX: Double, windowOriginY: Double,
-                             windowWidth: Double, windowHeight: Double) -> (window: Box, global: Box)? {
+                             windowWidth: Double, windowHeight: Double,
+                             region: Region? = nil) -> (window: Box, global: Box)? {
         guard imageWidth > 0, imageHeight > 0, windowWidth > 0, windowHeight > 0,
-              [normalizedX, normalizedY, normalizedW, normalizedH, windowOriginX, windowOriginY].allSatisfy(\.isFinite),
+              [normalizedX, normalizedY, normalizedW, normalizedH, windowOriginX, windowOriginY,
+               imageWidth, imageHeight, windowWidth, windowHeight].allSatisfy(\.isFinite),
+              region?.fits(windowWidth: windowWidth, windowHeight: windowHeight) != false,
               normalizedW > 0, normalizedH > 0 else { return nil }
-        let scaleX = windowWidth / imageWidth
-        let scaleY = windowHeight / imageHeight
+        let scaleX = (region?.w ?? windowWidth) / imageWidth
+        let scaleY = (region?.h ?? windowHeight) / imageHeight
         let px = normalizedX * imageWidth
         let pyTop = (1 - normalizedY - normalizedH) * imageHeight
         let pw = normalizedW * imageWidth
         let ph = normalizedH * imageHeight
-        let window = Box(x: px * scaleX, y: pyTop * scaleY, w: pw * scaleX, h: ph * scaleY)
+        let window = Box(x: (region?.x ?? 0) + px * scaleX, y: (region?.y ?? 0) + pyTop * scaleY,
+                         w: pw * scaleX, h: ph * scaleY)
         let global = Box(x: windowOriginX + window.x, y: windowOriginY + window.y, w: window.w, h: window.h)
+        guard [window.x, window.y, window.w, window.h, global.x, global.y].allSatisfy(\.isFinite),
+              window.w > 0, window.h > 0 else { return nil }
         return (window, global)
     }
 

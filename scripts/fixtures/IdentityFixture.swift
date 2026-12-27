@@ -52,6 +52,7 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
     }
 
     var windows: [NSWindow] = []
+    private var searchOrigin: NSPoint?
     var wideObservationButtons: [NSButton] = []
     var filePanel: NSOpenPanel?
     var slowPressStarted = false
@@ -75,6 +76,7 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
     var windowGeneration = 1
     var controlGeneration = 1
     var counter = 0
+    var lastCounterWindowID = 0
     var cardReadCount = 0
     var everFrontmost = false
     var foregroundPIDs: Set<pid_t> = []
@@ -98,7 +100,7 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
         field.setAccessibilityIdentifier("xyzlcu-fixture-text-\(index)")
         content.addSubview(field)
         if fields.count > index { fields[index] = field } else { fields.append(field) }
-        let button = NSButton(title: "Fixture counter", target: self, action: #selector(increment))
+        let button = NSButton(title: "Fixture counter", target: self, action: #selector(countedPress))
         button.frame = NSRect(x: 18, y: 28, width: 180, height: 36)
         button.setAccessibilityIdentifier("xyzlcu-fixture-counter-\(index)")
         content.addSubview(button)
@@ -129,6 +131,10 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
     @objc func popupChanged() { popupCallbacks += 1; publish() }
     @objc func sliderChanged() { sliderCallbacks += 1; publish() }
     @objc func increment() { counter += 1; publish() }
+    @objc func countedPress(_ sender: NSButton) {
+        lastCounterWindowID = sender.window?.windowNumber ?? 0
+        increment()
+    }
     @objc func slowPress() {
         slowPressStarted = true
         publish()
@@ -166,6 +172,7 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
         let state: [String: Any] = ["fixtureSchemaVersion": 1, "runID": runID, "pid": Int(getpid()),
             "bundleID": Bundle.main.bundleIdentifier!, "bundlePath": Bundle.main.bundleURL.path,
             "windowGeneration": windowGeneration, "controlGeneration": controlGeneration, "counter": counter,
+            "lastCounterWindowID": lastCounterWindowID,
             "windowIDs": windows.map { $0.windowNumber }, "titles": windows.map { $0.title },
             "text": fields.map { $0.stringValue }, "lastCommand": lastCommand,
             "cardPresses": cards.map { $0.presses },
@@ -228,6 +235,15 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
             replacement.setAccessibilityIdentifier("xyzlcu-fixture-text-0")
             previous.removeFromSuperview(); windows[0].contentView?.addSubview(replacement)
             fields[0] = replacement; controlGeneration += 1
+        case "search-shift" where searchOrigin == nil:
+            let origin = windows[0].frame.origin
+            searchOrigin = origin
+            windows[0].setFrameOrigin(NSPoint(x: origin.x + 32, y: origin.y + 18))
+        case "search-restore":
+            if let origin = searchOrigin {
+                windows[0].setFrameOrigin(origin)
+                searchOrigin = nil
+            }
         case "move-first":
             let origin = windows[0].frame.origin
             windows[0].setFrameOrigin(NSPoint(x: origin.x + 32, y: origin.y + 18))
@@ -261,6 +277,12 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
             disabled.isEnabled = false
             disabled.setAccessibilityIdentifier("xyzlcu-fixture-disabled-action")
             content.addSubview(disabled)
+        case "duplicate-counter":
+            guard let content = windows[0].contentView else { break }
+            let duplicate = NSButton(title: "Fixture counter", target: self, action: #selector(countedPress))
+            duplicate.frame = NSRect(x: 214, y: 126, width: 145, height: 26)
+            duplicate.setAccessibilityIdentifier("xyzlcu-fixture-counter-extra")
+            content.addSubview(duplicate)
         case "populate-popup":
             guard fixturePopup == nil, let content = windows[0].contentView else { break }
             let popup = NSPopUpButton(frame: NSRect(x: 18, y: 130, width: 250, height: 25), pullsDown: false)

@@ -1,0 +1,381 @@
+{
+  "date": "2026-12-26",
+  "base": "61df530",
+  "version": "1.2.0-dev.1",
+  "os": "27.3",
+  "architecture": "arm64",
+  "scope": "Unpacked ad-hoc preview core, own disposable AppKit fixture and isolated test homes. No production site, customer data or public release.",
+  "coreSHA256": "83e96ae327bbebb7e9eff10d906aa0995fe86860ad9d5e8833d1b9239904c2f0",
+  "agentSHA256": "6814ffbac477c42ac900ccb7d37e0b3fbb3769b71deface531be0d7416b65849",
+  "clientSHA256": "41840513ce8b891206619d608bd2a1d5e5f645b339a64341c30f35dc2920da40",
+  "quickActions": {
+    "counts": {
+      "PASS": 30,
+      "SKIP": 0,
+      "FAIL": 0
+    },
+    "rows": [
+      {
+        "name": "owned ad-hoc fixture and passive host build",
+        "status": "PASS"
+      },
+      {
+        "name": "NSWorkspace background fixture launch reports two windows and nonce titles",
+        "status": "PASS"
+      },
+      {
+        "name": "background launch preserves frontmost app",
+        "status": "PASS"
+      },
+      {
+        "name": "pointer position unchanged across launch",
+        "status": "PASS"
+      },
+      {
+        "name": "isolated MCP bound to the exact observed fixture window",
+        "status": "PASS"
+      },
+      {
+        "name": "MCP locate rejects conflicting options, non-booleans and overflowing IDs",
+        "status": "PASS"
+      },
+      {
+        "name": "MCP locate_click rejects conflicting options, non-booleans and overflowing IDs",
+        "status": "PASS"
+      },
+      {
+        "name": "MCP checked_click rejects coercion, empty targets, discarded roles and unknown keys",
+        "status": "PASS"
+      },
+      {
+        "name": "button suggestions are read-only and exclude text fields",
+        "status": "PASS"
+      },
+      {
+        "name": "MCP shows the input-transparent point helper without mutation",
+        "status": "PASS"
+      },
+      {
+        "name": "wrong label, substring, second window and wrong match all refuse",
+        "status": "PASS"
+      },
+      {
+        "name": "changed window position invalidates the previous review",
+        "status": "PASS"
+      },
+      {
+        "name": "one reviewed press independently observed with no global events",
+        "status": "PASS"
+      },
+      {
+        "name": "checked click takes the exact AX hit path",
+        "status": "PASS"
+      },
+      {
+        "name": "20 warm MCP lookups on the fixture",
+        "status": "PASS",
+        "measurements": {
+          "p50_ms": 12.18,
+          "p90_ms": 17.241,
+          "n": 20
+        }
+      },
+      {
+        "name": "process-local Guide refuses both CLI locate-click spellings before lookup",
+        "status": "PASS"
+      },
+      {
+        "name": "read-only CLI list and point refuse the click-only review option",
+        "status": "PASS"
+      },
+      {
+        "name": "invalid OCR IDs and window restore through read-only routes refuse",
+        "status": "PASS"
+      },
+      {
+        "name": "closed panel pipe refuses before dispatch",
+        "status": "PASS"
+      },
+      {
+        "name": "closing the panel pipe during an observed AX read prevents the reviewed press",
+        "status": "PASS"
+      },
+      {
+        "name": "standalone CLI review and press target the second window exactly",
+        "status": "PASS"
+      },
+      {
+        "name": "visible panel stops an in-flight read, previews a suggestion and sends one confirmed AXPress",
+        "status": "PASS"
+      },
+      {
+        "name": "paired warm MCP locate, alternating order",
+        "status": "PASS",
+        "measurements": [
+          {
+            "version": "1.1.7",
+            "p50_ms": 8.032,
+            "p90_ms": 9.533,
+            "n": 40
+          },
+          {
+            "version": "1.2.0-dev.1",
+            "p50_ms": 7.344,
+            "p90_ms": 8.915,
+            "n": 40
+          }
+        ]
+      },
+      {
+        "name": "OCR-enabled lookup returns no results after stop",
+        "status": "PASS",
+        "measurements": {
+          "ms_after_pipe_close": 68
+        }
+      },
+      {
+        "name": "private SCK and Vision full match the independently located button",
+        "status": "PASS",
+        "measurements": {
+          "capture": 126,
+          "preparation": 0,
+          "recognition": 3135,
+          "cli": 3334
+        }
+      },
+      {
+        "name": "private SCK and Vision region match the independently located button",
+        "status": "PASS",
+        "measurements": {
+          "capture": 135,
+          "preparation": 1,
+          "recognition": 49,
+          "cli": 258
+        }
+      },
+      {
+        "name": "out-of-window private region returns no OCR blocks",
+        "status": "PASS"
+      },
+      {
+        "name": "a second same-window button added after review invalidates the press",
+        "status": "PASS"
+      },
+      {
+        "name": "duplicates and disabled buttons are excluded from suggestions",
+        "status": "PASS"
+      },
+      {
+        "name": "larger native list marks its eight unique suggestions as partial",
+        "status": "PASS"
+      }
+    ]
+  },
+  "otherFixtureRuns": {
+    "command-deadline": {
+      "counts": {
+        "PASS": 6,
+        "SKIP": 0,
+        "FAIL": 0
+      },
+      "rows": [
+        {
+          "name": "owned ad-hoc fixture and passive host build",
+          "status": "PASS"
+        },
+        {
+          "name": "NSWorkspace background fixture launch reports two windows and nonce titles",
+          "status": "PASS"
+        },
+        {
+          "name": "background launch preserves frontmost app",
+          "status": "PASS"
+        },
+        {
+          "name": "pointer position unchanged across launch",
+          "status": "PASS"
+        },
+        {
+          "name": "focused wait expires without target mutation or posted events",
+          "status": "PASS"
+        },
+        {
+          "name": "next focused command keeps binding and invokes counter exactly once",
+          "status": "PASS"
+        }
+      ]
+    },
+    "press-capability": {
+      "counts": {
+        "PASS": 9,
+        "SKIP": 0,
+        "FAIL": 0
+      },
+      "rows": [
+        {
+          "name": "owned ad-hoc fixture and passive host build",
+          "status": "PASS"
+        },
+        {
+          "name": "NSWorkspace background fixture launch reports two windows and nonce titles",
+          "status": "PASS"
+        },
+        {
+          "name": "background launch preserves frontmost app",
+          "status": "PASS"
+        },
+        {
+          "name": "pointer position unchanged across launch",
+          "status": "PASS"
+        },
+        {
+          "name": "enabled native button advertises exact capability; listing has no effect",
+          "status": "PASS"
+        },
+        {
+          "name": "disabled native button remains in ordinal list but cannot be pressed",
+          "status": "PASS"
+        },
+        {
+          "name": "disabled sync and async requests refuse before action or worker creation",
+          "status": "PASS"
+        },
+        {
+          "name": "enabled scoped press retains its exact native effect",
+          "status": "PASS"
+        },
+        {
+          "name": "named asynchronous worker revalidates and applies exactly one native action",
+          "status": "PASS"
+        }
+      ]
+    },
+    "focus-reads": {
+      "counts": {
+        "PASS": 10,
+        "SKIP": 0,
+        "FAIL": 0
+      },
+      "rows": [
+        {
+          "name": "owned ad-hoc fixture and passive host build",
+          "status": "PASS"
+        },
+        {
+          "name": "NSWorkspace background fixture launch reports two windows and nonce titles",
+          "status": "PASS"
+        },
+        {
+          "name": "background launch preserves frontmost app",
+          "status": "PASS"
+        },
+        {
+          "name": "pointer position unchanged across launch",
+          "status": "PASS"
+        },
+        {
+          "name": "old compact reference rejected after external switch away and back",
+          "status": "PASS"
+        },
+        {
+          "name": "focused reference rejected after external stop",
+          "status": "PASS"
+        },
+        {
+          "name": "pending wait discards a match added to its old window after switching",
+          "status": "PASS"
+        },
+        {
+          "name": "observe suppresses the old window's output when switched mid-read",
+          "status": "PASS"
+        },
+        {
+          "name": "ax suppresses the old window's output when switched mid-read",
+          "status": "PASS"
+        },
+        {
+          "name": "focused read checks preserve foreground and pointer",
+          "status": "PASS"
+        }
+      ]
+    }
+  },
+  "alternatingLocatePairs": [
+    {
+      "run": 1,
+      "source": "workspace",
+      "versions": [
+        {
+          "version": "1.1.7",
+          "p50_ms": 8.801,
+          "p90_ms": 9.876,
+          "n": 40
+        },
+        {
+          "version": "1.2.0-dev.1",
+          "p50_ms": 7.461,
+          "p90_ms": 9.686,
+          "n": 40
+        }
+      ],
+      "medianReductionPercent": 15.2
+    },
+    {
+      "run": 2,
+      "source": "workspace",
+      "versions": [
+        {
+          "version": "1.1.7",
+          "p50_ms": 8.511,
+          "p90_ms": 9.762,
+          "n": 40
+        },
+        {
+          "version": "1.2.0-dev.1",
+          "p50_ms": 7.349,
+          "p90_ms": 9.499,
+          "n": 40
+        }
+      ],
+      "medianReductionPercent": 13.7
+    },
+    {
+      "run": 3,
+      "source": "unpacked preview",
+      "versions": [
+        {
+          "version": "1.1.7",
+          "p50_ms": 8.572,
+          "p90_ms": 11.359,
+          "n": 40
+        },
+        {
+          "version": "1.2.0-dev.1",
+          "p50_ms": 7.038,
+          "p90_ms": 10.025,
+          "n": 40
+        }
+      ],
+      "medianReductionPercent": 17.9
+    },
+    {
+      "run": 4,
+      "source": "unpacked preview",
+      "versions": [
+        {
+          "version": "1.1.7",
+          "p50_ms": 8.032,
+          "p90_ms": 9.533,
+          "n": 40
+        },
+        {
+          "version": "1.2.0-dev.1",
+          "p50_ms": 7.344,
+          "p90_ms": 8.915,
+          "n": 40
+        }
+      ],
+      "medianReductionPercent": 8.6
+    }
+  ]
+}

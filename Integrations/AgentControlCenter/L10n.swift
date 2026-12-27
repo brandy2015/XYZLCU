@@ -47,10 +47,18 @@ enum L10n {
 
     private static var bundleCache: [AppLanguage: Bundle] = [:]
     private static let missingSentinel = "__XYZLCU_MISSING_L10N_KEY__"
+    private static var testLanguage: AppLanguage?
+
+    /// AppKit fixtures can share a preferences domain with a running app.
+    /// Never persist the languages iterated by a self-test, even temporarily.
+    static func useLanguageForTesting(_ language: AppLanguage?) {
+        testLanguage = language
+    }
 
     /// Stored preference: "system" or one of AppLanguage.rawValue.
     static var selection: String {
         get {
+            if let testLanguage { return testLanguage.rawValue }
             guard let raw = UserDefaults.standard.string(forKey: defaultsKey), !raw.isEmpty else {
                 return systemSelection
             }

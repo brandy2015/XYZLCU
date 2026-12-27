@@ -66,6 +66,17 @@ for lproj in Resources/*.lproj; do
   plutil -lint "$app/Contents/Resources/$(basename "$lproj")/Localizable.strings"
 done
 PROOF=(
+  "$ROOT/Sources/IdentityProof/StrictJSON.swift"
+  "$ROOT/Sources/IdentityProof/QuickActionPolicy.swift"
+  "$ROOT/Sources/IdentityProof/QuickCodexEvents.swift"
+  "$ROOT/Sources/IdentityProof/QuickCodexPlan.swift"
+  "$ROOT/Sources/IdentityProof/QuickCodexDraft.swift"
+  "$ROOT/Sources/IdentityProof/QuickTextSource.swift"
+  "$ROOT/Sources/IdentityProof/CommandDeadline.swift"
+  "$ROOT/Sources/IdentityProof/OCRRecognitionBudget.swift"
+  "$ROOT/Sources/IdentityProof/VisionOCRPolicy.swift"
+  "$ROOT/Sources/IdentityProof/VisionTextRecognition.swift"
+  "$ROOT/Sources/IdentityProof/QuickImageSource.swift"
   "$ROOT/Sources/IdentityProof/CompactElementContract.swift"
   "$ROOT/Sources/IdentityProof/ActionPreviewPolicy.swift"
   "$ROOT/Sources/IdentityProof/EmergencyStopPolicy.swift"
@@ -86,8 +97,8 @@ PROOF=(
 for arch in arm64 x86_64; do
   xcrun swiftc -swift-version 6 -parse-as-library -O -target "$arch-apple-macos13" \
     -import-objc-header PermissionRequestBridge.h \
-    main.swift L10n.swift UpdateMonitor.swift ControlCenter.swift MenuViews.swift Onboarding.swift EscapeMonitor.swift "${PROOF[@]}" \
-    -framework AppKit -framework ApplicationServices -framework CoreGraphics \
+    main.swift L10n.swift UpdateMonitor.swift ControlCenter.swift MenuViews.swift Onboarding.swift EscapeMonitor.swift QuickAction*.swift "${PROOF[@]}" \
+    -framework AppKit -framework ApplicationServices -framework CoreGraphics -framework Security \
     -o "$out/agent-$arch"
 done
 cp Resources/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"

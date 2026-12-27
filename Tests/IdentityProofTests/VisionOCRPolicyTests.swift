@@ -19,6 +19,20 @@ final class VisionOCRPolicyTests: XCTestCase {
         }
     }
 
+    func testRegionCannotFallBackToWholeWindow() throws {
+        XCTAssertNil(try P.parseRegion(nil).get())
+        for raw in ["", " ", "-1,0,2,2", "0,-1,2,2", "0,0,inf,1"] {
+            XCTAssertEqual(P.parseRegion(raw), .failure(.invalidRegion))
+        }
+        let edge = try XCTUnwrap(P.parseRegion("90,40,10,10").get())
+        XCTAssertTrue(edge.fits(windowWidth: 100, windowHeight: 50))
+        XCTAssertFalse(edge.fits(windowWidth: 99, windowHeight: 50))
+        XCTAssertFalse(edge.fits(windowWidth: 100, windowHeight: 39))
+        XCTAssertFalse(edge.fits(windowWidth: .infinity, windowHeight: 50))
+        XCTAssertFalse(P.Region(x: 1, y: 1, w: .leastNonzeroMagnitude, h: 1)
+            .fits(windowWidth: 100, windowHeight: 50))
+    }
+
     func testRegionAndConfidence() {
         switch P.parseRegion("10,20,30,40") {
         case .success(let region):
@@ -59,6 +73,18 @@ final class VisionOCRPolicyTests: XCTestCase {
         XCTAssertEqual(converted?.global.x ?? -1, 60, accuracy: 0.001)
         XCTAssertEqual(converted?.global.y ?? -1, 80, accuracy: 0.001)
         XCTAssertEqual(converted?.window.centerX ?? -1, 20, accuracy: 0.001)
+    }
+
+    func testCroppedBoxKeepsWholeWindowOriginOnBothAxes() throws {
+        let region = P.Region(x: 17, y: 187, w: 180, h: 36)
+        let hit = try XCTUnwrap(P.boxes(normalizedX: 0.25, normalizedY: 0.5, normalizedW: 0.5, normalizedH: 0.25,
+                                        imageWidth: 360, imageHeight: 72, windowOriginX: -800, windowOriginY: 70,
+                                        windowWidth: 420, windowHeight: 248, region: region))
+        XCTAssertEqual(hit.window, .init(x: 62, y: 196, w: 90, h: 9))
+        XCTAssertEqual(hit.global, .init(x: -738, y: 266, w: 90, h: 9))
+        XCTAssertNil(P.boxes(normalizedX: 0, normalizedY: 0, normalizedW: 1, normalizedH: 1,
+                             imageWidth: 360, imageHeight: 72, windowOriginX: 0, windowOriginY: 0,
+                             windowWidth: 420, windowHeight: 200, region: region))
     }
 
     func testLookupRequiresUniqueHitForClicks() {

@@ -1,0 +1,238 @@
+{
+  "checkpointLocalDate": "2026-12-27",
+  "baseRevision": "61df53099d0d5d90b3b4a0639e484cd44771a983",
+  "published": false,
+  "host": {
+    "macOS": "27.3",
+    "architecture": "arm64",
+    "SDK": "27.3",
+    "swift": "6.4.4",
+    "codexCLI": "codex-cli 0.180.0-alpha.5.1"
+  },
+  "previewBundleID": "com.xyztech.xyzlcu.quick.codex",
+  "buildTarget": "macOS 13",
+  "architectures": [
+    "arm64",
+    "x86_64"
+  ],
+  "signing": "local ad-hoc",
+  "version": "1.2.0-dev.3",
+  "agentSHA256": "3e2945f278be335d704b4f880457e0b673c632d43e5bb79be9d9f1074a9bc0d7",
+  "coreSHA256": "f86b2cdfc2e3d00d77e404c01f32b3e069ff6faf653af0297ee6da46db60e9c6",
+  "clientSHA256": "bfcb54045f3f7e955f30a8bb1b6257634aa0052909684c8e95eaec0c94a461e7",
+  "archives": {
+    "XYZLCU-MCP-1.2.0-dev.3.zip": "2e940b19a43da4799ecd7f4a9ad1ff8325a2ed41452f067c9e00b58a24859240",
+    "XYZLCU-Quick-1.2.0-dev.3.zip": "7437079d20fdb053aa15f1726bf72620f6522d7113799f612c290f7f601cdf9e"
+  },
+  "swiftTests": {
+    "passed": 496,
+    "failed": 0
+  },
+  "offline": {
+    "coreChecks": 126,
+    "selftest": [
+      "CLI/help/C-client/MCP protocol, strict-lock, and global-gate denial checks passed (no GUI actions).",
+      "PASS: 68 structured identity and consumer transport assertions.",
+      "mcp doctor: binary, handshake, focus_status, registration, client routing, and mcp-config passed"
+    ],
+    "vision": [
+      "XErr(msg: \"fixture capture error\", code: 2, policyCode: \"FIXTURE\")",
+      "capture-error 0 ms",
+      "XErr(msg: \"COMMAND_DEADLINE_EXPIRED; no further covered action sent. Earlier actions may have executed; inspect target before retrying.\", code: 75, policyCode: \"COMMAND_DEADLINE_EXPIRED\")",
+      "slow-capture 60 ms",
+      "XErr(msg: \"OCR recognition deadline expired. Cancellation is best effort.\", code: 75, policyCode: \"COMMAND_DEADLINE_EXPIRED\")",
+      "short 2 ms",
+      "[\"HELLO VISION\"]",
+      "normal 4115 ms"
+    ],
+    "flow": [
+      "PASS A stopped, identical B in flight, A success discarded",
+      "PASS late timeout and progress ignored after completion, show never presses",
+      "PASS programmatic text change cannot approve the old proposal",
+      "PASS programmatic target change rejected",
+      "PASS unknown ID, extra fields, unsupported and clarification all stop",
+      "PASS stopping twice retains one partial receipt and blocks the next step",
+      "PASS late outline cannot submit a second request",
+      "PASS only the newest body can publish, ordered text retained until explicit discard",
+      "PASS timeout, missing executable and failure never retry",
+      "PASS explicit draft refusal does not generate a body",
+      "PASS controller released after cancelled turn delivered a late reply",
+      "PASS hidden completion retained, stale callback ignored, no prompt in menu",
+      "PASS hidden stop cannot turn into a success after late reply",
+      "PASS hidden errors show attention, teardown releases unread status",
+      "RESULT 14 scenarios passed, 24 synthetic requests, no CLI or AX target"
+    ]
+  },
+  "appSelftest": [
+    "PASS: control admission, double-escape, guide refusal, readiness rows, 12-language l10n, menu-bar logo, header version, unified status pill, telemetry card, quick control bar, compact menu with submenus, cache cleanup, Quick Actions review and stop, Codex menu activity and simulated shortcut lifecycle"
+  ],
+  "launchServicesPreview": [
+    "PASS: preview launch, draft input, marked text, practice field editor, review, keyboard, hit testing, menu and reopen",
+    "PREVIEW AX=false ScreenCapture=false"
+  ],
+  "codexInNormalLaunchEnvironment": [
+    "PASS planning hidden, menu progress, stop, no counter change",
+    "PASS panel stop after first increment, no later steps",
+    "PASS simulated Dictation text, phrase submit once, four steps hidden, count 3",
+    "PASS live outline and document, hide and Escape preserve text, exact UTF-8 new file, duplicate refused"
+  ],
+  "independentlyAuthorizedOwnedWindows": [
+    {
+      "name": "owned ad-hoc fixture and passive host build",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "NSWorkspace background fixture launch reports two windows and nonce titles",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "background launch preserves frontmost app",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "pointer position unchanged across launch",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "isolated MCP bound to the exact observed fixture window",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "MCP locate rejects conflicting options, non-booleans and overflowing IDs",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "MCP locate_click rejects conflicting options, non-booleans and overflowing IDs",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "MCP checked_click rejects coercion, empty targets, discarded roles and unknown keys",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "button suggestions are read-only and exclude text fields",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "MCP shows the input-transparent point helper without mutation",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "wrong label, substring, second window and wrong match all refuse",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "changed window position invalidates the previous review",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "one reviewed press independently observed with no global events",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "checked click takes the exact AX hit path",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "20 warm MCP lookups on the fixture",
+      "status": "PASS",
+      "reason": "{\"p50_ms\": 15.528, \"p90_ms\": 20.086, \"n\": 20}"
+    },
+    {
+      "name": "process-local Guide refuses both CLI locate-click spellings before lookup",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "read-only CLI list and point refuse the click-only review option",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "invalid OCR IDs and window restore through read-only routes refuse",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "closed panel pipe refuses before dispatch",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "closing the panel pipe during an observed AX read prevents the reviewed press",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "standalone CLI review and press target the second window exactly",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "visible panel stops an in-flight read, previews a suggestion and sends one confirmed AXPress",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "paired warm MCP locate, alternating order",
+      "status": "PASS",
+      "reason": "[{\"version\": \"1.1.7\", \"p50_ms\": 9.911, \"p90_ms\": 15.61, \"n\": 40}, {\"version\": \"1.2.0-dev.3\", \"p50_ms\": 9.87, \"p90_ms\": 14.125, \"n\": 40}]"
+    },
+    {
+      "name": "OCR-enabled lookup returns no results after stop",
+      "status": "PASS",
+      "reason": "{\"ms_after_pipe_close\": 45}"
+    },
+    {
+      "name": "private SCK and Vision full match the independently located button",
+      "status": "PASS",
+      "reason": "{\"capture\": 129, \"preparation\": 0, \"recognition\": 3631, \"cli\": 3857}"
+    },
+    {
+      "name": "private SCK and Vision region match the independently located button",
+      "status": "PASS",
+      "reason": "{\"capture\": 145, \"preparation\": 0, \"recognition\": 60, \"cli\": 298}"
+    },
+    {
+      "name": "out-of-window private region returns no OCR blocks",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "a second same-window button added after review invalidates the press",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "duplicates and disabled buttons are excluded from suggestions",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "larger native list marks its eight unique suggestions as partial",
+      "status": "PASS",
+      "reason": ""
+    }
+  ],
+  "notTested": [
+    "user shortcut registration and physical keystrokes",
+    "microphone and system dictation audio",
+    "third-party windows",
+    "macOS 13 at runtime",
+    "Intel hardware"
+  ]
+}
