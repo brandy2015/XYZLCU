@@ -180,6 +180,8 @@
 "menu.cache.clean_done" = "Cache geleert (%@ freigegeben)";
 
 /* Quick Actions */
+"menu.codex.tasks" = "Codex-Aufgaben";
+"menu.codex.options" = "Aufgabeneinstellungen";
 "quick.title" = "Schnellaktionen";
 "quick.shortcut" = "Kurzbefehl für diese Sitzung";
 "quick.conflict" = "Kurzbefehl nicht verfügbar";
@@ -420,7 +422,7 @@
 "codex.excerptNotice" = "Auswahl und Auftrag an Codex · Miniansicht per Sprachbefehl";
 "codex.excerptExample" = "Kürzer schreiben, %@";
 "codex.compare" = "Vergleichen";
-"codex.compareScope" = "Nur der markierte Text ändert sich in Quick. Beide Entwürfe und alle Versionen bleiben erhalten. Keine Dateiänderung oder Codex-Anfrage.";
+"codex.compareScope" = "Nur der markierte Text ändert sich in XYZLCU. Beide Entwürfe und alle Versionen bleiben erhalten. Keine Dateiänderung oder Codex-Anfrage.";
 "codex.before" = "Vorher";
 "codex.after" = "Nachher";
 "codex.merge" = "Version erstellen";

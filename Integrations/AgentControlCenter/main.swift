@@ -3,9 +3,9 @@ import Foundation
 
 @main
 struct XYZLCUAgentApp {
-    static var isPreview: Bool {
-        ["com.xyztech.xyzlcu.quick.preview", "com.xyztech.xyzlcu.quick.codex"].contains(Bundle.main.bundleIdentifier ?? "")
-    }
+    // Only an explicit, recognized self-test invocation isolates services.
+    // Normal launches and the tests build the same menu and task controller.
+    @MainActor private(set) static var isPreview = false
 
     @MainActor
     static func main() {
@@ -25,7 +25,7 @@ struct XYZLCUAgentApp {
             }
             return
         }
-        let previewTest = args == ["--selftest-preview"]
+        let previewTest = args == ["--selftest-unified"] || args == ["--selftest-preview"]
         let codexTest = args == ["--selftest-codex"]
         let sourceTest = args == ["--selftest-codex-source"]
         let imageTest = args == ["--selftest-image"]
@@ -55,8 +55,16 @@ struct XYZLCUAgentApp {
             pauseTest || summonTest || compactTest || draftTest || spokenStepTest || automaticCompactTest || compactPauseTest ||
             onePhraseTest || buttonPreviewTest || imageTest || imageCodexTest || spokenGuidanceTest || writingStyleTest ||
             excerptTest || excerptVoiceTest || menuStopTest || panelPhraseTest || collectionTest || fullPhraseTest
-        if (previewTest || workflowTest) && !isPreview {
-            FileHandle.standardError.write(Data("This test requires the standalone Quick Actions preview.\n".utf8))
+        if previewTest || workflowTest {
+            guard Bundle.main.bundleIdentifier == "com.xyztech.xyzlcu.agent.control",
+                  Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String == "XYZLCU",
+                  Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String == "XYZLCU" else {
+                FileHandle.standardError.write(Data("This test requires XYZLCU.app.\n".utf8))
+                exit(2)
+            }
+            isPreview = true
+        } else if args.contains(where: { $0.hasPrefix("--selftest") }) {
+            FileHandle.standardError.write(Data("Unknown or combined self-test options.\n".utf8))
             exit(2)
         }
         let app = NSApplication.shared
@@ -67,9 +75,9 @@ struct XYZLCUAgentApp {
             // interaction, global input, menu shortcut registration or service.
             DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(250)) {
                 guard delegate.checkPreviewLaunch() else { exit(1) }
-                print("PASS: preview launch, draft input, marked text, panel Command-D, practice field editor, review, keyboard, Command-A, hit testing, menu, empty summon, opt-out, automatic progress preference, one phrase, button preview preference, stale action rejection and passive reopen")
+                print("PASS: unified XYZLCU launch, control center and Codex settings, draft input, marked text, panel Command-D, practice field editor, review, keyboard, Command-A, hit testing, menu, empty summon, opt-out, automatic progress preference, one phrase, button preview preference, stale action rejection and passive reopen")
                 // Point-in-time status only. Neither query asks for a grant.
-                print("PREVIEW AX=\(AXIsProcessTrusted()) ScreenCapture=\(CGPreflightScreenCaptureAccess())")
+                print("XYZLCU AX=\(AXIsProcessTrusted()) ScreenCapture=\(CGPreflightScreenCaptureAccess())")
                 exit(0)
             }
         }
@@ -260,13 +268,20 @@ func agentControlSelfTest() -> Bool {
         else { return fail("Codex mode layout or phrase \(lang)") }
         palette.hide()
         let titles = menu.items.filter { !$0.isSeparatorItem && $0.view == nil }.map { $0.title }
-        let expectedTop = [L10n.t("quick.title"), L10n.t("quick.shortcut") + "  ⌃⇧Space",
-                           L10n.t("codex.stopShortcut") + "  ⌃⇧.",
+        let expectedTop = [L10n.t("menu.codex.tasks"), L10n.t("codex.once"), L10n.t("menu.codex.options"),
                            L10n.t("menu.safety.guide_mode"), L10n.t("menu.safety.clipboard"),
                            L10n.t("menu.submenu.control_policy"), L10n.t("menu.submenu.daemon_updates"),
                            L10n.t("menu.language"), L10n.t("menu.readiness"),
                            L10n.t("menu.restart_app"), L10n.t("menu.quit")]
         guard titles == expectedTop else { return fail("top-level \(lang): \(titles)") }
+        guard let settings = menu.items.first(where: { $0.identifier?.rawValue == "quick.settings" })?.submenu,
+              settings.items.filter({ !$0.isSeparatorItem }).map({ $0.title }) == [
+                L10n.t("quick.shortcut") + "  ⌃⇧Space", L10n.t("codex.stopShortcut") + "  ⌃⇧.",
+                L10n.f("codex.summon", L10n.t("codex.phrase")), L10n.t("codex.autoCompact"),
+                L10n.t("codex.longerPreview"), L10n.t("readiness.section.permissions")
+              ], settings.items.last?.submenu != nil,
+              menu.items.first(where: { $0.identifier?.rawValue == "quick.once" })?.isEnabled == false
+        else { return fail("Codex options and unavailable first offer \(lang)") }
         guard L10n.t("menu.submenu.control_policy") != "menu.submenu.control_policy",
               L10n.t("menu.submenu.daemon_updates") != "menu.submenu.daemon_updates" else { return fail("submenu keys \(lang)") }
         guard let control = menu.items.first(where: { $0.title == L10n.t("menu.submenu.control_policy") })?.submenu,
@@ -292,7 +307,9 @@ func agentControlSelfTest() -> Bool {
         }
         collect(menu)
         guard quickHasTakeover(views) else { return fail("quick takeover button \(lang)") }
-        for needed in ["showQuickActions", "toggleShortcut", "allow", "deny", "resume", "resetTakeoverAndLoop",
+        for needed in ["showQuickActions", "toggleShortcut", "toggleTaskStop", "startOnePhrase",
+                       "togglePhraseOnSummon", "toggleCompactOnPhrase", "toggleButtonPreview",
+                       "allow", "deny", "resume", "resetTakeoverAndLoop",
                        "toggleGuideMode", "toggleClipboardScope", "toggleDaemonKeepalive", "restartDaemon",
                        "checkForUpdates", "toggleAutoCheckUpdates", "showOnboarding", "restartApp", "quit"] {
             guard actions.contains(where: { $0.hasPrefix(needed) }) else { return fail("missing action \(needed) \(lang)") }

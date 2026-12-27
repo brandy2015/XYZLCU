@@ -180,6 +180,8 @@
 "menu.cache.clean_done" = "캐시를 정리했습니다 (%@ 확보)";
 
 /* Quick Actions */
+"menu.codex.tasks" = "Codex 작업";
+"menu.codex.options" = "작업 설정";
 "quick.title" = "빠른 작업";
 "quick.shortcut" = "이번 세션 단축키";
 "quick.conflict" = "단축키 사용 불가";
@@ -420,7 +422,7 @@
 "codex.excerptNotice" = "선택한 부분과 요청만 Codex로 전송 · 종료 문구 뒤에 작은 창 표시";
 "codex.excerptExample" = "요약해 줘, %@";
 "codex.compare" = "원본과 비교";
-"codex.compareScope" = "Quick에서 강조된 부분만 바꿉니다. 두 초안과 모든 버전을 보관하며 파일을 수정하거나 Codex에 다시 보내지 않습니다.";
+"codex.compareScope" = "XYZLCU에서 강조된 부분만 바꿉니다. 두 초안과 모든 버전을 보관하며 파일을 수정하거나 Codex에 다시 보내지 않습니다.";
 "codex.before" = "변경 전";
 "codex.after" = "변경 후";
 "codex.merge" = "새 버전 만들기";

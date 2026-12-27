@@ -1,15 +1,18 @@
 # XYZLCU 统一候选版本清单 / Release candidate baseline
 
-2026-12-27 · [v2.0.0-rc.1 预发布版 / Pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.1)
+2026-12-27 · [v2.0.0-rc.2 整合预发布版 / Unified pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.2) · [下载说明 / Downloads](release-notes/v2.0.0-rc.2.md)
 
-候选版以 `61df530` 为开发基线。预发布源码以标签 `v2.0.0-rc.1` 为准，完整包的 `BUILD_MANIFEST.json` 记录对应提交。稳定安装说明仍使用 `v1.1.7`。
+2026-12-27 · [v2.0.0-rc.1 历史候选版 / Previous candidate](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.1)
 
-Development started from `61df530`. The candidate tag identifies the source, and the universal package records the full commit in `BUILD_MANIFEST.json`. The stable installation instructions stay on `v1.1.7`.
+RC2 基于 `8ce06ad`，源码以标签 `v2.0.0-rc.2` 为准。通用 ZIP 内只有一个 XYZLCU.app，任务核心随主程序提供。正式版安装指南仍对应 `v1.1.7`。
+
+RC2 builds on `8ce06ad`. The tag `v2.0.0-rc.2` identifies its source. The universal package records the full commit in `BUILD_MANIFEST.json`. Stable installation instructions still use `v1.1.7`.
 
 ## Core CLI / MCP
 
 | Version | State | Source / evidence |
 | --- | --- | --- |
+| 2.0.0-rc.2 | [预发布 / Pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.2) | [XYZLCU 主应用与 Codex 任务 / Unified app](validation/XYZLCU_UNIFIED_20261227.md) · [说明 / Notes](release-notes/v2.0.0-rc.2.md) |
 | 2.0.0-rc.1 | [预发布 / Pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.1) | [一句话启动、后台进度和停止 / Codex tasks in Quick](validation/XYZLCU_2_0_0_RC1_20261227.md) |
 | 1.2.0-dev.38 | **原开发检查点 / Previous local preview** on `61df530` | [核对目标编号和收尾口令 / Review window and cue checks](validation/CODEX_REVIEW_AND_CUE_20261227.md) |
 | 1.2.0-dev.37 | **原开发检查点 / Previous local preview** on `61df530` | [确认后进小窗 / Floating progress after review](validation/CODEX_APPROVAL_PROGRESS_20261227.md) |

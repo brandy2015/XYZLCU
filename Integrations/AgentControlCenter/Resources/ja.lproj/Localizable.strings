@@ -180,6 +180,8 @@
 "menu.cache.clean_done" = "キャッシュを削除しました（%@ 解放）";
 
 /* Quick Actions */
+"menu.codex.tasks" = "Codex タスク";
+"menu.codex.options" = "タスク設定";
 "quick.title" = "クイック操作";
 "quick.shortcut" = "今回のショートカット";
 "quick.conflict" = "ショートカットを使用できません";
@@ -420,7 +422,7 @@
 "codex.excerptNotice" = "選択範囲と指示だけを Codex に送信 · 合言葉で小窓に表示";
 "codex.excerptExample" = "短く要約して、%@";
 "codex.compare" = "原稿と比較";
-"codex.compareScope" = "Quick 内で強調部分だけを変更します。両方の原稿と全版を保持します。ファイルへの書き込みや Codex への再送信はありません。";
+"codex.compareScope" = "XYZLCU 内で強調部分だけを変更します。両方の原稿と全版を保持します。ファイルへの書き込みや Codex への再送信はありません。";
 "codex.before" = "変更前";
 "codex.after" = "変更後";
 "codex.merge" = "新しい版を作成";

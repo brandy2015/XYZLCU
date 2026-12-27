@@ -3,10 +3,18 @@
 import plistlib
 import unittest
 
-from verify_release_archive import checked_bundle_info
+from verify_release_archive import checked_bundle_info, requires_app_helper
 
 
 class BundleVersionTests(unittest.TestCase):
+    def test_unified_app_release_boundary(self):
+        for version in ("1.1.7", "2.0.0-rc.1"):
+            self.assertFalse(requires_app_helper(version))
+        for version in ("2.0.0-rc.2", "2.0.0-rc.10", "2.0.0", "2.0.1-rc.1", "3.0.0"):
+            self.assertTrue(requires_app_helper(version))
+        with self.assertRaises(ValueError):
+            requires_app_helper("2.0.0-dev.3")
+
     @staticmethod
     def sample(short="2.0.0", marker="2.0.0-rc.1"):
         fields = {"CFBundleShortVersionString": short}

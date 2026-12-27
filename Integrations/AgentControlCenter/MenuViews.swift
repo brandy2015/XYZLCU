@@ -1074,7 +1074,7 @@ enum AppVersionInfo {
            !development.isEmpty { return development }
         let raw = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "2.0.0-rc.1" : raw
+        return raw.isEmpty ? "2.0.0-rc.2" : raw
     }
 
     static var displayVersion: String { "v" + shortVersion }

@@ -53,18 +53,20 @@ To give this workflow to another agent, point it to the repository's [window-con
 
 For multiple concurrent agents, use a distinct XYZLCU_SESSION for each client and generate its MCP configuration with XYZLCU_SESSION=agent-name xyzlcu mcp-config. Explicitly bind each intended window; the default session stays independent. See [session details](validation/INDEPENDENT_AGENT_SESSIONS.md).
 
-## Try Codex tasks (2.0.0-rc.1 pre-release)
+## Codex tasks in XYZLCU
 
-Download the [standalone Quick ZIP](https://github.com/brandy2015/XYZLCU/releases/download/v2.0.0-rc.1/XYZLCU-Quick-2.0.0-rc.1.zip) and open **XYZLCU Quick.app**. No installer is needed. RC1 is ad-hoc signed and unnotarized. See the [release notes](release-notes/v2.0.0-rc.1.md) for the other packages. Skip the following build commands if using the ZIP.
+Download the [RC2 universal ZIP](https://github.com/brandy2015/XYZLCU/releases/download/v2.0.0-rc.2/xyzlcu-v2.0.0-rc.2-macos-universal.zip) and [SHA256SUMS](https://github.com/brandy2015/XYZLCU/releases/download/v2.0.0-rc.2/SHA256SUMS). Verify them with `shasum -a 256 -c SHA256SUMS`. Move **XYZLCU.app** to Applications and open it from Spotlight. The app has its own task helper. The CLI and MCP pair are optional. Save drafts and quit older apps before switching. [Release notes](release-notes/v2.0.0-rc.2.md) · [Validation](validation/XYZLCU_UNIFIED_20261227.md).
 
-From the repository root, build a standalone preview in a new directory. These commands leave the installed release in place. If `build/CodexTasks-2.0.0-rc.1` already exists, use a different absolute path in the second command.
+For a local build only, go to the repository root and build the universal core and the app-only archive. The script refuses an existing output directory. You can pass a fresh absolute path as the first argument.
 
 ```sh
 XYZLCU_SIGN_IDENTITY=- bash build.sh
-bash scripts/build_quick_preview.sh "$PWD/build/CodexTasks-2.0.0-rc.1"
+bash scripts/build_xyzlcu.sh
 ```
 
-Open `build/CodexTasks-2.0.0-rc.1/XYZLCU Quick.app`. **Codex** uses the signed-in Codex CLI bundled with ChatGPT for Mac. Requests may travel over the network. To work offline, switch to **Quick Actions** in the same panel and start at step 1 of the next section.
+The archive `build/XYZLCU-2.0.0-rc.2/XYZLCU-2.0.0-rc.2.zip` contains one **XYZLCU.app**. Before replacing a local install, save work, quit both versions and archive the original. The build is ad-hoc signed and unnotarized. Permissions can differ. Keep one copy in Applications.
+
+Choose **XYZLCU → Codex Tasks**. **Codex** uses the signed-in Codex CLI bundled with ChatGPT for Mac. Requests may use the network. Switch to **Quick Actions** to work offline.
 
 **Use the panel button.** Click **One phrase** next to the hint in a blank draft or Practice. Wait for 1:30, then type or dictate “Reset, then add one three times, run it now” in Practice. Click the red button to stop. Click the progress text to see the counter. This leaves both launch preferences as they were. [Steps and checks](validation/CODEX_PANEL_PHRASE_20261227.md).
 
@@ -72,7 +74,7 @@ Open `build/CodexTasks-2.0.0-rc.1/XYZLCU Quick.app`. **Codex** uses the signed-i
 
 **Ask once and watch progress.** Choose **Practice** and leave the request blank. In the menu bar choose **One phrase with floating progress**. When the countdown appears, dictate or type “Reset, then add three times, run it now”. No Return is needed. Stop with the red button in floating progress or the menu. Click the progress label to see how far the counter got. The choice expires after 90 seconds or if the request loses focus before submission. Both launch preferences stay unchanged. [Scope and verification](validation/CODEX_ONE_PHRASE_20261227.md).
 
-**Allow more time to stop.** Turn on **Preview each button for 1 second longer** in the preview menu before submitting the Practice example. If Codex plans a reset and three increments, click **Stop** while step 3 of 4 is being previewed. Open the task and check for two completed steps and a counter of 1. This setting lasts until quit and applies to future button requests. It leaves the original 20-second approval limit in place. [Timing and checks](validation/CODEX_BUTTON_PREVIEW_20261227.md)
+**Allow more time to stop.** Turn on **Preview each button for 1 second longer** in **Task Settings** before submitting the Practice example. If Codex plans a reset and three increments, click **Stop** while step 3 of 4 is being previewed. Open the task and check for two completed steps and a counter of 1. This setting lasts until quit and applies to future button requests. It leaves the original 20-second approval limit in place. [Timing and checks](validation/CODEX_BUTTON_PREVIEW_20261227.md)
 
 <img src="assets/codex-button-preview-en.png" width="376" alt="Step preview at 3/4 with the Stop button." />
 <img src="assets/codex-button-stopped-en.png" width="376" alt="The stopped job retains two completed steps." />
@@ -95,7 +97,7 @@ The mini-window notice means the task will return to the previous floating posit
 
 **Stop from the menu bar.** Choose Stop next to the active progress. Reopen the menu to stop a different task, even if it has the same title. A pause request lets the current writing step finish. Once the panel is waiting for your guidance the running clock excludes that wait. The input countdown still runs. Stop prevents further steps, and completed work stays visible. An external action already sent may still finish. [Stop and time checks](validation/CODEX_STOP_AND_TIME_20261227.md).
 
-**Bring back just the progress strip.** Close a live strip with × or collapse the active task panel. Choose **Show floating progress** in the Quick menu. The last position is reused when the original display and work area still match. Choose the summary for the full panel or **Stop current task** to prevent later steps. Restoring the strip never approves a plan or extends its deadline. [Tests and limits](validation/CODEX_RESTORE_PROGRESS_20261227.md).
+**Bring back just the progress strip.** Close a live strip with × or collapse the active task panel. Choose **Show floating progress** in the XYZLCU menu. The last position is reused when the original display and work area still match. Choose the summary for the full panel or **Stop current task** to prevent later steps. Restoring the strip never approves a plan or extends its deadline. [Tests and limits](validation/CODEX_RESTORE_PROGRESS_20261227.md).
 
 **Check before speaking.** While a cue is active, “don't run it now” and “do not resume now” stay in the editor. You can correct the request and use the cue once. These are limited checks for common endings. Use Esc to cancel a new request or ⌘D to disarm a paused note without ending the task. On an external review, match the app name and the separate number with the window you selected. A long title may be shortened in the middle. Stop if the target is unclear. [Local checks](validation/CODEX_REVIEW_AND_CUE_20261227.md)
 
@@ -107,7 +109,7 @@ The mini-window notice means the task will return to the previous floating posit
 
 **Combine notes before asking Codex.** Use **⌘O** to open the [Friday note](assets/codex-red-maple.txt). Press **⌘N**, then **⌘O** and open the [Wednesday note](assets/codex-green-pine.txt). Click the numbered draft menu and choose **Combine drafts**. Check both rows, read the preview and click **Create draft**. All choices start clear. Only the checked versions become a new local text in number order, up to 24 KiB including the dividers. Press **⌘D** in the new draft and say or type “Make two to-dos, earliest day first. Keep the Chinese team names and weekdays, run it now”. This sends the full new text with the instruction. Use the compact button to watch progress or stop. [Screens and evidence](validation/CODEX_DRAFT_COLLECTION_20261227.md).
 
-**Ask about selection.** Open the [three-paragraph sample](assets/codex-passage-sample.txt) in a blank draft and select the middle paragraph in the Quick preview. Click the waveform by the selection or press **⇧⌘D** while the body has focus. Check that the preview contains just the passage. Use the ending shown on screen after a request, by typing or with macOS Dictation. Esc cancels during the two-second countdown. Return submits manually in the full panel. [See the controls and scope](validation/CODEX_EXCERPT_VOICE_20261227.md). Highlighting alone still submits the full displayed version.
+**Ask about selection.** Open the [three-paragraph sample](assets/codex-passage-sample.txt) in a blank draft and select the middle paragraph in the XYZLCU panel. Click the waveform by the selection or press **⇧⌘D** while the body has focus. Check that the preview contains just the passage. Use the ending shown on screen after a request, by typing or with macOS Dictation. Esc cancels during the two-second countdown. Return submits manually in the full panel. [See the controls and scope](validation/CODEX_EXCERPT_VOICE_20261227.md). Highlighting alone still submits the full displayed version.
 
 **Return the revision to the original.** After a passage rewrite, open **Compare to original**. Check the document number, version and highlighted occurrence. **Create version** returns you to the original draft with one new version. Esc keeps the drafts separate. No second request or automatic file write occurs. Use **⌘S** to save a new file. [See the two views](validation/CODEX_EXCERPT_MERGE_20261227.md).
 
@@ -197,7 +199,7 @@ Selection alone leaves the target untouched. If the window moved or changed, ref
 
 Put a comma or space after **Write in steps**. Return submits early. Esc keeps the words and cancels the timer. Codex first prepares a plan, then writes one to three pieces. Up to four requests can include the original goal and the work already completed. Once work starts, × hides it and **Stop** preserves completed items. If a source or draft is open, start with the checkbox before arming the field. [Checks and limits](validation/CODEX_SPOKEN_STEPS_20261227.md)
 
-**Go straight to floating progress.** Choose **Show floating progress after a phrase** in the menu, then press **⌘D** in a fresh, empty draft or Practice. To also skip ⌘D, use **Wait for “run it now” on empty tasks** and summon the empty task. Both settings default to off each launch. Check for the “Float after sending” cue before entering your request.
+**Go straight to floating progress.** Choose **Show floating progress after a phrase** in **Task Settings**, then press **⌘D** in a fresh, empty draft or Practice. To also skip ⌘D, use **Wait for “run it now” on empty tasks** and summon the empty task. Both settings default to off each launch. Check for the “Float after sending” cue before entering your request.
 
 <img src="assets/codex-auto-compact-en.png" alt="An armed empty draft shows Float after sending and Esc cancels" width="430" />
 
@@ -205,7 +207,7 @@ Try “Write in steps, draft an invite and a checklist, run it now” with Dicta
 
 **Return to a moved progress window.** Drag the floating window to a clear part of the screen. Click the summary to inspect the plan. Show floating progress again from the panel or menu. You should see the same task in the same spot. If you move the full panel, change the display layout or let the screen sleep, the app may choose a new position. The location stays in memory for this task. [2.0 RC1 notes](RELEASE_NOTES_2.0.0_RC1.md).
 
-**Skip the waveform click.** In the standalone preview menu, check **Wait for “run it now” on empty tasks**. Checking the option alone sends nothing. Choose a blank draft or Practice and open it from **Quick Actions**. You can also enable the separate **⌃⇧Space** shortcut for this launch and use it to reopen the hidden panel. Look for the blue waveform and countdown, then use Mac Dictation or type. In Practice, try “Reset, then add one three times, run it now”.
+**Skip the waveform click.** In **XYZLCU → Task Settings**, check **Wait for “run it now” on empty tasks**. Checking the option alone sends nothing. Choose a blank draft or Practice and open it from **Codex Tasks**. You can also enable the separate **⌃⇧Space** shortcut for this launch and use it to reopen the hidden panel. Look for the blue waveform and countdown, then use Mac Dictation or type. In Practice, try “Reset, then add one three times, run it now”.
 
 Use the phrase once, at the end. Submission follows about 0.8 seconds of unchanged text. Esc cancels the wait. Pressing Return early also strips the phrase. While waiting, a blank request, a phrase by itself or a repeated phrase is refused. The automatic wait skips existing text, drafts, active work, recent highlights, Write in steps and external windows. App launch and opening a task summary also skip it. See [checks](validation/CODEX_TASK_SUMMON_20261227.md).
 
@@ -213,19 +215,19 @@ Use the phrase once, at the end. Submission follows about 0.8 seconds of unchang
 
 **Submit with a spoken phrase** by clicking the waveform and starting [Mac Dictation](https://support.apple.com/guide/mac-help/mh40584/mac) if enabled. In Practice, say “Reset, then add one three times, run it now”. The English suffix “run it now” submits one request. The same works for typed text. A pause alone will not submit. Esc, losing focus, hiding the panel or a 90-second timeout disarms the shortcut. The button processes text. System Dictation manages audio.
 
-**Check permissions for this launch.** The standalone app can have different permissions from a terminal. Operating another window requires Accessibility. Screen Recording is only used for optional local OCR. Drafting and Practice need neither. Keep requests and button names free of sensitive data.
+**Check permissions for this launch.** Check **Task Settings → System Permissions**. XYZLCU can have different permissions from a terminal. Operating another window requires Accessibility. Screen Recording is only used for optional local OCR. Drafting and Practice need neither. Keep requests and button names free of sensitive data.
 
 In Codex mode, **×** hides the panel while the task or confirmation timer continues. Follow the time or step count in the menu bar. Click the task summary to reopen the panel or **Stop current task** to stop further steps. This cannot undo a click already sent. Hidden results stay marked until the panel opens. ✓ means draft or practice complete, ↗ means clicks sent, ■ means stopped, and ! means check the panel.
 
 **Sleep and switching users** disarm the spoken suffix, expire a pending review and stop further steps in external window plans when the app receives the workspace notification. Drafts and Practice keep their state and normal timeouts. Switching apps or using × to hide a running Codex task still lets it continue. Check the target before any further action if a click was sent or its result is uncertain.
 
-To stop while working in another window, choose **Enable stop shortcut for this launch** in the menu. Press **⌃⇧.** (Control, Shift and period) during a task. The option defaults to off. If registration fails, use the menu or panel to stop.
+To stop while working in another window, choose **Enable stop shortcut for this launch** in **Task Settings**. Press **⌃⇧.** (Control, Shift and period) during a task. The option defaults to off. If registration fails, use the menu or panel to stop.
 
-[How the preview uses Codex (Chinese)](CODEX_REUSE.zh-CN.md) · [Validation notes](validation/CODEX_TASKS_20261227.md) · [Task status and stopping](validation/CODEX_ACTIVITY_20261227.md) · [Revisions and quitting](validation/CODEX_REVISIONS_20261227.md) · [Source and export checks](validation/CODEX_SOURCE_20261227.md) · [Sleep and stop checks](validation/CODEX_WORKSPACE_20261227.md)
+[How XYZLCU uses Codex (Chinese)](CODEX_REUSE.zh-CN.md) · [Validation notes](validation/CODEX_TASKS_20261227.md) · [Task status and stopping](validation/CODEX_ACTIVITY_20261227.md) · [Revisions and quitting](validation/CODEX_REVISIONS_20261227.md) · [Source and export checks](validation/CODEX_SOURCE_20261227.md) · [Sleep and stop checks](validation/CODEX_WORKSPACE_20261227.md)
 
-## Try Quick Actions locally (development preview)
+## Try Quick Actions locally
 
-Switch to **Quick Actions** in the Codex panel or open the earlier standalone `build/QuickActions/XYZLCU Quick.app`. It includes a matching core and leaves the stable installation in place. You can enable **⌃⇧Space** in the menu bar for this launch only. The preview grants no permissions automatically.
+Switch to **Quick Actions** in the same panel. In **XYZLCU → Task Settings** you can enable **⌃⇧Space** for this launch. The app does not grant itself permissions.
 
 1. In **Practice**, leave the field empty and press **Return** to highlight **Add one**. Press **⌘↩** to confirm. When **Next step** appears, press **Return** to preview **Reset** and **⌘↩** to confirm. The counter should go from 0 to 1 and back to 0. **Esc** stops further steps. It cannot undo a click already sent.
 2. Choose a window from the **Practice** menu. Press **Return** in the empty field to list buttons. Select one to preview it, or type its label or use Mac Dictation. Check the highlight before confirming. Optional OCR only points.

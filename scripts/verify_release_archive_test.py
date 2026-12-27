@@ -9,7 +9,7 @@ import sys
 import tempfile
 import warnings
 import zipfile
-from verify_release_archive import inspect_archive
+from verify_release_archive import APP_HELPER, inspect_archive, requires_app_helper
 
 archive = Path(sys.argv[1])
 sums = Path(sys.argv[2])
@@ -105,4 +105,34 @@ def altered_installer(entries):
 
 negative("changed installer with recomputed manifest", altered_installer,
          "Packaged source file differs")
-print("PASS 10 archive integrity negative checks")
+
+
+def changed_helper(entries):
+    name = stem + "/" + APP_HELPER
+    changed = next(data for item, data in entries if item.filename == name) + b"!"
+    result = []
+    for item, data in entries:
+        if item.filename == name:
+            data = changed
+        elif item.filename == stem + "/BUILD_MANIFEST.json":
+            manifest = json.loads(data)
+            manifest["app_sha256"][APP_HELPER] = hashlib.sha256(changed).hexdigest()
+            data = json.dumps(manifest).encode()
+        result.append((item, data))
+    return result
+
+
+if requires_app_helper(version):
+    negative("second application",
+             lambda e: e + [(stem + "/XYZLCU Quick.app/Contents/Info.plist", b"unexpected")],
+             "archive entries")
+    negative("missing task helper",
+             lambda e: [(i, d) for i, d in e if i.filename != stem + "/" + APP_HELPER],
+             "missing the bundled")
+    negative("task helper missing executable mode",
+             lambda e: mutate_mode(e, APP_HELPER, stat.S_IFREG | 0o644),
+             "Missing executable permission")
+    negative("different helper with recomputed manifest", changed_helper, "Bundled task helper differs")
+    print("PASS 14 archive integrity negative checks")
+else:
+    print("PASS 10 archive integrity negative checks")

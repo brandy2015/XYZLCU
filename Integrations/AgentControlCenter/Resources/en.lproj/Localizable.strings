@@ -180,6 +180,8 @@
 "menu.cache.clean_done" = "Cache cleaned (freed %@)";
 
 /* Quick Actions */
+"menu.codex.tasks" = "Codex Tasks";
+"menu.codex.options" = "Task Settings";
 "quick.title" = "Quick Actions";
 "quick.shortcut" = "Shortcut for this session";
 "quick.conflict" = "Shortcut unavailable";
@@ -327,7 +329,7 @@
 "codex.requestLength" = "Shorten the request to 2048 bytes or less.";
 "codex.requestSymbols" = "Remove line breaks, hidden controls or joined emoji.";
 "codex.summon" = "Wait for “%@” on empty tasks";
-"codex.summonHint" = "For this launch only. Open an empty draft or Practice from Quick Actions. Dictate or type a request ending in the phrase to send it to Codex.";
+"codex.summonHint" = "For this launch only. Open an empty draft or Practice from Codex Tasks. Dictate or type a request ending in the phrase to send it to Codex.";
 "codex.cueHeld" = "Not sent. Check the words before the cue.";
 "codex.phraseNeeded" = "Enter a request. Use “%@” only once, at the end.";
 "codex.phrasePending" = "About to submit your request";
@@ -420,7 +422,7 @@
 "codex.excerptNotice" = "Selection and request to Codex · Float after cue";
 "codex.excerptExample" = "Make a reminder, %@";
 "codex.compare" = "Compare to original";
-"codex.compareScope" = "Only the highlighted text will change in Quick. Both drafts and all versions stay here. No file changes or new Codex request.";
+"codex.compareScope" = "Only the highlighted text will change in XYZLCU. Both drafts and all versions stay here. No file changes or new Codex request.";
 "codex.before" = "Before";
 "codex.after" = "After";
 "codex.merge" = "Create version";

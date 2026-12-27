@@ -153,23 +153,6 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
         menu.delegate = self
         menu.userInterfaceLayoutDirection = L10n.layoutDirection
 
-        if previewOnly, statusItem != nil {
-            addQuickActions(to: menu)
-            let (permissions, details) = submenuParent(L10n.t("readiness.section.permissions"), symbol: "lock.shield")
-            previewAccess = details
-            let pending = NSMenuItem(title: L10n.t("readiness.checking"), action: nil, keyEquivalent: "")
-            pending.isEnabled = false
-            details.addItem(pending)
-            details.delegate = self
-            menu.addItem(permissions)
-            menu.addItem(makeLanguageSubmenuItem())
-            menu.addItem(.separator())
-            menu.addItem(item(L10n.t("menu.quit"), action: #selector(quit), symbol: "power", key: "q"))
-            builtMenu = menu
-            statusItem?.menu = menu
-            return
-        }
-
         // 1. Header
         let headerItem = NSMenuItem()
         headerItem.view = statusHeader
@@ -262,6 +245,7 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         configureStatusButton(item.button)
         statusItem = item
+        prepareQuickActions()
         rebuildMenu()
 
         NotificationCenter.default.addObserver(forName: L10n.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -270,16 +254,14 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
                 let visible = self.quickActions?.isVisible == true
                 self.quickActions?.hide()
                 self.quickActions = nil
+                self.prepareQuickActions()
                 self.rebuildMenu()
                 if visible { self.presentQuickActions() }
             }
         }
-        if previewOnly {
-            // Standalone development preview. No readiness prompts, update
-            // checks, daemon management or change to the user's control mode.
-            presentQuickActions()
-            return
-        }
+        // Opening the app never arms dictation or submits an existing draft.
+        presentQuickActions()
+        guard !previewOnly else { return }
         NotificationCenter.default.addObserver(forName: UpdateMonitor.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.refresh()
@@ -347,7 +329,7 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if previewOnly { presentQuickActions() }
+        presentQuickActions()
         return true
     }
 
@@ -357,7 +339,6 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
             let locked = quickActions?.holdsWork == true
             menu.items.first(where: { $0.title == L10n.t("menu.language") })?.isEnabled = !locked
         }
-        guard previewOnly else { return }
         if menu === previewAccess { populatePreviewAccess(menu) }
         updateProgressOffer(menu)
         if menu === statusItem?.menu,
@@ -369,10 +350,8 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
     }
 
     func menuWillOpen(_ menu: NSMenu) {
-        guard !previewOnly else { return }
-        if menu === statusItem?.menu {
-            cacheCleanableBytes = CacheCleanupPolicy.quickCleanableBytes(directory: xyzlcuDir(), legacy: .standard)
-        }
+        guard !previewOnly, menu === statusItem?.menu else { return }
+        cacheCleanableBytes = CacheCleanupPolicy.quickCleanableBytes(directory: xyzlcuDir(), legacy: .standard)
         refresh()
         checkDaemon(startIfMissing: false)
     }
@@ -818,7 +797,7 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
             button?.toolTip = versionLabel
         }
         if let progress = quickTaskProgress { button?.toolTip = progress.title }
-        if statusItem != nil { monitor.start(accessibilityGranted: AXIsProcessTrusted()) }
+        if !previewOnly, statusItem != nil { monitor.start(accessibilityGranted: AXIsProcessTrusted()) }
     }
 
     private func readRecord() -> AgentControlRecord {
@@ -885,41 +864,11 @@ extension ControlCenterDelegate {
     }
 
     @objc private func revealPreviewApp() {
-        guard previewOnly else { return }
         NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
     }
 
     private func addQuickActions(to menu: NSMenu) {
-        menu.addItem(item(L10n.t("quick.title"), action: #selector(showQuickActions), symbol: "scope"))
-        if previewOnly, statusItem != nil { menu.addItem(onePhraseItem()) }
-        let key = item(L10n.t("quick.shortcut") + "  ⌃⇧Space", action: #selector(toggleShortcut(_:)), symbol: "keyboard")
-        key.state = shortcut.enabled ? .on : .off
-        menu.addItem(key)
-        let toggle = item(L10n.t("codex.stopShortcut") + "  ⌃⇧.", action: #selector(toggleTaskStop),
-                          symbol: "stop.circle")
-        toggle.state = stopOptIn ? .on : .off
-        menu.addItem(toggle)
-        stopToggle = toggle
-        if previewOnly, statusItem != nil {
-            let phrase = item(L10n.f("codex.summon", L10n.t("codex.phrase")),
-                              action: #selector(togglePhraseOnSummon(_:)), symbol: "waveform")
-            phrase.identifier = NSUserInterfaceItemIdentifier("quick.phraseOnSummon")
-            phrase.toolTip = L10n.t("codex.summonHint")
-            phrase.state = phraseOnSummon ? .on : .off
-            menu.addItem(phrase)
-            let compact = item(L10n.t("codex.autoCompact"), action: #selector(toggleCompactOnPhrase(_:)),
-                               symbol: "pip.enter")
-            compact.identifier = NSUserInterfaceItemIdentifier("quick.compactOnPhrase")
-            compact.toolTip = L10n.t("codex.autoCompactHint")
-            compact.state = compactOnPhrase ? .on : .off
-            menu.addItem(compact)
-            let preview = item(L10n.t("codex.longerPreview"), action: #selector(toggleButtonPreview(_:)),
-                               symbol: "eye")
-            preview.identifier = NSUserInterfaceItemIdentifier("quick.buttonPreview")
-            preview.toolTip = L10n.t("codex.longerPreviewHint")
-            preview.state = buttonPreview == .extended ? .on : .off
-            menu.addItem(preview)
-        }
+        menu.addItem(item(L10n.t("menu.codex.tasks"), action: #selector(showQuickActions), symbol: "text.bubble"))
         if let progress = quickTaskProgress {
             menu.addItem(taskSummary(progress))
             if progress.active {
@@ -927,6 +876,54 @@ extension ControlCenterDelegate {
                 if let offeredPauseID { menu.addItem(taskPauseItem(offeredPauseID)) }
             }
         }
+        menu.addItem(onePhraseItem())
+        let (options, settings) = submenuParent(L10n.t("menu.codex.options"), symbol: "slider.horizontal.3")
+        options.identifier = NSUserInterfaceItemIdentifier("quick.settings")
+        let key = item(L10n.t("quick.shortcut") + "  ⌃⇧Space", action: #selector(toggleShortcut(_:)), symbol: "keyboard")
+        key.state = shortcut.enabled ? .on : .off
+        settings.addItem(key)
+        let toggle = item(L10n.t("codex.stopShortcut") + "  ⌃⇧.", action: #selector(toggleTaskStop),
+                          symbol: "stop.circle")
+        toggle.state = stopOptIn ? .on : .off
+        settings.addItem(toggle)
+        stopToggle = toggle
+        settings.addItem(.separator())
+        let phrase = item(L10n.f("codex.summon", L10n.t("codex.phrase")),
+                          action: #selector(togglePhraseOnSummon(_:)), symbol: "waveform")
+        phrase.identifier = NSUserInterfaceItemIdentifier("quick.phraseOnSummon")
+        phrase.toolTip = L10n.t("codex.summonHint")
+        phrase.state = phraseOnSummon ? .on : .off
+        settings.addItem(phrase)
+        let compact = item(L10n.t("codex.autoCompact"), action: #selector(toggleCompactOnPhrase(_:)),
+                           symbol: "pip.enter")
+        compact.identifier = NSUserInterfaceItemIdentifier("quick.compactOnPhrase")
+        compact.toolTip = L10n.t("codex.autoCompactHint")
+        compact.state = compactOnPhrase ? .on : .off
+        settings.addItem(compact)
+        let preview = item(L10n.t("codex.longerPreview"), action: #selector(toggleButtonPreview(_:)),
+                           symbol: "eye")
+        preview.identifier = NSUserInterfaceItemIdentifier("quick.buttonPreview")
+        preview.toolTip = L10n.t("codex.longerPreviewHint")
+        preview.state = buttonPreview == .extended ? .on : .off
+        settings.addItem(preview)
+        settings.addItem(.separator())
+        let (permissions, details) = submenuParent(L10n.t("readiness.section.permissions"), symbol: "lock.shield")
+        previewAccess = details
+        let pending = NSMenuItem(title: L10n.t("readiness.checking"), action: nil, keyEquivalent: "")
+        pending.isEnabled = false
+        details.addItem(pending)
+        details.delegate = self
+        settings.addItem(permissions)
+        menu.addItem(options)
+    }
+
+    private func ownsTaskOption(_ sender: NSMenuItem, named identifier: String, action: Selector) -> Bool {
+        guard quitDeadline == nil, let menu = statusItem?.menu, menu === builtMenu,
+              let parent = menu.items.first(where: { $0.identifier?.rawValue == "quick.settings" }),
+              parent.isEnabled, !parent.isHidden, let settings = parent.submenu, sender.menu === settings,
+              sender.isEnabled, !sender.isHidden, sender.target === self, sender.action == action,
+              sender.identifier?.rawValue == identifier else { return false }
+        return settings.items.first(where: { $0.identifier == sender.identifier }) === sender
     }
 
     @objc private func toggleTaskStop() {
@@ -1013,7 +1010,7 @@ extension ControlCenterDelegate {
     }
 
     private func updateProgressOffer(_ menu: NSMenu) {
-        guard previewOnly, menu === (statusItem?.menu ?? builtMenu) else { return }
+        guard menu === (statusItem?.menu ?? builtMenu) else { return }
         if let previous = menu.items.first(where: { $0.identifier?.rawValue == "quick.restoreProgress" }) {
             menu.removeItem(previous)
         }
@@ -1028,7 +1025,7 @@ extension ControlCenterDelegate {
     }
 
     @objc private func restoreProgress(_ sender: NSMenuItem) {
-        guard previewOnly, ownsProgressItem(sender, named: "quick.restoreProgress", action: #selector(restoreProgress(_:))),
+        guard ownsProgressItem(sender, named: "quick.restoreProgress", action: #selector(restoreProgress(_:))),
               let id = sender.representedObject as? UUID, let owner = offeredStopID,
               quickTaskProgress?.active == true, quickActions?.stopTaskID == owner,
               id == quickActions?.progressOfferID else { return }
@@ -1051,9 +1048,7 @@ extension ControlCenterDelegate {
     }
 
     @objc private func startOnePhrase(_ sender: NSMenuItem) {
-        guard previewOnly, quitDeadline == nil, sender.isEnabled, let menu = statusItem?.menu,
-              sender.menu === menu, sender.identifier?.rawValue == "quick.once",
-              menu.items.first(where: { $0.identifier == sender.identifier }) === sender,
+        guard statusItem != nil, ownsProgressItem(sender, named: "quick.once", action: #selector(startOnePhrase(_:))),
               let offer = sender.representedObject as? QuickActionController.OnePhraseOffer else { return }
         sender.representedObject = nil
         sender.isEnabled = false
@@ -1061,26 +1056,21 @@ extension ControlCenterDelegate {
     }
 
     @objc private func togglePhraseOnSummon(_ sender: NSMenuItem) {
-        guard previewOnly, quitDeadline == nil, let menu = statusItem?.menu,
-              sender.menu === menu, sender.identifier?.rawValue == "quick.phraseOnSummon" else { return }
+        guard ownsTaskOption(sender, named: "quick.phraseOnSummon", action: #selector(togglePhraseOnSummon(_:))) else { return }
         phraseOnSummon.toggle()
         sender.state = phraseOnSummon ? .on : .off
         if !phraseOnSummon { quickActions?.cancelSummonedPhrase() }
     }
 
     @objc private func toggleCompactOnPhrase(_ sender: NSMenuItem) {
-        guard previewOnly, quitDeadline == nil, let menu = statusItem?.menu, sender.menu === menu,
-              sender.identifier?.rawValue == "quick.compactOnPhrase",
-              menu.items.first(where: { $0.identifier == sender.identifier }) === sender else { return }
+        guard ownsTaskOption(sender, named: "quick.compactOnPhrase", action: #selector(toggleCompactOnPhrase(_:))) else { return }
         compactOnPhrase.toggle()
         sender.state = compactOnPhrase ? .on : .off
         quickActions?.setAutomaticProgress(compactOnPhrase)
     }
 
     @objc private func toggleButtonPreview(_ sender: NSMenuItem) {
-        guard previewOnly, quitDeadline == nil, sender.isEnabled, let menu = statusItem?.menu,
-              sender.menu === menu, sender.identifier?.rawValue == "quick.buttonPreview",
-              menu.items.first(where: { $0.identifier == sender.identifier }) === sender else { return }
+        guard ownsTaskOption(sender, named: "quick.buttonPreview", action: #selector(toggleButtonPreview(_:))) else { return }
         buttonPreview = buttonPreview == .extended ? .standard : .extended
         sender.state = buttonPreview == .extended ? .on : .off
         quickActions?.buttonPreview = buttonPreview
@@ -1188,34 +1178,38 @@ extension ControlCenterDelegate {
         sender.state = shortcut.enabled ? .on : .off
     }
 
-    /// Only the top-level Quick Actions command and a user's palette
+    /// Only the top-level task command and a user's palette
     /// shortcut enter here. Startup, app reopen, language and task summary
     /// routes can show the panel without arming a new submission.
     @objc private func showQuickActions() {
-        presentQuickActions(armIfEmpty: previewOnly && phraseOnSummon)
+        presentQuickActions(armIfEmpty: phraseOnSummon)
+    }
+
+    private func prepareQuickActions() {
+        guard quickActions == nil, quitDeadline == nil else { return }
+        // App-only builds carry the matching helper. The full installer
+        // provides the pair separately. Never send a test to an installed core.
+        let embedded = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/xyzlcu-core")
+        let core: String?
+        if FileManager.default.fileExists(atPath: embedded.path) {
+            core = FileManager.default.isExecutableFile(atPath: embedded.path) ? embedded.path : nil
+        } else {
+            core = previewOnly ? nil : locateCore()
+        }
+        let controller = QuickActionController(core: core)
+        controller.onTaskChanged = { [weak self, weak controller] progress in
+            guard let self, self.quickActions === controller else { return }
+            self.updateTaskMenu(progress, pauseID: controller?.writingPauseID)
+        }
+        quickActions = controller
+        controller.setCodexMode(true)
+        controller.setAutomaticProgress(compactOnPhrase)
+        controller.buttonPreview = buttonPreview
     }
 
     private func presentQuickActions(armIfEmpty: Bool = false) {
         guard quitDeadline == nil else { return }
-        if quickActions == nil {
-            let core: String?
-            if previewOnly {
-                let url = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/xyzlcu-core")
-                core = FileManager.default.isExecutableFile(atPath: url.path) ? url.path : nil
-            } else {
-                core = locateCore()
-            }
-            let controller = QuickActionController(core: core)
-            controller.onTaskChanged = { [weak self, weak controller] progress in
-                self?.updateTaskMenu(progress, pauseID: controller?.writingPauseID)
-            }
-            quickActions = controller
-            if previewOnly {
-                controller.setCodexMode(true)
-                controller.setAutomaticProgress(compactOnPhrase)
-                controller.buttonPreview = buttonPreview
-            }
-        }
+        prepareQuickActions()
         if armIfEmpty { quickActions?.summon() }
         else { quickActions?.show() }
     }
@@ -1263,27 +1257,35 @@ extension ControlCenterDelegate {
         else { try await checks.run() }
     }
 
-    /// Used only by the preview's explicit --selftest-preview entry point.
+    /// Used by --selftest-unified and its legacy --selftest-preview alias.
     /// The checks are synchronous, limited to our own practice controls.
     func checkPreviewLaunch() -> Bool {
         func failed(_ reason: String) -> Bool {
-            FileHandle.standardError.write(Data("Preview test failed at \(reason)\n".utf8))
+            FileHandle.standardError.write(Data("XYZLCU launch test failed at \(reason)\n".utf8))
             return false
         }
         guard previewOnly, let menu = statusItem?.menu, menu === builtMenu else { return failed("status menu") }
-        let titles = menu.items.compactMap { $0.isSeparatorItem ? nil : $0.title }
-        guard titles == [L10n.t("quick.title"), L10n.t("codex.once"), L10n.t("quick.shortcut") + "  ⌃⇧Space",
-                         L10n.t("codex.stopShortcut") + "  ⌃⇧.",
-                         L10n.f("codex.summon", L10n.t("codex.phrase")), L10n.t("codex.autoCompact"),
-                         L10n.t("codex.longerPreview"), L10n.t("readiness.section.permissions"),
-                         L10n.t("menu.language"), L10n.t("menu.quit")]
-        else { return failed("preview menu entries \(titles)") }
+        let titles = menu.items.filter { !$0.isSeparatorItem && $0.view == nil }.map { $0.title }
+        guard titles.prefix(3).elementsEqual([L10n.t("menu.codex.tasks"), L10n.t("codex.once"),
+                                              L10n.t("menu.codex.options")]),
+              let open = menu.items.first(where: { $0.action == #selector(showQuickActions) }),
+              let settings = menu.items.first(where: { $0.identifier?.rawValue == "quick.settings" })?.submenu,
+              settings.items.filter({ !$0.isSeparatorItem }).map({ $0.title }) == [
+                L10n.t("quick.shortcut") + "  ⌃⇧Space", L10n.t("codex.stopShortcut") + "  ⌃⇧.",
+                L10n.f("codex.summon", L10n.t("codex.phrase")), L10n.t("codex.autoCompact"),
+                L10n.t("codex.longerPreview"), L10n.t("readiness.section.permissions")
+              ], menu.items.contains(where: { $0.view === quickControl }),
+              menu.items.contains(where: { $0.view === statusHeader }),
+              titles.contains(L10n.t("menu.submenu.control_policy")),
+              titles.contains(L10n.t("menu.submenu.daemon_updates")), titles.last == L10n.t("menu.quit")
+        else { return failed("unified menu entries \(titles)") }
         guard !shortcut.enabled, !stopOptIn, !taskShortcut.enabled, timer == nil, let access = previewAccess
         else { return failed("preview isolation") }
         menuNeedsUpdate(access)
         guard access.items.count == 4, access.items.prefix(2).allSatisfy({ $0.action == nil && !$0.isEnabled }),
               access.items.last?.action == #selector(revealPreviewApp) else { return failed("read-only permission menu") }
-        guard let palette = quickActions, palette.isVisible, let window = palette.view.window else { return failed("visibility") }
+        guard let palette = quickActions, palette.isVisible, let window = palette.view.window,
+              window.title == "XYZLCU" else { return failed("visibility and identity") }
         guard let front = NSWorkspace.shared.frontmostApplication,
               front.processIdentifier != getpid() else { return failed("foreground process") }
         defer { palette.hide() }
@@ -1329,46 +1331,46 @@ extension ControlCenterDelegate {
               !shortcut.enabled, !taskShortcut.enabled else { return failed("one phrase cancel") }
         startOnePhrase(once)
         guard view.status.stringValue == hint else { return failed("one phrase replay") }
-        guard let preview = menu.items.first(where: { $0.identifier?.rawValue == "quick.buttonPreview" }),
+        guard let preview = settings.items.first(where: { $0.identifier?.rawValue == "quick.buttonPreview" }),
               preview.state == .off, preview.image != nil, preview.toolTip == L10n.t("codex.longerPreviewHint"),
               buttonPreview == .standard, palette.buttonPreview == .standard else { return failed("preview default") }
         let detached = NSMenuItem()
         detached.identifier = preview.identifier
         toggleButtonPreview(detached)
         guard buttonPreview == .standard else { return failed("detached preview preference") }
-        menu.performActionForItem(at: menu.index(of: preview))
+        settings.performActionForItem(at: settings.index(of: preview))
         guard preview.state == .on, buttonPreview == .extended, palette.buttonPreview == .extended,
               view.status.stringValue == hint && !palette.hasTask else { return failed("preview enabled") }
-        menu.performActionForItem(at: menu.index(of: preview))
+        settings.performActionForItem(at: settings.index(of: preview))
         guard preview.state == .off, buttonPreview == .standard, palette.buttonPreview == .standard,
               !compactOnPhrase, !phraseOnSummon, !stopOptIn, !shortcut.enabled else { return failed("preview reset") }
-        guard let auto = menu.items.first(where: { $0.identifier?.rawValue == "quick.compactOnPhrase" }),
+        guard let auto = settings.items.first(where: { $0.identifier?.rawValue == "quick.compactOnPhrase" }),
               auto.state == .off, auto.image != nil, !compactOnPhrase, !palette.automaticProgressEnabled,
               auto.toolTip == L10n.t("codex.autoCompactHint") else { return failed("compact preference default") }
-        menu.performActionForItem(at: menu.index(of: auto))
+        settings.performActionForItem(at: settings.index(of: auto))
         guard auto.state == .on, compactOnPhrase, palette.automaticProgressEnabled, !palette.hasTask,
               palette.isVisible, palette.compactPanel == nil else { return failed("compact preference opt-in") }
-        guard let toggle = menu.items.first(where: { $0.identifier?.rawValue == "quick.phraseOnSummon" }),
+        guard let toggle = settings.items.first(where: { $0.identifier?.rawValue == "quick.phraseOnSummon" }),
               toggle.state == .off, !phraseOnSummon, view.status.stringValue == hint,
               toggle.toolTip == L10n.t("codex.summonHint") else { return failed("phrase default") }
-        menu.performActionForItem(at: menu.index(of: toggle))
+        settings.performActionForItem(at: settings.index(of: toggle))
         guard phraseOnSummon, toggle.state == .on, view.status.stringValue == hint else { return failed("phrase opt-in") }
         palette.collapse()
         guard applicationShouldHandleReopen(NSApp, hasVisibleWindows: false), view.status.stringValue == hint
         else { return failed("passive reopen armed") }
         palette.collapse()
-        menu.performActionForItem(at: 0)
+        menu.performActionForItem(at: menu.index(of: open))
         guard view.status.stringValue == armed, view.progress.stringValue == "1:30", !palette.hasTask,
               !shortcut.enabled, !taskShortcut.enabled else { return failed("explicit empty summon") }
         view.layoutSubtreeIfNeeded()
         guard view.showsAutomaticProgressHint, !view.showsExampleAction,
               view.submit.toolTip != L10n.t("codex.fillExample") else { return failed("compact hint") }
-        menu.performActionForItem(at: menu.index(of: auto))
+        settings.performActionForItem(at: settings.index(of: auto))
         view.layoutSubtreeIfNeeded()
         guard !compactOnPhrase, !palette.automaticProgressEnabled, auto.state == .off, palette.isVisible,
               palette.compactPanel == nil, view.status.stringValue == armed,
               !view.showsAutomaticProgressHint else { return failed("compact opt-out") }
-        menu.performActionForItem(at: menu.index(of: toggle))
+        settings.performActionForItem(at: settings.index(of: toggle))
         guard !phraseOnSummon, toggle.state == .off, view.status.stringValue == hint,
               view.progress.stringValue.isEmpty else { return failed("opt-out disarm") }
         guard commandD(), view.status.stringValue == armed, commandD(repeated: true),
@@ -1425,7 +1427,7 @@ extension ControlCenterDelegate {
         guard enter(.command), view.count.stringValue == "1", view.confirm.isHidden else { return failed("approval") }
         palette.hide()
         guard !palette.isVisible else { return failed("hide") }
-        menu.performActionForItem(at: 0)
+        menu.performActionForItem(at: menu.index(of: open))
         guard practiceReady(), view.input.stringValue.isEmpty, view.confirm.isHidden else { return failed("menu reopen") }
         palette.hide()
         guard applicationShouldHandleReopen(NSApp, hasVisibleWindows: false), practiceReady() else { return failed("app reopen") }

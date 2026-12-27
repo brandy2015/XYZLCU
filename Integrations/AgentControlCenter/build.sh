@@ -1,5 +1,6 @@
 #!/bin/bash
-# Build the separately signed XYZLCU menu-bar app.
+# Build the XYZLCU app. Packaging passes a trusted, already signed task core
+# as the second argument so a user can move the app on its own.
 # Usage:
 #   ./build.sh /absolute/new/output
 #       Auto: a valid "Developer ID Application" certificate if the keychain has
@@ -12,12 +13,16 @@
 # XYZLCU_AGENT_STABLE=1 keeps the stable local identity so privacy grants persist.
 set -euo pipefail
 cd "$(dirname "$0")"
-if [[ $# -ne 1 || "$1" != /* ]]; then
-  echo "usage: ./build.sh /absolute/new/output-directory" >&2
+if [[ $# -lt 1 || $# -gt 2 || "$1" != /* ]]; then
+  echo "usage: ./build.sh /absolute/new/output-directory [/absolute/trusted/xyzlcu-core]" >&2
   exit 2
 fi
-if [[ -e "$1" ]]; then
+if [[ -e "$1" || -L "$1" ]]; then
   echo "Refusing existing output." >&2
+  exit 2
+fi
+if [[ $# -eq 2 && ( "$2" != /* || ! -f "$2" || ! -x "$2" ) ]]; then
+  echo "Expected a trusted executable task core at an absolute path." >&2
   exit 2
 fi
 ROOT="$(cd ../.. && pwd)"
@@ -61,6 +66,14 @@ app="$out/XYZLCU.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp Info.plist "$app/Contents/Info.plist"
 plutil -lint "$app/Contents/Info.plist"
+if [[ $# -eq 2 ]]; then
+  helper="$app/Contents/Helpers/xyzlcu-core"
+  mkdir "$app/Contents/Helpers"
+  cp -L "$2" "$helper"
+  for arch in arm64 x86_64; do lipo "$helper" -verify_arch "$arch"; done
+  codesign --verify --strict --all-architectures "$helper"
+  codesign -d --verbose=2 "$helper" 2>&1 | grep -Fx 'Identifier=com.xyztech.xyzlcu' >/dev/null
+fi
 for lproj in Resources/*.lproj; do
   cp -R "$lproj" "$app/Contents/Resources/"
   plutil -lint "$app/Contents/Resources/$(basename "$lproj")/Localizable.strings"
@@ -103,11 +116,13 @@ for arch in arm64 x86_64; do
 done
 cp Resources/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
 lipo -create "$out/agent-arm64" "$out/agent-x86_64" -output "$app/Contents/MacOS/XYZLCUAgent"
+# Sign only the outer bundle. Re-signing nested code could change the copy
+# of the core after it has been verified.
 case "$SIGN_MODE" in
   adhoc)
-    codesign --force --deep --sign - --identifier com.xyztech.xyzlcu.agent.control "$app" ;;
+    codesign --force --sign - --identifier com.xyztech.xyzlcu.agent.control "$app" ;;
   developer-id)
-    codesign --force --deep --options runtime --timestamp --sign "$IDENTITY" \
+    codesign --force --options runtime --timestamp --sign "$IDENTITY" \
       --identifier com.xyztech.xyzlcu.agent.control "$app" ;;
   *)
     # bash 3.2 + set -u: expand an empty array without an "unbound variable" error.
@@ -115,7 +130,8 @@ case "$SIGN_MODE" in
       --identifier com.xyztech.xyzlcu.agent.control "$app" ;;
 esac
 echo "Signed XYZLCU.app ($SIGN_MODE)."
-codesign --verify --deep --strict --verbose=2 "$app"
+codesign --verify --deep --strict --all-architectures --verbose=2 "$app"
+if [[ $# -eq 2 ]]; then cmp "$2" "$helper"; fi
 lipo -archs "$app/Contents/MacOS/XYZLCUAgent"
 codesign -dr - "$app"
 echo "$app"

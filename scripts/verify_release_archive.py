@@ -22,6 +22,7 @@ VERSION = re.compile(r"\d+\.\d+\.\d+(?:-rc\.\d+)?")
 FILES = ("xyzlcu", "xyzlcu-core", "install_pair.py", "install.sh", "LICENSE", "RELEASE_NOTES.md")
 APP = "XYZLCU.app"
 APP_ID = "com.xyztech.xyzlcu.agent.control"
+APP_HELPER = f"{APP}/Contents/Helpers/xyzlcu-core"
 LANGUAGES = ("en", "zh-Hans", "zh-Hant", "ja", "ko", "de", "fr", "es", "pt-BR", "it", "ru", "ar")
 APP_FILES = (
     f"{APP}/Contents/Info.plist",
@@ -30,6 +31,17 @@ APP_FILES = (
     f"{APP}/Contents/_CodeSignature/CodeResources",
 ) + tuple(f"{APP}/Contents/Resources/{lang}.lproj/Localizable.strings" for lang in LANGUAGES)
 LIMIT = 64 * 1024 * 1024
+
+
+def requires_app_helper(version):
+    """RC2 and subsequent releases ship one movable, self-contained app."""
+    if not VERSION.fullmatch(version):
+        raise ValueError("Invalid release version")
+    number, _, candidate = version.partition("-rc.")
+    parts = tuple(map(int, number.split(".")))
+    if parts != (2, 0, 0):
+        return parts > (2, 0, 0)
+    return not candidate or int(candidate) >= 2
 
 
 def digest(data):
@@ -100,6 +112,8 @@ def inspect_archive(path, sums, version, commit):
             raise ValueError("Source version mismatch: " + file)
     checked_bundle_info(git_file(commit, "Integrations/AgentControlCenter/Info.plist"), version)
     expected_files = set(FILES + ("BUILD_MANIFEST.json",) + APP_FILES)
+    if requires_app_helper(version):
+        expected_files.add(APP_HELPER)
     expected_dirs = {""}
     for name in expected_files:
         parent = PurePosixPath(name).parent
@@ -131,7 +145,7 @@ def inspect_archive(path, sums, version, commit):
             if mode and not stat.S_ISREG(mode):
                 raise ValueError("Nonregular or encrypted archive entry")
             base = relative.rsplit("/", 1)[-1]
-            if relative in ("xyzlcu", "xyzlcu-core", "install.sh", f"{APP}/Contents/MacOS/XYZLCUAgent") \
+            if relative in ("xyzlcu", "xyzlcu-core", "install.sh", f"{APP}/Contents/MacOS/XYZLCUAgent", APP_HELPER) \
                     and not mode & stat.S_IXUSR:
                 raise ValueError("Missing executable permission: " + base)
             data = archive.read(item)
@@ -153,6 +167,8 @@ def inspect_archive(path, sums, version, commit):
             or manifest != {"schema": 2, "version": version, "source_commit": commit,
                             "sha256": hashes, "app_sha256": app_hashes}):
         raise ValueError("Build manifest or payload digests do not match")
+    if requires_app_helper(version) and app_payload[APP_HELPER] != payload["xyzlcu-core"]:
+        raise ValueError("Bundled task helper differs from the packaged core")
     for name, source in (("LICENSE", "LICENSE"), ("install_pair.py", "scripts/install_pair.py"),
                          ("install.sh", "install.sh")):
         if payload[name] != git_file(commit, source):
@@ -220,7 +236,10 @@ def verify_native(payload, version):
             target = Path(tmp) / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
-            target.chmod(0o755 if relative.endswith("/XYZLCUAgent") else 0o644)
+            target.chmod(0o755 if relative.endswith("/XYZLCUAgent") or relative == APP_HELPER else 0o644)
+        if requires_app_helper(version):
+            helper = Path(tmp) / APP_HELPER
+            signatures[APP_HELPER] = classify_signature(check_signature(helper, "com.xyztech.xyzlcu"), APP_HELPER)
         executable = app / "Contents/MacOS/XYZLCUAgent"
         architectures = subprocess.check_output(["lipo", "-archs", executable], text=True).split()
         if sorted(architectures) != ["arm64", "x86_64"]:
