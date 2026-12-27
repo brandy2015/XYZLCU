@@ -1,6 +1,12 @@
-# XYZLCU Control Center (`v1.1.1`)
+# XYZLCU Control Center
 
 Menu-bar control center and Readiness Check app for **XYZLCU** (`com.xyztech.xyzlcu.agent.control`, macOS 13+ Universal `arm64` + `x86_64`).
+
+## Open Codex tasks in XYZLCU
+
+[Pre-release v2.0.0-rc.2](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.2) combines the task panel and the control center under the same app name and identifier. Open **XYZLCU.app** to write with Codex. Choose **Codex Tasks** in its menu to return, or **One phrase with floating progress** for a single eligible blank task. The task summary and **Stop current task** appear in the main menu. Open **Task Settings** for opt-in shortcuts, automatic progress, longer button previews and permission status.
+
+The [universal archive](https://github.com/brandy2015/XYZLCU/releases/download/v2.0.0-rc.2/xyzlcu-v2.0.0-rc.2-macos-universal.zip) contains a single **XYZLCU.app** with a task helper matching the included `xyzlcu-core`. Install the CLI and MCP pair only if needed. For local builds, [scripts/build_xyzlcu.sh](../../scripts/build_xyzlcu.sh) outputs an app-only ZIP. Both routes sign the same bundle identity. [Validation](../../docs/validation/XYZLCU_UNIFIED_20261227.md) · [Migration](../../docs/release-notes/v2.0.0-rc.2.md).
 
 ## Features
 
@@ -12,33 +18,32 @@ Menu-bar control center and Readiness Check app for **XYZLCU** (`com.xyztech.xyz
   - One-click **Codex MCP registration** (with automatic config backup) and one-click JSON config copy.
 - **12-Language Native Localization + RTL**: `en`, `zh-Hans`, `zh-Hant`, `ja`, `ko`, `de`, `fr`, `es`, `pt-BR`, `it`, `ru`, and `ar` (full right-to-left layout mirroring). Switch languages live from the menu bar (**Follow System** + all 12 native language names) with instant UI refresh and zero restart.
 
-## Build & Install to `/Applications/XYZLCU.app` (Stable Local Signing)
+## Build the menu app with the installed command pair
 
-`XYZLCU_AGENT_STABLE=1` uses `scripts/local-identity.sh` to create a self-signed certificate in a dedicated keychain so macOS TCC grants (Accessibility & Screen Recording) persist across rebuilds:
-
-```sh
-AGENT_STAGE="$(mktemp -d /tmp/xyzlcu-agent-XXXXXX)" && rm -rf "$AGENT_STAGE"
-XYZLCU_AGENT_STABLE=1 ./build.sh "$AGENT_STAGE"
-codesign --verify --deep --strict "$AGENT_STAGE/XYZLCU.app"
-rm -rf "/Applications/XYZLCU.app"
-ditto "$AGENT_STAGE/XYZLCU.app" "/Applications/XYZLCU.app"
-rm -rf "/Applications/XYZLCU Agent.app"  # remove the legacy bundle name, if present
-rm -rf "$AGENT_STAGE"
-open "/Applications/XYZLCU.app"
-```
-
-Or pass an existing codesign identity:
+For a separate CLI and core installation, run the following from this directory with the matching command pair already installed. The optional `XYZLCU_AGENT_STABLE=1` path can create a self-signed identity in a dedicated keychain. Use it only if you have chosen local signing. A change of signing identity can affect permission grants.
 
 ```sh
-XYZLCU_AGENT_SIGN_IDENTITY='<existing identity>' ./build.sh /absolute/new/agent-output
+AGENT_STAGE="$(mktemp -d /tmp/xyzlcu-agent-XXXXXX)"
+XYZLCU_AGENT_STABLE=1 ./build.sh "$AGENT_STAGE/build.noindex"
+codesign --verify --deep --strict "$AGENT_STAGE/build.noindex/XYZLCU.app"
 ```
 
-## Self-Test (Headless)
+An existing signing identity can be selected instead.
+
+```sh
+XYZLCU_AGENT_SIGN_IDENTITY='<existing identity>' ./build.sh /absolute/new/agent-output.noindex
+```
+
+Save drafts and quit before changing versions. Back up the current app in a ZIP, verify that it extracts correctly and keep a single installed copy in Applications. Neither build command installs the app.
+
+## Self-test
 
 Verifies control admission, double-Esc halt, Guide refusal, readiness rows, and 100% key/format parity across all 12 `.lproj` bundles:
 
 ```sh
 "/Applications/XYZLCU.app/Contents/MacOS/XYZLCUAgent" --selftest
 ```
+
+Use `--selftest-unified` for the AppKit launch check in a GUI session. It exercises the shared menu, panel, settings and passive reopen with ordinary service startup isolated. It sends no Codex request. The explicit `--selftest-codex-panel-phrase` performs one signed-in synthetic Practice request and may use quota.
 
 This app does not open an unauthenticated network port, does not install a login item automatically, and never triggers system permission prompts without an explicit user click.

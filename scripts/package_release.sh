@@ -1,6 +1,6 @@
 #!/bin/bash
 # Build the complete universal GitHub Release archive:
-#   xyzlcu, xyzlcu-core, XYZLCU.app (menu-bar app), install.sh, install_pair.py,
+#   xyzlcu, xyzlcu-core, one self-contained XYZLCU.app, install.sh, install_pair.py,
 #   LICENSE, RELEASE_NOTES.md, BUILD_MANIFEST.json
 # Usage: ./scripts/package_release.sh [output-directory]   (default: build/release)
 # Signing: xyzlcu, xyzlcu-core and XYZLCU.app are signed with a valid
@@ -30,9 +30,9 @@ APP_STAGE="$(mktemp -d "${TMPDIR:-/tmp}/xyzlcu-release-app-XXXXXX")"
 rm -rf "$APP_STAGE"
 trap 'rm -rf "$APP_STAGE"' EXIT
 if [[ "${XYZLCU_RELEASE_ADHOC:-}" == "1" || "${XYZLCU_ADHOC:-}" == "1" || "${XYZLCU_AGENT_ADHOC:-}" == "1" ]]; then
-  (cd Integrations/AgentControlCenter && XYZLCU_AGENT_ADHOC=1 ./build.sh "$APP_STAGE")
+  (cd Integrations/AgentControlCenter && XYZLCU_AGENT_ADHOC=1 ./build.sh "$APP_STAGE" "$ROOT/build/xyzlcu-core")
 else
-  (cd Integrations/AgentControlCenter && ./build.sh "$APP_STAGE")
+  (cd Integrations/AgentControlCenter && ./build.sh "$APP_STAGE" "$ROOT/build/xyzlcu-core")
 fi
 
 mkdir -p "$OUT"
@@ -41,6 +41,7 @@ rm -rf "$STAGE" "$OUT/$STEM.zip" "$OUT/SHA256SUMS"
 mkdir -p "$STAGE"
 cp build/xyzlcu build/xyzlcu-core "$STAGE/"
 ditto "$APP_STAGE/XYZLCU.app" "$STAGE/XYZLCU.app"
+cmp "$STAGE/xyzlcu-core" "$STAGE/XYZLCU.app/Contents/Helpers/xyzlcu-core"
 cp scripts/install_pair.py LICENSE "$STAGE/"
 cp install.sh "$STAGE/install.sh"
 chmod 755 "$STAGE/install.sh" "$STAGE/xyzlcu" "$STAGE/xyzlcu-core"

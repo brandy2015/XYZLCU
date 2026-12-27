@@ -180,6 +180,8 @@
 "menu.cache.clean_done" = "已清理缓存（释放 %@）";
 
 /* Quick Actions */
+"menu.codex.tasks" = "Codex 任务";
+"menu.codex.options" = "任务设置";
 "quick.title" = "快捷操作";
 "quick.shortcut" = "本次启用快捷键";
 "quick.conflict" = "快捷键不可用";
@@ -420,7 +422,7 @@
 "codex.excerptNotice" = "只发选段和要求给 Codex · 口令提交后进小窗";
 "codex.excerptExample" = "改成一句提醒，%@";
 "codex.compare" = "对照原稿";
-"codex.compareScope" = "只在 Quick 中替换高亮处。保留两份文稿和历史版本，不写回文件，不再请求 Codex。";
+"codex.compareScope" = "只在 XYZLCU 中替换高亮处。保留两份文稿和历史版本，不写回文件，不再请求 Codex。";
 "codex.before" = "修改前";
 "codex.after" = "合并后";
 "codex.merge" = "生成新版本";

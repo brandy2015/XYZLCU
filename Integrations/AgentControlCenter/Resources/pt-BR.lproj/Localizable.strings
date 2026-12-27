@@ -180,6 +180,8 @@
 "menu.cache.clean_done" = "Cache limpo (%@ liberados)";
 
 /* Quick Actions */
+"menu.codex.tasks" = "Tarefas do Codex";
+"menu.codex.options" = "Ajustes de tarefas";
 "quick.title" = "Ações rápidas";
 "quick.shortcut" = "Atalho nesta sessão";
 "quick.conflict" = "Atalho indisponível";
@@ -420,7 +422,7 @@
 "codex.excerptNotice" = "Seleção e pedido para o Codex · Janela após o comando";
 "codex.excerptExample" = "Faça um resumo, %@";
 "codex.compare" = "Comparar";
-"codex.compareScope" = "Só o trecho destacado muda no Quick. Os dois rascunhos e as versões são mantidos. Nenhum arquivo é alterado e nada é enviado ao Codex.";
+"codex.compareScope" = "Só o trecho destacado muda no XYZLCU. Os dois rascunhos e as versões são mantidos. Nenhum arquivo é alterado e nada é enviado ao Codex.";
 "codex.before" = "Antes";
 "codex.after" = "Depois";
 "codex.merge" = "Criar versão";

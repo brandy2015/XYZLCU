@@ -180,6 +180,8 @@
 "menu.cache.clean_done" = "Cache vidé (%@ libérés)";
 
 /* Quick Actions */
+"menu.codex.tasks" = "Tâches Codex";
+"menu.codex.options" = "Réglages des tâches";
 "quick.title" = "Actions rapides";
 "quick.shortcut" = "Raccourci pour cette session";
 "quick.conflict" = "Raccourci indisponible";
@@ -420,7 +422,7 @@
 "codex.excerptNotice" = "Extrait et demande à Codex · Mini-vue après la formule";
 "codex.excerptExample" = "Résume, %@";
 "codex.compare" = "Comparer";
-"codex.compareScope" = "Seul le texte surligné change dans Quick. Les deux brouillons et leurs versions restent. Aucun fichier modifié ni nouvel envoi à Codex.";
+"codex.compareScope" = "Seul le texte surligné change dans XYZLCU. Les deux brouillons et leurs versions restent. Aucun fichier modifié ni nouvel envoi à Codex.";
 "codex.before" = "Avant";
 "codex.after" = "Après";
 "codex.merge" = "Créer une version";

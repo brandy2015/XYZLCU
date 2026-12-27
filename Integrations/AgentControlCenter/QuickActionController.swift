@@ -269,7 +269,7 @@ final class QuickActionController: NSObject, NSTextFieldDelegate, NSWindowDelega
         panel = QuickPanel(contentRect: view.bounds, styleMask: [.borderless, .nonactivatingPanel],
                            backing: .buffered, defer: false)
         super.init()
-        panel.title = L10n.t("quick.title")
+        panel.title = "XYZLCU"
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true

@@ -180,6 +180,8 @@
 "menu.cache.clean_done" = "Caché borrada (%@ liberados)";
 
 /* Quick Actions */
+"menu.codex.tasks" = "Tareas de Codex";
+"menu.codex.options" = "Ajustes de tareas";
 "quick.title" = "Acciones rápidas";
 "quick.shortcut" = "Atajo para esta sesión";
 "quick.conflict" = "Atajo no disponible";
@@ -420,7 +422,7 @@
 "codex.excerptNotice" = "Selección y petición a Codex · Minivista tras la frase";
 "codex.excerptExample" = "Resúmelo, %@";
 "codex.compare" = "Comparar";
-"codex.compareScope" = "Solo cambia el texto resaltado en Quick. Se conservan ambos borradores y sus versiones. Sin cambios en archivos ni envíos a Codex.";
+"codex.compareScope" = "Solo cambia el texto resaltado en XYZLCU. Se conservan ambos borradores y sus versiones. Sin cambios en archivos ni envíos a Codex.";
 "codex.before" = "Antes";
 "codex.after" = "Después";
 "codex.merge" = "Crear versión";

@@ -180,6 +180,8 @@
 "menu.cache.clean_done" = "تم مسح ذاكرة التخزين المؤقت (تم تحرير %@)";
 
 /* Quick Actions */
+"menu.codex.tasks" = "مهام Codex";
+"menu.codex.options" = "إعدادات المهام";
 "quick.title" = "إجراءات سريعة";
 "quick.shortcut" = "اختصار لهذه الجلسة";
 "quick.conflict" = "الاختصار غير متاح";
@@ -420,7 +422,7 @@
 "codex.excerptNotice" = "التحديد والطلب إلى Codex فقط · نافذة مصغّرة بعد العبارة";
 "codex.excerptExample" = "لخّص النص، %@";
 "codex.compare" = "قارن بالأصل";
-"codex.compareScope" = "يتغير النص المميز فقط في Quick. تبقى المسودتان وكل الإصدارات. لا تعديل للملفات ولا طلب جديد إلى Codex.";
+"codex.compareScope" = "يتغير النص المميز فقط في XYZLCU. تبقى المسودتان وكل الإصدارات. لا تعديل للملفات ولا طلب جديد إلى Codex.";
 "codex.before" = "قبل";
 "codex.after" = "بعد";
 "codex.merge" = "إنشاء إصدار";

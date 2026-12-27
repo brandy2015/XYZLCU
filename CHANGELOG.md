@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.0-rc.2 — One XYZLCU app ([GitHub pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.2), 2026-12-27)
+
+- Open XYZLCU to write with Codex. Return to the same panel via Spotlight or the menu. Follow progress and stop a task from the control center. Session shortcuts, phrase options and permission status are under Task Settings.
+- The universal ZIP includes one XYZLCU.app with its matching task core, plus the CLI and MCP pair. RC2 retires separate Quick distribution. The previous local preview script delegates to the unified builder.
+- Verify the embedded executable against the packaged core. See [test evidence](docs/validation/XYZLCU_UNIFIED_20261227.md) and [upgrade instructions](docs/release-notes/v2.0.0-rc.2.md). The stable channel stays at v1.1.7.
+
 ## 2.0.0-rc.1 — Codex tasks in XYZLCU Quick ([GitHub pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.1), 2026-12-27)
 
 - Start a draft or Practice plan from one typed or dictated instruction. Follow progress in a floating window or the menu bar. Pause multi-item writing between steps, add instructions and keep completed items when stopping.

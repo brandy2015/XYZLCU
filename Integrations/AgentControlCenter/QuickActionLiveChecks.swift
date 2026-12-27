@@ -1,6 +1,6 @@
 import AppKit
 
-/// Opt-in checks in the standalone development preview. Only explicit
+/// Opt-in checks in XYZLCU with background services isolated. Only explicit
 /// --selftest-codex* arguments authorize a live, built-in test request.
 /// Insert synthetic text into our own field editor. No global events, user
 /// targets, microphone recording, system Dictation activation or TCC requests.
@@ -18,6 +18,12 @@ struct QuickActionLiveChecks {
     private var activity: NSMenuItem? {
         menu.items.first { $0.identifier?.rawValue == "quick.activity" }
     }
+    private func taskSettings() throws -> NSMenu {
+        guard let settings = menu.items.first(where: { $0.identifier?.rawValue == "quick.settings" })?.submenu
+        else { throw Failure("missing task settings") }
+        return settings
+    }
+
     private var stopIndex: Int { menu.indexOfItem(withTitle: L10n.t("codex.stopMenu")) }
 
     private func check(_ condition: Bool, _ point: String) throws {
@@ -63,7 +69,7 @@ struct QuickActionLiveChecks {
     }
 
     private func show() throws {
-        let first = menu.indexOfItem(withTitle: L10n.t("quick.title"))
+        let first = menu.indexOfItem(withTitle: L10n.t("menu.codex.tasks"))
         try check(first >= 0, "menu command")
         menu.performActionForItem(at: first)
         try check(palette.isVisible, "show from menu")
@@ -104,14 +110,15 @@ struct QuickActionLiveChecks {
     }
 
     /// A single fixed request to the signed-in CLI. The target is the
-    /// preview's in-memory counter. No global shortcut is registered.
+    /// app's in-memory counter. No global shortcut is registered.
     func runSummon() async throws {
         try select(1)
-        guard let preference = menu.items.first(where: { $0.identifier?.rawValue == "quick.phraseOnSummon" }),
+        let settings = try taskSettings()
+        guard let preference = settings.items.first(where: { $0.identifier?.rawValue == "quick.phraseOnSummon" }),
               preference.state == .off, view.count.stringValue == "0" else { throw Failure("initial opt-in") }
-        menu.performActionForItem(at: menu.index(of: preference))
+        settings.performActionForItem(at: settings.index(of: preference))
         defer {
-            if preference.state == .on { menu.performActionForItem(at: menu.index(of: preference)) }
+            if preference.state == .on { settings.performActionForItem(at: settings.index(of: preference)) }
         }
         try check(preference.state == .on && view.status.stringValue == L10n.t("codex.practiceHint"), "opt-in alone")
         try press(view.close)
@@ -146,7 +153,7 @@ struct QuickActionLiveChecks {
         menu.performActionForItem(at: receipt)
         try check(palette.isVisible && !palette.hasTask && activity == nil && status.title.isEmpty &&
                   view.status.stringValue == QuickTaskActivity.done(4).title, "receipt reopened")
-        menu.performActionForItem(at: menu.index(of: preference))
+        settings.performActionForItem(at: settings.index(of: preference))
         try check(preference.state == .off && view.count.stringValue == "3", "opt-out")
         print("PASS reopening the receipt preserved the result, cleared the badge and did not rearm")
     }
@@ -173,25 +180,26 @@ struct QuickActionLiveChecks {
     func runCompact(automatic: Bool, once: Bool, longer: Bool, menuStop: Bool, panelPhrase: Bool = false) async throws {
         try select(1)
         try check(view.count.stringValue == "0" && palette.compactPanel == nil, "initial counter")
-        let preview = menu.items.first { $0.identifier?.rawValue == "quick.buttonPreview" }
+        let settings = try taskSettings()
+        let preview = settings.items.first { $0.identifier?.rawValue == "quick.buttonPreview" }
         if longer {
             guard let preview, preview.state == .off, palette.buttonPreview == .standard else {
                 throw Failure("button preview default")
             }
-            menu.performActionForItem(at: menu.index(of: preview))
+            settings.performActionForItem(at: settings.index(of: preview))
             try check(preview.state == .on && palette.buttonPreview == .extended && !palette.hasTask, "preview opt-in")
         }
         let goal = "请先清零，再帮我加三次"
         let options = ["quick.phraseOnSummon", "quick.compactOnPhrase"].compactMap { id in
-            menu.items.first { $0.identifier?.rawValue == id }
+            settings.items.first { $0.identifier?.rawValue == id }
         }
         defer {
-            if longer, let preview, preview.menu === menu, preview.state == .on {
-                menu.performActionForItem(at: menu.index(of: preview))
+            if longer, let preview, preview.menu === settings, preview.state == .on {
+                settings.performActionForItem(at: settings.index(of: preview))
             }
             if automatic && !once {
                 for option in options.reversed() where option.state == .on {
-                    menu.performActionForItem(at: menu.index(of: option))
+                    settings.performActionForItem(at: settings.index(of: option))
                 }
             }
         }
@@ -227,7 +235,7 @@ struct QuickActionLiveChecks {
                           "single action changed settings")
                 print("PASS one menu item armed empty Practice with both launch preferences off")
             } else {
-                for option in options { menu.performActionForItem(at: menu.index(of: option)) }
+                for option in options { settings.performActionForItem(at: settings.index(of: option)) }
                 try check(options.allSatisfy { $0.state == .on } && palette.automaticProgressEnabled &&
                           !palette.hasTask && palette.compactPanel == nil, "automatic opt-in")
                 try press(view.close)
@@ -999,26 +1007,27 @@ struct QuickActionLiveChecks {
         try check(!view.itemize.isHidden && view.itemize.state == .off, "itemized default")
         let suffix = L10n.t("codex.phrase")
         let marker = L10n.t("codex.itemize")
-        let preference = menu.items.first(where: { $0.identifier?.rawValue == "quick.phraseOnSummon" })
-        let floating = menu.items.first { $0.identifier?.rawValue == "quick.compactOnPhrase" }
+        let settings = try taskSettings()
+        let preference = settings.items.first(where: { $0.identifier?.rawValue == "quick.phraseOnSummon" })
+        let floating = settings.items.first { $0.identifier?.rawValue == "quick.compactOnPhrase" }
         defer {
             if compactPause, let floating, floating.state == .on {
-                menu.performActionForItem(at: menu.index(of: floating))
+                settings.performActionForItem(at: settings.index(of: floating))
             }
             if spokenSteps, let preference, preference.state == .on {
-                menu.performActionForItem(at: menu.index(of: preference))
+                settings.performActionForItem(at: settings.index(of: preference))
             }
         }
         if compactPause {
             guard let floating, floating.state == .off else { throw Failure("compact default") }
-            menu.performActionForItem(at: menu.index(of: floating))
+            settings.performActionForItem(at: settings.index(of: floating))
             try check(floating.state == .on && palette.automaticProgressEnabled, "floating progress opt-in")
         }
         if spokenSteps {
             guard let preference, preference.state == .off, view.input.stringValue.isEmpty else {
                 throw Failure("empty draft and opt-in")
             }
-            menu.performActionForItem(at: menu.index(of: preference))
+            settings.performActionForItem(at: settings.index(of: preference))
             try press(view.close)
             try show()
             try check(preference.state == .on && view.status.stringValue == L10n.f("codex.armed", suffix) &&
