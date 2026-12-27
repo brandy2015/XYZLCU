@@ -91,6 +91,12 @@ func runTargetMarkHelper(_ argv: [String]) -> Int32 {
 
 func highlightCompactTarget(_ snapshot: CompactElementSnapshot, circle: Bool, label: String?, holdMs: Int) {
     guard let frame = snapshot.frame, frame.isUsable else { return }
+    _ = showTargetMark(frame, circle: circle, label: label, holdMs: holdMs)
+}
+
+/// True only after the helper reports it ordered the input-transparent panel.
+func showTargetMark(_ frame: CompactFrame, circle: Bool, label: String?, holdMs: Int) -> Bool {
+    guard frame.isUsable else { return false }
     let child = Process()
     child.executableURL = URL(fileURLWithPath: selfExecutablePath())
     var arguments = ["__target-mark", String(frame.x), String(frame.y), String(frame.w), String(frame.h),
@@ -107,10 +113,11 @@ func highlightCompactTarget(_ snapshot: CompactElementSnapshot, circle: Bool, la
         var byte: UInt8 = 0
         let ready = poll(&fd, 1, 1500)
         if ready > 0 && (fd.revents & Int16(POLLIN)) != 0 {
-            _ = Darwin.read(fd.fd, &byte, 1)
+            return Darwin.read(fd.fd, &byte, 1) == 1 && byte == 1
         }
     } catch {
         // Highlight is advisory. A failed overlay does not authorize a mutation
         // and does not hide the planned target metadata.
     }
+    return false
 }

@@ -58,6 +58,29 @@ def safe_relative(name, stem):
     return name[len(stem) + 1:]
 
 
+class _UniquePlist(dict):
+    def __setitem__(self, key, value):
+        if key in self:
+            raise ValueError("Duplicate Info.plist key: " + key)
+        super().__setitem__(key, value)
+
+
+def checked_bundle_info(data, version):
+    """Keep the numeric Apple version and the exact RC identity in sync."""
+    if not VERSION.fullmatch(version):
+        raise ValueError("Invalid release version")
+    info = plistlib.loads(data, dict_type=_UniquePlist)
+    short = version.partition("-")[0]
+    if not isinstance(info, dict) or info.get("CFBundleShortVersionString") != short:
+        raise ValueError("XYZLCU.app Info.plist CFBundleShortVersionString mismatch")
+    # Older stable bundles have no development field. Every RC must name
+    # its exact candidate. Never accept another RC or a stable build for it.
+    if short != version or "XYZLCUDevelopmentVersion" in info:
+        if info.get("XYZLCUDevelopmentVersion") != version:
+            raise ValueError("XYZLCU.app Info.plist XYZLCUDevelopmentVersion mismatch")
+    return info
+
+
 def inspect_archive(path, sums, version, commit):
     if not VERSION.fullmatch(version) or not re.fullmatch(r"[a-f0-9]{40}", commit):
         raise ValueError("Expected exact version and full source SHA")
@@ -72,11 +95,10 @@ def inspect_archive(path, sums, version, commit):
     for file, pattern in [
         ("Sources/client/xyzlcu.c", rb'^#define VERSION "([^"]+)"$'),
         ("Sources/xyzlcu/main.swift", rb'^let version = "([^"]+)"$'),
-        ("Integrations/AgentControlCenter/Info.plist",
-         rb'<key>CFBundleShortVersionString</key><string>([^<]+)</string>'),
     ]:
         if re.findall(pattern, git_file(commit, file), re.M) != [version.encode()]:
             raise ValueError("Source version mismatch: " + file)
+    checked_bundle_info(git_file(commit, "Integrations/AgentControlCenter/Info.plist"), version)
     expected_files = set(FILES + ("BUILD_MANIFEST.json",) + APP_FILES)
     expected_dirs = {""}
     for name in expected_files:
@@ -203,10 +225,9 @@ def verify_native(payload, version):
         architectures = subprocess.check_output(["lipo", "-archs", executable], text=True).split()
         if sorted(architectures) != ["arm64", "x86_64"]:
             raise ValueError("Missing required universal slice: " + APP)
-        info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+        info = checked_bundle_info((app / "Contents/Info.plist").read_bytes(), version)
         for key, expected in (("CFBundleIdentifier", APP_ID), ("CFBundleName", "XYZLCU"),
-                              ("CFBundleDisplayName", "XYZLCU"), ("CFBundleExecutable", "XYZLCUAgent"),
-                              ("CFBundleShortVersionString", version)):
+                              ("CFBundleDisplayName", "XYZLCU"), ("CFBundleExecutable", "XYZLCUAgent")):
             if info.get(key) != expected:
                 raise ValueError(f"XYZLCU.app Info.plist {key} is {info.get(key)!r}, expected {expected!r}")
         if sorted(info.get("CFBundleLocalizations", [])) != sorted(LANGUAGES):

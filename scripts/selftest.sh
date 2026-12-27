@@ -8,15 +8,37 @@ export XYZLCU_AUTO_RESTART=0 XYZLCU_PREWARM=0 XYZLCU_STREAM=0 XYZLCU_PROBE=0
 # Core selftest exercises the production ranking/conflict helpers with synthetic
 # metadata (including XYZStudio helper windows and --pid without a selector).
 "$CORE" selftest | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["ok"] and r["screenshotRegressionChecks"] >= 10; print(json.dumps(r))'
-[[ "$("$CORE" version)" == "xyzlcu 1.1.7" ]]
-[[ "$("$(dirname "$CORE")/xyzlcu" version)" == "xyzlcu 1.1.7" ]]
 python3 - "$CORE" <<'PY'
 import json
 import os
+from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
 core = sys.argv[1]
+client = os.path.join(os.path.dirname(core) or '.', 'xyzlcu')
+
+# Check the working tree as well as the binaries so a stale pair cannot pass.
+def source_version(path, pattern):
+    matches = re.findall(pattern, Path(path).read_text(encoding='utf-8'), re.MULTILINE)
+    if len(matches) != 1:
+        raise SystemExit(f'Expected one version declaration in {path}')
+    return matches[0]
+
+version = source_version('Sources/xyzlcu/main.swift', r'^let version = "([^"]+)"$')
+client_version = source_version('Sources/client/xyzlcu.c', r'^#define VERSION "([^"]+)"$')
+if client_version != version:
+    raise SystemExit(f'Core/client source version mismatch: {version} vs {client_version}')
+
+# With the daemon disabled, client "version" delegates to the core. Only
+# --client-version reads the version embedded in the C client itself.
+for binary, flag, prefix in ((core, 'version', 'xyzlcu'), (client, 'version', 'xyzlcu'),
+                            (client, '--client-version', 'xyzlcu-client')):
+    output = subprocess.check_output([binary, flag], text=True, timeout=10)
+    if output.splitlines() != [f'{prefix} {version}']:
+        raise SystemExit(f'{binary} {flag}: expected {prefix} {version}, got {output!r}')
+
 help_text = subprocess.check_output([core, '--help'], text=True)
 for command in ('--assert-no-contention', '--unsafe', 'set-text', 'press', 'select', 'scroll-to', 'wait-text', 'observe', 'selftest', 'doctor --mcp', '--pid', '--allow-global', '--hold', 'dry-run', 'guide', 'act', 'agent-control', 'emergency-stop', 'bench', 'session-scope', '--private', 'locate', 'locate-click', 'plan', '--lane', 'stroke'):
     assert command in help_text, command
@@ -41,7 +63,7 @@ with tempfile.TemporaryDirectory(prefix='xyzlcu-selftest-') as isolated:
     env = dict(os.environ, XYZLCU_SOCKET=isolated + '/absent.sock', XYZLCU_DAEMON='0')
     reply = subprocess.run([core, 'mcp'], input=''.join(json.dumps(r)+'\n' for r in requests), text=True, capture_output=True, env=env, timeout=20, check=True)
 responses = {r['id']: r['result'] for r in map(json.loads, reply.stdout.splitlines())}
-assert responses[1]['serverInfo']['version'] == '1.1.7'
+assert responses[1]['serverInfo']['version'] == version, responses[1]['serverInfo']
 assert 'allowGlobal' in responses[1]['instructions']
 tools = {t['name']: t for t in responses[2]['tools']}
 new = {'set_text', 'press', 'select_popup_item', 'scroll_to', 'wait_text', 'observe', 'act', 'dry_run', 'guide'}
@@ -89,7 +111,7 @@ for name, expected in {'press': {'nth', 'list', 'async'}, 'screenshot': {'max_si
 for name in ('click_element', 'click', 'type_text', 'key', 'activate', 'batch', 'xyzlcu'):
     opt = tools[name]['inputSchema']['properties']['allowGlobal']
     assert opt['type'] == 'boolean' and opt.get('default') is False, (name, opt)
-assert not responses[3]['isError'] and '1.1.7' in responses[3]['content'][0]['text']
+assert not responses[3]['isError'] and responses[3]['content'][0]['text'].splitlines() == [f'xyzlcu {version}'], responses[3]
 assert not responses[4]['isError'] and '"ok" : true' in responses[4]['content'][0]['text']
 assert responses[5]['isError'] and 'unavailable over MCP' in responses[5]['content'][0]['text']
 assert responses[6]['isError'] and 'not allowed in batch' in responses[6]['content'][0]['text']

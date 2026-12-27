@@ -55,7 +55,8 @@ public enum CheckedClickPolicy {
         public var center: Point { Point(x: x + w / 2, y: y + h / 2) }
 
         public func contains(_ point: Point) -> Bool {
-            point.x >= x && point.y >= y && point.x <= x + w && point.y <= y + h
+            w > 0 && h > 0 && x.isFinite && y.isFinite && w.isFinite && h.isFinite &&
+                point.x >= x && point.y >= y && point.x < x + w && point.y < y + h
         }
     }
 
@@ -116,6 +117,32 @@ public enum CheckedClickPolicy {
         hypot(a.x - b.x, a.y - b.y)
     }
 
+    private static func disabledMatch(_ hit: Element?, target: String) -> Bool {
+        guard let hit, !hit.enabled else { return false }
+        return labelsMatch(hit.label, target: target, contains: false)
+    }
+
+    /// Only a miss may start a scan. Throwing scans stay errors, so neither
+    /// incomplete AX results nor an ambiguous decision can trigger a screenshot.
+    public static func resolve(requested: Point, target: String, role: String?, hit: Element?,
+                               maxDriftPt: Double, ax: () throws -> [Element],
+                               ocr: () throws -> [Element]) rethrows -> Result<Decision, Failure> {
+        func choose(_ candidates: [Element]) -> Result<Decision, Failure> {
+            decide(requested: requested, target: target, role: role, hit: hit,
+                   candidates: candidates, maxDriftPt: maxDriftPt)
+        }
+        let direct = choose([])
+        guard case .failure(.notFound) = direct, !disabledMatch(hit, target: target) else { return direct }
+        let nodes = try ax()
+        let scanned = choose(nodes)
+        guard case .failure(.notFound) = scanned,
+              role?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false,
+              !nodes.contains(where: {
+                  (!$0.enabled || !$0.contains($0.center)) && labelsMatch($0.label, target: target, contains: false)
+              }) else { return scanned }
+        return try choose(ocr())
+    }
+
     /// Decide whether to click the requested point or snap to a verified element.
     public static func decide(requested: Point, target: String, role: String? = nil,
                               hit: Element?, candidates: [Element],
@@ -127,7 +154,9 @@ public enum CheckedClickPolicy {
             return .failure(.invalidDrift)
         }
 
-        if let hit, hit.enabled, labelsMatch(hit.label, target: needle), roleMatches(hit.role, expected: role) {
+        let allowsOCR = role?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false
+        if let hit, hit.enabled, hit.contains(requested), hit.source == .ax || allowsOCR,
+           labelsMatch(hit.label, target: needle, contains: false), roleMatches(hit.role, expected: role) {
             return .success(Decision(
                 snapped: false,
                 axVerified: hit.source == .ax,
@@ -141,28 +170,18 @@ public enum CheckedClickPolicy {
             ))
         }
 
+        guard !disabledMatch(hit, target: needle) else { return .failure(.notFound) }
+        // A disabled duplicate still makes the intended control ambiguous.
+        // Distance limits a unique match; it cannot choose between namesakes.
         let matches = candidates.filter {
-            $0.enabled && labelsMatch($0.label, target: needle) && roleMatches($0.role, expected: role)
+            ($0.source == .ax || allowsOCR) && labelsMatch($0.label, target: needle, contains: false)
+                && roleMatches($0.role, expected: role)
         }
-        guard !matches.isEmpty else { return .failure(.notFound) }
-
-        let ranked = matches.sorted { lhs, rhs in
-            if lhs.source != rhs.source { return lhs.source == .ax }
-            let ld = distance(requested, lhs.center)
-            let rd = distance(requested, rhs.center)
-            if ld != rd { return ld < rd }
-            return (lhs.w * lhs.h) < (rhs.w * rhs.h)
-        }
-        let best = ranked[0]
-        if ranked.count > 1 {
-            let second = ranked[1]
-            let bestExact = best.label.compare(needle, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
-            let secondExact = second.label.compare(needle, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
-            if best.source == second.source && bestExact == secondExact
-                && abs(distance(requested, best.center) - distance(requested, second.center)) < 1 {
-                return .failure(.ambiguous)
-            }
-        }
+        let axMatches = matches.filter { $0.source == .ax }
+        let preferred = axMatches.isEmpty ? matches : axMatches
+        guard let best = preferred.first else { return .failure(.notFound) }
+        guard preferred.count == 1 else { return .failure(.ambiguous) }
+        guard best.enabled, best.contains(best.center) else { return .failure(.notFound) }
         let drift = distance(requested, best.center)
         guard drift <= maxDriftPt else { return .failure(.driftExceeded) }
         return .success(Decision(

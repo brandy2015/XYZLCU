@@ -1,5 +1,239 @@
 # Changelog
 
+## 2.0.0-rc.1 — Codex tasks in XYZLCU Quick ([GitHub pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.1), 2026-12-27)
+
+- Start a draft or Practice plan from one typed or dictated instruction. Follow progress in a floating window or the menu bar. Pause multi-item writing between steps, add instructions and keep completed items when stopping.
+- Require explicit selection and review before external button actions. Recheck the numbered target and retain uncertainty after a dispatched action. Separate OCR capture failures from recognition timeout and reject late results.
+- Preserve a dragged progress window across detail views on the same display for the current task. Moving the full panel, screen interruption and a new task invalidate the saved position.
+- Mark the app, core and client as `2.0.0-rc.1` for the opt-in pre-release. Check the numeric bundle version and the exact candidate marker together. The ad-hoc binaries are unnotarized. Stable remains v1.1.7. [Release notes](docs/RELEASE_NOTES_2.0.0_RC1.md) · [Validation](docs/validation/XYZLCU_2_0_0_RC1_20261227.md).
+
+## 1.2.0-dev.38 — Check window numbers and ambiguous cues (local development preview, 2026-12-27)
+
+- The full review shows a separate, fixed-width window number above the actions. A changed target label stops new dispatches. Choose the window explicitly and compare its number before confirming.
+- In the earlier preview, a negated ending could queue a request on Return or after the timer. The armed editor now keeps common negations and punctuation-only input local with a localized message. Corrections cancel the old timer and preserve the text. [Checks and limitations](docs/validation/CODEX_REVIEW_AND_CUE_20261227.md).
+
+## 1.2.0-dev.37 — Floating progress after confirmation (local development preview, 2026-12-27)
+
+- Add **Float after approval** for an external button plan with an existing review. Keep confirmation on the full panel. Clear the checkbox when the review closes or changes and preserve the original deadline.
+- Check a synchronous Stop when the strip first appears, the separate review for each plan, stale controls and numeric readback using only owned windows. `XYZLCU_TEST_SAMPLE_PLAN=1` rehearses the optional signed-in probe with a fixed planner.
+- [Checks and test boundaries](docs/validation/CODEX_APPROVAL_PROGRESS_20261227.md).
+
+## 1.2.0-dev.36 — Step progress and paused notes (local development preview, 2026-12-27)
+
+- Show up to six past, current and remaining positions in the floating strip. Keep step counts, Stop and expansion usable on narrow displays and in right-to-left languages. An uncertain result never fills a track.
+- Add a single-use waveform for a fully paused writing task with an empty note. Recheck the current task, pause, screen and editor after expansion. Keep unsent notes, Stop and ordinary expansion independent.
+- [Scope, fixtures and local results](docs/validation/CODEX_PROGRESS_STEPS_20261227.md).
+
+## 1.2.0-dev.35 — Explicit full-text cue (local development preview, 2026-12-27)
+
+- Add an explicit **Ask about full text** action for the current complete version. Preserve the ordinary waveform, Return, the separate step checkbox and the opt-in treatment of external windows.
+- Check the draft, version, item mode, disclosure, caret, editor and displayed bytes. Wait two seconds after the cue. Keep completed items after Stop, with no automatic replay. [Examples and evidence](docs/validation/CODEX_FULL_PHRASE_20261227.md).
+
+## 1.2.0-dev.34 — Combine chosen draft versions (local development preview, 2026-12-27)
+
+- Review selected texts from the current session in an AppKit sheet. Choose two to four complete versions and create a separate unsaved source, with no initial selections or automatic submission.
+- Preserve the other texts, pending prompts, versions and draft styles. Validate version identity and displayed bytes before switching. Decline oversize and stale previews. [Examples and verification](docs/validation/CODEX_DRAFT_COLLECTION_20261227.md).
+
+## 1.2.0-dev.33 — One phrase from the panel (local development preview, 2026-12-27)
+
+- A visible button in a fresh built-in draft or Practice uses the existing one-shot phrase and progress strip. Rotate it on cancellation, target changes and collapse. Reject detached callbacks and protect existing text, composition and external approval.
+- Recheck status labels and hit targets at both widths, keep the full Practice title alongside the four-digit counter and use short localized hints. [Checks and examples](docs/validation/CODEX_PANEL_PHRASE_20261227.md).
+
+## 1.2.0-dev.32 — Restore hidden progress (local development preview, 2026-12-27)
+
+- Reopen a live hidden progress strip from the Quick menu without bringing up the full panel. Keep its last position while the original display and usable area match.
+- Scope the summary, Pause, Stop and restore actions to the current physical menu item and task. Renew restore offers on each hide and separate active and terminal controls. [Scope and evidence](docs/validation/CODEX_RESTORE_PROGRESS_20261227.md).
+
+## 1.2.0-dev.31 — Review an excerpt in context (local development preview, 2026-12-27)
+
+- Compare the original and proposed document. Check the exact highlighted occurrence before choosing **Create version**. Both histories and pending requests are preserved. Revalidation refuses a closed, replaced or changed source and a repeated merge.
+- A real signed-in edit of one synthetic passage was cancelled at review and then merged locally. A separate synthetic test exposed detached menu summary and copied pause actions. [Verification and limits](docs/validation/CODEX_EXCERPT_MERGE_20261227.md).
+
+## 1.2.0-dev.30 — Ask about a selection (local development preview, 2026-12-27)
+
+- A dedicated action or ⇧⌘D copies a contiguous passage into a new, unsaved local draft. Its visible scope, draft slot and first version must still match at the end of the two-second cue. Esc cancels and manual submission keeps the full panel.
+- The source draft retains its style and pending instruction. Existing ⇧⌘N stays local. One signed-in revision preserved the selected team and date in a fixed test. [Results, input service diagnostics and limitations](docs/validation/CODEX_EXCERPT_VOICE_20261227.md).
+
+## 1.2.0-dev.29 — Full-panel controls and countdown (local development preview, 2026-12-27)
+
+- Reissue full-panel Stop per active job, Confirm and Next per step, and Pause and Resume per writing offer. Reject delayed actions after a collapse or task switch. Retain ordinary Escape and command-key behavior.
+- Align countdown updates to changes in remaining whole seconds, keeping the original phrase and reference deadlines. Delayed rendering may still skip labels.
+- [Evidence](docs/validation/CODEX_PANEL_ACTIONS_20261227.md) includes delayed AppKit delivery, an owned external counter, an actual Codex plan, and controlled timing comparisons.
+
+## 1.2.0-dev.28 — Menu Stop and paused writing time (local development preview, 2026-12-27)
+
+- Scope menu Stop and the optional shortcut callback to the active request. Refuse a detached item, a disabled item or a replaced task even if its title and progress are identical.
+- Count in-flight writing until the pause takes effect. Exclude waits for guidance across multiple resumes. Keep input and review deadlines separate.
+- [Evidence](docs/validation/CODEX_STOP_AND_TIME_20261227.md) includes a signed-in four-step practice plan stopped during preview three, with 2/4 retained. The separate delayed full-panel action case remains open in this build.
+
+## 1.2.0-dev.27 — Start a draft from one selected passage (local development preview, 2026-12-27)
+
+- Select one contiguous passage inside a draft to start an independent unsaved source. Keep the original versions, pending request and per-document preference.
+- New from Selection and ⇧⌘N operate locally. The keyboard route requires the document text view to have focus. The normal submit action still sends the full active draft.
+- [Selection and request isolation checks](docs/validation/CODEX_DRAFT_EXCERPT_20261227.md). No installation or permission change.
+
+## 1.2.0-dev.26 — Keep a writing preference with one document (local development preview, 2026-12-27)
+
+- Pin a short preference for an open draft across versions, including partial work. A new document starts blank. Applying, editing or removing a preference is local.
+- Recheck the selected text version and its submission disclosure before starting a revision or a multi-item task, and again across the first request. A changed preview keeps the unsent request available for review.
+- [Test scope, before and after samples](docs/validation/CODEX_WRITING_STYLE_20261227.md). The stable installation and system permissions are unchanged.
+
+## 1.2.0-dev.25 — Resume writing in the previous floating position (local development preview, 2026-12-27)
+
+- Expand a parked task from floating progress and press ⌘D to add a note. The countdown tells you if the next item will return to the same spot. Return, a manual Resume, opening from the menu bar or moving the parent keeps the expanded view.
+- A fresh strip owns its own Stop button. Expired controls cannot stop or expand a newer strip. Content limits are checked before presentation. [Same-Mac verification and opt-outs](docs/validation/CODEX_GUIDANCE_RETURN_20261227.md).
+
+## 1.2.0-dev.24 — Resume paused writing with a note (local development preview, 2026-12-27)
+
+- Press ⌘D beside the note after **Write in steps** has paused. Type or dictate “Shorten the checklist, resume now.” Only a new note with a separated cue starts the two-second countdown. Press ⌘D again to stay paused or Esc to stop and keep finished items.
+- The note shares the original task, deadline checks and writer. Edited text replaces the countdown, losing focus cancels it and the cue stays out of the prompt. The signed-in two-item sample retained the first item exactly. [Checks and limitations](docs/validation/CODEX_SPOKEN_GUIDANCE_20261227.md).
+
+## 1.2.0-dev.23 — Extra time to stop a button step (local development preview, 2026-12-27)
+
+- Opt into one extra second before each button step, with a matching stage in the menu, full panel and floating progress. Each task keeps the choice it started with. Writing, model speed and the original review deadline are unchanged.
+- Recheck the active plan and the exact sample button after the wait. Stop during a progress callback prevents dispatch, and an expired review cannot be extended by a longer preview.
+- [Checks](docs/validation/CODEX_BUTTON_PREVIEW_20261227.md) cover a signed-in Practice plan, isolated button changes and separately authorized owned-window tests.
+
+## 1.2.0-dev.22 — Draft keyboard shortcuts and save checks (local development preview, 2026-12-27)
+
+- Use ⌘O on a blank draft to choose text or PNG, ⌘S on a visible unsaved source or generated version to save a new file, and ⌘N to keep the current document and open another one. Only the focused writing panel routes these shortcuts. They do not submit a task.
+- Saving now checks the selected version and exact displayed UTF-8 before and after a choice. A cancelled dialog disarms automatic phrase submission. Duplicate callbacks and existing destinations are refused.
+- [Validation](docs/validation/CODEX_DRAFT_KEYS_20261227.md) separates native cancellation, simulated choice, temporary file readback and external-target refusal. Successful manual confirmation is unverified.
+
+## 1.2.0-dev.21 — Editable text from a local PNG (local development preview, 2026-12-27)
+
+- Select one local PNG in the existing source picker. Hide, monitor or stop local recognition. Review and edit the transcript, then preview the unsaved text before choosing to submit the task.
+- Share the Vision request and cancellation path with window recognition. Keep screenshot policy and window geometry separate. Reuse the file snapshot checks and reject malformed, animated or oversized input.
+- [Local validation](docs/validation/CODEX_IMAGE_TEXT_20261227.md) includes actual Vision recognition and a signed-in Codex summary of corrected synthetic text. No user image, microphone, permission change or installation.
+
+## 1.2.0-dev.20 — One phrase with floating progress (local development preview, 2026-12-27)
+
+- In the standalone preview, choose **One phrase with floating progress** in the menu on an empty draft or Practice. The timer and floating progress apply to one automatic submission. Leave the two launch preferences untouched.
+- Check the current menu item, target, editor and request identity. Invalidate stale offers, preserve unfinished input and require the existing separate approval for external actions.
+- [Local checks](docs/validation/CODEX_ONE_PHRASE_20261227.md) include the 90-second expiry and an authenticated Codex plan stopped in Practice with synthetic input. No microphone or physical menu interaction was tested.
+
+## 1.2.0-dev.19 — Editable local examples (local development preview, 2026-12-27)
+
+- The default first blank Return in Codex draft or Practice fills and selects an editable sample. The button, status and footer explain the action. Explicit nonempty submissions and the local practice review still work in one step.
+- Suppress repeated Return or keypad Enter in the active request or guidance editor and additional mouse downs on the same Codex submit control. Preserve input method composition and single clicks.
+- [AppKit comparison and evidence](docs/validation/CODEX_EXAMPLE_PREVIEW_20261227.md) include an isolated planner, 12 languages and an independent external-window check.
+
+## 1.2.0-dev.18 — Pause writing from floating progress (local development preview, 2026-12-27)
+
+- Pause itemized writing from the small progress window and wait for the current request. Review completed work in the full panel and add guidance before continuing. Stop remains available.
+- Bind the action to a single step and progress window. Remove it on step change, pause, last item, failure, stop or teardown. Ordinary drafts, Practice, approvals and external actions have no pause offer.
+- Preserve the movable icon, the full Stop target and two-way layout for narrow displays. [Evidence and scope](docs/validation/CODEX_COMPACT_PAUSE_20261227.md).
+
+## 1.2.0-dev.17 — Automatic floating progress (local development preview, 2026-12-27)
+
+- Opt in for this launch, then arm a new empty draft or Practice task. See the cue and full countdown before automatic submission. Keep Stop, progress and the receipt in the existing nonactivating window.
+- Leave previously populated fields, revisions, external targets and manual submissions in the full panel. Turning the option off revokes the pending transition. A later opt-in applies to newly armed tasks.
+- Verified with the [signed-in Practice check and isolated fixtures](docs/validation/CODEX_AUTO_COMPACT_20261227.md). No change to installation, privacy grants, activation mode or global shortcut defaults.
+
+## 1.2.0-dev.16 — Start itemized writing from one armed phrase (local development preview, 2026-12-27)
+
+- Use the localized **Write in steps** prefix in an empty, armed draft. The panel displays a complete example, the request budget and a two-second countdown. The existing end phrase and 90-second limit still apply.
+- Require a deliberate checkbox for an existing document. Keep the input intact on cancellation and stop before regular or manual submission in the wrong target.
+- Added prefix tests, ten native scenarios, a target refusal check and a live two-item preview test. [Results](docs/validation/CODEX_SPOKEN_STEPS_20261227.md).
+
+## 1.2.0-dev.15 — Search for a window without losing the request (local development preview, 2026-12-27)
+
+- Added a panel-local magnifier and ⌘K with bounded, multi-term search. Use arrow keys and Return or choose a row. Do not infer a window number from an app-supplied title.
+- Recheck metadata before selecting. Preserve pending text and its selection, clear stale results on refusal, and end any one-shot phrase listener. The user still submits and reviews the plan separately.
+- Added an offline `--windows` suite, a single-build `--all` option, and two checks with disposable app windows. See [results and limitations](docs/validation/CODEX_WINDOW_SEARCH_20261227.md).
+
+## 1.2.0-dev.14 — Switch between drafts (local development preview, 2026-12-27)
+
+- New Task keeps the draft and its version history in memory. The numbered menu switches, or closes the current document with an unsaved-work check. No automatic eviction or submission.
+- Added inactive-draft checks for quitting and changing language. A switch resets pending voice submission and the per-request step option.
+- Verified a real Codex revision in the second of two sample documents, an isolated menu and alert sequence, late results and a full set of five histories. [Evidence](docs/validation/CODEX_DRAFT_SWITCHING_20261227.md).
+
+## 1.2.0-dev.13 — Floating task progress (local development preview, 2026-12-27)
+
+- Added an opt-in floating view during a Codex task. It shares the menu’s progress and keeps the stop receipt available when the full panel is hidden.
+- Bound Stop to the originating panel and task. A compact review has no confirmation action. External press notices survive interruption.
+- Verified live planning and Stop in Practice, isolated external-window review and expiration, and 12 languages. [Checks and limitations](docs/validation/CODEX_TASK_COMPACT_20261227.md).
+
+## 1.2.0-dev.12 — Start a task on opening (local development preview, 2026-12-27)
+
+- Added an opt-in end phrase for explicitly summoned empty drafts and Practice in the standalone preview. Kept startup, task receipts, existing text, prior drafts and external windows out of this path.
+- Show the 90-second countdown and a pending cue. While armed, Return rejects empty requests and isolated or repeated end phrases. An early Return removes the same suffix as automatic submission. Preserve typed requests on menu language changes by disabling the language menu while editing.
+- [Local validation](docs/validation/CODEX_TASK_SUMMON_20261227.md) includes a real Codex Practice plan, synthetic input, timed expiry, 8 dedicated AppKit scenarios and 43 offline workflows. No installation or release.
+
+## 1.2.0-dev.11 — Editing and copying (local development preview, 2026-12-27)
+
+- Restored field shortcuts in the key panel, including Undo and Redo. Permit selection and copy of read-only requests and results. Disarm pending end phrases on a request editing shortcut.
+- Added an explicit copy button for the selected version with a byte check before replacing the local clipboard. Preserve save state. Explain the existing UTF-8 and format limits.
+- [Local checks](docs/validation/CODEX_TASK_EDITING_20261227.md) cover 525 Swift tests, four editing scenarios, 43 simulated workflows, 36 owned-window checks and the dual-architecture preview. No installation or release.
+
+## 1.2.0-dev.10 — Pause and adjust writing (local development preview, 2026-12-27)
+
+- Pause after planning or after the current writing item. Add an optional request for remaining items and resume from the panel. A paused task stays paused when hidden. Stop is available throughout.
+- Stale menu actions cannot control a new step. An extra request that would exceed the prompt limit can be shortened before it is sent. See [checks](docs/validation/CODEX_WRITING_PAUSE_20261227.md).
+
+## 1.2.0-dev.9 — Write in steps (local development preview, 2026-12-27)
+
+- Added **Write in steps** for a single draft submission, with a plan and up to three individual writing requests. See progress in the menu bar or read finished items in the panel.
+- Keep completed items in one version on stop, timeout or error. No version is added before the first complete item. Earlier versions remain selectable. See [checks](docs/validation/CODEX_WRITING_STEPS_20261227.md).
+
+## 1.2.0-dev.8 — Work from selected text (local development preview, 2026-12-27)
+
+- In Write a draft, drag selected text onto the new button, or click it to type or paste into a native editor. Press ⌘↩ to preview locally. Only submitting the request shares the preview with Codex.
+- Preserve unsaved text on stop, keep it available for Save As and prevent stale or duplicate drops. File selection still uses the paperclip.
+- [Local evidence](docs/validation/CODEX_TEXT_ENTRY_20261227.md) includes one live Codex summary with two verified name and date pairs, private pasteboards and synthetic drag events. No general clipboard or physical drag test.
+
+## 1.2.0-dev.7 — Follow-up after highlighting (local development preview, 2026-12-27)
+
+- Ask where one button is, then say “Click it” within 20 seconds. The reference is single-use and tied to the original target. A fresh review precedes any external click.
+- Use ⌘D in the Codex panel to toggle one spoken suffix. The app reads completed text from the field. Mac Dictation controls the microphone.
+- [Verified on this Mac](docs/validation/CODEX_FOLLOW_UP_20261227.md) with one live Codex highlight in Practice, synthetic key and text events, an elapsed countdown and a separate real AX fixture using offline planning. No standalone AX grant or physical dictation test.
+
+## 1.2.0-dev.6 — Review expiry and workspace interruptions (local development preview, 2026-12-27)
+
+- Disarm a pending spoken submission when the workspace reports sleep, display sleep or a user session switching out. Discard stale approvals and stop further actions on an external window. Preserve completed receipts and drafts.
+- Measure the 20-second review across sleep, including inside the helper before AX dispatch. The first reviewed match sets the time limit for all steps. Require the matching core bundled with this preview.
+- See [controlled interruption and timing tests](docs/validation/CODEX_WORKSPACE_20261227.md). No changes to installation, permissions or launch settings.
+
+## 1.2.0-dev.5 — Start from a text file (local development preview, 2026-12-27)
+
+- Use the paperclip to preview a local UTF-8 text or Markdown file up to 24 KiB. Only submission shares the displayed snapshot and the current request with Codex. The app keeps the original available and saves generated text separately.
+- Read on a worker with a five-second deadline. Suppress cancelled and late results. Keep paths and document text out of the menu.
+- Avoid an invalid scroll frame as the panel expands from an empty task. Test compact layouts and preserve the document through resizing.
+- See [source preview and export checks](docs/validation/CODEX_SOURCE_20261227.md). No change to stable installation or permissions.
+
+## 1.2.0-dev.4 — Draft revisions and planner cleanup (local development preview, 2026-12-27)
+
+- Revise a selected draft with a follow-up request. Only the selected text and that instruction are supplied as revision input. Keep up to 20 versions in memory, choose an earlier version and save it independently. A stopped or invalid revision leaves the source available.
+- Keep the version picker and submission notice visible at narrow widths. Preserve uncertain first-click receipts in the menu.
+- On quit, decline new planning and allow the disposable planner to clean up during AppKit's modal loop. A 2.5-second limit can still leave cleanup unconfirmed. No change to AX worker or target handling.
+- See [validation, test boundaries and reproduction](docs/validation/CODEX_REVISIONS_20261227.md).
+
+
+## 1.2.0-dev.3 — Background task feedback (local development preview, 2026-12-27)
+
+- Follow planning, draft stages, approval time and execution in the menu bar. Click the summary to reopen the panel. Hidden results stay marked until viewed. The summary contains local status and counts only.
+- Optionally enable Control-Shift-period for this launch. The preview requests the shortcut only while a task is active and releases it on completion or stop. A conflict leaves the menu and panel actions available.
+- Run `bash scripts/test-codex-flow.sh` for offline checks of cancellation, delayed replies, target changes, rejected plans, hidden results and controller lifetime. See [validation and limits](docs/validation/CODEX_ACTIVITY_20261227.md).
+
+
+## 1.2.0-dev.2 — Codex tasks (local development preview, 2026-12-27)
+
+- Reuse the signed-in Codex CLI bundled with ChatGPT on Mac. Type a goal or arm a single submission with the waveform and use Mac Dictation. Confirmed text ending with the displayed phrase can submit once. No microphone or global input listener is added.
+- Plan and write a text draft in two stages or run a practice counter plan. A selected Mac window exposes up to eight button titles to the planner. Check all proposed clicks before a single approval. Up to six steps use the original AX matches and existing scope checks.
+- Hide and reopen a running task. Follow progress and stop from the menu or the panel. Keep the acknowledged count on partial stop. A cancellation request cannot undo a dispatched action. The standalone preview includes a read-only permission menu.
+- [Try the preview](docs/AGENT_QUICKSTART.md) and see [the validation record](docs/validation/CODEX_TASKS_20261227.md). The installation guide still targets v1.1.7.
+
+## 1.2.0-dev.1 — Quick Actions and OCR fixes (unreleased, 2026-12-26)
+
+Local development starts from `main` at `61df530`. The [installation guide](README.md#quick-start) still targets [v1.1.7](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.7).
+
+- [Build the separate preview](scripts/build_quick_preview.sh) to try `XYZLCU Quick.app` with its bundled core. Practice locally or choose a visible window, preview a control and confirm each press. In the panel, optional OCR only highlights text. Esc stops later steps and cannot undo a dispatched press.
+- MCP `locate` can list buttons or highlight an exact AX label in a specific `window_id`. After approval, pass the returned `match` to `locate_click` as `expect_match` for a fresh AXPress check. Verify the effect independently and never replay an uncertain click.
+- `checked-click` now requires a full label match. Snapping refuses duplicate matches. An incomplete AX search or a role constraint blocks OCR fallback.
+- Invalid regions and failed crops return `OCR_INVALID_REGION`. Vision uses the remaining command time and discards late results. Cancellation is best effort. Capture keeps its own wait. Successful OCR responses can report separate capture, preparation and recognition times in `timingMs`.
+
+See [Quick Actions validation and limits](docs/validation/QUICK_ACTIONS_20261226.md) and the [isolated Vision checks](codex.md#ocr-20261226).
+
 ## 1.1.7 — legacy cleanup for old versions and leftovers (2026-12-25)
 
 - `xyzlcu cache status` / `xyzlcu cache clean [--dry-run]` also report and remove legacy XYZLCU leftovers by default (`--no-legacy` opts out): `~/.local/bin/macctl`, versioned `xyzlcu-<version>` and `xyzlcu-core-<version>` binaries, `~/.local/lib/xyzlcu/*` (removing the directory once empty), `saved-*` and other stale entries in `~/.local/bin/.xyzlcu-install`, `/Applications/XYZLCU Agent.app`, non-socket `/tmp/xyzlcu-*` temp files, and old scratch screenshots, image/HTML/text dumps, `rb.sh` and `qa-*` binaries directly under `~/.xyzlcu`. JSON adds `legacyIncluded`, `legacyFiles`, `legacyBytes`, `legacyPaths`, `removedLegacy`, `removedLegacyFiles` and `legacyFreedBytes`.

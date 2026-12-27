@@ -13,6 +13,9 @@ public enum GroundingPolicy {
         case emptyQuery = "LOCATE_QUERY_REQUIRED"
         case notFound = "LOCATE_NOT_FOUND"
         case ambiguous = "LOCATE_AMBIGUOUS"
+        case disabled = "LOCATE_DISABLED"
+        case changed = "LOCATE_TARGET_CHANGED"
+        case invalidQuery = "LOCATE_INVALID_QUERY"
     }
 
     public struct Query: Equatable, Sendable {
@@ -29,6 +32,11 @@ public enum GroundingPolicy {
             self.identifier = identifier
             self.contains = contains
         }
+        public var allowsOCR: Bool {
+            // Pixels cannot establish AX role or identifier.
+            needle != nil && role == nil && identifier == nil
+        }
+
         public var needle: String? {
             let raw = text ?? title
             guard let raw else { return nil }
@@ -77,11 +85,20 @@ public enum GroundingPolicy {
         if query.needle == nil && (query.role ?? "").isEmpty && (query.identifier ?? "").isEmpty {
             return .failure(.emptyQuery)
         }
+        let fields = [query.text, query.title, query.role, query.identifier].compactMap { $0 }
+        guard fields.allSatisfy({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+            !$0.utf8.contains(0) && $0.utf8.count <= 4096 }),
+              query.text == nil || query.title == nil || query.text == query.title else {
+            return .failure(.invalidQuery)
+        }
         return .success(query)
     }
 
     public static func score(_ candidate: Candidate, query: Query) -> Double {
-        if !candidate.enabled { return -.infinity }
+        guard candidate.enabled, candidate.confidence.isFinite,
+              candidate.x.isFinite, candidate.y.isFinite,
+              candidate.w > 0, candidate.h > 0, candidate.centerX.isFinite, candidate.centerY.isFinite,
+              candidate.source != .ocr || query.allowsOCR else { return -.infinity }
         if let role = query.role, !role.isEmpty {
             let wanted = BackgroundClickSelectorPolicy.normalizeRole(role) ?? role
             let actual = BackgroundClickSelectorPolicy.normalizeRole(candidate.role) ?? candidate.role
@@ -98,7 +115,7 @@ public enum GroundingPolicy {
                 score += 200
             } else if query.contains && hay.localizedCaseInsensitiveContains(needle) {
                 score += 80
-            } else if query.role == nil && query.identifier == nil {
+            } else {
                 return -.infinity
             }
         }
@@ -120,21 +137,32 @@ public enum GroundingPolicy {
         switch admit(query) {
         case .failure(let error): return .failure(error)
         case .success:
-            let ax = rank(candidates.filter { $0.source == .ax }, query: query)
-            if let best = uniqueWinner(ax, query: query) { return .success(best) }
-            if ax.count > 1 { return .failure(.ambiguous) }
-            let ocr = rank(candidates.filter { $0.source == .ocr }, query: query)
-            if let best = uniqueWinner(ocr, query: query) { return .success(best) }
-            if ocr.count > 1 { return .failure(.ambiguous) }
+            for source in [Source.ax, .ocr] {
+                // A disabled AX control cannot become an actionable OCR match.
+                let matches = candidates.filter {
+                    guard $0.source == source else { return false }
+                    var visible = $0
+                    visible.enabled = true
+                    return score(visible, query: query).isFinite
+                }
+                guard !matches.isEmpty else { continue }
+                if let winner = uniqueWinner(matches, query: query) {
+                    return winner.enabled ? .success(winner) : .failure(.disabled)
+                }
+                return .failure(.ambiguous)
+            }
             return .failure(.notFound)
         }
     }
 
     private static func uniqueWinner(_ ranked: [Candidate], query: Query) -> Candidate? {
-        guard let best = ranked.first else { return nil }
-        if ranked.count == 1 { return best }
-        let bestScore = score(best, query: query)
-        let second = score(ranked[1], query: query)
-        return bestScore >= second + 25 ? best : nil
+        if ranked.count == 1 { return ranked.first }
+        // Geometry and confidence may order suggestions, never authorize a
+        // choice between two different controls bearing the same label.
+        guard let needle = query.needle else { return nil }
+        let exact = ranked.filter {
+            $0.text.compare(needle, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+        }
+        return exact.count == 1 ? exact.first : nil
     }
 }

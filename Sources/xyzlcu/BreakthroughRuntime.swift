@@ -106,10 +106,12 @@ func resolveBackgroundSelector(_ t: BGTarget, role: String?, title: String?, ide
     return el
 }
 
-func backgroundClickElement(_ t: BGTarget, _ el: AXUIElement, right: Bool, confirm: Bool) throws -> (String, [String: Any]) {
+func backgroundClickElement(_ t: BGTarget, _ el: AXUIElement, right: Bool, confirm: Bool,
+                            beforeDispatch: () throws -> Void = {}) throws -> (String, [String: Any]) {
     let actions = axActions(el)
     let chosen = BackgroundControlPolicy.clickAction(right: right, confirm: confirm, actions: actions)
     var info: [String: Any] = ["element": describe(el), "actions": actions]
+    try beforeDispatch()
     switch chosen {
     case .press:
         guard try performOptionalAXAction(kAXPressAction, on: el) else {
@@ -139,8 +141,8 @@ func backgroundClickElement(_ t: BGTarget, _ el: AXUIElement, right: Bool, confi
                            policy: BackgroundControlPolicy.Failure.actionUnavailable.rawValue)
         }
         let center = CGPoint(x: rect.midX, y: rect.midY)
-        try bgEnsureKeyWindow(t)
-        try pidMouse(t, center, right: right, double: false)
+        try bgEnsureKeyWindow(t, beforeDispatch: beforeDispatch)
+        try pidMouse(t, center, right: right, double: false, beforeDispatch: beforeDispatch)
         info["at"] = ["x": Int(center.x - t.frame.minX), "y": Int(center.y - t.frame.minY)]
         info["note"] = "PID mouse events were posted without moving the shared pointer"
         return ("pid-mouse", info)

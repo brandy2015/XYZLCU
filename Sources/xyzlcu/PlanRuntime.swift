@@ -113,7 +113,8 @@ func planTextVisible(_ step: LocalPlanPolicy.Step) throws -> Bool {
     }
     if step.source != "ax" || hay.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
         let blocks = try recognizeWindowText(t, languages: VisionOCRPolicy.defaultLanguages, region: nil,
-                                             minConfidence: VisionOCRPolicy.defaultMinConfidence, privateMode: true)
+                                             minConfidence: VisionOCRPolicy.defaultMinConfidence, privateMode: true,
+                                             requireComplete: step.gone)
         hay += "\n" + blocks.map(\.text).joined(separator: "\n")
     }
     return LocalPlanPolicy.textMatches(hay, text: step.text, regex: step.regex, gone: step.gone)

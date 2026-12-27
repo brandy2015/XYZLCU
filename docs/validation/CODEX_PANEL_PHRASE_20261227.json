@@ -1,0 +1,845 @@
+{
+  "checkpointLocalDate": "2026-12-27",
+  "baseRevision": "61df53099d0d5d90b3b4a0639e484cd44771a983",
+  "published": false,
+  "host": {
+    "macOS": "27.3",
+    "architecture": "arm64",
+    "SDK": "27.3",
+    "swift": "6.4.4",
+    "codexCLI": "codex-cli 0.180.0-alpha.5.1"
+  },
+  "previewBundleID": "com.xyztech.xyzlcu.quick.codex",
+  "buildTarget": "macOS 13",
+  "architectures": [
+    "arm64",
+    "x86_64"
+  ],
+  "signing": "local ad-hoc",
+  "version": "1.2.0-dev.33",
+  "agentSHA256": "76c57f4c87d1080003d94106bb8d21096f45a687cae7a63d9c0cbb553fd09b33",
+  "coreSHA256": "b28eb721b96c5f0cc63f6c3bb454ac45777b571a58b14cc78dea5f6d220b818e",
+  "clientSHA256": "a6b2733bbd92d9398d0edb14bf264a6fa5808437545247cde6f3f401036ca7aa",
+  "archives": {
+    "XYZLCU-MCP-1.2.0-dev.33.zip": "4c7d7275e79fcf943cfccb6b78b89000e714c3c2d955d883db2be5c38b21d6bc",
+    "XYZLCU-Quick-1.2.0-dev.33.zip": "4c367217d2779312fc95a4ce2fbb17350e00a6f0be1da7d61347f333c01288d3"
+  },
+  "swiftTests": {
+    "passed": 584,
+    "failed": 0
+  },
+  "offline": {
+    "coreChecks": 126,
+    "selftest": [
+      "CLI/help/C-client/MCP protocol, strict-lock, and global-gate denial checks passed (no GUI actions).",
+      "PASS: 68 structured identity and consumer transport assertions.",
+      "mcp doctor: binary, handshake, focus_status, registration, client routing, and mcp-config passed"
+    ],
+    "vision": [
+      "XErr(msg: \"fixture capture error\", code: 2, policyCode: \"FIXTURE\")",
+      "capture-error 1 ms",
+      "XErr(msg: \"COMMAND_DEADLINE_EXPIRED; no further covered action sent. Earlier actions may have executed; inspect target before retrying.\", code: 75, policyCode: \"COMMAND_DEADLINE_EXPIRED\")",
+      "slow-capture 60 ms",
+      "XErr(msg: \"OCR recognition deadline expired. Cancellation is best effort.\", code: 75, policyCode: \"COMMAND_DEADLINE_EXPIRED\")",
+      "short 1 ms",
+      "[\"HELLO VISION\"]",
+      "normal 4121 ms"
+    ],
+    "flow": [
+      "PASS sleep, display sleep and switching sessions consume old reviews, fresh confirmation still works",
+      "PASS background practice, planning and unsaved drafts survive workspace changes",
+      "PASS A stopped, identical B in flight, A success discarded",
+      "PASS late timeout and progress ignored after completion, show never presses",
+      "PASS programmatic text change cannot approve the old proposal",
+      "PASS programmatic target change rejected",
+      "PASS unknown ID, extra fields, unsupported and clarification all stop",
+      "PASS stopping twice retains one partial receipt and blocks the next step",
+      "PASS one fresh highlight accepts one local follow-up and keeps background progress",
+      "PASS stopping a follow-up discards the reference and pending action",
+      "PASS multiple highlights, sleep and target switching never resolve a stale reference",
+      "PASS late outline cannot submit a second request",
+      "PASS only the newest body can publish, ordered text retained until explicit discard",
+      "PASS a stopped revision cannot overwrite its source or the next version",
+      "PASS select an older version, send only that text, keep the other branch",
+      "PASS refusal, malformed revision and timeout retain the selected version",
+      "PASS empty submissions and programmatic selection changes fail closed",
+      "PASS a hidden revision keeps its result and never places text in the menu",
+      "PASS itemized writing requires a goal, resets on submit, ignores late and overlong plans",
+      "PASS hidden item 2 stop retains only 1/3, late result cannot start item 3",
+      "PASS third item timeout keeps 2/3 and the selected source in different versions",
+      "PASS first item stop and refusal restore the original without adding an empty version",
+      "PASS three ordered items publish once, preserve older versions and reset to normal revision",
+      "PASS oversized next prompt refuses before request, preserves the entire first item",
+      "PASS pause before first request, late progress, invalid guidance and stop at 0/3",
+      "PASS stale offers refused, double resume sent once, guidance preserved for remaining items only",
+      "PASS early continue cannot start another planner, later instructions replace or clear previous ones",
+      "PASS stop while a pause is pending preserves the completed item and refuses late delivery",
+      "PASS hidden menu pause, sleep notification and hidden stop preserve 1/3 without another request",
+      "PASS paused controller releases without a suspended driver or automatic resume",
+      "PASS oversized guidance pauses before delivery, shorter guidance preserves the entire prior item",
+      "PASS timeout, missing executable and failure never retry",
+      "PASS explicit draft refusal does not generate a body",
+      "PASS controller released after cancelled turn delivered a late reply",
+      "PASS hidden completion retained, stale callback ignored, no prompt in menu",
+      "PASS hidden stop cannot turn into a success after late reply",
+      "PASS hidden errors show attention, teardown releases unread status",
+      "PASS zero-height source card stays finite and displays the document after resizing",
+      "PASS stopped local import cannot publish its late read or make a request",
+      "PASS unreadable and empty sources preserve the instruction without submission",
+      "PASS hidden local preview preserves exact bytes and requires a separate submit",
+      "PASS submit the displayed snapshot only and preserve the local source across revisions",
+      "PASS a local read deadline and pre-cancellation publish once without delivery",
+      "RESULT 43 scenarios passed, 80 synthetic requests, no CLI or AX target"
+    ]
+  },
+  "pickerCheck": [
+    "PASS native sheet opened and cancelled, original input retained, zero planner requests"
+  ],
+  "exitCheck": [
+    "PASS idle reply=now child=pending scratch=0 modalTicks=0 elapsedMs=2",
+    "PASS resolving reply=later child=pending scratch=0 modalTicks=31 elapsedMs=315",
+    "PASS active reply=later child=interrupt scratch=0 modalTicks=21 elapsedMs=218",
+    "PASS stopped reply=later child=interrupt scratch=0 modalTicks=21 elapsedMs=203",
+    "PASS resistant reply=later child=terminate scratch=0 modalTicks=73 elapsedMs=738",
+    "PASS laggard reply=later child=pending scratch=1 modalTicks=251 elapsedMs=2515"
+  ],
+  "appSelftest": [
+    "PASS: control admission, double-escape, guide refusal, readiness rows, 12-language l10n, menu-bar logo, header version, unified status pill, telemetry card, quick control bar, compact menu with submenus, cache cleanup, Quick Actions review and stop, renew panel controls per task and step, Codex menu activity, simulated shortcut lifecycle and draft version layouts, local excerpt comparison, local source notices, follow-up layouts, text entry, itemized writing, pause menu and guidance layouts, selectable requests and whole-version copy, floating progress layouts, step-specific pause and buttons, draft switching, document-specific style editor, excerpt from selection, selection-specific voice action, local window search and spoken step examples with automatic progress hints and local example previews with one-shot controls at two widths"
+  ],
+  "launchServicesPreview": [
+    "PASS: preview launch, draft input, marked text, panel Command-D, practice field editor, review, keyboard, Command-A, hit testing, menu, empty summon, opt-out, automatic progress preference, one phrase, button preview preference, stale action rejection and passive reopen",
+    "PREVIEW AX=false ScreenCapture=false"
+  ],
+  "independentlyAuthorizedOwnedWindows": [
+    {
+      "name": "owned ad-hoc fixture and passive host build",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "NSWorkspace background fixture launch reports two windows and nonce titles",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "background launch preserves frontmost app",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "pointer position unchanged across launch",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "isolated MCP bound to the exact observed fixture window",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "MCP locate rejects conflicting options, non-booleans and overflowing IDs",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "MCP locate_click rejects conflicting options, non-booleans and overflowing IDs",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "MCP checked_click rejects coercion, empty targets, discarded roles and unknown keys",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "button suggestions are read-only and exclude text fields",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "MCP shows the input-transparent point helper without mutation",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "wrong label, substring, second window and wrong match all refuse",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "changed window position invalidates the previous review",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "one reviewed press independently observed with no global events",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "checked click takes the exact AX hit path",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "20 warm MCP lookups on the fixture",
+      "status": "PASS",
+      "reason": "{\"p50_ms\": 12.969, \"p90_ms\": 15.702, \"n\": 20}"
+    },
+    {
+      "name": "process-local Guide refuses both CLI locate-click spellings before lookup",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "read-only CLI list and point refuse the click-only review option",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "invalid OCR IDs and window restore through read-only routes refuse",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "closed panel pipe refuses before dispatch",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "closing the panel pipe during an observed AX read prevents the reviewed press",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "expired, missing, malformed and future panel review stamps refuse with the pipe still open",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "review expires during an observed AX read with an open pipe and no press",
+      "status": "PASS",
+      "reason": "{\"observed_ms\": 19672, \"released_ms\": 20040}"
+    },
+    {
+      "name": "standalone CLI review and press target the second window exactly",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "visible panel stops an in-flight read, previews a suggestion and sends one confirmed AXPress",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "search shortcut picks the decoy number and cancels without changing the task",
+      "status": "PASS",
+      "reason": "no AX read or planner request, no activation, exact UTF-8 command preserved"
+    },
+    {
+      "name": "window search refuses a moved window then accepts the restored target after explicit refresh",
+      "status": "PASS",
+      "reason": "no target action on selection, original command preserved, owned counter stayed at 3"
+    },
+    {
+      "name": "Command-N, Command-S and Command-O did not open document or file UI on an external target",
+      "status": "PASS",
+      "reason": "same window selected before and during explicit approval, request count unchanged and counter still 4"
+    },
+    {
+      "name": "image file intake refused with an empty external target and during approval",
+      "status": "PASS",
+      "reason": "no image sheet, the pending proposal remained visible, owned counter stayed at 4"
+    },
+    {
+      "name": "one phrase unavailable at both empty external input and the subsequent proposal",
+      "status": "PASS",
+      "reason": "separate explicit phrase arming was required, counter still 4 before approval"
+    },
+    {
+      "name": "blank external Codex submission leaves input blank and sends no request",
+      "status": "PASS",
+      "reason": "no example affordance, no planner call and owned counter remained 4"
+    },
+    {
+      "name": "automatic floating progress leaves an external proposal visible for approval",
+      "status": "PASS",
+      "reason": "empty editor explicitly armed, one phrase plan, counter still 4 and enabled full confirmation"
+    },
+    {
+      "name": "armed writing prefix and manual submission both refused on the owned external target",
+      "status": "PASS",
+      "reason": "no pending approval or request during 2150 ms and explicit submission, owned counter stayed at 4"
+    },
+    {
+      "name": "external window cannot inherit a built-in panel phrase action",
+      "status": "PASS",
+      "reason": "button hidden and disabled, old action refused, no request or owned counter change at 4"
+    },
+    {
+      "name": "explicit summon does not arm an external window or approve a pending proposal",
+      "status": "PASS",
+      "reason": "owned counter stayed at 4, zero requests on empty summon, one after separate phrase arming"
+    },
+    {
+      "name": "floating progress cannot approve a hidden plan, retains the first press notice on stop",
+      "status": "PASS",
+      "reason": "no activation, no click at proposed step, one observed AXPress after full approval, no later step"
+    },
+    {
+      "name": "restoring a hidden review cannot approve an external plan",
+      "status": "PASS",
+      "reason": "unchanged counter at 4, no new request, expired restore token refused"
+    },
+    {
+      "name": "restored execution keeps the same job, preview interval and uncertainty after stop",
+      "status": "PASS",
+      "reason": "no activation, first dispatch after the original preview interval, retained 1/3 and no replay"
+    },
+    {
+      "name": "detached Stop and Confirm refused after reopen and on a replacement proposal",
+      "status": "PASS",
+      "reason": "new full-panel controls, unchanged owned counter at 4 and current approval still available"
+    },
+    {
+      "name": "synthetic sleep cancels armed text before submission in a native field editor",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "synthetic session change invalidates a hidden proposed plan before approval",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "synthetic display sleep stops a hidden approved plan at one of three",
+      "status": "PASS",
+      "reason": "offline planner, real AX on the owned counter, 4 -> 5, retained 1/3, two-second observation"
+    },
+    {
+      "name": "one highlighted control requires a fresh approved follow-up on the original window",
+      "status": "PASS",
+      "reason": "offline plan, real AX, no new model call, 5 before confirmation, 6 after, duplicate refused"
+    },
+    {
+      "name": "changing the next button preference did not shorten an already submitted external plan",
+      "status": "PASS",
+      "reason": "first counter increase observed at least 1550 ms after confirmation, interrupted at preview 2/3"
+    },
+    {
+      "name": "changed displayed steps after approval refused before external dispatch",
+      "status": "PASS",
+      "reason": "separate proposal, replacement during preview, independent counter stayed at 6"
+    },
+    {
+      "name": "late approval plus an extended preview kept the original 20-second limit",
+      "status": "PASS",
+      "reason": "waited 19 seconds before confirming the owned proposal, first preview expired and count stayed at 6"
+    },
+    {
+      "name": "paired warm MCP locate, alternating order",
+      "status": "PASS",
+      "reason": "[{\"version\": \"1.1.7\", \"p50_ms\": 10.435, \"p90_ms\": 16.769, \"n\": 40}, {\"version\": \"1.2.0-dev.33\", \"p50_ms\": 8.671, \"p90_ms\": 14.105, \"n\": 40}]"
+    },
+    {
+      "name": "OCR-enabled lookup returns no results after stop",
+      "status": "PASS",
+      "reason": "{\"ms_after_pipe_close\": 34}"
+    },
+    {
+      "name": "private SCK and Vision full match the independently located button",
+      "status": "PASS",
+      "reason": "{\"capture\": 136, \"preparation\": 0, \"recognition\": 3498, \"cli\": 3715}"
+    },
+    {
+      "name": "private SCK and Vision region match the independently located button",
+      "status": "PASS",
+      "reason": "{\"capture\": 132, \"preparation\": 0, \"recognition\": 57, \"cli\": 268}"
+    },
+    {
+      "name": "out-of-window private region returns no OCR blocks",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "a second same-window button added after review invalidates the press",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "duplicates and disabled buttons are excluded from suggestions",
+      "status": "PASS",
+      "reason": ""
+    },
+    {
+      "name": "larger native list marks its eight unique suggestions as partial",
+      "status": "PASS",
+      "reason": ""
+    }
+  ],
+  "expiry": [
+    "PASS hidden follow-up countdown 20, 19, 1, expired at 20.013515666 seconds, zero clicks and no second request"
+  ],
+  "textEntry": [
+    "PASS copy-only drag, files, promises, URLs, multiple items, exit, replacement and collapse checks",
+    "PASS private board drop used only the exact plain text, single local preview and no planner request",
+    "PASS native text entry cancelled with original goal intact and zero requests",
+    "PASS marked text blocked, oversize insertion refused, private paste and local preview without a request",
+    "PASS explicit submit once, stop preserves manual source after late result",
+    "PASS keep response protects unsaved editor content and stopped source at quit",
+    "RESULT 6 source scenarios, 1 synthetic request, no general pasteboard or CLI"
+  ],
+  "items": [
+    "PASS active item checkbox, phrase, hidden progress, quit keep, stop at 2/3, late reply refused and exact export"
+  ],
+  "nativePause": [
+    "PASS native pause at plan, marked text blocked, note recovered after quit keep and collapse, Return once",
+    "PASS hidden edit after item one, Resume button updates item two, Escape at 2/3 keeps both",
+    "RESULT 2 native pause scenarios, 3 synthetic requests, no CLI or AX target"
+  ],
+  "nativeKeys": [
+    "PASS copy, cut and plain paste on a private board respect selection, read-only state, repeats and modifiers",
+    "PASS real request selection, marked text, Undo, Redo and disarming a pending phrase before delivery",
+    "PASS 430-point request scrolls to the last line and retains position, guidance and partial text select correctly",
+    "PASS private whole-version copy, mismatch refusal before acquisition, hidden and active denial, feedback reset",
+    "RESULT 4 editing scenarios, 4 synthetic requests, private boards only"
+  ],
+  "summonScenarios": [
+    "PASS empty draft counts down once, Return refuses blank, suffix-only and repeated suffix",
+    "PASS Return wins once, strips the suffix, preserves an active task, refuses late timer and reply",
+    "PASS silence waits, manual Return still works, reopening a completed draft never arms",
+    "PASS Practice cancels a corrected phrase and completes one step in the background with a receipt",
+    "PASS Esc cancels a pending phrase, typed input survives and never arms on reopen",
+    "PASS opt-out, synthetic focus loss, collapse and display sleep each cancel a pending phrase",
+    "PASS manual arm survives opt-out, itemized writing, marked text and local mode remain untouched",
+    "PASS a recent highlight with a blank input preserves the follow-up without arming",
+    "RESULT 8 summon scenarios, 5 synthetic requests, no global shortcut or CLI"
+  ],
+  "compactScenarios": [
+    "PASS floating placement respects negative coordinates, edge bounds and unavailable geometry",
+    "PASS non-key panel clock, private labels, hide keeps writing in the background and leaves menu receipt",
+    "PASS stopped revision keeps the old draft, stale Stop, Open, Hide and late reply cannot touch a replacement",
+    "PASS Practice stopped at one of two, no later step, reopening retains the completed count",
+    "PASS pause from menu model, expand, marked text protection, resume, stop and keep one exact item",
+    "PASS timeout surfaces attention, teardown revokes all compact actions",
+    "RESULT 6 compact scenarios, 9 synthetic requests, no global input or CLI"
+  ],
+  "switching": [
+    "PASS native switch menu opened by button and dismissed without selecting any draft",
+    "PASS New Task retains a private source and pending input, empty editor undo and quit guard verified",
+    "PASS request scoped to selected document, busy and hidden switches refused, old menu inert on reopen",
+    "PASS stopped revision delivered late, other draft retained its exact selected version and saved choices",
+    "PASS switch disarms an eligible 800 ms phrase without sending it after return",
+    "PASS marked text and an over-budget request retain the current document and input",
+    "PASS five drafts full, all retained, keep then explicit close of one, reusable slot without any request",
+    "PASS offline collapse preserves inactive documents, teardown releases all histories and menu rows",
+    "PASS exact partial 1/2 and an unsent text-only request restored separately, late item ignored",
+    "RESULT 9 switching scenarios, 5 synthetic requests, no files or CLI"
+  ],
+  "windowSearch": [
+    "PASS empty search left the list unselected, Up scrolled to the last visible number",
+    "PASS same title needed a selection, arrow navigation and repeated Return stayed local",
+    "PASS typing invalidated old selection synchronously, exact number ignored forged title",
+    "PASS marked text, invalid numbers, oversized searches and no match could not accept",
+    "PASS title unavailable and largest window number used distinct visible labels",
+    "PASS incomplete text match required explicit selection, exact window number highlighted",
+    "PASS confirmation froze the list, unrelated or repeated replies and failure could not commit",
+    "PASS manual refresh kept query, cancel during verification rejected late results and cleared local values",
+    "PASS only an exact fresh reply can close successfully, no selection submitted a job",
+    "RESULT 9 window search scenarios, 0 synthetic requests, no AX target"
+  ],
+  "windowSearchUnitTests": [
+    "testBoundedWindowSample",
+    "testControlCharactersAndOversizedInputCannotCreateAMatch",
+    "testDuplicateNumbersAreExcludedFromTheEntireSample",
+    "testDuplicateTitlesAreDistinctAndUnavailableTitleIsNotInvented",
+    "testExactNumberNeverComesFromApplicationTitleOrSubstring",
+    "testIncompleteSourceAndClippedTextNeedExplicitSelection",
+    "testNameAndTitleTermsAreLocalANDMatchesInOriginalOrder"
+  ],
+  "summonExpiry": [
+    "PASS phrase countdown 1:30, 1:00, 0:59, 0:01, expired after 90.045367333 seconds, late text sent no request"
+  ],
+  "offlineSuites": 31,
+  "spokenStepTests": [
+    "testControlsAndLineBreaksCannotBecomeSeparators",
+    "testExactTextStaysIntactAfterTheLocalMarker",
+    "testIncompleteOrRepeatedMarkersNeverOptIn",
+    "testLengthLimitAppliesBeforeStrippingTheModeWord",
+    "testOnlyTheInstructionReachesTheExistingWritingRun",
+    "testReservedMarkerOnlyAtTheStartOfAnInstruction",
+    "testSeparatorsAndCapitalizationForDictatedRequests"
+  ],
+  "spokenStepScenarios": [
+    "PASS blank voice example, cost notice and two-second delay, only the exact task reached the step planner",
+    "PASS hidden progress moved from 1/2 to 2/2, stop kept the first item and rejected the late second item",
+    "PASS Return won the timer race once, stopped plan and original timer could not start work",
+    "PASS Escape during the cost reminder preserved the full input, cleared the timer and restored the example",
+    "PASS a correction containing the marker mid-sentence returned to one normal outline request",
+    "PASS bare, repeated, joined, punctuation-only and missing-suffix requests required correction",
+    "PASS a draft command in Practice neither ran a button nor sent a request",
+    "PASS a local source required the existing checkbox, one explicit request left the original intact",
+    "PASS manual arming over an old request and marked input could not authorize extra work",
+    "PASS focus loss, sleep, hide, changed target and opt-out each revoked a pending step request",
+    "RESULT 10 spoken step scenarios, 6 synthetic requests, no CLI or AX target"
+  ],
+  "automaticProgress": [
+    "PASS the default automatic phrase leaves the full writing panel visible",
+    "PASS opted-in Practice floated after admission and completed without foreground change, receipt reopened",
+    "PASS manual arm used the whole countdown, floating Stop rejected late writing, old controls missed next job",
+    "PASS Return and submit button took priority over the timer without moving the full panel",
+    "PASS opting in after arming or toggling off and on did not change the pending phrase",
+    "PASS existing document stayed on screen across a spoken revision and stop",
+    "PASS old unsent input kept the full panel even after a replacement phrase",
+    "PASS invalid and cancelled input stayed visible and never started a task",
+    "PASS opting out did not hide running progress, timeout was visible in both views",
+    "RESULT 9 automatic progress scenarios, 12 synthetic requests, no CLI or AX target"
+  ],
+  "compactPause": [
+    "PASS pause during planning parked at 0/3, expand and resume sent guidance exactly once, Stop won",
+    "PASS late button and old offer could not pause the next item, current pause and Stop retained 2/3",
+    "PASS old panel could not use a still-current offer, hide kept the requested pause, reopen allowed editing",
+    "PASS only item removed the planning offer, left Stop available and produced a read-only receipt",
+    "PASS one phrase auto-floated, paused at 1/2 and delivered the note only to item two",
+    "PASS ordinary writing and Practice never offered pause, including timeout receipts",
+    "RESULT 6 compact pause scenarios, 13 synthetic requests, no CLI or AX target"
+  ],
+  "examples": [
+    "PASS draft Return and unchanged example previewed, refused double and repeated events, then submitted once",
+    "PASS draft button and replacement previewed, refused double and repeated events, then submitted once",
+    "PASS Practice Return and unchanged example previewed, refused double and repeated events, then submitted once",
+    "PASS Practice button and replacement previewed, refused double and repeated events, then submitted once",
+    "PASS marked text, whitespace, empty itemization and empty armed phrase did not fill or submit",
+    "PASS a local source survived empty revision without any request or sample insertion",
+    "PASS Undo restored the local action, Redo and reopening kept the example without arming",
+    "PASS local Quick Actions kept its empty practice preview and count with no Codex request",
+    "RESULT 8 example scenarios, 4 synthetic requests, no CLI or AX target"
+  ],
+  "onePhrase": [
+    "PASS one Practice phrase floated, unread result denied rearming, later manual arm stayed full size",
+    "PASS one step phrase kept its two-second notice, pause and Stop, and rejected the late first item",
+    "PASS manual Return consumed the suffix once and remained in the full panel",
+    "PASS offers did not transfer between controllers, survive a target round trip or replace old text",
+    "PASS Escape, synthetic focus loss, display sleep and hide revoked pending work but preserved the text",
+    "PASS marked text, explicit step mode and the original document could not be replaced by a menu action",
+    "PASS a preexisting opt-in survived invocation, explicit opt-out revoked only the pending transition",
+    "RESULT 7 one phrase scenarios, 6 synthetic requests, no CLI or AX target"
+  ],
+  "onePhraseExpiry": [
+    "PASS one-shot countdown 1:30, 1:00, 0:59, 0:01, expired after 90.057141 seconds, late text sent no request"
+  ],
+  "imageScenarios": [
+    "PASS expired PNG import returned one local timeout and no text or request",
+    "PASS a truncated PNG and a blank image left the instruction intact and opened no review",
+    "PASS Escape stopped the local reader and no late sheet, planner job or preview appeared",
+    "PASS a pending phrase was revoked and the original unsent instruction survived review cancellation",
+    "PASS a hidden bilingual result remained unsaved, protected and local until the review sheet was opened",
+    "PASS composition blocked preview, edits stayed unsaved and a phrase inside the source had no effect",
+    "PASS one explicit synthetic request included only revised text and goal, Stop rejected its late result",
+    "RESULT 7 image scenarios, 1 synthetic request, no capture or CLI"
+  ],
+  "imageTests": [
+    "testExpiredAndCancelledReadersDoNotAttemptMissingFile",
+    "testImageWordsRemainInTheDocument",
+    "testLocalSnapshotUsesOnlyTheImageExtensionAndOriginalBytes",
+    "testOutputLimitsCountTheSeparatorsAndRejectMissingRows",
+    "testRefusesAnimatedAndIncompleteInputs",
+    "testRefusesRepeatedHeadersUnboundedChunkCountsAndInvalidOffsets",
+    "testRejectsExtremeDimensionsBeforeDecode",
+    "testSinglePNGCompositesTransparencyOnWhite",
+    "testSnapshotRefusesSizeBeforeOpeningAndStopsDuringIO"
+  ],
+  "draftKeys": [
+    "PASS Command-O refused composition and repeat, then opened and cancelled a single-file text or PNG picker, preserving the request",
+    "PASS button and Command-S refused canonically equal text with different UTF-8 before opening a sheet",
+    "PASS Command-N and Command-S ignored extra modifiers, another window, repeats and marked text",
+    "PASS Command-N parked unsaved text and its unsent request, exact bytes restored from document menu",
+    "PASS Command-S opened and cancelled a real save sheet, leaving the original unsaved and automatic submission disarmed",
+    "PASS a version changed before a simulated selection was refused before writing or marking saved",
+    "PASS a simulated selection wrote exact UTF-8 once, ignoring duplicate or late replies, locked keys and existing destinations",
+    "RESULT 7 draft key scenarios, 0 synthetic requests, owned files only"
+  ],
+  "previewScenarios": [
+    "PASS standard preview stayed unchanged when the next-task preference changed during planning",
+    "PASS compact Stop after 900 ms in the first extended preview, 0/2 retained past the deadline, stop returned after 1.002859792 seconds",
+    "PREVIEW elapsed=1.655526333 seconds count=1 secondAtCallback=false secondBeforeLayout=false secondAfterLayout=true",
+    "PASS first extended step took 1.655526333 seconds, stopped while the second was previewed, exactly 1/2 kept",
+    "PASS Stop during the synchronous transition from preview to execution prevented the step",
+    "PASS rename, duplicate, hidden, swapped, moved mark, changed line, inactive row and unlocked practice button blocked",
+    "PASS writing finished with its normal planning and writing states, without button previews",
+    "RESULT 6 button preview scenarios, 14 synthetic requests, no CLI or AX target"
+  ],
+  "resumeTests": [
+    "testIncompleteInputAndOriginalTriggerRemainUnsubmitted",
+    "testLengthsAndInvalidTextFailClosed",
+    "testOnlyOneSeparatedEndingWithActualGuidance",
+    "testOriginalSubmissionStillRecognizesUnseparatedChinese",
+    "testTextStaysExactWhenRemovingTheEnding"
+  ],
+  "guidanceScenarios": [
+    "PASS only a parked task arms, existing text, repeat, empty, duplicate and start cues refuse",
+    "PASS marked composition blocks shortcut, automatic resume and explicit Resume",
+    "PASS toggle, select, focus loss, display sleep, collapse and leaving the field revoke without discarding",
+    "PASS last-moment raw text and selected target checks reject stale guidance",
+    "PASS editing replaces the two-second timer, preserves the original goal and sends only the latest note",
+    "PASS Return during countdown reuses the one resume action and keeps the first item intact",
+    "PASS Escape cancels countdown and task, retaining only the two completed items",
+    "PASS unarmed manual note remains literal, a late reply cannot resurrect stopped work",
+    "RESULT 8 spoken guidance scenarios, 5 synthetic requests, no CLI or AX target"
+  ],
+  "guidanceExpiry": [
+    "PASS guidance countdown 1:30, 1:00, 0:59, 0:01, expired after 90.092521792 seconds, still paused, no additional request"
+  ],
+  "returnChecks": [
+    "OBSERVE return notice=true",
+    "OBSERVE automatic=true visible=false compact=true requests=3 clean=true",
+    "PASS spoken resume returns to the moved strip, stale controls fail and new Stop retains 1/3",
+    "PASS expanded view kept for manual with one clean request and a working Stop",
+    "PASS expanded view kept for cancel with one clean request and a working Stop",
+    "PASS expanded view kept for menu with one clean request and a working Stop",
+    "PASS expanded view kept for move with one clean request and a working Stop",
+    "PASS expanded view kept for preference with one clean request and a working Stop",
+    "PASS oversized prompt stays in the editor and never sends a second item",
+    "PASS stop during floating progress publication prevents dispatch and retains item one",
+    "RESULT 8 guidance return scenarios, 22 synthetic requests, no CLI or AX target"
+  ],
+  "styleChecks": [
+    "PASS stale body, stale disclosure and changed view before plan dispatch recover with zero requests",
+    "PASS empty draft is unstyled, editing blocks submit and exit, Cancel preserves the unsent request",
+    "PASS marked text and 513 bytes refuse, Apply shows one exact note and leaves the source unchanged",
+    "PASS other draft and request stay independent, switching restores the pending request and style",
+    "PASS stale disclosure refuses, a separate JSON preference survives revision without entering the body",
+    "PASS plan and both items keep the preference, later guidance stays separate, Stop retains 1/2 and style",
+    "PASS earlier version, replace and Remove preserve the request, a later reply cannot restore the preference",
+    "PASS an already dispatched revision cannot overwrite a changed view or silently retry",
+    "PASS a changed request and teardown each reject late style callbacks",
+    "RESULT 9 writing style scenarios, 7 synthetic requests, no CLI or AX target"
+  ],
+  "submissionGuard": [
+    "OBSERVE version=0 previewChanged=true requests=0 usedOriginal=false active=false"
+  ],
+  "styleTests": [
+    "testBoundedSingleLineAndByteIdentity",
+    "testOversizeEscapesCountAgainstTheFullRequest",
+    "testStyleIsDocumentLocalAcrossSwitchAndVersionChanges",
+    "testStylePersistsAcrossItemsWithoutBecomingTemporaryGuidance",
+    "testTextAndPromptControlStaySeparate",
+    "testUnstyledRequestsStayByteForByteCompatible"
+  ],
+  "excerptChecks": [
+    "PASS selection action follows its own text view, ignores extra modifiers, repeats and disjoint ranges",
+    "PASS whitespace and a canonically equal replacement with different UTF-8 cannot create an excerpt",
+    "PASS Shift-Command-N creates an unsaved local source without neighboring text, request, or style",
+    "PASS only the new passage and task enter the prompt, busy selection is inert, Stop rejects a late reply",
+    "PASS original request and style return on switch, a real local button can start another independent draft",
+    "PASS capacity refusal preserves all five slots and the first pending request",
+    "RESULT 6 excerpt scenarios, 1 synthetic request, no CLI or AX target"
+  ],
+  "excerptTests": [
+    "testBoundariesRejectPartialClustersAndLineEndings",
+    "testByteLimitCountsOnlyExactSelectionFromGeneratedVersion",
+    "testExcerptStartsUnsavedWithoutOriginalContext",
+    "testFullWorkspaceAndLongRequestAreAtomic",
+    "testInvalidAndBlankRangesFailBeforeSwitching"
+  ],
+  "codexInNormalLaunchEnvironment": [
+    "PASS pressing the visible phrase button then Escape replaced it and refused a delayed action",
+    "PASS the new panel button armed empty Practice with both launch preferences off",
+    "PASS armed empty Practice accepted a synthetic phrase and floated without Return or a compact click",
+    "PASS compact progress visible, full palette hidden and foreground unchanged",
+    "PASS hidden full-panel Stop refused while the progress strip owned the presentation",
+    "PASS expanded and returned to progress, detached Stop refused, task identity and foreground unchanged",
+    "PASS hiding the moved strip kept the task, copied summary and restore items were refused",
+    "PASS menu restored progress at its last position without expanding, activating or changing the active task",
+    "PASS first action previewed at 1/4 with Stop available in the menu and the floating panel",
+    "PASS button three still in preview after 900 ms with no second increment",
+    "PASS live plan at 3/4 on both surfaces after reset and one increment",
+    "PASS a detached copy with the same task identity could not stop the current task",
+    "PASS menu Stop kept 2/4 on the floating panel, counter 1, no later step or remaining stop action",
+    "PASS reopening the stopped task cleared the badge and kept its receipt"
+  ],
+  "inputService": {
+    "preview": 0,
+    "live": 0,
+    "message": "TSMSendMessageToUIServer: CFMessagePortSendRequest FAILED(-1) to send to port com.apple.tsm.uiserver",
+    "focusedFlow": 6,
+    "fullFlow": 0,
+    "firstFullFlow": 4
+  },
+  "workflowSamples": "One signed-in Codex Practice plan using the visible one-shot control. Cancel and refuse the old button, then submit a synthetic phrase on its replacement, float, move, hide, restore and stop after 2/4 with a count of 1. No physical keys, speech or external target in this sample.",
+  "excerptVoice": [
+    "PASS selection-specific button, stale sender and nonmatching shortcuts leave the source alone",
+    "PASS exact excerpt and clean goal sent once after 2s, automatic floating progress without a preference",
+    "PASS floating Stop keeps the selection and rejects late results, source keeps its own request and style",
+    "PASS explicit button arms the new draft, Escape preserves both the text and the instruction",
+    "PASS marked input, unapproved step prefix and canonically changed text never dispatch",
+    "OBSERVE manual total=2 pending=0 versions=2 trailingLF=true",
+    "PASS manual submit keeps the full panel and the delayed timer cannot submit a second time",
+    "PASS switching away and back saves the unsent text, never the countdown",
+    "PASS a substituted upload notice refuses automatic submission and keeps the input",
+    "PASS simulated focus loss during the countdown revokes arming without consuming either field",
+    "PASS edits restart the two seconds, opt-out keeps the full panel without restoring the old goal",
+    "PASS a full workspace refuses a new excerpt and cannot arm the original",
+    "RESULT 11 excerpt voice scenarios, 3 synthetic requests, no CLI or AX target"
+  ],
+  "excerptMergeTests": [
+    "testCompactOriginAndExplicitBranchKeepUnselectedVersionsIntact",
+    "testGeneratedParentMayExceedImportLimitButMustRemainRevisable",
+    "testNoPartialCommitForChangedExcerptOrOverlongUnsentRequest",
+    "testOnlyChosenOccurrenceAndNoFormatNewline",
+    "testOversizeAndGraphemeJoiningRefusedWithoutTruncation",
+    "testParentAtLimitDoesNotLoseAStoredVersion",
+    "testPartialResultsCannotCompleteAnotherDocument",
+    "testReopenedSlotOrAnotherVersionRevokesOldReview",
+    "testSurroundingWhitespaceBOMAndLineEndingsRemainExact"
+  ],
+  "excerptMerge": [
+    "PASS one revision received just the second occurrence, no parent style, request or neighbors",
+    "OBSERVE long preview old=true new=true",
+    "PASS Escape kept both drafts and blocked background submit, quit, collapse and stale comparison",
+    "PASS different UTF-8 displayed in the proposal prevented the merge",
+    "PASS moving the highlight to identical text elsewhere refused confirmation",
+    "PASS a changed instruction during review stayed local and refused the pending switch",
+    "PASS a changed parent disclosure after opening the review blocked local commit",
+    "OBSERVE merged long preview visible=true",
+    "PASS long review and result scrolled to the selected occurrence, parent request, style and distinct labels kept",
+    "PASS simulated save choice wrote exact BOM, CRLF, tab and no added LF, both versions remain selectable",
+    "PASS the excerpt and its request remain available but cannot reapply to a changed parent",
+    "RESULT 9 excerpt merge scenarios, 1 synthetic request, owned files only"
+  ],
+  "priorMenuSample": [
+    "OBSERVE detached=true routed=true newActive=false newStopPresent=false"
+  ],
+  "menuSample": [
+    "MENU menu-stop detached=true routed=true newActive=true newStopPresent=true currentStopped=true"
+  ],
+  "priorClockSample": [
+    "CLOCK first active=3 minimum=1 ceiling=1 parkedMs=2308"
+  ],
+  "clockSamples": [
+    "CLOCK first active=1 minimum=1 ceiling=1 parkedMs=2300",
+    "CLOCK second active=2 minimum=2 ceiling=2 parkedMs=4403",
+    "PASS two waits excluded, in-flight work counted, one stop identity, retained item one after Stop"
+  ],
+  "compactClockSample": [
+    "CLOCK compact matches panel active=0 wallMs=2451"
+  ],
+  "priorPanelActionSample": [
+    "OBSERVE stop routed=true reused=true reviewActive=false",
+    "OBSERVE confirm routed=true reused=true count=1"
+  ],
+  "panelActions": [
+    "OBSERVE stop routed=true reused=false reviewActive=true",
+    "OBSERVE confirm routed=true reused=false count=0",
+    "PASS old panel buttons refused, current confirmation delivered once",
+    "PASS identical consecutive steps, stale Next refused, one live Stop kept count three",
+    "PASS old pause refused between planning and writing, current stop retained",
+    "PASS earlier resume refused while waiting on the next item, no extra request or lost work",
+    "RESULT 4 panel action scenarios, 2 synthetic requests, no CLI or AX target"
+  ],
+  "countdownTests": [
+    "testCountdownBoundariesAndExpiry",
+    "testCountdownDoesNotAccumulateLateRefreshes",
+    "testCountdownSkipsPastTicksAfterLongSuspension"
+  ],
+  "priorTickSimulation": [
+    "SIMULATION budget=90 wakeDelayMs=34 displayed=88 missing=[30, 60]",
+    "SIMULATION budget=90 wakeDelayMs=12 displayed=89 missing=[6]",
+    "SIMULATION budget=90 wakeDelayMs=0 displayed=90 missing=[]",
+    "SIMULATION budget=20 wakeDelayMs=60 displayed=19 missing=[3]"
+  ],
+  "tickSimulation": [
+    "SIMULATION budget=90 wakeDelayMs=34 displayed=90 missing=[]",
+    "SIMULATION budget=90 wakeDelayMs=12 displayed=90 missing=[]",
+    "SIMULATION budget=90 wakeDelayMs=0 displayed=90 missing=[]",
+    "SIMULATION budget=20 wakeDelayMs=60 displayed=20 missing=[]"
+  ],
+  "repeatArmChecks": [
+    "CLOCK arm once=false elapsed=90.045367333 seconds key=true minute=true rolled=true final=true samples=90 work=false draftHint=true",
+    "CLOCK arm once=true elapsed=90.057141 seconds key=true minute=true rolled=true final=true samples=90 work=false draftHint=true"
+  ],
+  "priorToMenuOwnershipChange": [
+    "SUMMARY detached=true routed=true newPanelVisible=true",
+    "PAUSE copied=true routed=true stillAvailable=false"
+  ],
+  "menuProgressChecks": [
+    "PROGRESS SUMMARY detached=true routed=true newPanelVisible=false",
+    "PROGRESS PAUSE copied=true routed=true stillAvailable=true",
+    "PROGRESS RESTORE hidden=true compact=true sameTask=true staleRefused=true",
+    "PROGRESS RETURN samePosition=true foreground=true sameTask=true staleStopRefused=true",
+    "PROGRESS END currentPause=true stopped=true staleSummaryRefused=true currentReceipt=true"
+  ],
+  "panelPhrase": [
+    "PASS target round trip, hide, reopen and Escape retired each physical button",
+    "PASS blank Return, explicit steps, marked text and a source draft stayed separate",
+    "PASS local mode refused a delayed action without calling the planner",
+    "PASS Escape kept the request and Return sent once in the full panel without the suffix",
+    "PASS one Practice phrase floated without changing the foreground and recorded one increment",
+    "PASS itemized writing kept its two-second cue, pause, Stop and late-result guard",
+    "RESULT 6 panel phrase scenarios, 4 synthetic requests, no CLI or AX target"
+  ],
+  "initialTestCorrections": {
+    "completionMarker": "Flow did not report completion for --panel-phrase.",
+    "firstAppSample": [
+      "Codex preview test failed: visible phrase entry / 用系统听写或打字，以「开始执行」结尾即可提交。"
+    ],
+    "armSamples": [
+      "ENTRY progress=1:30 oldHidden=false oldEnabled=false detached=true currentHidden=true currentEnabled=false work=false offered=false",
+      "ENTRY progress=1:30 oldHidden=false oldEnabled=false detached=true currentHidden=true currentEnabled=false work=false offered=false",
+      "ENTRY progress=1:30 oldHidden=false oldEnabled=false detached=true currentHidden=true currentEnabled=false work=false offered=false",
+      "ENTRY progress=1:30 oldHidden=false oldEnabled=false detached=true currentHidden=true currentEnabled=false work=false offered=false",
+      "ENTRY progress=1:30 oldHidden=false oldEnabled=false detached=true currentHidden=true currentEnabled=false work=false offered=false"
+    ],
+    "retry": [
+      "RESULT 6 panel phrase scenarios, 4 synthetic requests, no CLI or AX target"
+    ],
+    "oldLayout": [
+      "English blank status overflow at 430 pt",
+      "Russian practice label unexpectedly truncated with frame width 80 and cell width above 81"
+    ],
+    "narrowTitle": [
+      "WIDTH ru Тренировка 77.5 80.0 81.13096618652344 78.0 77.13096618652344 13.0 97.5 108.0 89.5 100.0",
+      "WIDTH ru Тренировка 77.5 84.0 81.13096618652344 78.0 77.13096618652344 13.0 97.5 106.0 89.5 98.0"
+    ]
+  },
+  "renderedStates": {
+    "count": 192,
+    "states": [
+      "draft",
+      "draft-armed",
+      "practice",
+      "practice-armed"
+    ],
+    "kind": "offscreen AppKit. Armed hints set in the view, no voice input or CLI.",
+    "sampleImages": {
+      "codex-phrase-button-zh-hans.png": "499100023d0a76505a60c16b278745a0b5be3534f4f57cde5c9093a46272f101",
+      "codex-phrase-pending-zh-hans.png": "89df25bfacc8a4acf2d9188d05bdf41674bc37c1bd5b64f9ac1b568c5c5157c2",
+      "codex-phrase-practice-zh-hans.png": "53d257119604a6aa1e55c4350a1f8e160b9d1d5d66fd2fd75d2e64579c4ae034",
+      "codex-phrase-button-en.png": "c702ebbe2fe262d418c8578a6a5f8ec1882cb0da7cf50e736c9a5b261aeb4583",
+      "codex-phrase-pending-en.png": "b4cee26b2c6087cc00da10c02285ba963c13837e97c203d127229ef656f9919b",
+      "codex-phrase-practice-ru.png": "7719b1e8e693b86ffda0e0a0f99358c633b5286d8cdda041709ee803d4d618d5",
+      "codex-phrase-button-ar.png": "998b4d93da30c72a9710f49fec12585c8d2b0c6811d510a2733a1c058dc2d9da"
+    }
+  },
+  "firstOfflineExpiryCheck": [
+    "FAILED after 0: Failure(reason: \"guidance expiry changed note or lost task\")"
+  ],
+  "guidanceDiagnostics": [
+    "CLOCK guidance elapsed=90.019346834 seconds key=true editor=true task=true paused=true sameNote=true samples=90 minute=true rolled=true final=true requests=1",
+    "CLOCK guidance elapsed=90.092521792 seconds key=true editor=true task=true paused=true sameNote=true samples=90 minute=true rolled=true final=true requests=1"
+  ],
+  "notTested": [
+    "physical monitor switch",
+    "physical reaction times",
+    "completed native file save confirmation",
+    "physical keyboard or mouse",
+    "system hotkeys",
+    "general clipboard",
+    "physical inter-app drag",
+    "microphone or Dictation",
+    "physical sleep or session change",
+    "user applications or production data",
+    "Intel hardware",
+    "macOS 13 at runtime"
+  ]
+}

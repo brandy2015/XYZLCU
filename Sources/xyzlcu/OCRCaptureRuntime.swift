@@ -40,7 +40,9 @@ func captureWindowImageForOCR(_ t: BGTarget, privateMode: Bool) throws -> (CGIma
     ocrForceFreshCapture = true
     defer { ocrForceFreshCapture = false }
     guard let (image, rect) = captureSCK(.window(t.windowId, t.frame), scale: plan.captureScale, request: request) else {
-        try fail("Window capture for OCR failed; no display crop was used", code: 2)
+        try request.requireCapturePermission()
+        try failPolicy("Window capture for OCR failed; no display crop was used", code: 2,
+                       policy: "OCR_CAPTURE_FAILED")
     }
     try request.requireCapturePermission()
     _ = plan

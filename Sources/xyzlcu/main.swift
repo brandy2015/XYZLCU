@@ -52,7 +52,7 @@ func option(_ name: String) -> String? {
 }
 /// Validate before consuming any options: an absent/empty value must never eat the next flag.
 func validateOptionValues(_ argv: [String]) throws {
-    let valued: Set<String> = Set(["--app", "--at", "--delay", "--depth", "--display", "--duration", "--expect-front", "--focus", "--format", "--h", "--hold", "--id", "--index", "--item", "--label", "--limit", "--max", "--max-nodes", "--max-side", "--nth", "--path", "--permission", "--pid", "--popup", "--quality", "--ref", "--region", "--role", "--scale", "--since", "--speed", "--subrole", "--timeout", "--title", "--via", "--w", "--window", "--window-id", "--window-title", "--worker-window-id", "--location", "--filename", "--select-path", "--row-select-path", "--open-path", "--expand-path", "--confirm-path", "--ax-timeout-ms", "--range-id", "--expected-value", "--set-value", "--web-group", "--before-title", "--after-title", "--table-id", "--row-offset", "--row-limit", "--select-index", "--expected-cell", "--scroll-fraction", "--out", "-o", "--action", "--hint", "--hold-ms", "--text", "--lane", "--points", "--steps", "--duration-ms", "--json", "--timeout-ms", "--poll-ms", "--regex"]).union(CLIOptionValuePolicy.breakthroughValuedOptions)
+    let valued: Set<String> = Set(["--app", "--at", "--delay", "--depth", "--display", "--duration", "--expect-front", "--focus", "--format", "--h", "--hold", "--id", "--index", "--item", "--label", "--limit", "--max", "--max-nodes", "--max-side", "--nth", "--path", "--permission", "--pid", "--popup", "--quality", "--ref", "--region", "--role", "--scale", "--since", "--speed", "--subrole", "--timeout", "--title", "--via", "--w", "--window", "--window-id", "--window-title", "--worker-window-id", "--location", "--filename", "--select-path", "--row-select-path", "--open-path", "--expand-path", "--confirm-path", "--ax-timeout-ms", "--range-id", "--expected-value", "--set-value", "--web-group", "--before-title", "--after-title", "--table-id", "--row-offset", "--row-limit", "--select-index", "--expected-cell", "--scroll-fraction", "--out", "-o", "--action", "--hint", "--hold-ms", "--text", "--lane", "--points", "--steps", "--duration-ms", "--json", "--timeout-ms", "--poll-ms", "--regex", "--expect-match"]).union(CLIOptionValuePolicy.breakthroughValuedOptions)
     let end = argv.firstIndex(of: "--") ?? argv.endIndex
     var i = 1
     while i < end {
@@ -537,6 +537,23 @@ func observationNode(_ el: AXUIElement) -> AXNode? {
                   texts: [v[2], v[3], v[4], v[5]].map { axs(clean($0)) },
                   frame: axFrame(v[6], v[7]), kids: [],
                   enabled: v[8] as? Bool, focused: v[9] as? Bool)
+}
+
+/// One metadata round trip per node, with per-attribute transport checks.
+/// Child arrays are always fetched separately through the bounded reader.
+func groundingNode(_ el: AXUIElement) throws -> AXNode {
+    try checkCommandDeadline()
+    guard let v = axValues(el, observationAttrs), legacyAXReadComplete(Array(v.prefix(9))),
+          let role = axs(clean(v[0])) else {
+        try failPolicy("Cannot read complete AX metadata.", code: 5, policy: "LOCATE_INCOMPLETE")
+    }
+    let sub = axs(clean(v[1]))
+    let secure = role == "AXSecureTextField" || sub == "AXSecureTextField"
+    let value = secure ? nil : clean(v[4]) as? String
+    let texts = [axs(clean(v[2])), axs(clean(v[3])), value, axs(clean(v[5]))]
+    let enabled = CFGetTypeID(v[8]) == CFBooleanGetTypeID() ? v[8] as? Bool : nil
+    return AXNode(role: role, sub: sub, texts: texts, frame: axFrame(v[6], v[7]), kids: [],
+                  enabled: enabled, focused: nil)
 }
 
 private func observationChildren(_ el: AXUIElement, remaining: Int) -> (nodes: [AXUIElement], partial: Bool) {
@@ -1168,14 +1185,16 @@ func axSelectionRange(_ el: AXUIElement) -> CFRange? {
 }
 /// AX focus changes neither NSRunningApplication activation nor the mouse/global event stream.
 @discardableResult
-func focusTextElement(_ el: AXUIElement) throws -> Bool {
+func focusTextElement(_ el: AXUIElement, beforeDispatch: () throws -> Void = {}) throws -> Bool {
     // AX focus belongs only to this process. Never set AXFrontmost, raise, or activate.
     var pid: pid_t = 0
     guard AXUIElementGetPid(el, &pid) == .success, pid > 0 else { return false }
     let app = AXUIElementCreateApplication(pid)
     if let focused = axElement(attr(app, kAXFocusedUIElementAttribute)), CFEqual(focused, el) { return true }
+    try beforeDispatch()
     _ = try optionalDeadlineAXSet(el, kAXFocusedAttribute as CFString, kCFBooleanTrue)
     if let focused = axElement(attr(app, kAXFocusedUIElementAttribute)), CFEqual(focused, el) { return true }
+    try beforeDispatch()
     _ = try optionalDeadlineAXSet(app, kAXFocusedUIElementAttribute as CFString, el)
     if let focused = axElement(attr(app, kAXFocusedUIElementAttribute)), CFEqual(focused, el) { return true }
     return false
@@ -2168,7 +2187,7 @@ func liveFrame(_ key: String, rect: CGRect, scale: Double = 1) -> CGImage? {
 }
 @available(macOS 14.0, *)
 func startLiveStream(_ key: String, rect: CGRect, _ filter: SCContentFilter, _ cfg: SCStreamConfiguration, request: SCKCaptureRequest) {
-    guard streamsEnabled, liveStreams[key] == nil, request.checkPermission() else { return }
+    guard !ocrForceFreshCapture, streamsEnabled, liveStreams[key] == nil, request.checkPermission() else { return }
     // 最多同时 4 路，超出关掉最久没用的（先关非预热的）
     let all = liveStreams.values.compactMap { $0 as? LiveStream }
     let pool = all.filter { !prewarmKeys.contains($0.key) }
@@ -2216,7 +2235,7 @@ func captureSCK(_ target: Target, scale: Double, request: SCKCaptureRequest, sta
     }
     // 没有，但有原始分辨率的流：先从它缩，同时开这个缩放的流（下次就直接取）
     var bridge: CGImage? = nil
-    if !native, let img = liveFrame(baseKey, rect: liveRect, scale: scale) { bridge = img }
+    if !ocrForceFreshCapture, !native, let img = liveFrame(baseKey, rect: liveRect, scale: scale) { bridge = img }
     func config(_ w: Double, _ h: Double) -> SCStreamConfiguration {
         let c = SCStreamConfiguration()
         c.showsCursor = false; c.captureResolution = .best
@@ -2939,7 +2958,8 @@ func describe(_ el: AXUIElement) -> [String: Any] {
     return o
 }
 /// CGEventPostToPid 的鼠标事件：位置是全局点，标上目标窗口号；不移动真实鼠标
-func pidMouse(_ t: BGTarget, _ g: CGPoint, right: Bool, double: Bool) throws {
+func pidMouse(_ t: BGTarget, _ g: CGPoint, right: Bool, double: Bool,
+              beforeDispatch: () throws -> Void = {}) throws {
     if commandFocusLock != nil { try refuseFocusScope("该控件需要模拟鼠标事件。专注模式仅支持窗口内的辅助功能点击。") }
     let (down, up, btn): (CGEventType, CGEventType, CGMouseButton) = right ? (.rightMouseDown, .rightMouseUp, .right) : (.leftMouseDown, .leftMouseUp, .left)
     func ev(_ type: CGEventType, _ clicks: Int64) {
@@ -2949,11 +2969,18 @@ func pidMouse(_ t: BGTarget, _ g: CGPoint, right: Bool, double: Bool) throws {
         lastInputAt = Date(); e.postToPid(t.pid)
     }
     try guardUserTakeover(mutating: true)
+    try beforeDispatch()
     try checkCommandDeadline()
     ev(.mouseMoved, 0); sleepMs(max(stepDelay, hoverDelayMs))
+    try beforeDispatch()
     try checkCommandDeadline()
     ev(down, 1); sleepMs(clickHoldMs); ev(up, 1)
-    if double { sleepMs(max(stepDelay, doubleClickGapMs)); try checkCommandDeadline(); ev(down, 2); sleepMs(clickHoldMs); ev(up, 2) }
+    if double {
+        sleepMs(max(stepDelay, doubleClickGapMs))
+        try beforeDispatch()
+        try checkCommandDeadline()
+        ev(down, 2); sleepMs(clickHoldMs); ev(up, 2)
+    }
 }
 let pressableRoles: Set<String> = ["AXButton", "AXLink", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXMenuButton", "AXMenuItem", "AXTab",
                                    "AXDisclosureTriangle", "AXSwitch", "AXToggle", "AXIncrementor", "AXCell", "AXRow", "AXImage", "AXStaticText"]
@@ -3042,7 +3069,8 @@ func bgAXScroll(_ t: BGTarget, _ g: CGPoint, dx: Double, dy: Double) throws -> [
     }
     return nil
 }
-func bgClick(_ t: BGTarget, _ g: CGPoint, right: Bool, double: Bool, via: String) throws -> (String, [String: Any]) {
+func bgClick(_ t: BGTarget, _ g: CGPoint, right: Bool, double: Bool, via: String,
+             beforeDispatch: () throws -> Void = {}) throws -> (String, [String: Any]) {
     if commandFocusLock != nil && (double || via == "pid") { try refuseFocusScope("专注模式支持窗口内的辅助功能单击。") }
     var info: [String: Any] = ["at": ["x": Int(g.x - t.frame.minX), "y": Int(g.y - t.frame.minY)]]
     var tried: [[String: Any]] = []
@@ -3058,14 +3086,21 @@ func bgClick(_ t: BGTarget, _ g: CGPoint, right: Bool, double: Bool, via: String
                 guard sameWindow(e, t) else { return nil }
                 let role = str(e, kAXRoleAttribute) ?? ""
                 let acts = axActions(e)
-                if right { return acts.contains("AXShowMenu") ? (try performOptionalAXAction("AXShowMenu", on: e) ? "ax-showmenu" : nil) : nil }
-                if focusableRoles.contains(role), try focusTextElement(e) { return "ax-focus" }
+                if right {
+                    guard acts.contains("AXShowMenu") else { return nil }
+                    try beforeDispatch()
+                    return try performOptionalAXAction("AXShowMenu", on: e) ? "ax-showmenu" : nil
+                }
+                if focusableRoles.contains(role), try focusTextElement(e, beforeDispatch: beforeDispatch) { return "ax-focus" }
                 if acts.contains(kAXPressAction) && (pressableRoles.contains(role) || first) {
+                    try beforeDispatch()
                     if try performOptionalAXAction(kAXPressAction, on: e) { return "ax-press" }
                     tried.append(["route": "ax-press", "role": role, "result": "Explicitly unsupported AXPress"])
                 }
-                if role == "AXRow" || role == "AXCell", axSettable(e, kAXSelectedAttribute),
-                   try optionalDeadlineAXSet(e, kAXSelectedAttribute as CFString, kCFBooleanTrue) { return "ax-select" }
+                if role == "AXRow" || role == "AXCell", axSettable(e, kAXSelectedAttribute) {
+                    try beforeDispatch()
+                    if try optionalDeadlineAXSet(e, kAXSelectedAttribute as CFString, kCFBooleanTrue) { return "ax-select" }
+                }
                 return nil
             }
             // 1) 命中的元素和它的上级
@@ -3110,8 +3145,8 @@ func bgClick(_ t: BGTarget, _ g: CGPoint, right: Bool, double: Bool, via: String
         if via == "ax" { try fail("AX 点不了这个位置：\(jsonText(tried))。可用 --via pid", code: 4) }
     }
     if via == "auto" || via == "pid" {
-        try bgEnsureKeyWindow(t)
-        try pidMouse(t, g, right: right, double: double)
+        try bgEnsureKeyWindow(t, beforeDispatch: beforeDispatch)
+        try pidMouse(t, g, right: right, double: double, beforeDispatch: beforeDispatch)
         info["tried"] = tried
         info.merge(bgAXVerification(t, before: before)) { _, b in b }
         info["note"] = "鼠标事件已直接投递给应用进程（没有移动真实鼠标）；应用在后台时有的应用会忽略这种事件，请截图核对"
@@ -3120,7 +3155,7 @@ func bgClick(_ t: BGTarget, _ g: CGPoint, right: Bool, double: Bool, via: String
     try fail("--via 只能是 auto、ax、pid（后台模式）", code: 1)
 }
 /// 后台按键 / 输入前：锁定窗口必须是应用的主 / 焦点窗口，否则按键会进应用的别的窗口。会尝试（不激活应用地）把它设成主窗口
-func bgEnsureKeyWindow(_ t: BGTarget) throws {
+func bgEnsureKeyWindow(_ t: BGTarget, beforeDispatch: () throws -> Void = {}) throws {
     if let expected = commandFocusLock { try verifyFocusTarget(expected) }
     guard let w = t.axWin else { try fail("对不上锁定窗口的辅助功能元素，为了不把按键打进别的窗口，已拒绝", code: 4) }
     func isMain() -> Bool {
@@ -3130,7 +3165,9 @@ func bgEnsureKeyWindow(_ t: BGTarget) throws {
     }
     if isMain() { return }
     if commandFocusLock != nil && !backgroundRestoreActive { try refuseFocusScope("目标应用的键盘焦点已转至其他窗口，已停止本次操作。") }
+    try beforeDispatch()
     _ = try optionalDeadlineAXSet(w, kAXMainAttribute as CFString, kCFBooleanTrue)
+    try beforeDispatch()
     _ = try optionalDeadlineAXSet(w, kAXFocusedAttribute as CFString, kCFBooleanTrue)
     for _ in 0..<20 where !isMain() { sleepMs(10) }
     if !isMain() { try fail("锁定的窗口「\(t.title)」不是 \(t.appName) 的焦点窗口，设不过去；按键会进别的窗口，已拒绝", code: 4) }
@@ -3974,8 +4011,10 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
   click --background [--app App] x y | click --background --role AXButton --title 保存 | click --background --id ID | click --ocr "Save"
   scroll --background dx dy [--at x,y] [--via auto|ax|pid]
   drag --background x1 y1 x2 y2 | stroke --background --points "x1,y1;x2,y2;..." [--steps N] [--duration-ms N]
-  locate [--text TEXT | --title T | --role R | --id I]   AX first, then on-device OCR; returns window/screen coordinates
-  locate-click ... [--background]                         locate and click in one call
+  locate [--text TEXT | --title T | --role R | --id I] [--window-id N] [--exact | --contains]
+      [--ax-only] [--point]     find a unique control, optionally highlight without clicking
+  locate --buttons [--window-id N]  suggest up to eight distinct native button labels without screenshots
+  locate-click ... [--background] [--expect-match MATCH]   exact label by default; reviewed matches require AXPress
   checked-click x y --target LABEL [--role R] [--app App] [--window-id N] [--background] [--max-drift-pt N]
   click x y --verify-target LABEL                         AX-checked click; snaps when the vision point drifted
   stream start|stop|status|frame [--fps 2-10] [--quality 0.6] [--window-id N | --display N | --app App]
@@ -4066,7 +4105,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
             XYZLCU_PNG=imageio 用系统 PNG 编码器；XYZLCU_PNG_LEVEL 压缩级别 1–9（默认 1）
             XYZLCU_CONNECT_WAIT_MS 守护进程正在启动时最多等多久（默认 3000）；XYZLCU_CORE 客户端调用的主程序路径
 """
-let version = "1.1.7"
+let version = "2.0.0-rc.1"
 var inBatch = false
 let startedAt = Date()
 
@@ -4158,7 +4197,7 @@ func execute(_ argv: [String]) throws {
     try enforceNamedSession(argv, focus: commandFocusLock)
     let focusedWrites: Set<String> = ["click", "click-el", "scroll", "type", "key",
         "set-text", "settext", "insert", "press", "select", "scroll-to", "file-panel", "table-rows", "web-choice", "range-control", "act",
-        "locate-click", "locate_click"]
+        "locate-click", "locate_click", "checked-click", "checked_click"]
     let options = argv.prefix { $0 != "--" }
     unminimizeRestoreFlag = options.contains("--unminimize-restore")
     defer { unminimizeRestoreFlag = false }
@@ -4201,7 +4240,7 @@ func execute(_ argv: [String]) throws {
     let commandStarted = ProcessInfo.processInfo.systemUptime
     do {
         if let focus = commandFocusLock, let verb,
-           ["ax", "observe", "find", "value", "wait", "wait-text"].contains(verb) {
+           ["ax", "observe", "find", "value", "wait", "wait-text", "locate"].contains(verb) {
             try publishFocusedRead(focus) { try executeCommand(argv, initialLock: initialLock, pendingBaseline: &pendingBaseline) }
         } else {
             try executeCommand(argv, initialLock: initialLock, pendingBaseline: &pendingBaseline)
@@ -4247,7 +4286,7 @@ if argv.first == "doctor" {
 }
 let statusRequest = argv == ["request"]
 if initialLock == nil, let verb = commandVerb(argv),
-   ["ax", "observe", "screenshot", "find", "value", "wait", "wait-text", "record", "lock", "unlock"].contains(verb),
+   ["ax", "observe", "screenshot", "find", "value", "wait", "wait-text", "record", "lock", "unlock", "locate"].contains(verb),
    argv != ["lock", "--status"], focusFailed() {
     throw XErr(msg: "专注窗口选择失败。重新运行 focus start，或用 focus stop 结束后重试。", code: 6, policyCode: "LOCK_FAILED")
 }
@@ -4329,7 +4368,7 @@ bgAllowOffscreenAX = bgMode && ["type", "key", "click", "scroll", "ax", "value",
 if unminimizeRestoreFlag { bgAllowOffscreenAX = true }
 if bgAllowOffscreenAX { bgCaptureOnly = true }
 assertNoContention = flag("--assert-no-contention")
-    let actionCommands: Set<String> = ["click", "click-el", "move", "drag", "stroke", "scroll", "type", "key", "set-text", "settext", "insert", "menu", "press", "select", "file-panel", "scroll-to", "activate", "open", "hide", "movewin", "replay", "request", "__ax-press", "locate-click", "locate_click"]
+    let actionCommands: Set<String> = ["click", "click-el", "move", "drag", "stroke", "scroll", "type", "key", "set-text", "settext", "insert", "menu", "press", "select", "file-panel", "scroll-to", "activate", "open", "hide", "movewin", "replay", "request", "__ax-press", "locate-click", "locate_click", "checked-click", "checked_click"]
 if let expected = commandFocusLock, actionCommands.contains(cmd), !statusRequest {
     if cmd == "key" {
         let route = argumentOptionIndex("--via").map { args[$0 + 1] } ?? envv("XYZLCU_KEY_VIA")
@@ -6291,6 +6330,11 @@ func mcpTools() -> [[String: Any]] {
         if !readOnly { p["allowGlobal"] = ["type": "boolean", "default": false] }
         if !readOnly { p["expect_front"] = s }
         var schema: [String: Any] = ["type": "object", "properties": p]
+        if ["locate", "locate_click", "checked_click"].contains(name) {
+            p["speed"] = s
+            schema["additionalProperties"] = false
+            schema["properties"] = p
+        }
         if name == "windows" { schema["additionalProperties"] = false }
         if !req.isEmpty { schema["required"] = req }
         return ["name": name, "description": desc, "inputSchema": schema,
@@ -6373,10 +6417,10 @@ func mcpTools() -> [[String: Any]] {
         t("batch", "Run command strings in sequence; returns each result. Stops on error by default. Pack sequential actions (open, move, click, type, key, scroll, wait, ax, observe, screenshot, cursor, windows) into one batch call instead of one round trip per step. Each step honours --speed normal|fast|turbo|instant|hyper / XYZLCU_SPEED / the menu-bar speed. Read the AX text tree (ax compact / observe) before taking screenshots.", ["steps": ["type": "array", "items": s], "continue_on_error": b], ["steps"]),
         t("run_plan", "Execute a local multi-step plan with wait_for_text / wait_for_element / wait_for_window / assert_text / assert_element and existing action steps. Waits poll on the Mac; no extra LLM round-trip.",
           ["steps": ["type": "array"], "plan": s, "continue_on_error": b, "stop_on_error": b]),
-        t("locate", "Find a UI target by text/label/role. AX is checked first; Apple Vision OCR is the fallback. Returns window and screen coordinates, confidence, and source ax|ocr.",
-          ["text": s, "query": s, "role": s, "title": s, "id": s, "contains": b, "window_title": s], readOnly: true),
-        t("locate_click", "Locate a target (AX then OCR) and click it in one call. Supports background and lane.",
-          ["text": s, "query": s, "role": s, "title": s, "id": s, "contains": b, "window_title": s]),
+        t("locate", "Pin window_id. Use buttons=true alone to suggest up to eight distinct AX buttons without a screenshot. Or find a control with point=true to highlight it, exact=true for an exact label or ax_only=true to avoid screenshots. Pressable AX results include match for reviewed locate_click.",
+          ["text": s, "query": s, "role": s, "title": s, "id": s, "contains": b, "window_title": s, "window_id": integer, "exact": b, "ax_only": b, "point": b, "buttons": b], readOnly: true),
+        t("locate_click", "Locate and click once. Exact label by default. Use expect_match from locate for a reviewed AXPress on the same window. A dispatch is not proof of the business result.",
+          ["text": s, "query": s, "role": s, "title": s, "id": s, "contains": b, "window_title": s, "window_id": integer, "exact": b, "ax_only": b, "expect_match": s]),
         t("drag", "Drag from x1,y1 to x2,y2, or follow --points. Background posts PID events without moving the shared pointer.",
           ["x": n, "y": n, "x2": n, "y2": n, "points": s, "steps": integer, "duration_ms": integer]),
         t("stroke", "Multi-point background or foreground stroke. --points accepts x,y;x,y or JSON waypoints.",
@@ -6393,7 +6437,7 @@ func mcpTools() -> [[String: Any]] {
         t("live_stream_status", "Read live stream state, latest sequence, and skip counts.", readOnly: true),
         t("live_latest_frame", "Return the latest in-memory JPEG from the live stream without a fresh screenshot round-trip.",
           readOnly: true),
-        t("checked_click", "Inspect the AX element at x,y against target. Click immediately on a match; otherwise snap to the labelled control within max_drift_pt.",
+        t("checked_click", "Compare the exact target label at x,y, or snap within max_drift_pt. Input is window-local in background or lock mode, global otherwise. Returned points are global. A dispatch does not verify the effect.",
           ["x": n, "y": n, "target": s, "role": s, "window_id": integer, "window_title": s, "max_drift_pt": n, "right": b, "double": b], ["x", "y", "target"]),
         t("xyzlcu", "Run CLI arguments. Use screenshot for images; serve/record/replay are unavailable.", ["args": ["type": "array", "items": s]], ["args"]),
     ]
@@ -6468,6 +6512,49 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
     func target(positional: Bool = true) -> [String] {
         if let p = str("pid") { return ["--pid", p] }
         return str("app").map { positional ? [$0] : ["--app", $0] } ?? []
+    }
+    if ["locate", "locate_click", "checked_click"].contains(name) {
+        let kind = name == "checked_click" ? name : "locate"
+        let shared: Set<String> = ["app", "pid", "window_id", "window_title", "role", "lane", "speed",
+                                   "background", "assert_no_contention", "allow_foreground", "allow_global"]
+        var allowed = shared
+        if name != "locate" { allowed.formUnion(["allowGlobal", "expect_front"]) }
+        if name == "checked_click" {
+            allowed.formUnion(["x", "y", "target", "right", "double", "max_drift_pt"])
+        } else {
+            allowed.formUnion(["text", "query", "title", "id", "exact", "contains", "ax_only"])
+            allowed.formUnion(name == "locate" ? ["point", "buttons"] : ["expect_match"])
+        }
+        guard Set(a.keys).isSubset(of: allowed) else { return text("Unknown \(kind) argument.", true) }
+        for key in ["app", "window_title", "text", "query", "role", "title", "id", "target", "expect_match",
+                    "lane", "speed", "expect_front"] where a[key] != nil {
+            guard let value = a[key] as? String, !value.utf8.contains(0), value.utf8.count <= 4096,
+                  !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  !value.hasPrefix("-") else { return text("Invalid \(kind) string: \(key).", true) }
+        }
+        for key in ["point", "buttons", "ax_only", "contains", "exact", "right", "double", "background",
+                    "assert_no_contention", "allow_foreground", "allow_global", "allowGlobal"] where a[key] != nil {
+            guard let value = a[key] as? NSNumber, CFGetTypeID(value) == CFBooleanGetTypeID() else {
+                return text("Invalid \(kind) boolean: \(key).", true)
+            }
+        }
+        for key in ["window_id", "pid"] where a[key] != nil {
+            guard let value = a[key] as? NSNumber, CFGetTypeID(value) != CFBooleanGetTypeID(),
+                  let number = UInt32(value.stringValue), number > 0,
+                  key != "pid" || Int32(exactly: number) != nil else { return text("Invalid \(kind) ID.", true) }
+        }
+        if a["allow_global"] != nil, a["allowGlobal"] != nil, on("allow_global") != on("allowGlobal") {
+            return text("Invalid \(kind) global flags.", true)
+        }
+        if name == "checked_click" {
+            guard a["target"] != nil, !(on("right") && on("double")) else { return text("Invalid checked_click target or gesture.", true) }
+            for key in ["x", "y", "max_drift_pt"] where key != "max_drift_pt" || a[key] != nil {
+                guard let value = a[key] as? NSNumber, CFGetTypeID(value) != CFBooleanGetTypeID(),
+                      value.doubleValue.isFinite, abs(value.doubleValue) <= Double(Int32.max) else {
+                    return text("Invalid checked_click number: \(key).", true)
+                }
+            }
+        }
     }
     var argv: [String] = []
     switch name {
@@ -6687,11 +6774,16 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
             return text("run_plan requires plan JSON or a steps array.", true)
         }
     case "locate", "locate_click":
+        guard a["text"] == nil || a["query"] == nil else { return text("Use either text or query.", true) }
         argv = [name == "locate" ? "locate" : "locate-click"] + target(positional: false)
+        if a["pid"] != nil, let app = str("app") { argv += ["--app", app] }
         if let t = str("text") ?? str("query") { argv += ["--text", t] }
-        for k in ["role", "title", "id"] { if let v = str(k) { argv += ["--\(k)", v] } }
-        if let w = str("window_title") { argv += ["--window-title", w] }
-        if on("contains") { argv.append("--contains") }
+        for k in ["role", "title", "id", "window_title", "window_id", "expect_match"] {
+            if let v = str(k) { argv += ["--" + k.replacingOccurrences(of: "_", with: "-"), v] }
+        }
+        for k in ["contains", "point", "buttons", "exact", "ax_only"] where on(k) {
+            argv.append("--" + k.replacingOccurrences(of: "_", with: "-"))
+        }
     case "drag":
         if let points = str("points") {
             argv = ["drag", "--points", points] + target(positional: false)
@@ -6751,6 +6843,7 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
         argv = ["stream", "frame", "--stdout"]
     case "checked_click":
         argv = ["checked-click", str("x") ?? "", str("y") ?? "", "--target", str("target") ?? ""] + target(positional: false)
+        if a["pid"] != nil, let app = str("app") { argv += ["--app", app] }
         if let v = str("role") { argv += ["--role", v] }
         if let v = str("window_id") { argv += ["--window-id", v] }
         if let v = str("window_title") { argv += ["--window-title", v] }

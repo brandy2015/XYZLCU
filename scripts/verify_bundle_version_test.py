@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""Read-only checks for stable and candidate bundle version metadata."""
+import plistlib
+import unittest
+
+from verify_release_archive import checked_bundle_info
+
+
+class BundleVersionTests(unittest.TestCase):
+    @staticmethod
+    def sample(short="2.0.0", marker="2.0.0-rc.1"):
+        fields = {"CFBundleShortVersionString": short}
+        if marker is not None:
+            fields["XYZLCUDevelopmentVersion"] = marker
+        return plistlib.dumps(fields)
+
+    def test_stable_without_marker(self):
+        info = checked_bundle_info(self.sample("1.1.7", None), "1.1.7")
+        self.assertEqual(info["CFBundleShortVersionString"], "1.1.7")
+
+    def test_exact_candidate(self):
+        info = checked_bundle_info(self.sample(), "2.0.0-rc.1")
+        self.assertEqual(info["XYZLCUDevelopmentVersion"], "2.0.0-rc.1")
+
+    def test_wrong_short_version(self):
+        for short in ["1.2.0", "2.0.0-rc.1", "2.0", 2]:
+            with self.subTest(short=short), self.assertRaisesRegex(ValueError, "CFBundleShortVersionString"):
+                checked_bundle_info(self.sample(short), "2.0.0-rc.1")
+
+    def test_wrong_or_absent_marker(self):
+        for marker in [None, "2.0.0", "2.0.0-rc.2", "2.0.0-dev.1", 1]:
+            with self.subTest(marker=marker), self.assertRaisesRegex(ValueError, "XYZLCUDevelopmentVersion"):
+                checked_bundle_info(self.sample(marker=marker), "2.0.0-rc.1")
+
+    def test_rc_is_not_stable(self):
+        with self.assertRaisesRegex(ValueError, "XYZLCUDevelopmentVersion"):
+            checked_bundle_info(self.sample(), "2.0.0")
+
+    def test_reject_invalid_release_version(self):
+        with self.assertRaisesRegex(ValueError, "Invalid release"):
+            checked_bundle_info(self.sample(), "2.0.0-dev.1")
+
+    def test_duplicate_field(self):
+        duplicate = self.sample().replace(b"<dict>", b"<dict><key>XYZLCUDevelopmentVersion</key><string>2.0.0-rc.2</string>")
+        with self.assertRaisesRegex(ValueError, "Duplicate Info.plist key"):
+            checked_bundle_info(duplicate, "2.0.0-rc.1")
+
+
+if __name__ == "__main__":
+    unittest.main()

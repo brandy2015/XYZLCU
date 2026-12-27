@@ -348,7 +348,11 @@ final class StatusHeaderView: NSView {
         }
         let detailHeight: CGFloat = rows.isEmpty ? 0 : 6 + CGFloat(rows.count) * 17
         let height = 8 + Self.blockHeight + detailHeight + 9
-        if frame.height != height { setFrameSize(NSSize(width: AgentMenuLayout.width, height: height)) }
+        // Longer development versions and translated states must fit together.
+        let leading = AgentMenuLayout.inset * 2 + Self.logoSide + 9 + title.intrinsicContentSize.width
+        let badges = 6 + versionPill.intrinsicContentSize.width + 10 + statusPill.intrinsicContentSize.width
+        let size = NSSize(width: max(AgentMenuLayout.width, ceil(leading + badges)), height: height)
+        if frame.size != size { setFrameSize(size) }
         needsLayout = true
         let detailDesc = rows.isEmpty ? idleText : rows.map { "\($0.label) \($0.value)" }.joined(separator: ", ")
         setAccessibilityLabel("XYZLCU " + AppVersionInfo.displayVersion + ", " + L10n.f("header.accessibility", pill.text, badge.text, detailDesc))
@@ -1066,9 +1070,11 @@ enum StatusBarLogo {
 @MainActor
 enum AppVersionInfo {
     static var shortVersion: String {
+        if let development = Bundle.main.object(forInfoDictionaryKey: "XYZLCUDevelopmentVersion") as? String,
+           !development.isEmpty { return development }
         let raw = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "1.1.7" : raw
+        return raw.isEmpty ? "2.0.0-rc.1" : raw
     }
 
     static var displayVersion: String { "v" + shortVersion }

@@ -202,3 +202,21 @@ func cleanupReleasedReservation(_ old: LockInfo, appGateAlreadyHeld: Bool = fals
         return "deferredRecoverable"
     }
 }
+
+/// A direct label click must not adopt another session's document. The caller
+/// holds both its session gate and the application's transaction gate.
+func guardUnreservedGroundingWindow(_ target: BGTarget, birth: String) throws {
+    let lock = LockInfo(pid: target.pid, app: target.appName, bundleId: target.app?.bundleIdentifier ?? "",
+                        windowId: target.windowId, title: target.title, at: 0)
+    if let data = try privateRecord(reservationPath(lock)) {
+        guard let record = try? JSONDecoder().decode(WindowReservation.self, from: data),
+              record.identityValid, record.pid == target.pid, record.windowID == target.windowId else {
+            try reservationError("Cannot establish the window reservation.")
+        }
+        if record.processStart == birth, try binding(at: record.bindingPath) == record { try ownerConflict() }
+    }
+    for path in try knownBindings() {
+        if let owner = try binding(at: path), owner.pid == target.pid,
+           owner.windowID == target.windowId, owner.processStart == birth { try ownerConflict() }
+    }
+}
