@@ -267,3 +267,42 @@ xyzlcu observe --delta --guard-refs --controls-only --hints --since "$TOKEN" --w
 - 最终调试核心运行 `--observation` 42 项、`--focus-reads` 11 项、`--bounded-observe` 9 项、`--command-deadline` 6 项通过，均未跳过。180 毫秒窗口实测 3 次采样、205 毫秒。延迟编辑在 5 次采样、409 毫秒后被发现。另一个受控客户端在首轮读取开始后切换窗口时，未输出原窗口内容、快照和编号。外层 350 毫秒命令预算中止了 2 秒等待。
 
 用两个新的后台夹具再次运行 42 项观察测试，另用独立夹具复测 11 项专注读取，均通过且无跳过。以上只覆盖本机受控样本。
+
+<a id="ocr"></a>
+## 10. 窗口中查短语，保留每个同名结果
+
+[computer-use-mcp v8.0.1](https://github.com/zavora-ai/computer-use-mcp/releases/tag/v8.0.1) 记录了 macOS 上文字可能被拆成单词的现象，也强调了从 MCP 客户端检验接口。这里在现有 [Vision 识别请求](https://developer.apple.com/documentation/vision/vnrecognizetextrequest) 上加了可选的只读短语查询。旧的 `ocr` 默认仍返回逐块结果。`locate` 和点击路径不使用合并框。
+
+在已获录屏权限、归自己控制的测试窗口上运行。设置 `WINDOW_ID` 为核实过的窗口编号，不要用其他进程的窗口试验。
+
+```sh
+.build/debug/xyzlcu-core ocr --private --window-id "${WINDOW_ID:?}" --join-lines --query '另存为'
+.build/debug/xyzlcu-core ocr --private --window-id "${WINDOW_ID:?}" --join-lines --lang en-US --fast --query 'Save As'
+```
+
+MCP 工具名为 `ocr`，对应字段是 `private`、`window_id`、`join_lines`、`lang`、`fast`、`query` 和 `min_confidence`。可加 `region` 限定识别区域，坐标单位为窗口左上角起算的点。窗口截图仅用于本机处理，返回的文字及查询词仍可能敏感。查询时只输出匹配项。参数类型、范围或选择器互相矛盾会拒绝。
+
+- `xyzlcu-vision-lines-v1` 的 `sourceCount` 是过滤前识别块数。每个结果里的 `sourceIndices` 是本次完整 Vision 样本中的零起点下标，不能跨截图复用。`pid` 指窗口所属应用，`captureExecutorPID` 指本次截图的执行进程，只供对照。PID 可能复用。
+- 使用同排、间距、双向最近邻和首块基线判断。低置信度块仍隔开左右单词。相互重叠、邻居不唯一或不支持的书写方向保持分开。按中日韩汉字、假名和部分标点决定是否留空格。合并框同时给出窗口和全局坐标，置信度取最小值。相邻控件仍可能误合并，复杂排版、竖排及双向文字没有阅读顺序保证。
+- 默认最低置信度 0.30。超过 256 个来源、原文超过 65,536 个 UTF-8 字节、缺少候选或几何信息不完整时，返回 `OCR_LINES_INCOMPLETE`，不在截断前缀中查找。`--join-lines` 和 `--fast` 要求查询为单行，最多 4,096 字节。`--contains` 必须同时给出查询。沿用原有大小写和重音匹配规则。重复命中不会取第一个，零命中只表示这个样本里没有匹配项。
+- 默认保留准确模式。可选 [快速模式](https://developer.apple.com/documentation/vision/vnrequesttextrecognitionlevel/fast) 按本机请求的 [语言列表](https://developer.apple.com/documentation/vision/vnrecognizetextrequest/supportedrecognitionlanguages%28%29) 核对显式标签，1 到 64 个，总长不超过 2,048 字节。只要一项不支持就拒绝。测试机快速模式报告英语、法语、意大利语、德语、西班牙语和葡萄牙语的六个区域标签，未列出简体中文。中文请保留默认模式。语言和耗时只代表本机观察。
+- 新选项复核进程出生信息、窗口、权限和边界，使用本次重新枚举的 [单窗口过滤器](https://developer.apple.com/documentation/screencapturekit/sccontentfilter/init%28desktopindependentwindow%3A%29)。沿用 macOS 13 的 [SCStream](https://developer.apple.com/documentation/screencapturekit/scstream) 单帧路径及 macOS 14 起的 [SCScreenshotManager](https://developer.apple.com/documentation/screencapturekit/scscreenshotmanager)。macOS 14.2 起显式排除 [子窗口](https://developer.apple.com/documentation/screencapturekit/scstreamconfiguration/includechildwindows)。仅在当前本机系统跑过实际窗口，未在 13、14 或 Intel Mac 上验证。
+
+### 回归与复现
+
+```sh
+swift test --jobs 5
+bash scripts/test-vision.sh
+bash scripts/test-vision.sh --fast
+bash scripts/test-vision.sh --extended
+python3 -B scripts/identity_integration_test.py .build/debug/xyzlcu-core --ocr-lines
+python3 -B scripts/identity_integration_test.py .build/debug/xyzlcu-core --ocr-lines-shared
+```
+
+- Swift 调试版 653 项通过，含 12 项新用例。合并算法覆盖拆词、同名、中文标点、错行、低置信度、超限和坐标转换。两个内存裁片分别经真实 Vision 识别出 HELLO 和 VISION，合并得到 HELLO VISION。1 毫秒识别预算与模拟慢截图均按预期拒绝。
+- 准确模式最初两次超过既有的 10 秒普通样图预算，另一次真实窗口识别约 41.69 秒。有一轮并行诊断出现 `e5rtError`，没有据此认定因果关系。临时指定 CPU 后仍观察到模型编译栈，丢弃该方案。仅供诊断的 `--extended` 把普通和分片两项测试预算分别设为 120 秒，实测 1,859 和 55 毫秒。随后按原 10 秒预算复测通过，普通图 146 毫秒、分片 61 毫秒。快速模式为 92 和 16 毫秒。保留生产预算和失败记录。
+- 原生夹具 `--ocr-lines` 先用独立 CLI，再用持续连接的 MCP。16 项通过、1 项跳过。`--ocr-lines-shared` 启动测试专用守护进程，CLI 和 MCP 都报告与夹具一致的截图进程号。交替读取 17 项通过、1 项跳过。首次验证脚本想从 MCP 读取内部状态，接口正确拒绝，改用公开的结果字段及 CLI 查询。真实窗口内的两处 Save As 都可查到，Open 和 Cancel 跨列查不到，框的位置和转换同 AppKit 一致。两种测试都跳过了自然拆词一项，因系统直接输出两个完整短语。内存分片证据与窗口自然拆词分开计。
+- 额外复现 `python3 -B scripts/identity_integration_test.py .build/debug/xyzlcu-core --ocr-lines-contention` 会让已截图的独立 MCP 保持连接，再从禁用守护进程的另一个 CLI 截图。本机 12 通过、1 跳过、1 失败，失败为 `OCR_CAPTURE_FAILED`，捕获阶段超时。早先多轮也遇到同一问题。独立 CLI 连续四次、单个 MCP 连续四次及测试连接正常结束后新 CLI 分别成功。仅保留空闲连接、未进行截图时也能成功。
+- 单独试过回收临时对象、跳过列表缓存和改用单帧流。单帧两个 MCP 首轮通过，复测有超时和 [连接中断](https://developer.apple.com/documentation/screencapturekit/scstreamerror/code/failedapplicationconnectioninterrupted)，另一次停止流返回 -3808。未采用实验性切换。不能从这些样本推断系统内部原因。多客户端优先复用一个已获授权的截图进程。不要关闭他人的服务、重试超时操作或切到全屏截图。
+
+通用构建复测通过。两个可执行文件分别核对 arm64、x86_64 切片和本地临时签名。131 项核心自检、68 项身份与传输断言及 MCP 诊断通过。两组窗口 OCR 同样为 16 和 17 通过、各 1 跳过。另有观察 42 项、专注读取 11 项、受限观察 9 项、命令截止时间 6 项通过。未安装，未签发正式版本。

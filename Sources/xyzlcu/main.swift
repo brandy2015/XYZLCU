@@ -1936,12 +1936,28 @@ func waitSignal(_ sem: DispatchSemaphore, timeout: Double) -> Bool {
 /// A timeout stops work for this screenshot only. Late framework callbacks may
 /// publish to their own invocation's result slot but never to request or daemon state.
 final class SCKCaptureRequest {
+    enum Phase: String { case enumeration, capture, stream }
     private(set) var timedOut = false
+    private(set) var timeoutPhase: Phase?
+    private(set) var providerCode: Int?
+    let expectedWindowPID: pid_t?
     var errorMessage: String?
     let timeout: Double
     private var permission = CapturePermissionRequest()
 
-    init(timeout: Double = daemonMode ? 5 : 1.5) { self.timeout = timeout }
+    init(timeout: Double = daemonMode ? 5 : 1.5, expectedWindowPID: pid_t? = nil) {
+        self.timeout = timeout
+        self.expectedWindowPID = expectedWindowPID
+    }
+
+    func accepts(_ window: SCWindow, frame: CGRect) -> Bool {
+        guard let expectedWindowPID else { return true }
+        guard window.owningApplication?.processID == expectedWindowPID, window.frame == frame else {
+            errorMessage = "Window ownership or geometry changed"
+            return false
+        }
+        return true
+    }
 
     func checkPermission() -> Bool {
         let allowed = permission.validate(observeScreenCapturePermission())
@@ -1953,12 +1969,13 @@ final class SCKCaptureRequest {
         guard checkPermission() else { throw screenCapturePermissionFailure() }
     }
 
-    func recordTimeout(_ message: String) {
+    func recordTimeout(_ message: String, phase: Phase = .capture) {
         timedOut = true
+        timeoutPhase = phase
         errorMessage = message
     }
 
-    func receive<Value>(_ timeoutMessage: String,
+    func receive<Value>(_ timeoutMessage: String, phase: Phase = .capture,
                         start: (@escaping (Value?, Error?) -> Void) -> Void) -> Value? {
         guard !timedOut else { return nil }
         let signal = DispatchSemaphore(value: 0)
@@ -1970,10 +1987,12 @@ final class SCKCaptureRequest {
             signal.signal()
         }
         guard waitSignal(signal, timeout: timeout) else {
-            recordTimeout(timeoutMessage)
+            recordTimeout(timeoutMessage, phase: phase)
             return nil
         }
+        providerCode = failure.map { ($0 as NSError).code }
         errorMessage = failure?.localizedDescription
+        if expectedWindowPID != nil && failure != nil { return nil }
         return result
     }
 }
@@ -1983,14 +2002,16 @@ var cachedAt = Date.distantPast
 @available(macOS 13.0, *)
 func shareableContent(maxAge: Double, onScreenWindowsOnly: Bool = false, request: SCKCaptureRequest) -> SCShareableContent? {
     guard request.checkPermission() else { return nil }
-    if !onScreenWindowsOnly, maxAge > 0, daemonMode, let c = cachedContent as? SCShareableContent, Date().timeIntervalSince(cachedAt) < maxAge { return c }
-    let result: SCShareableContent? = request.receive("ScreenCaptureKit enumeration timed out") { completion in
+    // A pinned OCR sample uses fresh metadata without publishing a new cache.
+    let mayCache = !onScreenWindowsOnly && request.expectedWindowPID == nil
+    if mayCache, maxAge > 0, daemonMode, let c = cachedContent as? SCShareableContent, Date().timeIntervalSince(cachedAt) < maxAge { return c }
+    let result: SCShareableContent? = request.receive("ScreenCaptureKit enumeration timed out", phase: .enumeration) { completion in
         SCShareableContent.getExcludingDesktopWindows(onScreenWindowsOnly, onScreenWindowsOnly: onScreenWindowsOnly, completionHandler: completion)
     }
     guard request.checkPermission() else { return nil }
     // A focused query omits desktop and off-screen windows. Only a full result
     // may seed the cache used by explicit window IDs on other Spaces.
-    if !onScreenWindowsOnly, let r = result { cachedContent = r; cachedAt = Date() }
+    if mayCache, let r = result { cachedContent = r; cachedAt = Date() }
     return result
 }
 enum Target { case display(CGDirectDisplayID), region(CGDirectDisplayID, CGRect), window(CGWindowID, CGRect) }
@@ -2046,11 +2067,12 @@ final class WindowCaptureFrame: NSObject, SCStreamOutput, SCStreamDelegate {
 }
 @available(macOS 13.0, *)
 func captureWindowStream(_ target: Target, scale: Double, request: SCKCaptureRequest) -> (CGImage, CGRect)? {
-    guard case .window(let wid, _) = target else { return nil }
+    guard case .window(let wid, let want) = target else { return nil }
     guard !request.timedOut, let content = shareableContent(maxAge: 0, request: request),
           let window = content.windows.first(where: { $0.windowID == wid }) else {
         if request.errorMessage == nil { request.errorMessage = "Target window is not available to ScreenCaptureKit" }; return nil
     }
+    guard request.accepts(window, frame: want) else { return nil }
     let rect = window.frame
     if let expected = commandFocusLock, window.owningApplication?.processID != expected.pid { return nil }
     let display = activeDisplays().first { CGDisplayBounds($0).contains(CGPoint(x: rect.midX, y: rect.midY)) } ?? CGMainDisplayID()
@@ -2068,7 +2090,7 @@ func captureWindowStream(_ target: Target, scale: Double, request: SCKCaptureReq
     stream.startCapture { error in if let error = error { receiver.finish(nil, error.localizedDescription) } }
     defer { stream.stopCapture { _ in } }
     guard waitSignal(receiver.signal, timeout: request.timeout) else {
-        request.recordTimeout("ScreenCaptureKit window stream timed out"); return nil
+        request.recordTimeout("ScreenCaptureKit window stream timed out", phase: .stream); return nil
     }
     guard request.checkPermission() else { return nil }
     let (image, error) = receiver.result()
@@ -2242,7 +2264,9 @@ func captureSCK(_ target: Target, scale: Double, request: SCKCaptureRequest, sta
         c.width = max(1, Int(w * scale)); c.height = max(1, Int(h * scale))
         return c
     }
-    for attempt in 0..<2 {
+    // One fresh window lookup and one capture at most for pinned OCR.
+    let attempts = request.expectedWindowPID == nil ? 2 : 1
+    for attempt in 0..<attempts {
         if request.timedOut || !request.checkPermission() { return nil }
         // Focus requires a visible, layer-zero window. Resolve it afresh from
         // that smaller set first. The second pass uses the complete SCK list.
@@ -2263,13 +2287,16 @@ func captureSCK(_ target: Target, scale: Double, request: SCKCaptureRequest, sta
             filter = displayCaptureFilter(display: d, content: content)
         case .window(let wid, let want):
             guard let w = content.windows.first(where: { $0.windowID == wid }) else { request.errorMessage = "Target window is not available to ScreenCaptureKit"; continue }
+            guard request.accepts(w, frame: want) else { return nil }
             if let expected = commandFocusLock, w.owningApplication?.processID != expected.pid { return nil }
             let f = w.frame
             if attempt == 0, abs(f.minX - want.minX) > 0.5 || abs(f.minY - want.minY) > 0.5 || abs(f.width - want.width) > 0.5 || abs(f.height - want.height) > 0.5 { continue }
             filter = SCContentFilter(desktopIndependentWindow: w)
             let pps = Double(filter.pointPixelScale)
             cfg = config(w.frame.width * pps, w.frame.height * pps)
-            if #available(macOS 14.2, *), commandFocusLock != nil { cfg.includeChildWindows = false }
+            if #available(macOS 14.2, *), commandFocusLock != nil || request.expectedWindowPID != nil {
+                cfg.includeChildWindows = false
+            }
             // SCStream.h: single-window framing includes shadows unless ignored;
             // disable it so image (0,0) maps to the window frame, not its shadow.
             cfg.ignoreShadowsSingleWindow = true
@@ -4039,7 +4066,9 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
   live [--provider openai|gemini] [--fps 5] [--quality 0.6] [--max-duration 120] [--window-id N] [--audio] [--yes]
   plan [--json JSON | FILE] [--continue-on-error]         local wait/assert/action steps, no extra LLM round-trip
   --lane NAME                                            isolate focus/lock/clone state; default lane matches previous behaviour
-  ocr [--app App | --pid N | --window-id N] [--private] [--region x,y,w,h] [--lang zh-Hans,en-US] [--query TEXT] [--contains]
+  ocr [--app App | --pid N | --window-id N] [--private] [--region x,y,w,h] [--lang zh-Hans,en-US] [--query TEXT] [--contains] [--join-lines]
+             --join-lines  只读合并同排相邻文字，保留来源编号，--min-confidence 为 0 到 1。合并框不能直接用于点击
+             --fast        选用 Vision 快速模式，须用 --lang 指定本机支持的语言，例如 en-US
   dom status|query|text|click|type|eval [--cdp-port N] [--selector CSS] [--text TEXT] [--safari] [--allow-eval]
   mobile devices|screenshot|tap|swipe|type|key|open-url|launch --platform ios|android [--device ID]
   guide-mode status|on|off     菜单栏 / 文件级 Guide 只读开关（也可用 XYZLCU_MODE=guide）
@@ -6442,7 +6471,7 @@ func mcpTools() -> [[String: Any]] {
             schema["additionalProperties"] = false
             schema["properties"] = p
         }
-        if name == "windows" { schema["additionalProperties"] = false }
+        if ["windows", "ocr"].contains(name) { schema["additionalProperties"] = false }
         if !req.isEmpty { schema["required"] = req }
         return ["name": name, "description": desc, "inputSchema": schema,
                 "annotations": ["readOnlyHint": readOnly, "destructiveHint": !readOnly]]
@@ -6537,8 +6566,9 @@ func mcpTools() -> [[String: Any]] {
           ["x": n, "y": n, "x2": n, "y2": n, "points": s, "steps": integer, "duration_ms": integer]),
         t("stroke", "Multi-point background or foreground stroke. --points accepts x,y;x,y or JSON waypoints.",
           ["points": s, "steps": integer, "duration_ms": integer], ["points"]),
-        t("ocr", "On-device Apple Vision OCR for a target window. Returns text blocks with confidence and window/global boxes. Does not send screenshots to an LLM.",
-          ["window_id": integer, "region": s, "lang": s, "query": s, "contains": b, "private": b], readOnly: true),
+        t("ocr", "On-device Apple Vision OCR for a target window. Returns text blocks with confidence and window/global boxes. Optional fast requires explicit supported lang tags. Set join_lines to look up a phrase across nearby blocks on one row. Inferred lines are read-only, never click targets. Returned text can contain sensitive data.",
+          ["window_id": integer, "region": s, "lang": s, "query": s, "contains": b, "private": b,
+           "join_lines": b, "fast": b, "min_confidence": ["type": "number", "minimum": 0, "maximum": 1]], readOnly: true),
         t("dom", "Optional loopback Chrome/Electron CDP or explicit Safari JavaScript bridge. Guide mode allows status/query/text only.",
           ["subcommand": s, "selector": s, "text": s, "cdp_port": integer, "safari": b, "allow_eval": b, "eval_js": s]),
         t("mobile", "Unified iOS Simulator (simctl) and Android (adb) control. devices/screenshot are read-only.",
@@ -6973,6 +7003,7 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
         argv += ["--", str("text") ?? ""]
     case "key": argv = ["key"] + ((a["keys"] as? [String]) ?? []) + target(positional: false)
     case "ocr":
+        if let problem = ocrArgumentError(a) { return text(problem, true) }
         argv = ["ocr"] + target(positional: false)
         if let w = str("window_id") { argv += ["--window-id", w] }
         if let r = str("region") { argv += ["--region", r] }
@@ -6980,6 +7011,9 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
         if let q = str("query") { argv += ["--query", q] }
         if on("contains") { argv.append("--contains") }
         if on("private") { argv.append("--private") }
+        if on("join_lines") { argv.append("--join-lines") }
+        if on("fast") { argv.append("--fast") }
+        if let threshold = str("min_confidence") { argv += ["--min-confidence", threshold] }
     case "dom":
         argv = ["dom", str("subcommand") ?? "status"]
         if let s = str("selector") { argv += ["--selector", s] }
