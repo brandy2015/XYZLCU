@@ -139,6 +139,7 @@ bash scripts/build_xyzlcu.sh
 | **分支开发 · 多客户端共用截图进程** | 选用 `XYZLCU_DAEMON=1` 后，MCP 工具要求同版服务可用。异常版本回包不会触发本地重放。[路由验证与跨进程超时限制](docs/validation/PEER_UPDATES_20261229.md#strict) |
 | **分支开发 · 控件标签** | 空白标题改用描述或标识。转义换行和方向控制符，每个控件保留一行。[原生与多语言测试](docs/validation/PEER_UPDATES_20261229.md#quoted) |
 | **分支开发 · MCP 参数** | 首行索引为 `0`。工具声明补全分页、滚动、带代次引用和观察令牌限制。[两代 SDK 验证](docs/validation/PEER_UPDATES_20261229.md#schema) |
+| **分支开发 · 本地服务** | 最多接纳 4 个连接，同时发送 2 份回复。慢连接让出命令队列，窗口操作仍串行执行。[慢连接验证](docs/validation/PEER_UPDATES_20261229.md#peers) |
 | **常驻守护与批处理** | 常驻守护进程（`xyzlcu serve`）、`batch` 与本机 `plan`（MCP `run_plan`，含等待与断言），以及五档速度预设（`normal` / `fast` / `turbo` / `instant` / `hyper`）。 |
 | **真正后台操控** | 基于辅助功能 API 的无前景 `type` / `key` / 选择器或坐标 `click` / `scroll` / `drag` / `stroke --background`，可选 `--unminimize-restore` 自动恢复最小化窗口并还原。 |
 | **XYZLCU.app · RC2 预发布版** | [主应用整合](docs/validation/XYZLCU_UNIFIED_20261227.md)包括操作中心、Codex 写作、后台进度和停止。[通用 ZIP](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.2)含内置核心与命令行工具。 |

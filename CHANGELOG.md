@@ -18,6 +18,7 @@
 - [MCP daemon selection](docs/validation/PEER_UPDATES_20261229.md#strict) now enforces the requested shared route and keeps malformed or contradictory version replies uncertain in both clients.
 - [Compact AX labels](docs/validation/PEER_UPDATES_20261229.md#quoted) use nonblank titles, descriptions or identifiers and quote control text. Controls-only views still skip value reads.
 - [MCP field constraints](docs/validation/PEER_UPDATES_20261229.md#schema) allow the first table row and describe bounded fields. Invalid page, selection and scroll combinations are refused before forwarding.
+- [Local service I/O](docs/validation/PEER_UPDATES_20261229.md#peers) accepts four peers and holds two reply permits. Execution is serial. Explicit stop waits for replies already being sent.
 
 ## 2.0.0-rc.3 — Launch at Login ([GitHub pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.3), build 47, 2026-12-28)
 

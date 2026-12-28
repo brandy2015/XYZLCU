@@ -226,8 +226,10 @@ with tempfile.TemporaryDirectory(prefix="xl8-", dir="/tmp") as tmp:
         assert code==75 and b"COMMAND_DEADLINE_EXPIRED" in err and time.monotonic()-start<1.5,(code,out,err)
         assert daemon_call(["sleep","200"])[0:2]==(0,b"ok\n")
         print("PASS per-request deadline and environment do not leak into subsequent request",flush=True)
+        from daemon_peer_fixture_checks import check_daemon_peers
+        check_daemon_peers(path,version,daemon,daemon_call,now_ms,recv_all,unpack)
     finally:
-        daemon.terminate()
+        if daemon.poll() is None: daemon.terminate()
         try: daemon.wait(timeout=5)
         except subprocess.TimeoutExpired: daemon.kill();daemon.wait()
         daemon.stderr.close()

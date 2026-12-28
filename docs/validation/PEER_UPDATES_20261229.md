@@ -455,3 +455,22 @@ python3 -B scripts/identity_integration_test.py .build/debug/xyzlcu-core --obser
 ```
 
 两代客户端使用第 11 项的独立 SDK 测试目录和 `--mcp-sdk`。
+
+<a id="peers"></a>
+## 16. 一个客户端只发了半条请求，其他客户端还能继续
+
+参考 [Cua 12 月 28 日 19:05 UTC 的连接上限](https://github.com/trycua/cua/commit/8a07e2e7562321a3ba7147321db23ee3397acf89)和 [19:10 UTC 的慢连接隔离](https://github.com/trycua/cua/commit/fd85bfe376ab9f6e66393785df569aa9f8f254dc)。这里只调整已有的本地 Unix 套接字。未添加联网监听、转发或代理。
+
+旧版在接收线程顺次读取、执行和写回。私有环境中，先让一个连接只发送 5 字节，80 毫秒后另发完整的 `sleep 0`，其执行截止时间为 1,800 毫秒。相同探针下，改动前的 Release 在 4,927 毫秒收到过期拒绝，当前 Release 在 2 毫秒成功。下面的完整传输测试又在 Release 上测得 6 毫秒。以上均为这台机器的单次样本。
+
+- 服务最多接纳 4 个连接，计入正在读取、等待命令、执行和写回的连接。每个连接先检查本机用户，最多读 16 MiB，读时限 5 秒。探活、超限和未收齐请求不进入命令队列。完整请求按入队次序串行处理，连接先后不能保证执行顺序。依赖上一条结果时须等待并核对回执。
+- 主线程命令执行保持串行，读取和写回在其他队列。命令开始前先取得两个回复名额中的一个，再检查请求截止时间。每份待写回复最多 128 MiB，写时限 10 秒。通过校验的显式 `__stop` 在返回前等待先前已产生的回复完成写入或结束写入尝试。信号退出及崩溃不提供此保证。
+- 当 4 个连接或 2 个写入名额占满，后续工作仍会等待。以上限额不涵盖整个进程内存、内核监听积压或系统同步调用。慢速 AX 命令本身仍可能阻塞其他命令。发送成功不代表客户端已收到。连接丢失或超时后保留结果不确定性，禁止自动重放。调度服务、授权范围、应用及会话事务锁均未改动。
+
+调试和 Release 各 672 项 Swift 测试通过。私有套接字脚本覆盖 4 个接收名额、2 个回复名额、断开释放、慢接收端、未结束和超限请求、64 个来自 8 个客户端的正常或过期请求、停止前逐字节收齐 64 份帮助文本。Release 两条 300 毫秒命令共耗时 624 毫秒。首次大回复测试误以为未知命令只返回标准错误，实际还有结构化标准输出。改用无副作用的内置帮助，核对整帧，通过 Debug 和 Release 复测。Release 原生窗口观察 45、隔离读取 15、命令时限 6、专注读取 11 项全过。没有对安装中的服务做压力测试。
+
+```sh
+swift test -c release --jobs 2
+python3 -B scripts/transport_deadline_test.py .build/release/xyzlcu-core .build/release/xyzlcu
+python3 -B scripts/identity_integration_test.py .build/release/xyzlcu-core --isolated-wait-text
+```

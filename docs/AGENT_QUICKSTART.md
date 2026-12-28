@@ -259,6 +259,8 @@ In [compact summaries](validation/PEER_UPDATES_20261229.md#quoted), quoted text 
 
 To inspect just the first row use `table_rows` with an exact `table_id`, `row_offset: 0` and `row_limit: 1`. Select only after checking the visible cell. Omit page and scroll fields on selection. [Argument rules](validation/PEER_UPDATES_20261229.md#schema)
 
+The [local service](validation/PEER_UPDATES_20261229.md#peers) queues complete requests. For dependent steps wait for a verified result before sending the next step. Connection order does not establish execution order.
+
 ## Try Quick Actions locally
 
 Switch to **Quick Actions** in the same panel. In **XYZLCU → Task Settings** you can enable **⌃⇧Space** for this launch. The app does not grant itself permissions.
