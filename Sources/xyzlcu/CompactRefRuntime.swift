@@ -56,7 +56,11 @@ func checkGuardedRefRoute(_ cmd: String, options: ArraySlice<String>) throws {
 }
 
 extension AXNode {
-    var compactTitle: String { (texts[0] ?? texts[1] ?? texts[3]).map { short($0, 60) } ?? "" }
+    var compactLabel: String? { ObservationText.label(texts[0], texts[1], texts[3]) }
+
+    var compactTitle: String {
+        compactLabel.map { short(ObservationText.excerpt($0, limit: 60), 60) } ?? ""
+    }
 
     var compactLabelDigest: Data? {
         let fields = [sub, texts[0], texts[1], texts[3]]
