@@ -171,6 +171,16 @@
 "menu.updates.upgrade_now" = "立即升级";
 "menu.updates.release_notes" = "更新说明";
 "menu.updates.error" = "升级失败：%@";
+"menu.updates.failure.missing" = "找不到 XYZLCU 命令行工具";
+"menu.updates.failure.launch" = "无法启动安装程序";
+"menu.updates.failure.output" = "无法打开私有升级日志";
+"menu.updates.failure.active" = "另一次升级正在进行";
+"menu.updates.failure.usage" = "请检查命令行工具版本";
+"menu.updates.failure.network" = "请检查网络连接";
+"menu.updates.failure.verification" = "更新包校验未通过";
+"menu.updates.failure.installation" = "请检查安装状态";
+"menu.updates.failure.status" = "安装程序退出码为 %d";
+"menu.updates.failure.uncertain" = "请先确认已安装版本再重试";
 "readiness.update.title" = "版本更新";
 "readiness.update.checking" = "正在检查 GitHub 最新版本…";
 "readiness.update.upgrading" = "正在下载、校验签名并安装新版本…";

@@ -171,6 +171,16 @@
 "menu.updates.upgrade_now" = "الترقية الآن";
 "menu.updates.release_notes" = "ملاحظات الإصدار";
 "menu.updates.error" = "فشلت الترقية: %@";
+"menu.updates.failure.missing" = "تعذّر العثور على أداة XYZLCU";
+"menu.updates.failure.launch" = "تعذّر تشغيل برنامج التثبيت";
+"menu.updates.failure.output" = "تعذّر فتح سجل التحديث الخاص";
+"menu.updates.failure.active" = "هناك تحديث آخر قيد التنفيذ";
+"menu.updates.failure.usage" = "تحقق من إصدار أداة سطر الأوامر";
+"menu.updates.failure.network" = "تحقق من الاتصال بالشبكة";
+"menu.updates.failure.verification" = "تعذّر التحقق من التحديث";
+"menu.updates.failure.installation" = "تحقق من حالة التثبيت";
+"menu.updates.failure.status" = "رمز خروج برنامج التثبيت %d";
+"menu.updates.failure.uncertain" = "تحقق من الإصدار المثبّت قبل إعادة المحاولة";
 "readiness.update.title" = "تحديث البرنامج";
 "readiness.update.checking" = "جارٍ التحقق من GitHub Releases…";
 "readiness.update.upgrading" = "جارٍ التنزيل والتحقق والتثبيت…";

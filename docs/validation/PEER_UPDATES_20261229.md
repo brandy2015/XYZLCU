@@ -211,3 +211,26 @@ xyzlcu value --ref "$ref" --equals -- "预期文字"
 源码 `04f01ed7b024431d2a1dc0bbdf75150701ce5c1e`。只在分支工作目录构建。逐个用 `lipo -verify_arch` 核对两个程序的 arm64、x86_64 架构，`codesign --verify --strict` 验证本地 ad-hoc 签名。`scripts/selftest.sh` 的 127 项核心检查、68 项结构化断言及 MCP doctor 通过。在 Apple Silicon 本机用该通用核心复测 25 项菜单、36 项观察、8 项传统 AX、6 项截止时间、10 项专注读取，均通过，无跳过。未在 Intel 硬件或 macOS 13 上运行，未改动稳定安装。
 
 2026-12-28 17:41 UTC 复查原先的 8 个 GitHub 仓库（含 [CUA](https://github.com/trycua/cua/releases)）。公开发布标签未改变，另外核对了提交记录。后续按本项目实际入口取舍。保留现有操作上限，不因 [DeskDive 调整默认任务上限](https://github.com/lymvista/DeskDive/commit/ff36bba2665d8d3b605e8c09410cc941946aa859) 就取消本地限制。也不直接照搬 [agent-browser 的被动流程记录](https://github.com/vercel-labs/agent-browser/commit/bd448ace895740e990477d2513c9c6b78b08fc81)，避免扩大窗口内容的留存范围。
+
+<a id="upgrade"></a>
+## 8. 升级失败分类与缓存写入回执
+
+本轮跟进了 [CUA 限制日志读取量的提交](https://github.com/trycua/cua/commit/8e4ea394d754ab6203524f0bc4481f2ac3eccb35)（12 月 28 日）和 [DeskDive 处理转义 JSON 中敏感字段的提交](https://github.com/lymvista/DeskDive/commit/f7c2e6cc49211d472f492168fc7ca2c31bbfd869)（12 月 27 日）。本项目只在用户明确请求升级后收集安装进程的结果。无需把原始消息或任意命令行参数带入菜单。
+
+- 菜单栏应用在后台队列启动固定的 `upgrade --yes --json`。使用独立会话和私有文件描述符，退出后最多读取 64 KiB。只接受完整且字段、退出码吻合的一份错误 JSON。允许 stderr 中的同一条错误以任一顺序出现。未知、超限、重复、损坏内容降为数字退出码。经主线程展示的升级错误覆盖 12 种语言。升级日志 `~/.xyzlcu/last-upgrade.json` 仍可能含本机路径或原始错误，不能直接分享。64 KiB 只限制读取，不限制子进程写入或网络响应。
+- 应用先检查目录及旧文件，协作进程通过非阻塞文件锁防止重复启动。新文件以私有权限暂存，启动失败保留旧日志。已启动后继续等待原进程，不以界面退出为由终止它。等待没有硬截止时间，进程不退出时监视可持续。异常退出、丢失回执或不能确认发布时，先另行核对本机安装状态。不要自动补发。
+- 状态缓存按原有路径与 JSON 结构保存。macOS 上拒绝终端文件为符号链接、多硬链接、非本人普通文件或命名管道的情况。上限 1 MiB，文件权限为 `0600`，同目录写完再替换。过期的异步读取不能覆盖新结果。原子替换不提供断电持久性，也不保证多个独立写入者按发布时间排序。
+- `update --check --json` 和实际升级的状态回执分别报告 `cacheWrite`。值为 `saved`（保存）、`too_large`（过大）、`failed`（写入失败）、`not_attempted`（未尝试）。检查失败时也可以成功记录错误。仍以 `ok`、`code`、`updateAvailable` 及实际安装核验判断各自结果。
+
+### 本地复验
+
+```sh
+swift test --jobs 5
+python3 -B scripts/test_upgrade_diagnostics.py --core .build/debug/xyzlcu-core
+```
+
+637 项 Swift 测试通过。9 组离线测试通过，包括真实核心读取本地 file URL、四种缓存回执、旧内容保留、完整 argv、带引号和空格的路径、竞争启动、原日志路径被替换、异常字节、两种输出顺序及 12 种本地化。监视器夹具用 Swift 6 和 warnings-as-errors 编译。第一次夹具因系统把 `/private/var` 规范为 `/var` 而拒绝，改为核对临时目录设备号、文件号、属主及权限后通过。安装程序始终用自有临时桩替代，未下载软件、更新安装或触发真实升级。
+
+平台依据包括 Apple 的 [open](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/open.2.html)、[posix_spawn](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/posix_spawn.2.html)、[waitpid](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/waitpid.2.html) 和 [pread](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/read.2.html) 手册，另以本机 SDK 和 macOS 13 部署目标编译核对。工程为 macOS 命令行工具和 AppKit 常驻应用，无 iPad 或 UIScene 路线。本分支未新增权限，仓库未找到 `PrivacyInfo.xcprivacy`。正式分发前仍须按实际分发渠道对照 [Apple 隐私清单](https://developer.apple.com/documentation/bundleresources/privacy-manifest-files)及[需说明理由的 API](https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api)核验最终归档。
+
+两份命令行通用程序的 arm64、x86_64 切片及本地 ad-hoc 严格签名通过。通用核心通过同一套 9 组离线测试，另通过 `scripts/selftest.sh` 的 127 项检查、68 项结构化断言和 MCP doctor。核对 `scripts/test-codex-exit.sh` 的构建部分时，Swift 6 warnings-as-errors 编译和临时签名通过，未启动会显示面板的退出用例。

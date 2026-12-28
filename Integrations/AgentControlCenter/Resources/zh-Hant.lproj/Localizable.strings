@@ -171,6 +171,16 @@
 "menu.updates.upgrade_now" = "立即升級";
 "menu.updates.release_notes" = "更新說明";
 "menu.updates.error" = "升級失敗：%@";
+"menu.updates.failure.missing" = "找不到 XYZLCU 命令列工具";
+"menu.updates.failure.launch" = "無法啟動安裝程式";
+"menu.updates.failure.output" = "無法開啟私人升級記錄";
+"menu.updates.failure.active" = "另一項升級正在進行";
+"menu.updates.failure.usage" = "請檢查命令列工具版本";
+"menu.updates.failure.network" = "請檢查網路連線";
+"menu.updates.failure.verification" = "更新套件驗證失敗";
+"menu.updates.failure.installation" = "請檢查安裝狀態";
+"menu.updates.failure.status" = "安裝程式結束代碼為 %d";
+"menu.updates.failure.uncertain" = "請先確認已安裝的版本再重試";
 "readiness.update.title" = "版本更新";
 "readiness.update.checking" = "正在檢查 GitHub 最新版本…";
 "readiness.update.upgrading" = "正在下載、驗證簽章並安裝新版本…";
