@@ -164,3 +164,24 @@ xyzlcu value --ref "$ref" --equals -- "预期文字"
 - `swift test --jobs 5` 通过 620 项。调试核心自检通过 127 项，C 客户端和 MCP 协议检查通过，含 68 项身份断言。单独的 doctor 检查使用先前构建的通用命令对。
 - `--observation` 36 项通过，包含普通和命名 MCP 进程、C 客户端及批处理。自建文本框每次成功比较恰好读取了 3 次。正常、稳定不符和读到一半回退三次比较共读取 9 次。遇到缺值后只增加了 1 次读取。空串、多语言组合字符、跨会话交换编号、错误参数和真实 NSSecureTextField 拒绝均已覆盖。
 - `--focus-reads` 10 项、`--isolated-wait-text` 15 项、`--named-ax-text` 8 项通过，无跳过。隔离读取的命令白名单未放宽。含缓存编号的比较需要原进程。
+
+<a id="menu"></a>
+## 6. 菜单项的精确匹配、只读检查和勾选回读
+
+[Peekaboo 的 12 月 24 日提交](https://github.com/openclaw/Peekaboo/commit/07724d8e054e118fa89fa6eb898a90a34ea3fad4)涉及相邻省略号标题，[v4.11.1](https://github.com/openclaw/Peekaboo/releases/tag/v4.11.1)涉及禁用项和菜单标记。这个分支保留旧路径对歧义的拒绝行为，新增可选的逐级字节匹配。依据 Apple 提供的 [AXEnabled](https://developer.apple.com/documentation/applicationservices/kaxenabledattribute) 与 [AXMenuItemMarkChar](https://developer.apple.com/documentation/applicationservices/kaxmenuitemmarkcharattribute) 读取原生菜单，不增加权限。
+
+```sh
+.build/debug/xyzlcu-core menu --pid "$PID" '文件>打开…' --exact --inspect
+```
+
+- 用实际 PID 和完整菜单标题。也可传唯一准确的应用名或 bundle ID。应用级菜单仍受原有准入限制。在专注窗口、后台、锁定、强制、切窗或激活模式下不能用 `--inspect`。这个示例只查可用性和标记，不激活应用、不打开菜单、不改变主窗口。
+- `--exact` 按每一级候选的 UTF-8 字节比较，保留大小写、空格、组合字符、“…”和“...”。`>` 与 `|` 仍是层级和候选分隔符。不指定时沿用忽略大小写及尾部省略号的规则。两种模式都拒绝重复匹配、空层、空候选、控制字符和过大输入。精确与只读查询找不到标题时不返回相邻菜单项。
+- 不带 `--inspect` 的 `menu` 是实际操作。派发前检查应用启动标识、每一级的原 AX 对象、角色、标题和最终项的可用性。普通及锁定路径遇到禁用或不可确认的可用状态均拒绝按下。显式切窗或激活可能已经发生。
+- `providerAccepted` 记录 AX 的返回值，`markBefore`、`markAfter` 和 `markObservation` 记录对同一对象的局部观察。先前标记可读且间隔 25 毫秒的两次后续样本一致并与原值不同，才会报告 `verified=true` 和 `verificationScope=menu_mark`。无标记与不支持该属性分开报告。不可读、短时变化、无变化都不能作为重试理由。窗口指纹在 `windowObservation` 中独立报告。
+- 即使标记改变，也要到应用内另行确认保存、打开或其他业务结果。菜单可能在复核和按下的间隙重建，应用也可能稍后撤回状态。超时不会取消已发送的动作。
+
+### 第六批验收
+
+`swift test --jobs 5` 625 项通过。用独立环境在本机运行 `python3 -B scripts/identity_integration_test.py .build/debug/xyzlcu-core --bounded-legacy-menu`。首轮 14 项通过，最后的宽菜单用例在按 PID 获取应用时失败。夹具仍能确认正常退出，计数为 6，实际原因未确定。改为一次选定应用并持续核对进程身份。全新夹具先过 17 项，再加入找不到目标时不回显其他标题的测试，最终 18 项通过，无跳过。测试窗口未成为前台，禁用项的计数未变，两个相近标题分别只触发一次。双向勾选与独立 AppKit 状态一致，延迟回调在 400 毫秒预算后仍有一次实际效果，命令保留派发证据并返回 75。
+
+本轮还运行了 `--bounded-legacy-ax` 8 项、`--command-deadline` 6 项和 `--observation` 36 项，均通过。禁用 Python 断言后，菜单验收会在启动夹具前拒绝执行。未在其他应用的实际“打开”或“保存”操作上测试。

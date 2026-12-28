@@ -237,6 +237,8 @@ bash scripts/build_xyzlcu.sh
 
 要核对普通文本框、避免回传正文，在新的受保护观察里取得 `ref`，用它和完整的 `expected` 调用 `verify_text`。只有 `matched` 代表三次都一致。不要传密码等敏感信息。[示例和限制](validation/PEER_UPDATES_20261229.md#check)
 
+没有窗口绑定时，可用 `menu --pid PID "文件>打开…" --inspect --exact` 只读应用菜单。替换为实际 PID 和完整标题，同时查看 `enabledKnown`、`enabled` 与 `mark`。[范围和实测](validation/PEER_UPDATES_20261229.md#menu)
+
 ## 本地试用快捷操作
 
 在同一面板切到**快捷操作**。从菜单栏选 **XYZLCU → 任务设置**，可以为本次运行启用 **⌃⇧Space**。应用不会自动授权。
