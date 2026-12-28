@@ -239,6 +239,8 @@ To check an ordinary text field without echoing it, use `verify_text` with `ref`
 
 Outside any window binding, `menu --pid PID "File>Open…" --inspect --exact` checks one application-wide item without opening the menu. Use a real PID and exact labels. Read `enabledKnown`, `enabled` and `mark` together. [Scope and tests](validation/PEER_UPDATES_20261229.md#menu)
 
+`menu --pid PID --inspect --shortcut cmd+s` checks one menu binding, including its enabled state, without sending a key. An empty result cannot establish that an app has no other shortcut handler. [Example](validation/PEER_UPDATES_20261229.md#shortcut)
+
 ## Try Quick Actions locally
 
 Switch to **Quick Actions** in the same panel. In **XYZLCU → Task Settings** you can enable **⌃⇧Space** for this launch. The app does not grant itself permissions.

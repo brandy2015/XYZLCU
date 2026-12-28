@@ -43,6 +43,7 @@ def check_bounded_legacy_menu(core, fixture, command, row, parsed, env, run):
         _, current = parsed([core, "focus", "status"])
         assert current["session"] == binding["session"], current
         parsed([core, "focus", "stop"])
+    count = check_shortcuts(base, command, parsed, row, count, env, run)
     command("populate-duplicate-menu")
     for flags in [[], ["--exact"], ["--inspect", "--exact"]]:
         result, denied = parsed(base + flags + ["Fixture Menu>Increment fixture"], allow_failure=True)
@@ -55,6 +56,86 @@ def check_bounded_legacy_menu(core, fixture, command, row, parsed, env, run):
     actual = command("refresh")
     assert actual["counter"] == count and not actual["everFrontmost"], actual
     row("2100-item native menu refuses oversized child array")
+
+
+def check_shortcuts(base, command, parsed, row, count, env, run):
+    preview = base + ["--inspect", "--shortcut"]
+    core, pid = base[0], base[-1]
+    key = [core, "key", "--pid", pid, "--via", "menu"]
+
+    def confirm():
+        state = command("refresh")
+        assert state["counter"] == count and not state["everFrontmost"], state
+        assert state["menuKeyEvents"] == 0, state
+        return state
+
+    def deny(combo, code):
+        result, receipt = parsed(key + [combo], allow_failure=True)
+        assert result.returncode != 0 and receipt["code"] == code, receipt
+        assert receipt["globalEventsCreated"] == 0 and receipt["globalEventsPosted"] == 0, receipt
+        # Simulate an unhealthy keyboard so that automatic routing consults
+        # the menu, never a real global destination. The only PID is ours.
+        result = run([core, "key", "--pid", pid, "--via", "auto", combo],
+                     env=dict(env, XYZLCU_EVENTS_HEALTH="bad"))
+        receipt = json.loads(result.stdout)
+        assert result.returncode != 0 and receipt["code"] == code, receipt
+        assert receipt["globalEventsCreated"] == 0 and receipt["globalEventsPosted"] == 0, receipt
+        confirm()
+
+    for extra in [["cmd+9+7"], ["cmd++7"], ["cmd+command+7"], ["cmd+fn+7"],
+                  ["cmd+7", "cmd+9"], ["--exact", "cmd+7"]]:
+        result, receipt = parsed(preview + extra, allow_failure=True)
+        assert result.returncode != 0 and not receipt.get("ok"), receipt
+    for argv in [base + ["--shortcut", "cmd+7"], key + ["cmd+7", "cmd+9+7"]]:
+        result, receipt = parsed(argv, allow_failure=True)
+        assert result.returncode == 4 and receipt["code"] == "MENU_KEY_INVALID", receipt
+    confirm()
+    row("malformed shortcuts refused before a valid earlier key can run")
+    for combo, title in [("cmd+7", "Plain shortcut"), ("cmd+shift+7", "Shifted shortcut")]:
+        _, info = parsed(preview + [combo])
+        assert info["shortcut"] == combo and info["inspected"].endswith(">" + title), info
+        assert info["enabled"] and info["readOnly"] and not info["dispatched"], info
+        confirm()
+        _, result = parsed(key + [combo])
+        count += 1
+        receipt = result["keys"][0]
+        assert receipt["menuItem"] == info["inspected"] and receipt["enabledBefore"], receipt
+        assert receipt["dispatched"] and receipt["providerAccepted"] and not receipt["retrySafe"], receipt
+        assert confirm()["lastMenuTitle"] == title
+    row("plain and shifted shortcuts resolve to separate items and fire only their own callbacks")
+    _, info = parsed(preview + ["cmd+8"])
+    assert info["enabledKnown"] and not info["enabled"] and not info["dispatched"], info
+    deny("cmd+8", "MENU_DISABLED")
+    row("disabled shortcut remains inspectable and both explicit and automatic dispatch refuse")
+    result, denied = parsed(preview + ["cmd+shift+ctrl+8"], allow_failure=True)
+    assert result.returncode == 4 and denied["code"] == "MENU_KEY_NOT_FOUND", denied
+    confirm()
+    row("no match is distinct from a disabled menu item")
+    assigned = command("populate-duplicate-shortcut")["laterMenuKeys"]
+    assert assigned in [["7", "9"], ["7", ""]], assigned
+    for key_name in assigned:
+        if not key_name:
+            continue
+        combo = "cmd+" + key_name
+        result, denied = parsed(preview + [combo], allow_failure=True)
+        assert result.returncode == 4 and denied["code"] == "MENU_KEY_AMBIGUOUS", denied
+        deny(combo, "MENU_KEY_AMBIGUOUS")
+    row("a later duplicate shortcut blocks the first match even when only one is enabled")
+    if not assigned[1]:
+        # AppKit can remove the second enabled equivalent on insertion.
+        # Confirm the actual binding independently. Do not press for this check.
+        _, info = parsed(preview + ["cmd+9"])
+        assert not info["dispatched"] and info["inspected"].endswith(">Increment fixture"), info
+        confirm()
+        row("AppKit removed the second enabled equivalent and AX reflects the one retained binding")
+    else:
+        row("AppKit kept two enabled equivalents and shortcut lookup refused them both")
+    command("populate-late-wide-menu")
+    result, denied = parsed(preview + ["cmd+shift+7"], allow_failure=True)
+    assert result.returncode == 5 and "budget" in denied["error"], denied
+    deny("cmd+shift+7", 5)
+    row("late 2100-item subtree prevents any shortcut dispatch after an early match")
+    return count
 
 
 def check_menu_evidence(base, command, parsed, row, count):

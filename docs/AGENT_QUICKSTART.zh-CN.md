@@ -239,6 +239,8 @@ bash scripts/build_xyzlcu.sh
 
 没有窗口绑定时，可用 `menu --pid PID "文件>打开…" --inspect --exact` 只读应用菜单。替换为实际 PID 和完整标题，同时查看 `enabledKnown`、`enabled` 与 `mark`。[范围和实测](validation/PEER_UPDATES_20261229.md#menu)
 
+`menu --pid PID --inspect --shortcut cmd+s` 查询一个菜单快捷键及其可用状态，不发送按键。查不到菜单绑定时，应用仍可能有其他键盘处理方式。[示例](validation/PEER_UPDATES_20261229.md#shortcut)
+
 ## 本地试用快捷操作
 
 在同一面板切到**快捷操作**。从菜单栏选 **XYZLCU → 任务设置**，可以为本次运行启用 **⌃⇧Space**。应用不会自动授权。

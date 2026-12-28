@@ -276,3 +276,5 @@ Use `act --observe` only with a fresh ref from `observe --guard-refs --delta`. `
 `verify_text` compares one complete expected string to a fresh guarded text-field ref in the original executor. `different`, `unstable` and an unreadable field are distinct outcomes. Never probe credentials, log expected values, or use a mismatch as retry permission. [Checks](docs/validation/PEER_UPDATES_20261229.md#check)
 
 Application-wide `menu --inspect` requires an explicit exact app or PID outside focus and lock modes. `--exact` preserves ellipses and case. Disabled, ambiguous or unconfirmed targets cannot be pressed. `verificationScope=menu_mark` covers only two matching follow-up mark samples. Check the app independently and do not replay. [Checks](docs/validation/PEER_UPDATES_20261229.md#menu)
+
+Inspect a menu equivalent with `menu --pid PID --inspect --shortcut cmd+s`. Only a complete bounded scan of AX-advertised bindings can identify a unique match. Inspection never grants dispatch permission. Do not fall back to keyboard events on disabled, duplicate or unconfirmed matches, or after an attempted menu press. [Checks](docs/validation/PEER_UPDATES_20261229.md#shortcut)

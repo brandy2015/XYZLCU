@@ -185,3 +185,23 @@ xyzlcu value --ref "$ref" --equals -- "预期文字"
 `swift test --jobs 5` 625 项通过。用独立环境在本机运行 `python3 -B scripts/identity_integration_test.py .build/debug/xyzlcu-core --bounded-legacy-menu`。首轮 14 项通过，最后的宽菜单用例在按 PID 获取应用时失败。夹具仍能确认正常退出，计数为 6，实际原因未确定。改为一次选定应用并持续核对进程身份。全新夹具先过 17 项，再加入找不到目标时不回显其他标题的测试，最终 18 项通过，无跳过。测试窗口未成为前台，禁用项的计数未变，两个相近标题分别只触发一次。双向勾选与独立 AppKit 状态一致，延迟回调在 400 毫秒预算后仍有一次实际效果，命令保留派发证据并返回 75。
 
 本轮还运行了 `--bounded-legacy-ax` 8 项、`--command-deadline` 6 项和 `--observation` 36 项，均通过。禁用 Python 断言后，菜单验收会在启动夹具前拒绝执行。未在其他应用的实际“打开”或“保存”操作上测试。
+
+<a id="shortcut"></a>
+## 7. 只读查询菜单快捷键，拒绝后续子菜单中的冲突
+
+应用菜单中，同一个快捷键可能出现多次。沿用[第六批](#menu)的启用状态和身份检查，再核对 Apple 的 [AXMenuItemCmdChar](https://developer.apple.com/documentation/applicationservices/kaxmenuitemcmdcharattribute)、[AXMenuItemCmdModifiers](https://developer.apple.com/documentation/applicationservices/kaxmenuitemcmdmodifiersattribute) 及本机 SDK 的 `AXAttributeConstants.h`。只查系统无障碍接口能够提供的原生菜单树。
+
+```sh
+.build/debug/xyzlcu-core menu --pid "$PID" --inspect --shortcut cmd+s
+```
+
+- 查询一个组合键，必须包含一个主键，不接受重复修饰键、空片段、Fn、多个组合或混用 `--exact`。查询返回 `inspected`、`enabledKnown`、`enabled`（若已知）与 `mark`。不会打开菜单、激活应用、设主窗口、按下或发送键盘事件。命令仍受应用级菜单的范围限制。
+- 只有在所有已访问的必需数组完整、预算内、唯一匹配且明确可用时，才能经菜单路线按下。计入每个实际读取的子项，单组最多 2,048 个，合计上限 6,000，路径总长上限 8,192 字节。相同快捷键匹配多个项目时先拒绝，即使其中一个禁用。修饰键掩码为 0 表示只按 Command，属性缺失无法得出这个结论。
+- `key --via menu` 及自动模式实际进入菜单路线时，派发前再次检查原菜单路径、进程身份、快捷键和可用状态。不能确认范围、收到禁用或歧义结果、读取不完整、或菜单按下已尝试时均不会改发 PID 按键。没有匹配项时，原有自动模式仍可按自身规则选择其他路线。显式键盘事件路线和应用私有快捷键不属于本次遍历。
+- 这次检查不锁住应用内部菜单。应用可能替换命令或隐藏绑定。多键序列也没有事务回滚。每个键的实际效果需要独立核对。
+
+### 第七批验收
+
+`swift test --jobs 5` 628 项通过，含 16 种修饰键掩码交叉组合、缺失数据、物理键码和字形。首次扩展快捷键夹具时 20 项通过，1 项失败。测试要求两个可用的 ⌘9 都存在。额外两次独立只读探查发现，AppKit 的第二项 `keyEquivalent` 为空，AX 也没有报告这项的键。此时未按下 ⌘9。测试改为先取应用实际保留的绑定。在这台机器上，⌘7 确实有两个绑定，其中一个禁用，两个 ⌘9 均可用的情形未获原生验证。
+
+全新夹具的 `--bounded-legacy-menu` 共 25 项通过，未跳过。⌘7 和 ⇧⌘7 触发各自回调，禁用项、后续子菜单同键冲突、命中后出现的 2,100 项子树在显式菜单和模拟键盘异常的自动模式下均被拒绝，夹具本地键盘事件计数为零。`--bounded-legacy-ax` 8 项、`--command-deadline` 6 项通过。`--focus` 20 项通过，前台遮挡使边框几何观测跳过 1 项。
