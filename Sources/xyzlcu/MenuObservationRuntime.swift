@@ -42,6 +42,14 @@ struct AXMenuOwner {
             try failPolicy("Menu process identity changed. Inspect the application.", code: 5, policy: "MENU_OWNER_CHANGED")
         }
     }
+
+    func checkBar(_ bar: AXUIElement) throws {
+        try check()
+        let identity = try legacyAXMenuMetadata(bar, pid: pid)
+        guard identity.role == kAXMenuBarRole else {
+            try failPolicy("Unproven AX menu bar.", code: 5, policy: "MENU_OWNER_UNAVAILABLE")
+        }
+    }
 }
 
 /// Never turn a malformed number, missing attribute or transport error into
@@ -116,9 +124,10 @@ struct ResolvedAXMenuItem {
     /// Clipboard helpers need only the provider result. Explicit CLI presses
     /// sample the same menu object twice, without repeating an action or
     /// searching for a similarly named replacement after dispatch.
-    func press(observe: Bool) throws -> [String: Any] {
+    func press(observe: Bool, beforePress: () throws -> Void = {}) throws -> [String: Any] {
         let before: MenuMarkObservation = observe ? try readMenuMark(item) : .unavailable
         try validate()
+        try beforePress()
         let enabled = try menuItemEnabled(item)
         try owner.check()
         try requireEnabledMenuItem(enabled)

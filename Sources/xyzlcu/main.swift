@@ -1146,10 +1146,11 @@ func resolveAXMenu(_ appName: String?, _ path: [[String]], exact: Bool = false,
     let app = owner.app
     try owner.check()
     guard let bar = try boundedLegacyOptionalElement(root, kAXMenuBarAttribute, operation: "AX menu") else { try fail("这个应用没有菜单栏") }
+    try owner.checkBar(bar)
     var remaining = LegacyAXBudget.menuNodes
     func readChildren(_ el: AXUIElement) throws -> [AXUIElement] {
         let items = try boundedLegacyAttribute(el, kAXChildrenAttribute, remaining: remaining,
-                                               width: LegacyAXBudget.children, operation: "AX menu")
+                                               width: LegacyAXBudget.children, operation: "AX menu", requireCount: true)
         remaining -= items.count
         return items
     }
@@ -1469,63 +1470,29 @@ func typeChain(_ appOpt: String?, _ text: String, via: String, window: String? =
 let menuGlyphs: [String: Int] = ["tab": 2, "enter": 4, "kpenter": 4, "space": 9, "forwarddelete": 10, "return": 11, "delete": 23, "backspace": 23,
     "esc": 27, "escape": 27, "pageup": 98, "left": 100, "right": 101, "home": 102, "up": 104, "end": 105, "down": 106, "pagedown": 107,
     "f1": 111, "f2": 112, "f3": 113, "f4": 114, "f5": 115, "f6": 116, "f7": 117, "f8": 118, "f9": 119, "f10": 120, "f11": 121, "f12": 122]
-let menuScanAttrs = [kAXRoleAttribute, kAXTitleAttribute, "AXMenuItemCmdChar", "AXMenuItemCmdVirtualKey", "AXMenuItemCmdModifiers",
-                     kAXEnabledAttribute, "AXMenuItemCmdGlyph"] as CFArray
-/// 在应用菜单栏里找快捷键等于 combo 的菜单项（按 pid 读取，不激活应用）。优先返回可用的菜单项
-func menuItemForShortcut(_ root: AXUIElement, keyName: String, keycode: CGKeyCode, flags: CGEventFlags) throws -> (AXUIElement, String, Bool)? {
-    guard let bar = try boundedLegacyOptionalElement(root, kAXMenuBarAttribute, operation: "AX shortcut menu") else { return nil }
-    let want = (flags.contains(.maskCommand), flags.contains(.maskShift), flags.contains(.maskAlternate), flags.contains(.maskControl))
+let menuScanAttrs = [kAXRoleAttribute, kAXTitleAttribute, kAXMenuItemCmdCharAttribute, kAXMenuItemCmdVirtualKeyAttribute,
+                     kAXMenuItemCmdModifiersAttribute, kAXEnabledAttribute, kAXMenuItemCmdGlyphAttribute] as CFArray
+/// 检查完整菜单树，只有唯一匹配且明确可用的快捷键才能派发。
+func menuItemForShortcut(_ root: AXUIElement, keyName: String, keycode: CGKeyCode, flags: CGEventFlags,
+                         app: NSRunningApplication?, inspect: Bool = false) throws -> ResolvedAXShortcut? {
     var ownerPID: pid_t = 0
-    guard AXUIElementGetPid(root, &ownerPID) == .success else { try fail("AX shortcut menu owner unavailable.", code: 5) }
-    let initial = try boundedLegacyAttribute(bar, kAXChildrenAttribute, remaining: LegacyAXBudget.menuNodes,
-                                             width: LegacyAXBudget.children, operation: "AX shortcut menu")
-    var queue: [(AXUIElement, String)] = [], seen = Set<AXUIElement>([bar])
-    for child in initial where seen.insert(child).inserted { queue.append((child, "")) }
-    var head = 0
-    var fallback: (AXUIElement, String, Bool)? = nil
-    while head < queue.count {
-        try checkCommandDeadline()
-        let (el, prefix) = queue[head]; head += 1
-        var pid: pid_t = 0
-        guard AXUIElementGetPid(el, &pid) == .success, pid == ownerPID else {
-            try fail("AX shortcut menu element belongs to an unproven process.", code: 5)
-        }
-        var raw: CFArray?
-        guard AXUIElementCopyMultipleAttributeValues(el, menuScanAttrs, AXCopyMultipleAttributeOptions(rawValue: 0), &raw) == .success,
-              let v = raw as? [AnyObject], v.count == 7,
-              let role = axs(clean(v[0])) else {
-            try fail("AX shortcut menu metadata unavailable; search incomplete.", code: 5)
-        }
-        guard legacyAXReadComplete(role == "AXMenuItem" ? Array(v[1...6]) : [v[1]]) else {
-            try fail("AX shortcut menu attribute unavailable; search incomplete.", code: 5)
-        }
-        let title = axs(clean(v[1])) ?? ""
-        let path = title.isEmpty ? prefix : (prefix.isEmpty ? title : prefix + ">" + title)
-        guard path.utf8.count <= LegacyAXBudget.menuPathBytes else {
-            try fail("AX shortcut menu path budget exhausted; search incomplete.", code: 5)
-        }
-        if role == "AXMenuItem" {
-            let ch = axs(clean(v[2])) ?? ""
-            let vk = (clean(v[3]) as? NSNumber)?.intValue
-            let mods = (clean(v[4]) as? NSNumber)?.intValue ?? 0
-            let glyph = (clean(v[6]) as? NSNumber)?.intValue
-            var keyOK = false
-            if !ch.isEmpty && keyName.count == 1 { keyOK = ch.uppercased() == keyName.uppercased() }
-            if !keyOK, let g = glyph, g != 0, let wg = menuGlyphs[keyName] { keyOK = g == wg }
-            if !keyOK, ch.isEmpty, let vk = vk, vk != 0 { keyOK = vk == Int(keycode) }
-            // kAXMenuItemModifier：Shift=1、Option=2、Control=4、NoCommand=8（不带 8 表示含 Command）
-            let have = (mods & 8 == 0, mods & 1 != 0, mods & 2 != 0, mods & 4 != 0)
-            if keyOK && have == want && (!ch.isEmpty || glyph != nil || vk != nil) {
-                let enabled = (clean(v[5]) as? Bool) ?? true
-                if enabled { return (el, path, true) }
-                if fallback == nil { fallback = (el, path, false) }
-            }
-        }
-        let kids = try boundedLegacyAttribute(el, kAXChildrenAttribute, remaining: LegacyAXBudget.menuNodes - queue.count,
-                                              width: LegacyAXBudget.children, operation: "AX shortcut menu")
-        for child in kids where seen.insert(child).inserted { queue.append((child, path)) }
+    guard AXUIElementGetPid(root, &ownerPID) == .success, ownerPID > 0,
+          let app, app.processIdentifier == ownerPID else {
+        try fail("AX shortcut menu owner unavailable.", code: 5)
     }
-    return fallback
+    let owner = try AXMenuOwner(app: app)
+    guard !flags.contains(.maskSecondaryFn) else {
+        try failPolicy("Menu metadata cannot prove the Fn modifier.", code: 4, policy: "MENU_KEY_UNAVAILABLE")
+    }
+    guard let bar = try boundedLegacyOptionalElement(root, kAXMenuBarAttribute, operation: "AX shortcut menu") else {
+        try owner.check()
+        return nil
+    }
+    try owner.checkBar(bar)
+    let query = MenuShortcutPolicy(name: keyName, virtualKey: Int(keycode), glyph: menuGlyphs[keyName],
+                                   command: flags.contains(.maskCommand), shift: flags.contains(.maskShift),
+                                   option: flags.contains(.maskAlternate), control: flags.contains(.maskControl))
+    return try uniqueMenuShortcut(bar, owner: owner, query: query, inspect: inspect)
 }
 /// --app 的事件路线：普通窗口直接投递给应用进程；应用开着别的进程托管的面板时，
 /// 应用在前台就走系统事件流（会进当前的关键窗口 = 面板），不在前台就投递给面板进程
@@ -1545,6 +1512,7 @@ func keyChain(_ appOpt: String?, _ combos: [String], via: String) throws -> [Str
     else { guard let x = NSWorkspace.shared.frontmostApplication else { try fail("没有前台应用") }; app = x }
     let panel = appOpt != nil ? remotePanel(for: app) : nil
     let order: [String] = via == "auto" ? (h.keyboardOK ? ["events"] : (panel != nil ? ["pid"] : ["menu", "pid"])) : [via]
+    if order.contains("menu") { try combos.forEach(validateMenuCombination) }
     var results: [[String: Any]] = []
     for (i, c) in combos.enumerated() {
         if i > 0 { sleepMs(stepDelay) }
@@ -1561,14 +1529,11 @@ func keyChain(_ appOpt: String?, _ combos: [String], via: String) throws -> [Str
                 done = ["key": c, "path": pname]
             case "menu":
                 let ax = AXUIElementCreateApplication(app.processIdentifier); AXUIElementSetMessagingTimeout(ax, 3)
-                if let (el, path, enabled) = try menuItemForShortcut(ax, keyName: name, keycode: k, flags: f) {
-                    let r = try deadlineAXPerform(el, kAXPressAction as CFString)
-                    if r == .success { done = ["key": c, "path": "menu", "menuItem": path, "enabledBefore": enabled] }
-                    else if r == .actionUnsupported || r == .notImplemented {
-                        tried.append(["path": "menu", "menuItem": path, "result": "AXPress unsupported: AXError \(r.rawValue)"])
-                    } else {
-                        try fail("AX shortcut menu press returned \(r.rawValue); outcome uncertain. Inspect before retrying.", code: 5)
-                    }
+                if let shortcut = try menuItemForShortcut(ax, keyName: name, keycode: k, flags: f, app: app) {
+                    var result = try shortcut.press()
+                    result["key"] = c
+                    result["path"] = "menu"
+                    done = result
                 } else { tried.append(["path": "menu", "result": "\(app.xName ?? "应用") 的菜单栏里没有快捷键为 \(c) 的菜单项"]) }
             case "pid":
                 keyTargetPid = panel?.pid ?? app.processIdentifier
@@ -3327,6 +3292,9 @@ func typeTextBG(_ text: String, target: BGTarget) throws {
 }
 func bgKeys(_ t: BGTarget, _ combos: [String], via: String) throws -> (String, [[String: Any]]) {
     guard ["auto", "pid", "menu"].contains(via) else { try fail("后台模式下 --via 只能是 auto、pid、menu") }
+    for c in combos where via == "menu" || ((inputPolicy.strict || via == "auto") && menuCommandModifier(c)) {
+        try validateMenuCombination(c)
+    }
     // Preflight the entire sequence so a later unsafe combo cannot partially apply it.
     for c in combos { let (_, flags, key) = try parseCombo(c); try guardScopedKey(key: key, flags: flags) }
     try bgEnsureKeyWindow(t)
@@ -3340,25 +3308,22 @@ func bgKeys(_ t: BGTarget, _ combos: [String], via: String) throws -> (String, [
         }
         let (k, f, name) = try parseCombo(c)
         let before = bgAXFingerprint(t)
-        if inputPolicy.strict, f.contains(.maskCommand),
-           let (_, path, _) = try menuItemForShortcut(t.axApp, keyName: name, keycode: k, flags: f), !scopedShortcutMenuAllowed(path) {
+        let autoMenu = commandFocusLock == nil && via == "auto" && f.contains(.maskCommand)
+        let shouldResolve = via == "menu" || autoMenu || (inputPolicy.strict && f.contains(.maskCommand))
+        let shortcut = shouldResolve ? try menuItemForShortcut(t.axApp, keyName: name, keycode: k, flags: f, app: t.app) : nil
+        if let shortcut, !scopedShortcutMenuAllowed(shortcut.path) {
             try fail("refused: resolved shortcut menu is not confined to the target document", code: 6)
         }
-        if commandFocusLock == nil, via == "auto", f.contains(.maskCommand), let (el, path, enabled) = try menuItemForShortcut(t.axApp, keyName: name, keycode: k, flags: f), enabled,
-           scopedShortcutMenuAllowed(path), try performOptionalAXAction(kAXPressAction, on: el) {
-            res.append(["key": c, "route": "ax-menu", "menuItem": path])
+        if let shortcut, autoMenu || via == "menu" {
+            var result = try shortcut.press(background: t)
+            result["key"] = c
+            result["route"] = "ax-menu"
+            res.append(result)
         } else if via == "auto", let (btn, which) = dialogButtonFor(t, name: name, flags: f), sameWindow(btn, t), case let bl = label(btn),
                   try performOptionalAXAction(kAXPressAction, on: btn) {
             res.append(["key": c, "route": "ax-press-\(which)", "button": bl])
         } else if via == "menu" {
-            guard let (el, path, enabled) = try menuItemForShortcut(t.axApp, keyName: name, keycode: k, flags: f) else {
-                try fail("\(t.appName) 的菜单里没有快捷键为 \(c) 的菜单项（可用 --via pid）", code: 4)
-            }
-            guard scopedShortcutMenuAllowed(path) else { try fail("Menu shortcut is not confined to the locked document", code: 6) }
-            guard enabled else { try fail("Menu shortcut \(path) is disabled", code: 4) }
-            let r = try deadlineAXPerform(el, kAXPressAction as CFString)
-            guard r == .success else { try fail("按菜单项「\(path)」失败: AXError \(r.rawValue); inspect before retrying.", code: 5) }
-            res.append(["key": c, "route": "ax-menu", "menuItem": path, "enabledBefore": enabled])
+            try fail("\(t.appName) 的菜单里没有快捷键为 \(c) 的菜单项", code: 4)
         } else {
             // Fingerprinting and menu inspection can take time. Recheck the
             // actual key window immediately before sending this key pair.
@@ -4069,6 +4034,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
                         （辅助功能直接写值，不经过键盘事件；--via paste = 剪贴板 + 菜单「粘贴」，会恢复剪贴板）
   menu "App" "文件>存储" [--exact] [--window 标题] [--activate]   按可用菜单项（每级可写 文件|File，--exact 区分大小写及省略号）
   menu --pid PID "文件>存储" --inspect [--exact]   只读应用菜单的可用状态与标记，不激活、不切窗、不按下
+  menu --pid PID --inspect --shortcut cmd+s   只读查找唯一的原生菜单快捷键，禁用项也可查询
   record [--out f.jsonl] [--duration 60] [--no-moves]   只监听地录制键鼠（不拦截输入，Ctrl-C 结束）
   replay f.jsonl [--speed 2] [--no-keys] [--force]       回放录制（事件流卡住时默认拒绝）
   apps | open "App" | activate "App" | hide "App" | windows [--app "App" | --pid PID] [--all]
@@ -5127,7 +5093,10 @@ case "value":
     out(o)
 case "menu":
     // 按菜单路径按下菜单项（AXPress），代替 cmd+s / cmd+w 等快捷键；每级可写多个候选：编辑|Edit>粘贴|Paste
-    let inspect = flag("--inspect"), exact = flag("--exact")
+    let inspect = flag("--inspect"), exact = flag("--exact"), shortcut = flag("--shortcut")
+    if shortcut && (!inspect || exact) {
+        try failPolicy("Use --shortcut only with --inspect and one key combination.", code: 4, policy: "MENU_KEY_INVALID")
+    }
     if inspect && (bgMode || noLock || unminimizeRestoreFlag || allowForeground || allowGlobalInput ||
                    argumentOptionIndex("--force") != nil) {
         try failPolicy("Menu inspection requires an explicit app outside any lock, background or override mode.",
@@ -5140,6 +5109,26 @@ case "menu":
     try rejectUnknownOptions("menu")
     if bgMode && args.count == 1 { let t = try bgTarget(); args.insert("pid:\(t.pid)", at: 0) }
     try need(2, "menu \"App\" \"文件>存储\" [--exact] [--inspect | --window 窗口标题 --activate]")
+    if shortcut {
+        guard args.count == 2, !doActivate, winOpt == nil else {
+            try failPolicy("Shortcut inspection cannot activate, switch windows or take extra keys.", code: 4,
+                           policy: "MENU_INSPECTION_SCOPE")
+        }
+        try validateMenuCombination(args[1])
+        let (keycode, flags, name) = try parseCombo(args[1])
+        let owner = try AXMenuOwner(name: args[0], exact: true)
+        let root = AXUIElementCreateApplication(owner.pid)
+        AXUIElementSetMessagingTimeout(root, 3)
+        actionProducesVerification = false
+        guard let resolved = try menuItemForShortcut(root, keyName: name, keycode: keycode, flags: flags,
+                                                     app: owner.app, inspect: true) else {
+            try failPolicy("No matching menu shortcut.", code: 4, policy: "MENU_KEY_NOT_FOUND")
+        }
+        let result = try resolved.inspection(args[1])
+        try owner.check()
+        out(result)
+        break
+    }
     let path = parseMenuPath(args.dropFirst().joined(separator: " "), exact: exact)
     guard LegacyAXBudget.validMenuPath(path) else { try fail("AX menu path invalid or budget exceeded; no menu press sent.", code: 4) }
     if inspect {

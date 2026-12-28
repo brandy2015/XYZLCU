@@ -88,6 +88,8 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
     var controlGeneration = 1
     var counter = 0
     private var lastMenuTitle = ""
+    private var menuKeyMonitor: Any?
+    private var menuKeyEvents = 0
     var lastCounterWindowID = 0
     private var counterEffect: String?
     var cardReadCount = 0
@@ -200,11 +202,17 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
         publish()
         timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in self?.poll() }
     }
+    func applicationWillTerminate(_ notification: Notification) {
+        if let menuKeyMonitor { NSEvent.removeMonitor(menuKeyMonitor) }
+        menuKeyMonitor = nil
+    }
     func publish() {
         let state: [String: Any] = ["fixtureSchemaVersion": 1, "runID": runID, "pid": Int(getpid()),
             "bundleID": Bundle.main.bundleIdentifier!, "bundlePath": Bundle.main.bundleURL.path,
             "windowGeneration": windowGeneration, "controlGeneration": controlGeneration, "counter": counter,
             "lastMenuTitle": lastMenuTitle, "menuMarked": fixtureMenu?.item(withTitle: "Toggle setting")?.state == .on,
+            "menuKeyEvents": menuKeyEvents,
+            "laterMenuKeys": fixtureMenu?.item(withTitle: "Later")?.submenu?.items.prefix(2).map(\.keyEquivalent) ?? [],
             "lastCounterWindowID": lastCounterWindowID,
             "windowIDs": windows.map { $0.windowNumber }, "titles": windows.map { $0.title },
             "text": fields.map { $0.stringValue }, "lastCommand": lastCommand,
@@ -473,12 +481,43 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
             fixtureMenu = menu
         case "populate-menu-evidence":
             guard let menu = fixtureMenu, menu.item(withTitle: "Toggle setting") == nil else { break }
+            menuKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
+                self?.menuKeyEvents += 1
+                return event
+            }
             for title in ["Open Sample…", "Open Sample", "Toggle setting", "Disabled sample", "Delayed setting"] {
                 let disabled = title == "Disabled sample"
                 let item = NSMenuItem(title: title, action: #selector(menuEvidence(_:)), keyEquivalent: disabled ? "8" : "")
                 item.target = self
                 item.isEnabled = !disabled
                 menu.addItem(item)
+            }
+            for shifted in [false, true] {
+                let title = shifted ? "Shifted shortcut" : "Plain shortcut"
+                let item = NSMenuItem(title: title, action: #selector(menuEvidence(_:)), keyEquivalent: "7")
+                item.keyEquivalentModifierMask = shifted ? [.command, .shift] : .command
+                item.target = self
+                menu.addItem(item)
+            }
+        case "populate-duplicate-shortcut":
+            guard let menu = fixtureMenu else { break }
+            let section = NSMenuItem(title: "Later", action: nil, keyEquivalent: "")
+            let submenu = NSMenu(title: "Later")
+            submenu.autoenablesItems = false
+            for key in ["7", "9"] {
+                let item = NSMenuItem(title: "Another command \(key)", action: #selector(menuEvidence(_:)), keyEquivalent: key)
+                item.target = self
+                item.isEnabled = key == "9"
+                submenu.addItem(item)
+            }
+            section.submenu = submenu
+            menu.addItem(section)
+        case "populate-late-wide-menu":
+            guard let submenu = fixtureMenu?.item(withTitle: "Later")?.submenu else { break }
+            for i in 0..<2100 {
+                let item = NSMenuItem(title: "Later \(i)", action: #selector(menuEvidence(_:)), keyEquivalent: "")
+                item.target = self
+                submenu.addItem(item)
             }
         case "populate-duplicate-menu":
             guard let menu = fixtureMenu else { break }
