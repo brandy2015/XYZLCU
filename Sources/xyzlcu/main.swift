@@ -7078,6 +7078,9 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
 }
 
 func mcpServe() -> Never {
+    // Updated only by the serialized main-thread handshake. Clients that
+    // predate structured results keep the original text-only contract.
+    var structuredReads = false
     func send(_ obj: [String: Any]) {
         guard var d = try? JSONSerialization.data(withJSONObject: obj, options: [.withoutEscapingSlashes]) else { return }
         d.append(0x0A); FileHandle.standardOutput.write(d)
@@ -7101,6 +7104,7 @@ func mcpServe() -> Never {
         case "initialize":
             let want = params["protocolVersion"] as? String ?? ""
             let pv = ["2024-11-05", "2025-03-26", "2025-06-18"].contains(want) ? want : "2025-06-18"
+            structuredReads = MCPReadContract.supported(protocolVersion: pv)
             send(["jsonrpc": "2.0", "id": id, "result": [
                 "protocolVersion": pv, "capabilities": ["tools": ["listChanged": false]],
                 "serverInfo": ["name": "xyzlcu", "version": version],
@@ -7111,10 +7115,21 @@ func mcpServe() -> Never {
             let allowed: Set<String> = ["focus", "focus_status", "check", "screenshot", "observe", "apps", "windows", "cursor",
                 "ax", "find", "click_element", "set_text", "press", "worker_status", "select_popup_item", "file_panel", "table_rows", "web_choice", "range_control", "scroll_to", "wait_text", "xyzlcu",
                 "act", "dry_run", "guide", "verify_text", "locate", "locate_click"]
-            send(["jsonrpc": "2.0", "id": id, "result": ["tools": namedAgentSession == nil ? tools : tools.filter { allowed.contains($0["name"] as? String ?? "") }]])
+            let visible = namedAgentSession == nil ? tools : tools.filter { allowed.contains($0["name"] as? String ?? "") }
+            let catalog = structuredReads ? visible.map(MCPReadContract.describe) : visible
+            send(["jsonrpc": "2.0", "id": id, "result": ["tools": catalog]])
         case "tools/call":
-            let name = params["name"] as? String ?? ""
-            send(["jsonrpc": "2.0", "id": id, "result": mcpCall(name, params["arguments"] as? [String: Any] ?? [:])])
+            // A malformed selector or filter object must not turn into a call
+            // with defaults against the current window.
+            guard let name = params["name"] as? String, !name.isEmpty,
+                  let arguments = (params["arguments"] ?? [String: Any]()) as? [String: Any] else {
+                send(["jsonrpc": "2.0", "id": id, "error": [
+                    "code": -32602, "message": "tools/call requires a name and, if supplied, an arguments object."]])
+                return
+            }
+            let result = mcpCall(name, arguments)
+            let checked = structuredReads ? MCPReadContract(rawValue: name)?.checked(result) : nil
+            send(["jsonrpc": "2.0", "id": id, "result": checked ?? result])
         default:
             send(["jsonrpc": "2.0", "id": id, "error": ["code": -32601, "message": "method not found: \(method)"]])
         }

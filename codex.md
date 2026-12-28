@@ -28,6 +28,8 @@
 
 窗口内查短语用 `ocr --private --window-id ID --join-lines --query "另存为"`。`sourceIndices` 从 0 起，合并框只供阅读。用 `captureExecutorPID` 核对截图进程，截图失败时不能推断未找到。[验收](docs/validation/PEER_UPDATES_20261229.md#ocr)
 
+协商为 `2025-06-18` 后，`focus_status` 和 `verify_text` 提供 `outputSchema`。先拒绝错误，再核对结构化结果。缺失或矛盾的回执不能授权重试。[验证](docs/validation/PEER_UPDATES_20261229.md#mcp)
+
 ## RC3 整合预发布（2026-12-28）
 
 [预发布版](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.3) · [发布说明](docs/release-notes/v2.0.0-rc.3.md) · [验证](docs/validation/LOGIN_ITEM_20261228.md)。应用源码为 `888d95e`，build 47，发布提交只补文档。只发一个通用包及 SHA256SUMS。已核对本机 RC3 手动重开与登录项路径，实际注销登录仍待验。以下为发布前历史记录。

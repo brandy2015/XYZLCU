@@ -1,4 +1,6 @@
 """Readbacks on the owned AppKit probe. The fixture starts with a known value."""
+import json
+
 from focus_perf import Client
 
 
@@ -19,7 +21,10 @@ def check_verification(core, env, fixture, client, cli, command, row, read, uniq
     row("malformed, oversized, non-field and unguarded comparisons read no field value")
 
     def compare(expected, status):
-        result = client.call("verify_text", {"ref": field, "expected": expected})[0]
+        reply = client.rpc("tools/call", {"name": "verify_text", "arguments": {"ref": field, "expected": expected}})[0]
+        assert not reply["isError"]
+        result = json.loads(reply["content"][0]["text"])
+        assert reply["structuredContent"] == result
         assert result["status"] == status and result["verified"] == (status == "matched")
         assert result["matches"] == result["verified"] and result["stable"] == (status != "unstable")
         assert result["samples"] == 3 and result["comparison"] == "exact_utf16"

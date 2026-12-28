@@ -247,6 +247,8 @@ With the same arguments as a complete delta, add `--since TOKEN --wait-change-ms
 
 For a window you control, use `ocr --private --window-id ID --join-lines --query "Save As"` or MCP `ocr` with `join_lines` and `query`. The result may contain multiple matches. Keep one capture process and verify the target separately before any action. [Examples](validation/PEER_UPDATES_20261229.md#ocr)
 
+After `initialize`, inspect `tools/list`. For `focus_status` and `verify_text`, check `isError` before reading `structuredContent`. Earlier protocol versions still provide text. `different` and `unstable` both mean the field is unverified. [Client checks](validation/PEER_UPDATES_20261229.md#mcp)
+
 ## Try Quick Actions locally
 
 Switch to **Quick Actions** in the same panel. In **XYZLCU → Task Settings** you can enable **⌃⇧Space** for this launch. The app does not grant itself permissions.

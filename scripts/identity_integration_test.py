@@ -18,7 +18,7 @@ from fixture_process import FixtureProcess
 
 OCR_SUITES = ("--ocr-lines", "--ocr-lines-shared", "--ocr-lines-contention")
 is_ocr_suite = len(sys.argv) == 3 and sys.argv[2] in OCR_SUITES
-if (is_ocr_suite or sys.argv[2:3] in (["--quick-actions"], ["--observation"], ["--focus-reads"], ["--bounded-legacy-menu"])) and not __debug__:
+if (is_ocr_suite or sys.argv[2:3] in (["--mcp-sdk"], ["--quick-actions"], ["--observation"], ["--focus-reads"], ["--bounded-legacy-menu"])) and not __debug__:
     raise SystemExit("This acceptance suite requires Python assertions. Remove -O and PYTHONOPTIMIZE.")
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -34,7 +34,7 @@ ENV = dict(os.environ, XYZLCU_DAEMON="0", XYZLCU_AUTO_RESTART="0", XYZLCU_PREWAR
            XYZLCU_STREAM="0", XYZLCU_BACKGROUND="0", XYZLCU_PROBE="0", XYZLCU_SOCKET=str(WORK / "isolated.sock"))
 for key in ("XYZLCU_TYPE_VIA", "XYZLCU_KEY_VIA", "XYZLCU_EVENTS_HEALTH", "XYZLCU_CORE"):
     ENV.pop(key, None)
-if is_ocr_suite or sys.argv[2:3] in (["--quick-actions"], ["--observation"], ["--bounded-legacy-menu"]):
+if is_ocr_suite or sys.argv[2:3] in (["--mcp-sdk"], ["--quick-actions"], ["--observation"], ["--bounded-legacy-menu"]):
     # The quick panel launches a standalone helper. Keep its preferences,
     # telemetry, session and transaction files inside this fixture directory.
     quick_home = WORK / "home"
@@ -178,6 +178,24 @@ try:
     pointer_still = before["pointerX"] == after["pointerX"] and before["pointerY"] == after["pointerY"]
     row("pointer position unchanged across launch", "PASS" if pointer_still else "SKIP", "" if pointer_still else "external pointer contention; fixture sends no pointer events")
 
+    if sys.argv[2:] == ["--mcp-sdk"]:
+        project = Path(ENV["XYZLCU_MCP_SDK_TEST_ROOT"]).resolve(strict=True)
+        require((project / "node_modules").is_dir(), "expected an explicit disposable SDK test project")
+        if not parsed([CORE, "check", "--permission", "accessibility"])[1]["accessibility"]:
+            row("two-client SDK acceptance", "SKIP", "requires an already authorized host")
+            raise SystemExit(0)
+        safe = {k: ENV[k] for k in ("PATH", "HOME", "CFFIXED_USER_HOME")}
+        result = run(["node", ROOT / "scripts/mcp_sdk_fixture_checks.mjs", CORE, RUN, project], env=safe, timeout=75)
+        require(result.returncode == 0, result.stderr[:700])
+        reports = json.loads(result.stdout)
+        require([(r["generation"], r["named"]) for r in reports] == [(1, False), (1, True), (2, False), (2, True)],
+                "incomplete SDK run")
+        for report in reports:
+            row("MCP SDK validated the catalog, receipts and refusal path", reason=json.dumps(report))
+        state_after = fixture_command("refresh")
+        assert state_after["counter"] == 0 and state_after["text"] == initial["text"] and not state_after["everFrontmost"]
+        row("SDK clients preserved both fixture fields and left the fixture in the background")
+        raise SystemExit(0)
     if is_ocr_suite:
         from ocr_line_fixture_checks import check_ocr_lines
         daemon_pid = None
@@ -452,7 +470,7 @@ finally:
               "tcc": globals().get("capabilities", {}).get("tcc", {}),
               "executor": globals().get("capabilities", {}).get("executor", {}),
               "notes": ["Injected stale expected timestamp is not observed OS PID reuse.", "Fixture generation protocol is isolated test evidence, not shipping content authority."]}
-    suite = {**{flag: flag[2:] for flag in OCR_SUITES}, "--observation": "observation", "--quick-actions": "quick-actions", "--perf": "perf", "--capture-perf": "capture-perf", "--text-wait-perf": "text-wait-perf", "--focus": "focus",
+    suite = {**{flag: flag[2:] for flag in OCR_SUITES}, "--mcp-sdk": "mcp-sdk", "--observation": "observation", "--quick-actions": "quick-actions", "--perf": "perf", "--capture-perf": "capture-perf", "--text-wait-perf": "text-wait-perf", "--focus": "focus",
              "--focus-reads": "focus-reads", "--diff-retry": "diff-retry", "--lock-capture": "lock-capture", "--agent-sessions": "agent-sessions", "--agent-stress": "agent-stress", "--scheduler": "scheduler", "--scheduler-mixed": "scheduler-mixed", "--scheduler-launchd-ax": "scheduler-launchd-ax", "--file-panel": "file-panel", "--table-rows": "table-rows", "--web-controls": "web-controls", "--background-text": "background-text", "--background-ax-value": "background-ax-value", "--named-ax-text": "named-ax-text", "--press-capability": "press-capability", "--range-controls": "range-controls", "--bounded-observe": "bounded-observe", "--bounded-async-path": "bounded-async-path", "--bounded-legacy-menu": "bounded-legacy-menu", "--isolated-wait-text": "isolated-wait-text", "--bounded-deep-search": "bounded-deep-search", "--command-deadline": "command-deadline", "--bounded-legacy-ax": "bounded-legacy-ax", "--bounded-scroll-search": "bounded-scroll-search", "--bounded-popup-search": "bounded-popup-search", "--popup-selection": "popup-selection", "--bounded-press-search": "bounded-press-search"}.get(
         next(iter(sys.argv[2:]), None), "identity")
     report_path = Path(os.environ.get("XYZLCU_INTEGRATION_REPORT", str(ROOT / f"build/{suite}-integration-results.json")))
