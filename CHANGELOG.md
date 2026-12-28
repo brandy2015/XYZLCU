@@ -15,6 +15,7 @@
 - [MCP structured read results](docs/validation/PEER_UPDATES_20261229.md#mcp) add checked objects beside existing text for `focus_status` and `verify_text` after `2025-06-18` negotiation. Malformed argument containers are refused before dispatch.
 - [Development identity](docs/validation/PEER_UPDATES_20261229.md#build) aligns client, core and menu at `2.0.0-dev.20261229` (build 48). Preserve a mismatched running daemon during development. Keep `v1.1.7` as stable and `v2.0.0-rc.3` as the last published candidate at the time of this review.
 - [Codex registration](docs/validation/PEER_UPDATES_20261229.md#registration) distinguishes comments from existing tables, gates concurrent app writers and checks the backup and saved file after a confirmed append.
+- [MCP daemon selection](docs/validation/PEER_UPDATES_20261229.md#strict) now enforces the requested shared route and keeps malformed or contradictory version replies uncertain in both clients.
 
 ## 2.0.0-rc.3 — Launch at Login ([GitHub pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.3), build 47, 2026-12-28)
 

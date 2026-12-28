@@ -34,6 +34,8 @@
 
 开发版注册 Codex 仍需用户确认。只用临时目录运行 `python3 -B scripts/test_codex_registration.py --core build/xyzlcu-core`，不得将真实配置、备份或内容写入日志。[注册验证与恢复](docs/validation/PEER_UPDATES_20261229.md#registration)
 
+分支版 MCP 的 `XYZLCU_DAEMON=1` 要求工具请求交给同版现有守护进程。命名会话使用独立连接。版本回包有歧义时不要重放。[共享进程验证](docs/validation/PEER_UPDATES_20261229.md#strict)
+
 ## RC3 整合预发布（2026-12-28）
 
 [预发布版](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.3) · [发布说明](docs/release-notes/v2.0.0-rc.3.md) · [验证](docs/validation/LOGIN_ITEM_20261228.md)。应用源码为 `888d95e`，build 47，发布提交只补文档。只发一个通用包及 SHA256SUMS。已核对本机 RC3 手动重开与登录项路径，实际注销登录仍待验。以下为发布前历史记录。

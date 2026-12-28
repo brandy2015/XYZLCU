@@ -62,5 +62,8 @@ func privateAXStepLabel(_ argv: [String]) -> String? {
     if options.contains("--equals") { return "value --equals" }
     if let verb = commandVerb(argv), ["act", "set-text", "settext"].contains(verb),
        options.contains(where: { $0.contains("@") }) { return verb + " [guarded]" }
+    // In required mode an unavailable executor can refuse any payload.
+    // A failed batch heading must not copy it into the response.
+    if ProcessInfo.processInfo.environment["XYZLCU_DAEMON"] == "1" { return "[shared]" }
     return nil
 }

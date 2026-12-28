@@ -154,7 +154,7 @@ static int take(const char **p, const char *token) {
     *p += n; return 1;
 }
 static int mismatch_reply(const char *p, size_t n) {
-    if (!p || strlen(p) != n || !take(&p, "{")) return 0;
+    if (!p || n > 4096 || strlen(p) != n || !take(&p, "{")) return 0;
     unsigned seen = 0;
     for (;;) {
         unsigned bit = 0;
@@ -164,12 +164,14 @@ static int mismatch_reply(const char *p, size_t n) {
             bit = 2; if (!take(&p, ":") || !take(&p, "\"version mismatch\"")) return 0;
         } else if (take(&p, "\"version\"")) {
             bit = 4; if (!take(&p, ":") || !take(&p, "\"")) return 0;
+            const char *version_start = p;
             size_t length = 0;
             while ((*p >= '0' && *p <= '9') || (*p >= 'a' && *p <= 'z') ||
                    (*p >= 'A' && *p <= 'Z') || *p == '.' || *p == '-' || *p == '+') {
                 ++p; ++length; if (length > 128) return 0;
             }
-            if (!length || *p++ != '"') return 0;
+            if (!length || *p++ != '"' ||
+                (length == sizeof(VERSION) - 1 && !memcmp(version_start, VERSION, length))) return 0;
         } else return 0;
         if (seen & bit) return 0;
         seen |= bit;
@@ -321,6 +323,10 @@ int main(int argc, char **argv) {
     // JSON：98 = 版本不一致，自己执行（批处理的标准输入已经读掉了，转给主程序）
     if (mismatch_reply(r.p, r.n)) {
         if (isolate) return read_isolation_unavailable();
+        if (d && strcmp(d, "1") == 0) {
+            fprintf(stderr, "error: DAEMON_VERSION_MISMATCH. A matching daemon is required. No local fallback.\n");
+            return 5;
+        }
         if (in.p) {
             int pfd[2];
             if (pipe(pfd) == 0) {
