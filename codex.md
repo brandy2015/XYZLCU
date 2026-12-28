@@ -10,6 +10,8 @@
 
 基于 `main 5069c01` 的 `feat/peer-updates-20261229`。看[对照来源、每批范围与复测](docs/validation/PEER_UPDATES_20261229.md)。专注窗口可用 `observe --guard-refs`。重复编号后必须取整串新编号，写入不确定时先独立读回。分支沿用原版本标识，不能将开发产物作为 RC3 重发。
 
+增量读取用 `observe --delta`，后续带 `--since`。基准仅驻留当前进程，补丁按两组数组各自倒序应用。[示例和验收](docs/validation/PEER_UPDATES_20261229.md#delta)
+
 ## RC3 整合预发布（2026-12-28）
 
 [预发布版](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.3) · [发布说明](docs/release-notes/v2.0.0-rc.3.md) · [验证](docs/validation/LOGIN_ITEM_20261228.md)。应用源码为 `888d95e`，build 47，发布提交只补文档。只发一个通用包及 SHA256SUMS。已核对本机 RC3 手动重开与登录项路径，实际注销登录仍待验。以下为发布前历史记录。

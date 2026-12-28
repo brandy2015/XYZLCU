@@ -605,7 +605,7 @@ func contentRoots(_ win: AXUIElement, webOnly: Bool = false) -> (roots: [AXUIEle
     if let big = scrolls.max(by: { $0.1 < $1.1 }), windowArea > 0, big.1 >= 0.3 * windowArea { return ([big.0], partial) }
     return ([], partial)
 }
-func compactDump(_ roots: [AXUIElement], maxDepth: Int, maxItems: Int, withText: Bool = false, skip: [AXUIElement] = [], windowID: Int? = nil) throws -> (lines: [String], visited: Int, partial: Bool, truncated: Bool) {
+func compactDump(_ roots: [AXUIElement], maxDepth: Int, maxItems: Int, withText: Bool = false, skip: [AXUIElement] = [], windowID: Int? = nil, strictDepth: Bool = false) throws -> (lines: [String], visited: Int, partial: Bool, truncated: Bool) {
     var lines: [String] = [], visited = 0
     var partial = false
     var budget = ObservationNodeBudget<AXUIElement>(limit: 5000)
@@ -652,7 +652,7 @@ func compactDump(_ roots: [AXUIElement], maxDepth: Int, maxItems: Int, withText:
         } else if withText && visible && n.role == "AXStaticText", let t = n.texts[2] ?? n.texts[0] {
             lines.append("  \"\(short(t, 80))\"")
         }
-        if d == maxDepth && axRefGeneration != nil && observationChildren(el, remaining: 0).partial {
+        if d == maxDepth && strictDepth && observationChildren(el, remaining: 0).partial {
             partial = true
         }
         if d < maxDepth && !(n.role == "AXMenuBarItem" || n.role == "AXMenuItem") {
@@ -4000,7 +4000,8 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
   select "App" --popup "title" --item "menu text" [--nth N] [--timeout 5]
   scroll-to "App" --role R --title T [--contains] | scroll dx dy --ax [--app App] [--role R] [--title T]
   wait-text "App" "substring" [--timeout 5] [--gone]
-  observe ["App"] [--max 80] [--snapshot | --since TOKEN] [--guard-refs]  读取当前窗口控件摘要，可省略与上一次完全相同的摘要
+  observe ["App"] [--max 80] [--snapshot | --since TOKEN] [--guard-refs] [--delta]  读取当前窗口控件摘要，可省略与上一次完全相同的摘要
+             --delta  先在专注窗口读一次完整摘要，再用 --delta --since TOKEN 读取变化片段
              --guard-refs  专注窗口中返回一次写入有效的 #N@UUID，须使用同一 MCP 或守护进程，重新观察后失效
   selftest  无 GUI / 权限的纯逻辑自测
   AX 目标可用 --pid N 替代应用名；输入结果带 frontmostBefore / frontmostAfter
@@ -4134,6 +4135,7 @@ func publishFocusedRead(_ focus: LockInfo, _ read: () throws -> Void) throws {
     let previousRefs = axRefs, previousPID = axRefsPid
     let savedSnapshots = axRefSnapshots
     let savedGeneration = axRefGeneration
+    let savedBaseline = lastObservationBaseline
     outBuf = ""
     do {
         try read()
@@ -4145,6 +4147,7 @@ func publishFocusedRead(_ focus: LockInfo, _ read: () throws -> Void) throws {
         axRefsPid = previousPID
         axRefSnapshots = savedSnapshots
         axRefGeneration = savedGeneration
+        lastObservationBaseline = savedBaseline
         throw error
     }
     let verified = outBuf ?? ""
@@ -4247,6 +4250,7 @@ func execute(_ argv: [String]) throws {
     // executeCommand verifies the captured binding after route-specific refusals.
     if axRefsFocusSession != commandFocusLock?.focusSession {
         resetCompactRefs(pid: 0)
+        lastObservationBaseline = nil
         axRefsFocusSession = commandFocusLock?.focusSession
     }
     // A preview is reusable. A guarded mutation may have reached the app even
@@ -4468,59 +4472,22 @@ case "selftest": try runSelftest()
 case "observe":
     let prior = option("--since")
     let guarded = flag("--guard-refs")
+    let delta = flag("--delta")
     let snapshot = flag("--snapshot") || prior != nil
     if let prior, prior.utf8.count != 64 || !prior.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) {
         try fail("observe --since requires the snapshot token from an earlier observation", code: 4)
     }
-    let limit = min(300, max(1, Int(option("--max") ?? "80") ?? 80))
+    let rawLimit = option("--max")
+    if let rawLimit, guarded || delta {
+        guard let value = Int(rawLimit), (1...ObservationDelta.maximumRows).contains(value) else {
+            try fail("observe --max must be an integer in 1...300 for guarded or delta output.", code: 4)
+        }
+    }
+    let limit = min(ObservationDelta.maximumRows, max(1, Int(rawLimit ?? "80") ?? 80))
     try rejectUnknownOptions("observe")
-    let generation = guarded ? try focusedRefGeneration() : nil
-    var appHint = args.first, bgT: BGTarget? = nil
-    if bgMode { let t = try bgTarget(appHint: appHint); bgT = t; appHint = "pid:\(t.pid)"; coordOrigin = t.frame.origin }
-    let (root, app) = try axRoot(appHint)
-    let birth = snapshot ? try? NativeProcessIdentity.start(app.processIdentifier) : nil
-    let win = bgT?.axWin ?? axElement(attr(root, kAXFocusedWindowAttribute)) ?? axElement(attr(root, kAXMainWindowAttribute))
-    if bgT != nil && bgT?.axWin == nil { try fail("Cannot resolve the locked AX window", code: 4) }
-    resetCompactRefs(pid: app.processIdentifier, generation: generation)
-    let windowID = win.flatMap(axWindowId).map(Int.init)
-    if let generation, windowID != generation.windowID {
-        try refuseFocusScope("Cannot confirm the focused AX window for guarded references.")
-    }
-    let summary = try compactDump([win ?? root], maxDepth: 30, maxItems: limit, withText: true, windowID: windowID)
-    let title = win.flatMap { str($0, kAXTitleAttribute) } ?? ""
-    let contents = summary.lines.joined(separator: "\n")
-    var observation: [String: Any] = ["frontmost": frontmostInfo(), "app": app.xName ?? "", "pid": Int(app.processIdentifier),
-        "window": title, "summary": contents,  "visited": summary.visited, "truncated": summary.truncated, "resourcePartial": summary.partial, "route": "ax-observe"]
-    observation.merge(compactElementsPayload(window: title, windowID: windowID, resourcePartial: summary.partial, truncated: summary.truncated)) { _, new in new }
-    if guarded {
-        observation["guardedRefs"] = true
-        observation["refsAvailable"] = !summary.truncated && !summary.partial && !axRefSnapshots.isEmpty
-        if summary.truncated || summary.partial {
-            // The visible prefix can still be read. No token or usable slot
-            // from it survives this command.
-            observation["elements"] = axRefSnapshots.map { $0.object.filter { $0.key != "ref" } }
-            resetCompactRefs(pid: 0)
-        }
-    }
-    if snapshot {
-        observation["unchanged"] = false
-        if !summary.partial, (!guarded || !summary.truncated), let birth, let id = win.flatMap(axWindowId),
-           let now = try? NativeProcessIdentity.start(app.processIdentifier), now == birth {
-            // Scope the digest to the observed projection and current window.
-            // Keep no AX trees, tokens or window contents between calls.
-            let fields = ["observe-v1", String(app.processIdentifier), String(birth.0), String(birth.1), String(id),
-                          commandFocusLock?.focusSession ?? "", String(limit), String(summary.visited), title, contents]
-            let digest = SHA256.hash(data: try JSONEncoder().encode(fields))
-            let token = Data(digest).map { String(format: "%02x", $0) }.joined()
-            observation["windowId"] = Int(id)
-            observation["snapshot"] = token
-            if prior == token {
-                observation["unchanged"] = true
-                observation.removeValue(forKey: "summary")
-            }
-        }
-    }
-    out(observation)
+    guard args.count <= 1 else { try fail("observe takes at most one target app.", code: 4) }
+    out(try observeWindow(appName: args.first, limit: limit, snapshot: snapshot, prior: prior,
+                          guarded: guarded, delta: delta))
 case "lock":
     // xyzlcu lock --app Safari [--window-title 标题 | --window-id N]   |   lock --status   |   unlock
     if flag("--status") {
@@ -5391,6 +5358,7 @@ case "ax":
     if compact {
         // 只列可操作的控件：[编号] 角色 "标题" ="值" @中心x,y（全局点坐标；锁定模式下相对窗口）
         resetCompactRefs(pid: app.processIdentifier)
+        lastObservationBaseline = nil
         let maxItems = Int(option("--max") ?? "") ?? 300
         let w0 = win ?? root
         let discovery: (roots: [AXUIElement], partial: Bool) = (focus == "window" || win == nil)
@@ -6401,7 +6369,7 @@ func mcpTools() -> [[String: Any]] {
           ["permission": ["type": "string", "enum": MacPermission.allCases.map(\.rawValue)]], readOnly: true),
         t("screenshot", "Capture JPEG at half scale by default. max_side caps pixels. Metadata maps pixels to points. Prefer the AX text tree (ax with compact, observe) first; take a screenshot only when pixels are needed, and use max_side=1280 for a compact image.",
           ["window": s, "title": s, "window_id": integer, "region": s, "display": integer, "scale": n, "quality": n, "max_side": integer, "diff": b], readOnly: true),
-        t("observe", "Read AX text and numbered elements. In focus, guard_refs=true returns #N@UUID for one attempted write in this process. Copy the entire ref. Renumbering invalidates it. No guarded refs on incomplete output. Use snapshot and since for summary comparison.", ["max": integer, "snapshot": b, "since": s, "guard_refs": b], readOnly: true),
+        t("observe", "Read AX text and numbered elements. In focus, guard_refs=true returns #N@UUID for one attempted write in this process. Copy the entire ref. Renumbering invalidates it. No guarded refs on incomplete output. For focused deltas, start with delta=true, then pass delta=true and since=<snapshot>. A patch replaces summary lines and element ranges. Use its fresh refs.", ["max": integer, "snapshot": b, "since": s, "guard_refs": b, "delta": b], readOnly: true),
         ["name": "act",
          "description": "Re-check compact #N identity, dispatch one scoped action, then read back role/title/frame. Does not replay uncertain results.",
          "inputSchema": ["type": "object", "additionalProperties": false, "required": ["ref"],
@@ -6684,12 +6652,25 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
         argv += target(positional: false)
     case "observe":
         argv = ["observe"] + target()
-        if let supplied = a["guard_refs"] {
-            guard let flag = supplied as? NSNumber, CFGetTypeID(flag) == CFBooleanGetTypeID() else {
-                return text("observe guard_refs must be a boolean.", true)
-            }
-            if flag.boolValue { argv.append("--guard-refs") }
+        guard Set(a.keys).isSubset(of: ["app", "pid", "background", "assert_no_contention", "allow_foreground",
+                                        "allow_global", "lane", "max", "since", "guard_refs", "snapshot", "delta"]),
+              a["app"] == nil || a["pid"] == nil else { return text("Invalid observe target or option.", true) }
+        if let app = a["app"] {
+            guard let value = app as? String, !value.hasPrefix("-"), !value.utf8.contains(0),
+                  !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return text("Invalid observe app.", true) }
         }
+        for key in ["guard_refs", "delta", "snapshot", "background", "assert_no_contention", "allow_foreground", "allow_global"] {
+            guard let supplied = a[key] else { continue }
+            guard let flag = supplied as? NSNumber, CFGetTypeID(flag) == CFBooleanGetTypeID() else {
+                return text("observe \(key) must be a boolean.", true)
+            }
+        }
+        for key in ["max", "pid"] where a[key] != nil {
+            guard let number = a[key] as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+                  let integer = Int32(number.stringValue), integer > 0 else { return text("Invalid observe \(key).", true) }
+        }
+        if on("guard_refs") { argv.append("--guard-refs") }
+        if on("delta") { argv.append("--delta") }
         if let m = str("max") { argv += ["--max", m] }
         if let since = a["since"] {
             guard let token = since as? String else { return text("observe since must be a snapshot token.", true) }

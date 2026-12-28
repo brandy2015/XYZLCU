@@ -28,7 +28,7 @@ func resetCompactRefs(pid: pid_t, generation: CompactRefGeneration? = nil) {
 func focusedRefGeneration() throws -> CompactRefGeneration {
     guard daemonMode, let focus = commandFocusLock, let session = focus.focusSession,
           let birth = focus.processStart else {
-        try failPolicy("Guarded references need an active focus in the same MCP process or daemon.",
+        try failPolicy("Guarded references and deltas need an active focus in the same MCP process or daemon.",
                        code: 4, policy: "REF_FOCUS_REQUIRED")
     }
     try verifyFocusTarget(focus)

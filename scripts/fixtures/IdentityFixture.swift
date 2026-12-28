@@ -229,6 +229,12 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
             }
         case "replace-window":
             windows[0].close(); windows[0] = makeWindow(0); windowGeneration += 1; controlGeneration += 1
+        case "delta-edit", "delta-restore":
+            let edit = command["operation"] == "delta-edit"
+            fields[0].stringValue = edit ? "Delta 中文 e\u{301}" : "Owned fixture text"
+            let slow = windows[0].contentView?.subviews.compactMap { $0 as? NSButton }
+                .first { $0.action == #selector(slowPress) }
+            slow?.title = edit ? "Delta label" : "Fixture slow press"
         case "counter-label-a", "counter-label-b", "counter-label-reset":
             let operation = command["operation"]
             let button = windows[0].contentView?.subviews.compactMap { $0 as? NSButton }.first
