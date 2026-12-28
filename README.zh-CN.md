@@ -21,6 +21,8 @@
 
 **XYZLCU** 让终端或支持 Model Context Protocol（MCP）的客户端（如 **Codex**、**Claude**、**Cursor**）在后台读取并操作指定的 macOS 窗口，同时你可以在其他应用里继续自由使用鼠标和键盘。支持 **macOS 13+**（Universal 通用架构 `arm64` + `x86_64`）。
 
+> **12 月 29 日开发分支** · [查看新增功能、复测方法和已知限制](docs/validation/PEER_UPDATES_20261229.md)。下方安装链接仍指向已发布版本。
+
 ## 在 XYZLCU 中使用 Codex
 
 **RC3 预发布版** · 从菜单栏选择 **XYZLCU → 登录时自动启动**。如菜单提示「系统设置」，在「登录时打开」中用 + 添加 XYZLCU，用 − 移除。识别到登录启动时只显示菜单栏图标，手动打开仍显示任务面板。[验证范围与使用说明](docs/validation/LOGIN_ITEM_20261228.md)
@@ -132,6 +134,7 @@ bash scripts/build_xyzlcu.sh
 | **等待专注窗口变化 · 开发分支** | `observe --delta --since TOKEN --wait-change-ms 800` 等待同一观察范围变化。MCP 使用 `wait_change_ms`。[示例及边界](docs/validation/PEER_UPDATES_20261229.md#wait) |
 | **窗口内的短语识别 · 开发分支** | `ocr --join-lines` 合并同排近邻文字供只读查询。`--fast --lang en-US` 选用本机支持的快速识别。[验收与进程限制](docs/validation/PEER_UPDATES_20261229.md#ocr) |
 | **MCP 结构化读取 · 开发分支** | 协商为 `2025-06-18` 后，`focus_status`、`verify_text` 同时返回校验过的 JSON 对象和原有文本。[客户端测试](docs/validation/PEER_UPDATES_20261229.md#mcp) |
+| **分支开发构建** | `2.0.0-dev.20261229` · 构建号 48。开发客户端遇到其他版本时保留原有守护进程。[构建检查](docs/validation/PEER_UPDATES_20261229.md#build) |
 | **常驻守护与批处理** | 常驻守护进程（`xyzlcu serve`）、`batch` 与本机 `plan`（MCP `run_plan`，含等待与断言），以及五档速度预设（`normal` / `fast` / `turbo` / `instant` / `hyper`）。 |
 | **真正后台操控** | 基于辅助功能 API 的无前景 `type` / `key` / 选择器或坐标 `click` / `scroll` / `drag` / `stroke --background`，可选 `--unminimize-restore` 自动恢复最小化窗口并还原。 |
 | **XYZLCU.app · RC2 预发布版** | [主应用整合](docs/validation/XYZLCU_UNIFIED_20261227.md)包括操作中心、Codex 写作、后台进度和停止。[通用 ZIP](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.2)含内置核心与命令行工具。 |

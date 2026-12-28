@@ -4156,7 +4156,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
             XYZLCU_PNG=imageio 用系统 PNG 编码器；XYZLCU_PNG_LEVEL 压缩级别 1–9（默认 1）
             XYZLCU_CONNECT_WAIT_MS 守护进程正在启动时最多等多久（默认 3000）；XYZLCU_CORE 客户端调用的主程序路径
 """
-let version = "2.0.0-rc.3"
+let version = "2.0.0-dev.20261229"
 var inBatch = false
 let startedAt = Date()
 
@@ -6194,13 +6194,16 @@ func versionLess(_ a: String, _ b: String) -> Bool {
 func requestRestartingStale(_ argv: [String], stdin: String?) -> RunResult? {
     daemonVersionSeen = nil
     if let r = daemonRequest(argv, stdin: stdin) { return r }
-    guard let old = daemonVersionSeen, versionLess(old, version), ProcessInfo.processInfo.environment["XYZLCU_AUTO_RESTART"] != "0" else { return nil }
+    // A development build and an installed release must never replace one
+    // another automatically. Preserve the regular pre-dispatch mismatch path.
+    guard let old = daemonVersionSeen, !version.contains("-dev."), !old.contains("-dev."),
+          versionLess(old, version), ProcessInfo.processInfo.environment["XYZLCU_AUTO_RESTART"] != "0" else { return nil }
     let lfd = open(socketPath() + ".restart", O_CREAT | O_RDWR, 0o600)
     if lfd >= 0 { flock(lfd, LOCK_EX) }
     defer { if lfd >= 0 { flock(lfd, LOCK_UN); close(lfd) } }
     daemonVersionSeen = nil
     if let r = daemonRequest(argv, stdin: stdin) { return r }
-    guard let again = daemonVersionSeen, versionLess(again, version) else { return nil }
+    guard let again = daemonVersionSeen, !again.contains("-dev."), versionLess(again, version) else { return nil }
     // 新守护进程的权限跟着启动它的进程走：自己没有辅助功能 + 录屏权限就不重启，免得把守护进程的权限降下来
     guard AXIsProcessTrusted(), CGPreflightScreenCaptureAccess() else {
         FileHandle.standardError.write("xyzlcu: 保留旧守护进程 \(again) 的现有授权，当前命令直接在新版本中执行。\n".data(using: .utf8)!)

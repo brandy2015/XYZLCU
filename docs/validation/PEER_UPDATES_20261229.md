@@ -1,6 +1,6 @@
 # GitHub 同类项目跟进 · 2026-12-29
 
-开发分支 `feat/peer-updates-20261229` 从 `5069c0131126ecc11cdd97030666e9c8c3ab8270` 分出。只改源码和测试，沿用现有工程的版本标识。稳定渠道 v1.1.7 和预发布 v2.0.0-rc.3 均不含本页新增功能。运行测试时直接使用本分支核心，勿混用已安装的常驻进程。
+开发分支 `feat/peer-updates-20261229` 从 `5069c0131126ecc11cdd97030666e9c8c3ab8270` 分出。开发标识为 `2.0.0-dev.20261229`，构建号 48。稳定渠道 v1.1.7 和预发布 v2.0.0-rc.3 均不含本页新增功能。运行测试时直接使用本分支核心，勿混用已安装的常驻进程。
 
 ## 取舍
 
@@ -350,3 +350,27 @@ XYZLCU_MCP_SDK_TEST_ROOT="$SDK_ROOT" python3 -B scripts/identity_integration_tes
 - SDK 夹具 9 项通过、无跳过。两代客户端各检查 45 个默认工具及 28 个命名工具的输入声明，均只看到 2 个输出声明。核对未绑定、已绑定、普通文本相等和不等、错误结果及连接释放。SDK 调用之外，观察夹具 42 项通过，包含瞬时回滚导致的 `unstable` 和失败时不附结构化数据。测试未在第三方生产宿主上执行，也未实现 [2026-07-28 的新式连接](https://modelcontextprotocol.io/specification/2026-07-28/basic/lifecycle)。
 
 通用构建的 CLI 与核心签名和两个架构切片核对通过。核心自检 131 项、身份与传输断言 68 项、MCP 诊断、168 个协议回复通过。SDK、观察、专注读取、受限观察、按下能力、命名文本、隔离等待、传统菜单和传统 AX 九组原生测试共 136 项通过，无失败或跳过。
+
+<a id="build"></a>
+## 开发版本与安装隔离
+
+[已发布的 RC3](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.3) 是构建 47，标签指向 `517deffe4c24da2d34247a51bb51151d886f40ed`。最初沿用了分支起点的工程版本。用 `python3 -B scripts/verify_candidate_baseline.py --ref 5069c01` 复查，起点本身已有 `PreviewCommands.swift` 的变动，在已发布标识下拒绝通过。加入新功能后也会触发同一校验。以上第 1 至第 11 项的阶段性测试在更新开发标识前进行，最终构建单独复核。
+
+- 开发版客户端、核心、MCP 及菜单统一为 `2.0.0-dev.20261229`。[CFBundleShortVersionString](https://developer.apple.com/documentation/bundleresources/information-property-list/cfbundleshortversionstring) 保留数字短版本 `2.0.0`，[CFBundleVersion](https://developer.apple.com/documentation/bundleresources/information-property-list/cfbundleversion) 为 `48`。该构建仅用于分支评审，未创建发布标签。正式安装仍对应 [v1.1.7](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.7)。
+- 此版核心收到明确的版本不匹配回复时，只要任一方是开发构建，就跳过自动重启。保留原有本地执行和强制使用守护进程的区分。已连接却超时、损坏响应等不确定结果仍须停止，不在本地重放。通过私有模拟套接字分别核对 `0.1.0-dev.1`、`1.1.7` 和 `2.0.0-rc.3`，即使允许自动重启也不建立重启锁。未让本机已经安装的服务参与测试。旧版本的行为不受这次源码修改控制。
+- 本地开发应用的离线检查只接收与签出源码一致的标识、资源和任务核心。9 项版本测试通过，包括拒绝重复键、错版本和缺失的构建号。正式发布验证脚本保持原有规则，仍会拒绝开发标识。
+- 该工程是 macOS 菜单栏应用和命令行工具，不涉及 UIScene 和 iPad 窗口。应用保持 `LSUIElement`、现有辅助功能说明、签名标识和最低版本 13.0。未添加新系统授权、第三方运行时依赖或隐私清单。需在实际分发前独立审查隐私清单、Developer ID 签名、公证及其他发布条件。本机临时签名不证明发布身份。
+
+从分支根目录核对。候选检查读取本地标签，须先有相应的完整历史和标签。所有示例都不带安装选项。
+
+```sh
+python3 -B scripts/verify_candidate_baseline.py
+python3 -B scripts/verify_bundle_version_test.py
+XYZLCU_SIGN_IDENTITY=- XYZLCU_ADHOC=1 bash build.sh
+build/xyzlcu --client-version
+XYZLCU_DAEMON=0 build/xyzlcu-core --version
+python3 -B scripts/transport_deadline_test.py build/xyzlcu-core build/xyzlcu
+DEST="$(mktemp -d)/review"
+bash scripts/build_xyzlcu.sh "$DEST" "$PWD/build/xyzlcu-core"
+python3 -B scripts/test_unified_app.py "$DEST/XYZLCU-2.0.0-dev.20261229.zip"
+```

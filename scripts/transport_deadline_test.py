@@ -37,13 +37,14 @@ def recv_all(conn):
         chunks.append(x)
 
 with tempfile.TemporaryDirectory(prefix="xl8-", dir="/tmp") as tmp:
+    base_env.update(HOME=tmp, CFFIXED_USER_HOME=tmp, XYZLCU_AUTOSTART="0")
     path = str(Path(tmp)/"sock")
     stub = Path(tmp)/"core-stub"
     stub.write_text("#!/bin/sh\nprintf 'LOCAL-FALLBACK\\n'\nexit 42\n")
     stub.chmod(0o700)
     env = dict(base_env, XYZLCU_SOCKET=path, XYZLCU_SOCKET_TIMEOUT_MS="250",
                XYZLCU_CORE=str(stub))
-    def fake(binary, response, expected, delay=0):
+    def fake(binary, response, expected, delay=0, *, restart=False):
         requests = []
         errors = []
         with socket.socket(socket.AF_UNIX) as server:
@@ -60,7 +61,8 @@ with tempfile.TemporaryDirectory(prefix="xl8-", dir="/tmp") as tmp:
             thread = threading.Thread(target=worker)
             thread.start()
             start = time.monotonic()
-            result = subprocess.run([str(binary), "sleep", "0"], env=env, capture_output=True, timeout=5)
+            settings = dict(env, XYZLCU_AUTO_RESTART="1") if restart else env
+            result = subprocess.run([str(binary), "sleep", "0"], env=settings, capture_output=True, timeout=5)
             elapsed = time.monotonic() - start
             thread.join(timeout=5)
         os.unlink(path)
@@ -81,6 +83,17 @@ with tempfile.TemporaryDirectory(prefix="xl8-", dir="/tmp") as tmp:
         r = fake(binary, mismatch, 42 if binary==client else 0)
         assert r.stdout == (b"LOCAL-FALLBACK\n" if binary==client else b"ok\n"), r
         print("PASS", binary.name, "valid frame, malformed mismatch, trailing bytes, invalid reply, delayed reply, explicit version mismatch", flush=True)
+    # A private mock returns the exact pre-dispatch version mismatch. Even
+    # when automatic restart is enabled, no restart transaction may begin.
+    marker = subprocess.check_output([str(client), "--client-version"], env=env, text=True).strip().split()[-1]
+    peers = ["0.1.0-dev.1"]
+    if "-dev." in marker:
+        peers.extend(["1.1.7", "2.0.0-rc.3"])
+    for other in peers:
+        response = json.dumps({"version": other, "err": "version mismatch", "code": 98}).encode()
+        result = fake(core, response, 0, restart=True)
+        assert result.stdout == b"ok\n" and not os.path.lexists(path + ".restart")
+    print("PASS development mismatch preserves the other daemon", peers, flush=True)
     # Real isolated daemon: reject a syntactically valid already-expired request.
     daemon_env = dict(base_env, XYZLCU_SOCKET=path, XYZLCU_DAEMON="0")
     daemon = subprocess.Popen([str(core), "serve"], env=daemon_env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
@@ -152,4 +165,4 @@ with tempfile.TemporaryDirectory(prefix="xl8-", dir="/tmp") as tmp:
         r=subprocess.run([str(core),"sleep",val],env=command_env,capture_output=True,timeout=5)
         assert r.returncode==4,r
     print("PASS malformed sleep durations refuse without crash",flush=True)
-print("PASS 25 transport, command and batch checks")
+print(f"PASS transport, command and batch checks including {len(peers)} development mismatch cases")

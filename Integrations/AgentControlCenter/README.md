@@ -4,6 +4,8 @@ Menu-bar control center and Readiness Check app for **XYZLCU** (`com.xyztech.xyz
 
 ## Open Codex tasks in XYZLCU
 
+The [review branch](../../docs/validation/PEER_UPDATES_20261229.md#build) identifies its app as `2.0.0-dev.20261229`, build 48, with a helper of the same version. Review testing leaves login settings unchanged. Use the links below only for the published candidate.
+
 [Pre-release v2.0.0-rc.3](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.3) combines the task panel and the control center under the same app name and identifier. Open **XYZLCU.app** to write with Codex. Choose **Codex Tasks** in its menu to return, or **One phrase with floating progress** for a single eligible blank task. The task summary and **Stop current task** appear in the main menu. Open **Task Settings** for opt-in shortcuts, automatic progress, longer button previews and permission status.
 
 The [universal archive](https://github.com/brandy2015/XYZLCU/releases/download/v2.0.0-rc.3/xyzlcu-v2.0.0-rc.3-macos-universal.zip) contains a single **XYZLCU.app** with a task helper matching the included `xyzlcu-core`. Install the CLI and MCP pair only if needed. For local builds, [scripts/build_xyzlcu.sh](../../scripts/build_xyzlcu.sh) outputs an app-only ZIP. Both routes sign the same bundle identity. [Validation](../../docs/validation/XYZLCU_UNIFIED_20261227.md) · [Migration](../../docs/release-notes/v2.0.0-rc.3.md).
