@@ -249,6 +249,8 @@ For a window you control, use `ocr --private --window-id ID --join-lines --query
 
 After `initialize`, inspect `tools/list`. For `focus_status` and `verify_text`, check `isError` before reading `structuredContent`. Earlier protocol versions still provide text. `different` and `unstable` both mean the field is unverified. [Client checks](validation/PEER_UPDATES_20261229.md#mcp)
 
+For the [development build](validation/PEER_UPDATES_20261229.md#build) use a private test directory and the matching pair. `XYZLCU_DAEMON=0` runs one standalone process. Use one MCP connection for a sequence of observations.
+
 ## Try Quick Actions locally
 
 Switch to **Quick Actions** in the same panel. In **XYZLCU → Task Settings** you can enable **⌃⇧Space** for this launch. The app does not grant itself permissions.

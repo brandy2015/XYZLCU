@@ -249,6 +249,8 @@ bash scripts/build_xyzlcu.sh
 
 初始化后先读 `tools/list`。用 `focus_status`、`verify_text` 时先检查 `isError`，再读 `structuredContent`。旧协议仍返回文本。`different` 和 `unstable` 都不能判为验证通过。[客户端实测](validation/PEER_UPDATES_20261229.md#mcp)
 
+核查[开发构建](validation/PEER_UPDATES_20261229.md#build)时使用单独测试目录和同版客户端、核心。`XYZLCU_DAEMON=0` 在当前进程执行，连续观察用同一条 MCP 连接。
+
 ## 本地试用快捷操作
 
 在同一面板切到**快捷操作**。从菜单栏选 **XYZLCU → 任务设置**，可以为本次运行启用 **⌃⇧Space**。应用不会自动授权。

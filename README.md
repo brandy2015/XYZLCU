@@ -21,6 +21,8 @@
 
 **XYZLCU** lets a terminal or Model Context Protocol (MCP) client—such as **Codex**, **Claude**, or **Cursor**—inspect and operate a macOS window while you keep using your mouse and keyboard in another app. Requires **macOS 13+** (Universal `arm64` + `x86_64`).
 
+> **Development review · December 29** · [What changed, how to test it and known limitations](docs/validation/PEER_UPDATES_20261229.md). The installation links below still point to published builds.
+
 ## Codex tasks in XYZLCU
 
 **RC3 pre-release** · Use **XYZLCU → Launch at Login** in the menu bar. The app checks the current user's setting in macOS. If the menu points to System Settings, use **Open at Login** to add or remove XYZLCU. A recognized login launch leaves the panel closed. [Checks and limitations](docs/validation/LOGIN_ITEM_20261228.md)
@@ -130,6 +132,7 @@ The redesigned **XYZLCU** menu-bar control center includes a native card-based *
 | **Wait for a focused change · development** | `observe --delta --since TOKEN --wait-change-ms 800` watches the same projection. MCP accepts `wait_change_ms`. [Examples and limits](docs/validation/PEER_UPDATES_20261229.md#wait) |
 | **Window OCR phrases · development** | `ocr --join-lines` joins nearby words for read-only queries. `--fast --lang en-US` opts into fast recognition if supported. [Evidence and process limits](docs/validation/PEER_UPDATES_20261229.md#ocr) |
 | **Structured MCP reads · development** | After negotiating `2025-06-18`, `focus_status` and `verify_text` return validated JSON plus the existing text. [Client tests](docs/validation/PEER_UPDATES_20261229.md#mcp) |
+| **Development build** | `2.0.0-dev.20261229` · build 48. The review client preserves installed daemons on version mismatch. [Build checks](docs/validation/PEER_UPDATES_20261229.md#build) |
 | **Daemon & Batch** | Resident daemon (`xyzlcu serve`), `batch` / local `plan` (`run_plan`) with on-Mac waits and assertions, and 5 speed profiles (`normal` / `fast` / `turbo` / `instant` / `hyper`). |
 | **Background Control** | Non-foreground `type`, `key`, selector or coordinate `click`, `scroll`, `drag`, and `stroke --background` via Accessibility APIs, plus optional `--unminimize-restore`. |
 | **XYZLCU.app · RC2 pre-release** | [One application](docs/validation/XYZLCU_UNIFIED_20261227.md) combines the control center, Codex drafts, progress and Stop. The [universal ZIP](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.2) includes the matching task helper and command pair. |
