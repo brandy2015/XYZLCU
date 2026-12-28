@@ -233,6 +233,8 @@ To reduce repeated output in the same focus, add `"delta":true`. On subsequent r
 
 Use `{"guard_refs":true,"controls_only":true,"hints":true}` in focus to omit AXValue and static text and identify repeated titles. App, window and control names can still contain sensitive content. Never select by occurrence alone. [Examples](validation/PEER_UPDATES_20261229.md#labels)
 
+After `observe` with `guard_refs` and `delta`, add `"observe":true` to the one intended `act`. Check `postObservation` as a separate delta response. `verified` describes the target check. A press still requires an independent result check. Never replay on a timeout. [Receipt fields and limits](validation/PEER_UPDATES_20261229.md#after)
+
 ## Try Quick Actions locally
 
 Switch to **Quick Actions** in the same panel. In **XYZLCU → Task Settings** you can enable **⌃⇧Space** for this launch. The app does not grant itself permissions.

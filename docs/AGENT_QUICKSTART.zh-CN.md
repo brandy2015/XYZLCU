@@ -233,6 +233,8 @@ bash scripts/build_xyzlcu.sh
 
 专注窗口内可用 `{"guard_refs":true,"controls_only":true,"hints":true}` 跳过字段值和静态文本，标出重名位置。应用、窗口和控件名称仍可能包含敏感信息。不要单凭第几个同名按钮决定操作。[示例](validation/PEER_UPDATES_20261229.md#labels)
 
+开启 `guard_refs` 和 `delta` 后，在要执行的那一次 `act` 里加 `"observe":true`。按增量协议读取 `postObservation`。`verified` 表示目标复核结果，点击后仍要单独核对实际效果。超时不要重放。[各字段含义和限制](validation/PEER_UPDATES_20261229.md#after)
+
 ## 本地试用快捷操作
 
 在同一面板切到**快捷操作**。从菜单栏选 **XYZLCU → 任务设置**，可以为本次运行启用 **⌃⇧Space**。应用不会自动授权。

@@ -106,3 +106,31 @@ XYZLCU_ADHOC=1 XYZLCU_SIGN_IDENTITY=- bash build.sh
 本机调试构建通过 611 项 Swift 测试，4 项 Python 还原测试通过。`--observation` 24 项、`--focus-reads` 10 项、`--press-capability` 9 项通过。前一轮 `--focus` 22 项全部通过，包含第二批曾被遮挡的边框检查。`--bounded-observe` 9 项通过。以上各轮无跳过。
 
 自建 AppKit 输入框覆写 [accessibilityValue()](https://developer.apple.com/documentation/appkit/nsaccessibilitystatictext/accessibilityvalue()) 统计提供程序读取次数。首次测试夹具编译曾使用过宽的返回类型，按本机 SDK 的 NSTextField 签名改为 `String?` 后重新编译通过。普通观察使计数为 1，只看控件、受保护预览、两次重名变化观察、命令行提示读取和截断读取均未增加该计数。修改字段值后，还原结果不含新文字，增量令牌不变。两个同名按钮都有提示，改名其中一个后两个提示都消失。本证据限于测试输入框和上述读路径，实际写入和专用的值核验会访问目标字段。
+
+<a id="after"></a>
+## 4. 操作后读同一个窗口
+
+借鉴 [agent-browser v0.45.1 的操作后差异](https://github.com/vercel-labs/agent-browser/releases/tag/v0.45.1)，按现有专注窗口、进程及会话限制实现。用户未选择时，`act` 不会额外读取整个窗口。
+
+1. 在已确认的专注窗口中，调用 MCP `observe`，传 `{"guard_refs":true,"delta":true,"controls_only":true,"hints":true}`。获得完整的比较基准和控件编号。希望连字段值也一并读回时才移除 `controls_only`。
+2. 在同一进程中，对同一个已复核目标调用一次 `act`，传完整的 `ref`、`"action":"press"`、`"observe":true`。如需替换普通文本框，改用 `"action":"set_text"` 并明确提供非空 `text`。命令行对应 `act --ref "$ref" --action press --observe` 和 `act --ref "$ref" --action set_text --observe -- "$value"`。这些是两种独立操作。不要为了获得回读重复发送。
+3. 将 `postObservation` 按[增量协议](#delta)单独处理。按新编号复核实际结果。原窗口或会话失效、命令超时、读不完整时会拒绝新的可用编号。检查失败后重新发起只读观察。未提供基准时 `OBSERVATION_BASE_REQUIRED` 在派发前拒绝。
+
+| 字段 | 解释 |
+| --- | --- |
+| `dispatched` | 是否发送原生动作。受保护字段的值原本就逐 UTF-16 单元一致时为 `false`，无 setter。一次写入尝试仍会作废原编号 |
+| `providerStatus` / `providerAccepted` | AX 按下或写入的原始返回码及是否报告接受。超时或失败可能发生在应用已作出更改之后 |
+| `verified` / `verificationScope` | 复核原控件的角色、范围、PID 和窗口。受保护编号还核对完整标签。按下后按钮改名，可得到 `verified=false` 和一份可供检查的新窗口内容 |
+| `fieldVerification` | 受保护的整字段替换会重用直接 AXValue 写入。实际写入后要求连续三次精确读回。`exact_utf16_noop` 表示写前已一致，`exact_utf16_stable` 表示写后符合该短期采样规则 |
+| `businessEffectVerified` / `retrySafe` | 均为 `false`。提交、持久化等实际结果需独立核实 |
+| `postObservation` | 只在显式要求时附加。复用原调用的截止时间、窗口、范围和选择的字段。此时如果原先允许显示正文，补丁或完整回读可能出现正文 |
+
+受保护按下只调用明确启用并提供 AXPress 的原控件，受保护写入只接受普通可写字段。没有祖先、邻近元素、键盘、焦点切换、剪贴板或选区写入兜底。原 `#N` 仍使用现有路由。命名会话保留原命令白名单。未改变旧客户端的二进制或发布版本。
+
+### 第四批验收
+
+调试构建通过 614 项 Swift 测试，覆盖值缺失、重复选项、错误动词、字面参数与默认动作。`--observation` 30 项、`--command-deadline` 6 项、`--press-capability` 9 项、`--named-ax-text` 8 项通过，无跳过。真实夹具还核对了原值不重写、中文及表情、以 `--observe --lane` 开头的字面内容、改名后的目标状态与窗口内容、读取上限和另一窗口不变。
+
+首次延迟按钮检查在完成 26 项后失败。独立状态文件证明点击计数从 2 增到 3，C 客户端却只收到命令超时代码。未再次操作该目标。修复后在新夹具中让处理函数阻塞 850 ms，命令预算 400 ms。实际收到退出码 75、`COMMAND_DEADLINE_EXPIRED`、`dispatched=true`、`providerStatus=0`、`providerAccepted=true` 和不可用的后续观察。独立计数仅增加 1。下一次完整只读检查未复用旧基准。同步 AX 调用仍无法被这个预算中断，连接中断也仍可能拿不到回执。
+
+第四批通用构建已核对两个程序各自的 arm64、x86_64 切片和严格 ad-hoc 签名。`scripts/selftest.sh` 通过 126 项核心检查、68 项结构化身份断言和 MCP doctor。通用核心在 Apple Silicon 上再过 `--observation` 30 项，无跳过。构建产物只放在本分支的构建目录。

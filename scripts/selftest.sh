@@ -96,7 +96,7 @@ scoped_schemas = {
     'web_choice': {'group', 'item', 'before_title', 'after_title'},
     'table_rows': {'table_id', 'row_offset', 'row_limit', 'select_index', 'expected_cell', 'scroll_fraction'},
     # Compact #N tools are bound to the focused session and take no pid selector.
-    'act': {'ref', 'action', 'text'},
+    'act': {'ref', 'action', 'text', 'observe'},
     'dry_run': {'ref', 'action', 'label'},
     'guide': {'ref', 'label', 'circle'},
 }

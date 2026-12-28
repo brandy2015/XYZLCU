@@ -46,28 +46,17 @@ func executePreviewCommand(_ argv: [String], mode: AgentActionMode) throws {
 
 func executeActCommand(_ argv: [String]) throws {
     try guardUnlocked()
-    let separator = argv.firstIndex(of: "--") ?? argv.endIndex
-    var args = Array(argv[..<separator])
-    func take(_ name: String) -> String? {
-        guard let index = args.firstIndex(of: name), index + 1 < args.count else { return nil }
-        let value = args[index + 1]
-        args.removeSubrange(index...index + 1)
-        return value
-    }
-    let action = take("--action") ?? "press"
-    let flaggedText = take("--text")
-    let refRaw = take("--ref") ?? (args.isEmpty ? nil : args.removeFirst())
-    let literalText = separator < argv.endIndex ? argv[(separator + 1)...].joined(separator: " ") : nil
-    guard let refRaw, args.isEmpty, flaggedText == nil || literalText == nil,
-          action == "set_text" || (literalText == nil && flaggedText == nil) else {
+    guard let request = CompactActionRequest(argv) else {
         try failPolicy("act requires one ref, one action and text only for set_text.", code: 4, policy: "ARGUMENT_ERROR")
     }
-    let text = literalText ?? flaggedText ?? ""
+    let action = request.action, refRaw = request.refRaw, text = request.text
     switch ActionPreviewPolicy.plan(mode: .live, actionRaw: action, refRaw: refRaw, label: nil, circle: false) {
     case .failure(let error):
         throw XErr(msg: "act refused: \(error.rawValue)", code: 4, policyCode: error.rawValue)
     case .success(let plan):
+        let observation = try ActionObservation(requested: request.observe, ref: plan.ref)
         let (ref, _, planned) = try resolveCheckedCompactRef(plan.ref.token, requireEnabled: true)
+        axRefGeneration?.postObservationRequested = request.observe
         var forwarded: [String]
         if plan.action == .setText {
             guard !text.isEmpty else { try fail("act --action set_text requires replacement text") }
@@ -78,6 +67,7 @@ func executeActCommand(_ argv: [String]) throws {
         }
         skipAgentAdmission = true
         let previousOut = outBuf
+        let previousResultEmitted = inputResultEmitted
         outBuf = ""
         defer { skipAgentAdmission = false }
         do {
@@ -102,25 +92,26 @@ func executeActCommand(_ argv: [String]) throws {
             }
         } catch {
             outBuf = previousOut
+            inputResultEmitted = previousResultEmitted
             throw error
         }
         let nested = outBuf ?? ""
         outBuf = previousOut
-        let live = axRefs.indices.contains(ref.index - 1)
-            ? liveCompactSnapshot(axRefs[ref.index - 1], ref: ref, planned: planned)
-            : nil
-        var readback: [String: Any] = ["role": live?.role ?? "", "title": live?.title ?? ""]
-        if let frame = live?.frame { readback["frame"] = frame.object }
-        if let enabled = live?.enabled { readback["enabled"] = enabled }
-        var receipt = CompactElementContract.actionReceipt(ref: ref, action: plan.action.rawValue, planned: planned,
-                                                           recheck: nil, dispatched: true, readback: readback,
-                                                           verified: live != nil)
-        if !nested.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            receipt["dispatch"] = nested.trimmingCharacters(in: .whitespacesAndNewlines)
-        }
+        var receipt = actionReadback(plan: plan, planned: planned, nested: nested, observation: observation)
         publishAgentStatus(session: commandFocusLock?.focusSession ?? "", windowID: planned.windowID,
-                           app: "", action: plan.action.rawValue, result: live == nil ? "uncertain" : "readback",
+                           app: "", action: plan.action.rawValue,
+                           result: receipt["verified"] as? Bool == true ? "readback" : "uncertain",
                            ref: "#\(ref.index)")
+        do {
+            try checkCommandDeadline()
+        } catch let error as XErr {
+            if let observation { receipt["postObservation"] = observation.unavailable("COMMAND_DEADLINE_EXPIRED") }
+            receipt["ok"] = false
+            receipt["code"] = error.policyCode ?? "COMMAND_DEADLINE_EXPIRED"
+            receipt["error"] = error.msg
+            out(receipt)
+            throw error
+        }
         out(receipt)
     }
 }
