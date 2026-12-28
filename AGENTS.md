@@ -270,3 +270,5 @@ Keep the entire ref from a focused `observe --guard-refs` in the same MCP proces
 For `observe --delta`, keep only the most recent complete projection per executor and focus. Check `delta.base`, apply each array’s edits in reverse order and use all new guarded refs. Discard incomplete or mismatched results and request a full read. `unchanged` covers only this projection. [Delta contract](docs/validation/PEER_UPDATES_20261229.md#delta)
 
 In focus, `controls_only` omits AXValue and static lines. Labels and window titles can still carry content. `hints` describe the current complete projection only. A region, count or occurrence cannot establish identity or authorize input. [Checks](docs/validation/PEER_UPDATES_20261229.md#labels)
+
+Use `act --observe` only with a fresh ref from `observe --guard-refs --delta`. `postObservation` retains the same profile and limit. `verified` refers to the target check, `providerAccepted` to AX and `fieldVerification` to a specific guarded write. Check business effects independently. A provider error, unavailable post-read or timeout may follow a dispatch. Never replay. [Examples](docs/validation/PEER_UPDATES_20261229.md#after)

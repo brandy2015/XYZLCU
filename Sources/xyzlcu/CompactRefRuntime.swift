@@ -15,6 +15,8 @@ struct CompactRefGeneration {
     let windowID: Int
     let processStart: String
     var usedForMutation = false
+    var dispatch: GuardedDispatch?
+    var postObservationRequested = false
 }
 var axRefGeneration: CompactRefGeneration?
 

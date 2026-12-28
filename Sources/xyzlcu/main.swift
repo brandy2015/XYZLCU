@@ -3601,7 +3601,7 @@ func runSelftest() throws {
         "range_control": ["range_id", "expected_value", "set_value"],
         "web_choice": ["group", "item", "before_title", "after_title"],
         "table_rows": ["table_id", "row_offset", "row_limit", "select_index", "expected_cell", "scroll_fraction"],
-        "act": ["ref", "action", "text"],
+        "act": ["ref", "action", "text", "observe"],
         "dry_run": ["ref", "action", "label"],
         "guide": ["ref", "label", "circle"]
     ]
@@ -4058,6 +4058,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
   click-el "App" --role AXButton --title 保存 [--click] [--right] [--double]
   click-el --ref N ["App"]   按上一次 observe / ax --compact 的编号点（需要守护进程或 MCP；支持 #N）
   observe 会发布结构化 elements[#N]；act --ref #N --action press|set_text 会在动作前复核角色/范围/进程
+    从 observe --guard-refs --delta 取得完整编号后，act 可加 --observe 读取同一窗口的新变化
   dry-run --ref #N [--action press|set_text]  解析目标并高亮，不派发
   guide --ref #N [--label TEXT] [--circle]    只指向/圈出目标，不执行输入
   agent-control status|allow|deny|takeover|stop|resume|confirm-on
@@ -4285,6 +4286,7 @@ func execute(_ argv: [String]) throws {
     }
     catch {
         pendingLoopAction = nil
+        reportGuardedFailure(error)
         if changesLock && verb == "lock" && readLock()?.focusSession == nil && !focusFailed() {
             do { try writeLockFailure() }
             catch { try fail("Lock failed and tombstone could not be persisted: \(error)", code: 6) }
@@ -5044,7 +5046,12 @@ case "insert", "settext", "set-text":
     let appName = args[0], text = args.dropFirst().joined(separator: " ")
     let (el, app) = try inputTarget(appName, role: role, subrole: subrole, title: title, window: win, index: idx, contains: contains, ref: ref)
     var r: [String: Any]
-    if namedAgentSession != nil, let session = commandFocusLock {
+    if let ref, let reference = CompactElementRef.parse(ref), reference.generation != nil {
+        guard let session = commandFocusLock, replaceAll, via == "auto" || via == "ax" else {
+            try refuseFocusScope("Guarded text requires a focused AX replacement.")
+        }
+        r = try replaceGuardedText(reference, element: el, text: text, target: bgTarget(appHint: appName), session: session)
+    } else if namedAgentSession != nil, let session = commandFocusLock {
         if via == "ax-selection" {
             guard title != nil || ref != nil else {
                 try refuseFocusScope("ax-selection requires an explicit field selector.")
@@ -5054,8 +5061,7 @@ case "insert", "settext", "set-text":
             r = try namedAXWrite(el, text: text, replaceAll: replaceAll, target: bgTarget(appHint: appName), session: session)
         }
     } else {
-        let guarded = ref.flatMap(CompactElementRef.parse)?.generation != nil
-        r = try writeText("pid:\(app.processIdentifier)", el, text, replaceAll: replaceAll, via: guarded ? "ax" : via)
+        r = try writeText("pid:\(app.processIdentifier)", el, text, replaceAll: replaceAll, via: via)
     }
     r["pid"] = Int(app.processIdentifier); r["app"] = app.xName ?? ""; r["role"] = str(el, kAXRoleAttribute) ?? ""; r["window"] = windowTitle(of: el) ?? ""
     r["ms"] = Int(Date().timeIntervalSince(t0) * 1000)
@@ -5201,10 +5207,15 @@ case "click-el":
             let t = try bgTarget(appHint: args.first)
             guard axRefsPid == t.pid, sameWindow(el, t) else { try fail("AX reference is outside the locked window; refresh ax --compact", code: 4) }
         }
-        guard let n = observationNode(el), n.role != "?" else { try fail("编号 \(ref) 的控件已经不在了，重新 ax --compact", code: 4) }
+        guard let n = observationNode(el, includeValue: checked.0.generation == nil), n.role != "?" else { try fail("编号 \(ref) 的控件已经不在了，重新 ax --compact", code: 4) }
         var how = "AXPress"
         var refClickedViaMouse = false
-        if let session = commandFocusLock {
+        if checked.0.generation != nil {
+            guard let session = commandFocusLock, !right, !double, !forceClick else {
+                try refuseFocusScope("Guarded press requires the original focused AX control.")
+            }
+            how = try pressGuardedReference(checked.0, element: el, target: bgTarget(appHint: args.first), session: session)
+        } else if let session = commandFocusLock {
             how = try focusClickElement(el, target: bgTarget(appHint: args.first), session: session,
                                        right: right, double: double, mouseRequired: forceClick)
         } else if try forceClick || right || double || !performOptionalAXAction(kAXPressAction, on: el) {
@@ -6378,9 +6389,9 @@ func mcpTools() -> [[String: Any]] {
           ["window": s, "title": s, "window_id": integer, "region": s, "display": integer, "scale": n, "quality": n, "max_side": integer, "diff": b], readOnly: true),
         t("observe", "Read AX text and numbered elements. In focus, guard_refs=true returns #N@UUID for one attempted write in this process. Copy the entire ref. Renumbering invalidates it. No guarded refs on incomplete output. For focused deltas, start with delta=true, then pass delta=true and since=<snapshot>. Apply patches in reverse and refresh refs. In focus, controls_only skips AXValue and static text. Labels may still disclose content. Hints flag duplicated or empty titles within the projection.", ["max": integer, "snapshot": b, "since": s, "guard_refs": b, "delta": b, "controls_only": b, "hints": b], readOnly: true),
         ["name": "act",
-         "description": "Re-check compact #N identity, dispatch one scoped action, then read back role/title/frame. Does not replay uncertain results.",
+         "description": "Re-check the compact ref, perform one scoped action and read back the target. verified concerns that target only. Optional observe=true requires a fresh ref from observe with guard_refs and delta. It returns postObservation with the same output settings. Check the actual effect independently. Never replay uncertain work.",
          "inputSchema": ["type": "object", "additionalProperties": false, "required": ["ref"],
-            "properties": ["ref": s, "action": ["type": "string", "enum": ["press", "set_text"]], "text": s]],
+            "properties": ["ref": s, "action": ["type": "string", "enum": ["press", "set_text"]], "text": s, "observe": b]],
          "annotations": ["readOnlyHint": false, "destructiveHint": true]],
         ["name": "dry_run",
          "description": "Resolve compact #N, re-check identity, highlight the target, and return the planned action without mutating the app.",
@@ -6689,13 +6700,19 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
         }
         if on("snapshot") { argv.append("--snapshot") }
     case "act":
-        guard Set(a.keys).isSubset(of: ["ref", "action", "text"]),
+        guard Set(a.keys).isSubset(of: ["ref", "action", "text", "observe"]),
               let ref = a["ref"] as? String, CompactElementRef.parse(ref) != nil,
               a["action"] == nil || a["action"] is String else {
             return text("act requires a valid ref and a supported action.", true)
         }
         let action = a["action"] as? String ?? "press"
         argv = ["act", "--ref", ref, "--action", action]
+        if let supplied = a["observe"] {
+            guard let flag = supplied as? NSNumber, CFGetTypeID(flag) == CFBooleanGetTypeID() else {
+                return text("act observe must be a boolean.", true)
+            }
+            if flag.boolValue { argv.append("--observe") }
+        }
         if action == "set_text" {
             guard let value = a["text"] as? String, !value.isEmpty, !value.utf8.contains(0) else {
                 return text("act set_text requires nonempty text.", true)

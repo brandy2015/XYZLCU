@@ -86,6 +86,7 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
     var controlGeneration = 1
     var counter = 0
     var lastCounterWindowID = 0
+    private var counterEffect: String?
     var cardReadCount = 0
     var everFrontmost = false
     var foregroundPIDs: Set<pid_t> = []
@@ -142,7 +143,18 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
     @objc func increment() { counter += 1; publish() }
     @objc func countedPress(_ sender: NSButton) {
         lastCounterWindowID = sender.window?.windowNumber ?? 0
+        let effect = counterEffect
+        counterEffect = nil
+        if effect == "counter-rename-once" { sender.title = "Counted once" }
+        if effect == "counter-expand-once", let content = sender.window?.contentView {
+            for index in 0..<20 {
+                let button = NSButton(title: "Expanded \(index)", target: self, action: #selector(increment))
+                button.frame = NSRect(x: 18 + (index % 4) * 95, y: 10 + (index / 4) * 35, width: 92, height: 26)
+                content.addSubview(button)
+            }
+        }
         increment()
+        if effect == "counter-delay-once" { Thread.sleep(forTimeInterval: 0.85) }
     }
     @objc func slowPress() {
         slowPressStarted = true
@@ -223,6 +235,8 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
               command["runID"] == runID, let id = command["id"], id != lastCommand else { return }
         lastCommand = id
         switch command["operation"] {
+        case "counter-rename-once", "counter-expand-once", "counter-delay-once":
+            counterEffect = command["operation"]
         case "watch-first-read", "pause-first-read":
             let pause = command["operation"] == "pause-first-read"
             cards[0].onNextRead = { [weak self] in

@@ -67,9 +67,12 @@ def check_observation(core, env, fixture, command, row, parsed, host, start_daem
         assert focus["available"] and focus["windowId"] == first
         start_daemon()
 
-        def cli(*args):
-            reply = run([core.with_name("xyzlcu"), *args], env=dict(env, XYZLCU_DAEMON="1"))
-            assert reply.returncode == 0, (args, reply.stderr, reply.stdout)
+        def cli(*args, deadline_ms=None, expected_code=0):
+            settings = dict(env, XYZLCU_DAEMON="1")
+            if deadline_ms:
+                settings["XYZLCU_COMMAND_TIMEOUT_MS"] = str(deadline_ms)
+            reply = run([core.with_name("xyzlcu"), *args], env=settings)
+            assert reply.returncode == expected_code, (args, reply.returncode, reply.stderr, reply.stdout)
             return json.loads(reply.stdout)
 
         argv = ["observe", "--delta", "--guard-refs"]
@@ -184,8 +187,11 @@ def check_observation(core, env, fixture, command, row, parsed, host, start_daem
         counter(0)
         row("identical numbering, stripped suffixes and other MCP producers cannot reuse a guarded ref")
         for invalid in ({"action": None}, {"action": []}, {"action": "press", "text": "ignored"},
-                        {"unknown": "refused"}, {"action": "set_text", "text": False}):
+                        {"unknown": "refused"}, {"action": "set_text", "text": False},
+                        {"observe": 1}, {"observe": "true"}, {"observe": None}):
             reject(client, "act", dict(ref=new, **invalid), "act")
+        reject(client, "act", {"ref": new, "observe": True}, "OBSERVATION_BASE_REQUIRED")
+        reject(client, "xyzlcu", {"args": ["act", "--ref", "--observe", new]}, "ARGUMENT_ERROR")
         reject(client, "xyzlcu", {"args": ["act", "--ref", new, "--action", "press", "--extra"]},
                "ARGUMENT_ERROR")
         reject(client, "xyzlcu", {"args": ["click-el", "--ref", new, "--title", "Unrelated"]},
@@ -197,6 +203,9 @@ def check_observation(core, env, fixture, command, row, parsed, host, start_daem
         counter(0)
         receipt = client.call("act", {"ref": new, "action": "press"})[0]
         assert receipt["ref"] == new and receipt["dispatched"], receipt
+        assert "postObservation" not in receipt and receipt["verified"]
+        assert receipt["verificationScope"] == "target_identity"
+        assert not receipt["businessEffectVerified"] and not receipt["retrySafe"]
         counter(1)
         reject(client, "dry_run", {"ref": new}, "STALE_OBSERVATION")
         counter(1)
@@ -221,9 +230,28 @@ def check_observation(core, env, fixture, command, row, parsed, host, start_daem
         marker = "Guarded 中文 🖇️ e\u0301"
         receipt = client.call("act", {"action": "set_text", "ref": field, "text": marker})[0]
         assert receipt["dispatched"] and receipt["verified"] and marker not in str(receipt), receipt
+        assert receipt["fieldVerification"] == "exact_utf16_stable" and "postObservation" not in receipt
         assert counter(1)["text"] == [marker, fixture["text"][1]]
         reject(client, "dry_run", {"ref": field}, "STALE_OBSERVATION")
         row("guarded text reached only the intended field without copying its value into the receipt")
+
+        base = read(client, **options)
+        field = unique(base, "AXTextField")
+        receipt = client.call("act", {"action": "set_text", "ref": field, "text": marker, "observe": True})[0]
+        assert not receipt["dispatched"] and receipt["fieldVerification"] == "exact_utf16_noop"
+        assert receipt["verified"] and not receipt["businessEffectVerified"] and marker not in str(receipt)
+        refreshed = apply_observation_delta(base, receipt["postObservation"])
+        assert refreshed["controlsOnly"] and refreshed["hintsAvailable"]
+        assert client.call("dry_run", {"ref": unique(refreshed, "AXTextField")})[0]["rechecked"]
+        reject(client, "dry_run", {"ref": field}, "STALE_OBSERVATION")
+        assert counter(1)["text"] == [marker, fixture["text"][1]]
+        row("whole-field no-op reported no setter and refreshed only the chosen projection")
+        bad_field = unique(refreshed, "AXButton", "Fixture counter")
+        reject(client, "act", {"ref": bad_field, "action": "set_text", "text": "bad", "observe": True},
+               "GUARDED_FIELD_REQUIRED")
+        reject(client, "dry_run", {"ref": bad_field}, "STALE_OBSERVATION")
+        assert counter(1)["text"] == [marker, fixture["text"][1]]
+        row("guarded replacement declined a non-text button and retired the attempted generation")
 
         field = unique(read(client), "AXTextField")
         limited = client.call("observe", {"guard_refs": True, "max": 2})[0]
@@ -245,6 +273,55 @@ def check_observation(core, env, fixture, command, row, parsed, host, start_daem
         row("a focus switch invalidated both MCP processes' references")
         focus = client.call("focus", {"action": "switch", "window_id": first})[0]
         assert focus["available"] and focus["windowId"] == first
+        base = read(client, delta=True)
+        field = unique(base, "AXTextField")
+        marker = "--observe --lane untouched 中文 🚀"
+        result = client.call("act", {"action": "set_text", "ref": field, "text": marker, "observe": True})[0]
+        assert result["dispatched"] and result["fieldVerification"] == "exact_utf16_stable"
+        assert result["postObservation"]["delta"]["mode"] == "patch"
+        edited = apply_observation_delta(base, result["postObservation"])
+        assert marker in edited["summary"]
+        assert counter(1)["text"] == [marker, fixture["text"][1]]
+        row("typed post-action patch captured one literal edit in the intended window")
+
+        button = unique(edited, "AXButton", "Fixture counter")
+        command("counter-rename-once")
+        result = client.call("act", {"ref": button, "observe": True})[0]
+        assert result["dispatched"] and not result["verified"] and "readback" not in result, result
+        assert result["verificationFailure"] == "ELEMENT_LABEL_CHANGED"
+        assert not result["retrySafe"] and not result["businessEffectVerified"]
+        renamed = apply_observation_delta(edited, result["postObservation"])
+        next_button = unique(renamed, "AXButton", "Counted once")
+        assert client.call("dry_run", {"ref": next_button})[0]["rechecked"]
+        reject(client, "dry_run", {"ref": button}, "STALE_OBSERVATION")
+        counter(2)
+        row("one press changed the original label, distinct target and post-observation results survived")
+        command("counter-label-reset")
+        base = cli(*argv, "--controls-only")
+        button = unique(base, "AXButton", "Fixture counter")
+        command("counter-delay-once")
+        result = cli("act", "--observe", "--ref", button, deadline_ms=400, expected_code=75)
+        assert result["code"] == "COMMAND_DEADLINE_EXPIRED" and not result["ok"]
+        assert result["providerAccepted"] and result["providerStatus"] == 0
+        assert result["dispatched"] and not result["verified"] and not result["retrySafe"], result
+        failed = result["postObservation"]
+        assert failed["delta"] == {"mode": "unavailable", "reason": "COMMAND_DEADLINE_EXPIRED"}
+        assert not failed["refsAvailable"] and "summary" not in failed and "snapshot" not in failed
+        counter(3)
+        assert cli(*argv, "--controls-only", "--since", base["snapshot"])["delta"]["mode"] == "full"
+        row("daemon command deadline after a real press retained dispatch evidence and dropped the baseline")
+
+        base = read(client, max=18, **options)
+        button = unique(base, "AXButton", "Fixture counter")
+        command("counter-expand-once")
+        result = client.call("act", {"ref": button, "observe": True})[0]
+        failed = result["postObservation"]
+        assert result["dispatched"] and not result["retrySafe"]
+        assert failed["delta"] == {"mode": "unavailable", "reason": "OBSERVATION_INCOMPLETE"}
+        assert not failed["refsAvailable"] and "elements" not in failed and "summary" not in failed
+        reject(client, "dry_run", {"ref": button}, "STALE_OBSERVATION")
+        counter(4)
+        row("press expanded the view past its original limit, withholding all new refs without replay")
         command("populate-wide-observation")
         partial = client.call("observe", {"max": 300, "guard_refs": True, "snapshot": True})[0]
         assert partial["resourcePartial"] and not partial["refsAvailable"] and "snapshot" not in partial
@@ -252,7 +329,7 @@ def check_observation(core, env, fixture, command, row, parsed, host, start_daem
         assert incomplete["delta"]["mode"] == "unavailable" and "snapshot" not in incomplete
         assert not incomplete["unchanged"] and not incomplete["refsAvailable"]
         assert all("ref" not in e for e in partial["elements"])
-        assert counter(1)["text"] == [marker, fixture["text"][1]]
+        assert counter(4)["text"] == [marker, fixture["text"][1]]
         row("wide child budget refusal supplied no guarded references or snapshot")
     end = parsed([host, "snapshot"])[1]
     keys = ["frontmostPID", "pointerX", "pointerY"]
