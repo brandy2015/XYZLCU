@@ -23,13 +23,13 @@
 
 ## 在 XYZLCU 中使用 Codex
 
-**仅本地 RC3 开发版** · 从菜单栏选择 **XYZLCU → 登录时自动启动**。如菜单提示「系统设置」，在「登录时打开」中用 + 添加 XYZLCU，用 − 移除。识别到登录启动时只显示菜单栏图标，手动打开仍显示任务面板。[验证范围与使用说明](docs/validation/LOGIN_ITEM_20261228.md)
+**RC3 预发布版** · 从菜单栏选择 **XYZLCU → 登录时自动启动**。如菜单提示「系统设置」，在「登录时打开」中用 + 添加 XYZLCU，用 − 移除。识别到登录启动时只显示菜单栏图标，手动打开仍显示任务面板。[验证范围与使用说明](docs/validation/LOGIN_ITEM_20261228.md)
 
-**[v2.0.0-rc.2 预发布版](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.2)** · [下载通用 ZIP](https://github.com/brandy2015/XYZLCU/releases/download/v2.0.0-rc.2/xyzlcu-v2.0.0-rc.2-macos-universal.zip) · [SHA256SUMS](https://github.com/brandy2015/XYZLCU/releases/download/v2.0.0-rc.2/SHA256SUMS)
+**[v2.0.0-rc.3 预发布版](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.3)** · [下载通用 ZIP](https://github.com/brandy2015/XYZLCU/releases/download/v2.0.0-rc.3/xyzlcu-v2.0.0-rc.3-macos-universal.zip) · [SHA256SUMS](https://github.com/brandy2015/XYZLCU/releases/download/v2.0.0-rc.3/SHA256SUMS)
 
 解压后将 **XYZLCU.app** 移到“应用程序”。打开 **XYZLCU.app** 直接进入**写文稿**。收起后，在 Spotlight 搜索 XYZLCU 或从菜单栏选 **Codex 任务**。菜单栏可看进度、**停止当前任务**，快捷键、口令和权限状态集中在**任务设置**里。[构建与实测](docs/validation/XYZLCU_UNIFIED_20261227.md)。
 
-从 RC2 起，Codex 任务与操作中心共用主应用，不再单独发布 Quick。通用包自带任务核心，也包含 CLI 和 MCP。替换前请保存文稿并退出旧版。预发布构建使用 ad-hoc 签名，未公证。[迁移与校验](docs/release-notes/v2.0.0-rc.2.md) · [稳定版 v1.1.7](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.7)。
+从 RC2 起，Codex 任务与操作中心共用主应用，不再单独发布 Quick。通用包自带任务核心，也包含 CLI 和 MCP。替换前请保存文稿并退出旧版。预发布构建使用 ad-hoc 签名，未公证。[迁移与校验](docs/release-notes/v2.0.0-rc.3.md) · [稳定版 v1.1.7](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.7)。
 
 **想说完就看进度**　在空白文稿点 **说一句，进小窗**。看到倒计时后，用系统听写或键入“分步完成，写一份评审邀请和一份会后清单，开始执行”。两秒内可按 Esc 取消。自动提交后点小窗红色按钮停止，点进度文字看详情。只对这次生效。在空白练习区可以改说“请先清零，再帮我加三次，开始执行”。
 
@@ -87,7 +87,7 @@
 2. **换成自己的窗口**　从顶部「练习区」菜单选一个可见窗口。留空按回车查看按钮，或键入「点击导出」「保存在哪里」等短句。可使用已启用的 [Mac 系统听写](https://support.apple.com/zh-cn/guide/mac-help/mh40584/27/mac/27)。默认通过辅助功能查找，按需勾选 OCR 仅用于定位。
 3. **核对再操作**　选按钮会先高亮。每次点击都需在 20 秒内确认，窗口或目标变化时重新查找。**Esc** 停止后续步骤，已发出的点击无法撤回。请到目标窗口核对结果。
 
-在开发源码根目录运行以下命令。第二条只生成 `build/XYZLCU-2.0.0-rc.2/XYZLCU-2.0.0-rc.2.zip`，再次构建时可传入新的绝对输出目录。压缩包内的主程序自带任务核心，使用 ad-hoc 签名、未公证。构建过程不会安装应用。详见[入门指南](docs/AGENT_QUICKSTART.zh-CN.md)和[本机操作验证](docs/validation/QUICK_ACTIONS_20261226.md)。
+在开发源码根目录运行以下命令。第二条只生成 `build/XYZLCU-2.0.0-rc.3/XYZLCU-2.0.0-rc.3.zip`，再次构建时可传入新的绝对输出目录。压缩包内的主程序自带任务核心，使用 ad-hoc 签名、未公证。构建过程不会安装应用。详见[入门指南](docs/AGENT_QUICKSTART.zh-CN.md)和[本机操作验证](docs/validation/QUICK_ACTIONS_20261226.md)。
 
 ```sh
 XYZLCU_ADHOC=1 XYZLCU_SIGN_IDENTITY=- bash build.sh
@@ -119,7 +119,7 @@ bash scripts/build_xyzlcu.sh
 
 | 模块 | 特性亮点 |
 | --- | --- |
-| **登录时自动启动 · 本地 RC3** | [菜单栏自选开关](docs/validation/LOGIN_ITEM_20261228.md)读取系统状态，不自动注册或执行 Codex 任务。实测临时签名包无法读取状态时提供系统设置入口。 |
+| **登录时自动启动 · RC3 预发布版** | [菜单栏自选开关](docs/validation/LOGIN_ITEM_20261228.md)读取系统状态，不自动注册或执行 Codex 任务。实测临时签名包无法读取状态时提供系统设置入口。 |
 | **常驻守护与批处理** | 常驻守护进程（`xyzlcu serve`）、`batch` 与本机 `plan`（MCP `run_plan`，含等待与断言），以及五档速度预设（`normal` / `fast` / `turbo` / `instant` / `hyper`）。 |
 | **真正后台操控** | 基于辅助功能 API 的无前景 `type` / `key` / 选择器或坐标 `click` / `scroll` / `drag` / `stroke --background`，可选 `--unminimize-restore` 自动恢复最小化窗口并还原。 |
 | **XYZLCU.app · RC2 预发布版** | [主应用整合](docs/validation/XYZLCU_UNIFIED_20261227.md)包括操作中心、Codex 写作、后台进度和停止。[通用 ZIP](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.2)含内置核心与命令行工具。 |

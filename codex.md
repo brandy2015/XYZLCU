@@ -2,6 +2,10 @@
 
 基线日期：2026-12-09。以仓库 main 的实际最新提交为准；本文记录接手时的已验证基线与尚未完成的任务，不是新版本发布声明。
 
+## RC3 整合预发布（2026-12-28）
+
+[预发布版](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.3) · [发布说明](docs/release-notes/v2.0.0-rc.3.md) · [验证](docs/validation/LOGIN_ITEM_20261228.md)。应用源码为 `888d95e`，build 47，发布提交只补文档。只发一个通用包及 SHA256SUMS。已核对本机 RC3 手动重开与登录项路径，实际注销登录仍待验。以下为发布前历史记录。
+
 <a id="xyzlcu-login-item-20261228"></a>
 ## 登录时自动启动（2026-12-28 · 本地 2.0.0-rc.3，build 47）
 
