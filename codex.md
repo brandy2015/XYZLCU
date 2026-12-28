@@ -8,7 +8,7 @@
 
 ## 同类项目开发分支 · 2026-12-29
 
-基于 `main 5069c01` 的 `feat/peer-updates-20261229`。看[对照来源、每批范围与复测](docs/validation/PEER_UPDATES_20261229.md)。专注窗口可用 `observe --guard-refs`。重复编号后必须取整串新编号，写入不确定时先独立读回。分支沿用原版本标识，不能将开发产物作为 RC3 重发。
+基于 `main 5069c01` 的 `feat/peer-updates-20261229`。看[对照来源、每批范围与复测](docs/validation/PEER_UPDATES_20261229.md)。专注窗口可用 [`observe --guard-refs`](docs/validation/PEER_UPDATES_20261229.md#guarded)。重复编号后必须取整串新编号，写入不确定时先独立读回。分支沿用原版本标识，不能将开发产物作为 RC3 重发。
 
 增量读取用 `observe --delta`，后续带 `--since`。基准仅驻留当前进程，补丁按两组数组各自倒序应用。[示例和验收](docs/validation/PEER_UPDATES_20261229.md#delta)
 
