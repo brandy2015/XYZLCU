@@ -306,3 +306,47 @@ python3 -B scripts/identity_integration_test.py .build/debug/xyzlcu-core --ocr-l
 - 单独试过回收临时对象、跳过列表缓存和改用单帧流。单帧两个 MCP 首轮通过，复测有超时和 [连接中断](https://developer.apple.com/documentation/screencapturekit/scstreamerror/code/failedapplicationconnectioninterrupted)，另一次停止流返回 -3808。未采用实验性切换。不能从这些样本推断系统内部原因。多客户端优先复用一个已获授权的截图进程。不要关闭他人的服务、重试超时操作或切到全屏截图。
 
 通用构建复测通过。两个可执行文件分别核对 arm64、x86_64 切片和本地临时签名。131 项核心自检、68 项身份与传输断言及 MCP 诊断通过。两组窗口 OCR 同样为 16 和 17 通过、各 1 跳过。另有观察 42 项、专注读取 11 项、受限观察 9 项、命令截止时间 6 项通过。未安装，未签发正式版本。
+
+<a id="mcp"></a>
+## 11. 让 MCP 客户端直接校验只读结果
+
+[computer-use-mcp v8.0.1](https://github.com/zavora-ai/computer-use-mcp/releases/tag/v8.0.1) 记录了结果和声明不一致导致客户端拒收的问题。本分支遵循 [MCP 2025-06-18 工具规范](https://modelcontextprotocol.io/specification/2025-06-18/server/tools) 和 [版本协商规则](https://modelcontextprotocol.io/specification/2025-06-18/basic/lifecycle)。只给两种小型只读结果增加结构化副本，避免把整棵观察树、截图或动作输出重复发送。
+
+| 连接实际采用的协议 | 工具目录及调用结果 |
+| --- | --- |
+| 尚未初始化、`2024-11-05`、`2025-03-26` | 保留原有文本 |
+| `2025-06-18` | `focus_status` 和 `verify_text` 在 `tools/list` 中声明 `outputSchema`，成功时 `structuredContent` 与原文本中的 JSON 相同 |
+| 测试客户端请求 `2025-11-25` | 服务端协商为 `2025-06-18`。不能据此宣称支持更新的协议 |
+
+1. 客户端先检查 JSON-RPC 的 `error` 和工具的 `isError`。提供的 `arguments` 必须为对象，不能把数组、字符串或空值当成省略参数。错误码 `-32602` 发生在调用工具前。
+2. `focus_status` 仍区分未绑定、选择失败和已绑定但不可用。`verify_text` 保留 `matched`、`different` 和 `unstable`。即使客户端校验成功，也要看 `available` 或 `verified`。比较结果不含实际值和预期值。
+3. 对上述两个工具，超过 256 KiB 的原始成功文本、混合内容、缺字段、类型不符、额外未声明字段或比较状态矛盾返回 `MCP_INVALID_READ_RESULT`，不转发可疑正文。工具错误保留原错误，不附成功对象，不补发原操作。现有命名会话工具范围不变。
+
+### 复现
+
+标准库测试不依赖第三方 SDK。脚本只启动隔离的本机进程，不申请权限。原生观察脚本使用自有后台夹具并需已有辅助功能授权。
+
+```sh
+swift test --jobs 5
+python3 -B scripts/mcp_read_contract_test.py .build/debug/xyzlcu-core
+python3 -B scripts/mcp_line_framing_test.py .build/debug/xyzlcu-core
+python3 -B scripts/identity_integration_test.py .build/debug/xyzlcu-core --observation
+```
+
+另用 [官方 TypeScript SDK 的两个发行系列](https://github.com/modelcontextprotocol/typescript-sdk) 做可选验收。测试所用的本地目录和包独立于产品。若已有对应版本，把 `XYZLCU_MCP_SDK_TEST_ROOT` 指向含有 `node_modules` 的独立测试项目即可。下面的例子创建临时项目，不运行包安装脚本。测试完成后可移除该临时项目。
+
+```sh
+SDK_ROOT="$(mktemp -d)"
+printf '%s\n' '{"name":"xyzlcu-client-checks","private":true}' > "$SDK_ROOT/package.json"
+npm install --prefix "$SDK_ROOT" --ignore-scripts --no-audit --no-fund --bin-links=false --save-exact \
+  @modelcontextprotocol/sdk@1.32.3 @modelcontextprotocol/client@2.6.0 ajv@8.21.0 zod@4.6.7
+XYZLCU_MCP_SDK_TEST_ROOT="$SDK_ROOT" python3 -B scripts/identity_integration_test.py .build/debug/xyzlcu-core --mcp-sdk
+```
+
+### 本机实测
+
+- 修改前，用 Node.js 24.22.3 和这两代客户端连接，默认目录各有 45 个工具，输入声明均能用 Ajv 严格模式编译。`focus_status` 只有文本。
+- 修改后，Swift 调试版 660 项通过。标准库测试在默认和命名会话共 10 条连接中核对 168 个回复。另测了 1,000 次有序 ping、恰好达到输入上限、超限后恢复、无效编码和未结束请求。
+- SDK 夹具 9 项通过、无跳过。两代客户端各检查 45 个默认工具及 28 个命名工具的输入声明，均只看到 2 个输出声明。核对未绑定、已绑定、普通文本相等和不等、错误结果及连接释放。SDK 调用之外，观察夹具 42 项通过，包含瞬时回滚导致的 `unstable` 和失败时不附结构化数据。测试未在第三方生产宿主上执行，也未实现 [2026-07-28 的新式连接](https://modelcontextprotocol.io/specification/2026-07-28/basic/lifecycle)。
+
+通用构建的 CLI 与核心签名和两个架构切片核对通过。核心自检 131 项、身份与传输断言 68 项、MCP 诊断、168 个协议回复通过。SDK、观察、专注读取、受限观察、按下能力、命名文本、隔离等待、传统菜单和传统 AX 九组原生测试共 136 项通过，无失败或跳过。

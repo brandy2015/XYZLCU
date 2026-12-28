@@ -441,3 +441,4 @@ with tempfile.TemporaryDirectory(prefix='xyzlcu-structured-regression-') as work
 print(f'PASS: {count} structured identity and consumer transport assertions.')
 PYCODE
 python3 -B scripts/mcp_doctor_test.py
+python3 -B scripts/mcp_read_contract_test.py "$CORE"

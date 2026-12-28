@@ -17,6 +17,7 @@ def check_observation(core, env, fixture, command, row, parsed, host, start_daem
     def reject(client, name, args, expected):
         result = client.rpc("tools/call", {"name": name, "arguments": args})[0]
         assert result.get("isError") is True and expected in str(result), (name, expected, result)
+        assert "structuredContent" not in result
         assert '"dispatched":true' not in str(result).replace(" ", ""), result
 
     def unique(observation, role, title=None):

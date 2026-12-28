@@ -284,3 +284,5 @@ Use `cacheWrite` to distinguish local persistence from update and install outcom
 Use `observe --delta --since TOKEN --wait-change-ms 800` only with the same producer, focus, lane and projection. Read `wait.status`, replace every ref and discard incomplete views. Elapsed samples cannot prove stability, absence or a business effect. [Checks](docs/validation/PEER_UPDATES_20261229.md#wait)
 
 Use `ocr --join-lines` for reading only. Do not use merged coordinates as input targets. Inspect all matches and keep the same capture process. An `OCR_CAPTURE_FAILED` result cannot establish absence or authorize a retry. `--fast` requires explicit supported language tags. [Checks](docs/validation/PEER_UPDATES_20261229.md#ocr)
+
+Use the negotiated `tools/list` output schemas for `focus_status` and `verify_text`. Check `isError` first. A valid comparison receipt may still say `different` or `unstable`. No structured success may be inferred from an error or a missing receipt. [SDK validation](docs/validation/PEER_UPDATES_20261229.md#mcp)
