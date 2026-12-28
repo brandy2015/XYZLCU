@@ -77,7 +77,25 @@ func executeActCommand(_ argv: [String]) throws {
         outBuf = ""
         defer { skipAgentAdmission = false }
         do {
-            try execute(forwarded)
+            if let focus = commandFocusLock {
+                // The outer act already owns both non-reentrant gates. Keep
+                // its binding, admission, deadline and pointer baseline.
+                guard activeFocusMutationFD != nil, activeAppMutationFD != nil,
+                      planned.pid == Int(focus.pid), planned.windowID == Int(focus.windowId) else {
+                    try refuseFocusScope("The reference must belong to the active focused window.")
+                }
+                try checkCommandDeadline()
+                try guardGuideSession(forwarded.first, argv: forwarded)
+                try guardUserTakeover(mutating: true)
+                try guardActionLoop(verb: forwarded[0], argv: forwarded)
+                try enforceNamedSession(forwarded, focus: focus)
+                try verifyNamedMutationForeground()
+                try verifyFocusTarget(focus)
+                var baseline: PrevFrame?
+                try executeCommand(forwarded, initialLock: focus, pendingBaseline: &baseline)
+            } else {
+                try execute(forwarded)
+            }
         } catch {
             outBuf = previousOut
             throw error

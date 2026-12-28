@@ -456,6 +456,19 @@ extension QuickActionFlowFixture {
     static func runPhraseSafety() async throws {
         let held = L10n.t("codex.cueHeld")
         let suffix = L10n.t("codex.phrase")
+        do {
+            let panel = try await onePhraseSample(1)
+            defer { panel.hide() }
+            let phrase = "请点击一次添加星星，" + suffix + "。"
+            try enterRequest(panel.view, phrase)
+            try check(panel.view.status.stringValue == L10n.t("codex.phrasePending"), "missing pending cue")
+            panel.refuseWindowAccess()
+            try await settle(1200)
+            try check(Planner.requests == 0 && !panel.hasTask && panel.compactPanel == nil &&
+                      panel.view.input.currentEditor()?.string == phrase && panel.view.progress.stringValue.isEmpty &&
+                      panel.view.status.stringValue == L10n.t("quick.permission"), "access refusal consumed or sent phrase")
+            passed("access refusal cancelled pending cue and preserved the full text")
+        }
         let negative = "写一份周会安排，先不要" + suffix + "。"
         for manual in [false, true] {
             let panel = try await onePhraseSample(0)
