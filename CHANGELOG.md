@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased · GitHub follow-up
+
+- [Guarded observation refs](docs/validation/PEER_UPDATES_20261229.md#guarded) reject stale numbering, relabelled controls and cross-window reuse. Strict action parsing rejects malformed presses. Compact traversal checks the caller’s deadline.
+
 ## 2.0.0-rc.3 — Launch at Login ([GitHub pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.3), build 47, 2026-12-28)
 
 - Choose **Launch at Login** in the XYZLCU menu. The checkmark follows macOS. Pending approvals and unavailable status offer System Settings. No login item is registered on startup.

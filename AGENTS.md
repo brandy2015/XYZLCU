@@ -262,3 +262,7 @@ v2.0.0-rc.1 is an opt-in GitHub pre-release with ad-hoc signatures. The stable c
 - RC2 is an opt-in ad-hoc signed pre-release. Keep v1.1.7 as the stable baseline. The shared menu and panel must pass `--selftest` and `--selftest-unified`. Retain passive reopen, per-task Stop, confirmation and late-result guards. See [release notes](docs/release-notes/v2.0.0-rc.2.md) and [local evidence](docs/validation/XYZLCU_UNIFIED_20261227.md).
 
 RC3 pre-release adds opt-in Launch at Login. Preserve system approval, explicit registration, and the System Settings route for unknown status. A login-item listing does not verify a new login. See [RC3 validation](docs/validation/LOGIN_ITEM_20261228.md).
+
+## Development after RC3
+
+Keep the entire ref from a focused `observe --guard-refs` in the same MCP process or daemon. Re-numbering, scope changes and one attempted guarded write retire the set. Never shorten a guarded ref, use an incomplete projection to authorize input, bypass a stale-reference refusal or replay uncertain work. Verify the effect independently. [Validation](docs/validation/PEER_UPDATES_20261229.md#guarded)

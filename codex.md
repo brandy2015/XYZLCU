@@ -6,6 +6,10 @@
 
 基于 517deff。见[实测、权限阻塞与续测步骤](docs/validation/VOICE_CHROME_20261228.md)。早期检测未授权。20:03 复测已恢复 AX=true，安装版使用测试文字完成一次确认后的 Chrome 点击，页面从 0 到 1。已提前检查权限并保留输入。不要自动重发。独立 Chrome 样本已验证后台按钮。开发核心修复了 act 在专注会话内重复申请锁的问题。详见同一记录中的 Chrome 复测。下一步先检查默认音频输入与系统听写。当前无麦克风，听写关闭。续测请新建隔离 Chrome 计数页，重新核对标题、编号和计数。不要复用历史绑定。
 
+## 同类项目开发分支 · 2026-12-29
+
+基于 `main 5069c01` 的 `feat/peer-updates-20261229`。看[对照来源、每批范围与复测](docs/validation/PEER_UPDATES_20261229.md)。专注窗口可用 `observe --guard-refs`。重复编号后必须取整串新编号，写入不确定时先独立读回。分支沿用原版本标识，不能将开发产物作为 RC3 重发。
+
 ## RC3 整合预发布（2026-12-28）
 
 [预发布版](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.3) · [发布说明](docs/release-notes/v2.0.0-rc.3.md) · [验证](docs/validation/LOGIN_ITEM_20261228.md)。应用源码为 `888d95e`，build 47，发布提交只补文档。只发一个通用包及 SHA256SUMS。已核对本机 RC3 手动重开与登录项路径，实际注销登录仍待验。以下为发布前历史记录。

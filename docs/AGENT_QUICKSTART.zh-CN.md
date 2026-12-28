@@ -225,6 +225,10 @@ bash scripts/build_xyzlcu.sh
 
 [如何复用 Codex](CODEX_REUSE.zh-CN.md) · [验证记录](validation/CODEX_TASKS_20261227.md) · [任务状态与停止](validation/CODEX_ACTIVITY_20261227.md) · [文稿续改与退出](validation/CODEX_REVISIONS_20261227.md) · [原文与导出验证](validation/CODEX_SOURCE_20261227.md) · [休眠与停止验证](validation/CODEX_WORKSPACE_20261227.md)
 
+## 开发分支 · 核对当前观察的编号
+
+使用对应的开发核心并确认专注窗口后，调用 MCP `observe` 并传 `{"guard_refs":true}`。只在 `refsAvailable=true` 且目标明确时，把完整的 `elements[].ref` 传给 `dry_run` 或 `act`。重新编号或尝试写入后这批编号失效，操作结果请单独读回。[操作和实测](validation/PEER_UPDATES_20261229.md#guarded)
+
 ## 本地试用快捷操作
 
 在同一面板切到**快捷操作**。从菜单栏选 **XYZLCU → 任务设置**，可以为本次运行启用 **⌃⇧Space**。应用不会自动授权。

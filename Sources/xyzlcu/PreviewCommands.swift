@@ -39,27 +39,30 @@ func executePreviewCommand(_ argv: [String], mode: AgentActionMode) throws {
             plan.action == .setText ? "AX text replacement would be sent" : "No input; highlight only"
         publishAgentStatus(session: commandFocusLock?.focusSession ?? "",
                            windowID: planned.windowID, app: "", action: mode.rawValue,
-                           result: "preview", ref: ref.token)
+                           result: "preview", ref: "#\(ref.index)")
         out(payload)
     }
 }
 
 func executeActCommand(_ argv: [String]) throws {
-    var args = argv
+    try guardUnlocked()
+    let separator = argv.firstIndex(of: "--") ?? argv.endIndex
+    var args = Array(argv[..<separator])
     func take(_ name: String) -> String? {
         guard let index = args.firstIndex(of: name), index + 1 < args.count else { return nil }
         let value = args[index + 1]
         args.removeSubrange(index...index + 1)
         return value
     }
-    guard let refRaw = take("--ref") ?? args.first else { try fail("act requires --ref #N") }
     let action = take("--action") ?? "press"
-    let text: String
-    if let dash = args.firstIndex(of: "--") {
-        text = args[(dash + 1)...].joined(separator: " ")
-    } else {
-        text = take("--text") ?? ""
+    let flaggedText = take("--text")
+    let refRaw = take("--ref") ?? (args.isEmpty ? nil : args.removeFirst())
+    let literalText = separator < argv.endIndex ? argv[(separator + 1)...].joined(separator: " ") : nil
+    guard let refRaw, args.isEmpty, flaggedText == nil || literalText == nil,
+          action == "set_text" || (literalText == nil && flaggedText == nil) else {
+        try failPolicy("act requires one ref, one action and text only for set_text.", code: 4, policy: "ARGUMENT_ERROR")
     }
+    let text = literalText ?? flaggedText ?? ""
     switch ActionPreviewPolicy.plan(mode: .live, actionRaw: action, refRaw: refRaw, label: nil, circle: false) {
     case .failure(let error):
         throw XErr(msg: "act refused: \(error.rawValue)", code: 4, policyCode: error.rawValue)
@@ -68,9 +71,10 @@ func executeActCommand(_ argv: [String]) throws {
         var forwarded: [String]
         if plan.action == .setText {
             guard !text.isEmpty else { try fail("act --action set_text requires replacement text") }
-            forwarded = ["set-text", "pid:\(axRefsPid)", "--ref", String(ref.index), "--", text]
+            let route = ref.generation == nil ? [] : ["--via", "ax"]
+            forwarded = ["set-text", "pid:\(axRefsPid)", "--ref", ref.token] + route + ["--", text]
         } else {
-            forwarded = ["click-el", "--ref", String(ref.index)]
+            forwarded = ["click-el", "--ref", ref.token]
         }
         skipAgentAdmission = true
         let previousOut = outBuf
@@ -116,7 +120,7 @@ func executeActCommand(_ argv: [String]) throws {
         }
         publishAgentStatus(session: commandFocusLock?.focusSession ?? "", windowID: planned.windowID,
                            app: "", action: plan.action.rawValue, result: live == nil ? "uncertain" : "readback",
-                           ref: ref.token)
+                           ref: "#\(ref.index)")
         out(receipt)
     }
 }

@@ -17,8 +17,9 @@ func laneRootDirectory() -> String {
 func applyLane(from argv: [String]) throws -> [String] {
     var rest = argv
     var found: String? = nil
-    if let i = rest.firstIndex(of: "--lane") {
-        guard i + 1 < rest.count else {
+    let options = rest.prefix { $0 != "--" }
+    if let i = options.firstIndex(of: "--lane") {
+        guard i + 1 < options.endIndex else {
             throw XErr(msg: "--lane requires a name", code: 1, policyCode: "ARGUMENT_ERROR")
         }
         found = rest[i + 1]

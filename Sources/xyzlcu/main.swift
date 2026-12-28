@@ -532,9 +532,12 @@ private let observationAttrs = (Array(nodeAttributeNames.prefix(8)) + [kAXEnable
 private let layoutAttrs = [kAXRoleAttribute, kAXPositionAttribute, kAXSizeAttribute] as CFArray
 
 func observationNode(_ el: AXUIElement) -> AXNode? {
-    guard let v = axValues(el, observationAttrs) else { return nil }
-    return AXNode(role: axs(clean(v[0])) ?? "?", sub: axs(clean(v[1])),
-                  texts: [v[2], v[3], v[4], v[5]].map { axs(clean($0)) },
+    guard let v = axValues(el, observationAttrs), legacyAXReadComplete(v),
+          let role = axs(clean(v[0])) else { return nil }
+    let sub = axs(clean(v[1]))
+    let secure = role == "AXSecureTextField" || sub == "AXSecureTextField"
+    return AXNode(role: role, sub: sub,
+                  texts: [axs(clean(v[2])), axs(clean(v[3])), secure ? nil : axs(clean(v[4])), axs(clean(v[5]))],
                   frame: axFrame(v[6], v[7]), kids: [],
                   enabled: v[8] as? Bool, focused: v[9] as? Bool)
 }
@@ -602,7 +605,7 @@ func contentRoots(_ win: AXUIElement, webOnly: Bool = false) -> (roots: [AXUIEle
     if let big = scrolls.max(by: { $0.1 < $1.1 }), windowArea > 0, big.1 >= 0.3 * windowArea { return ([big.0], partial) }
     return ([], partial)
 }
-func compactDump(_ roots: [AXUIElement], maxDepth: Int, maxItems: Int, withText: Bool = false, skip: [AXUIElement] = [], windowID: Int? = nil) -> (lines: [String], visited: Int, partial: Bool, truncated: Bool) {
+func compactDump(_ roots: [AXUIElement], maxDepth: Int, maxItems: Int, withText: Bool = false, skip: [AXUIElement] = [], windowID: Int? = nil) throws -> (lines: [String], visited: Int, partial: Bool, truncated: Bool) {
     var lines: [String] = [], visited = 0
     var partial = false
     var budget = ObservationNodeBudget<AXUIElement>(limit: 5000)
@@ -618,6 +621,7 @@ func compactDump(_ roots: [AXUIElement], maxDepth: Int, maxItems: Int, withText:
     stack.reverse()
     let skipCount = skip.count
     while lines.count < maxItems, let (el, d, clip0) = stack.popLast() {
+        try checkCommandDeadline()
         visited += 1
         // 已经先列过的内容区，第二遍（整个窗口）时跳过整棵子树
         if skipCount > 0 && d > 0 && skip.contains(where: { CFEqual($0, el) }) { continue }
@@ -631,8 +635,11 @@ func compactDump(_ roots: [AXUIElement], maxDepth: Int, maxItems: Int, withText:
         let hasText = n.texts.contains { $0 != nil }
         if visible && interactiveRoles.contains(n.role) && (n.role != "AXRow" || hasText) {
             axRefs.append(el)
-            rememberCompactSnapshot(role: n.role, title: (n.texts[0] ?? n.texts[1] ?? n.texts[3]).map { short($0, 60) } ?? "",
-                                    enabled: n.enabled, focused: n.focused, frame: n.frame, pid: axRefsPid, windowID: windowID)
+            let digest = axRefGeneration == nil ? nil : n.compactLabelDigest
+            if axRefGeneration != nil && digest == nil { partial = true }
+            rememberCompactSnapshot(role: n.role, title: n.compactTitle,
+                                    enabled: n.enabled, focused: n.focused, frame: n.frame, pid: axRefsPid,
+                                    windowID: windowID, labelDigest: digest)
             var line = "[\(axRefs.count)] \(n.role.dropFirst(2))"
             if let sub = n.sub, sub != "AXStandardWindow" { line += "(\(sub.dropFirst(2)))" }
             let label = n.texts[0] ?? n.texts[1] ?? n.texts[3]
@@ -644,6 +651,9 @@ func compactDump(_ roots: [AXUIElement], maxDepth: Int, maxItems: Int, withText:
             lines.append(line)
         } else if withText && visible && n.role == "AXStaticText", let t = n.texts[2] ?? n.texts[0] {
             lines.append("  \"\(short(t, 80))\"")
+        }
+        if d == maxDepth && axRefGeneration != nil && observationChildren(el, remaining: 0).partial {
+            partial = true
         }
         if d < maxDepth && !(n.role == "AXMenuBarItem" || n.role == "AXMenuItem") {
             let children = observationChildren(el, remaining: budget.remaining)
@@ -659,6 +669,7 @@ func compactDump(_ roots: [AXUIElement], maxDepth: Int, maxItems: Int, withText:
             for child in admitted.reversed() { stack.append((child, d + 1, clip)) }
         }
     }
+    try checkCommandDeadline()
     return (lines, visited, partial, partial || !stack.isEmpty || lines.count >= maxItems)
 }
 func axRoot(_ appName: String?) throws -> (AXUIElement, NSRunningApplication) {
@@ -3989,7 +4000,8 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
   select "App" --popup "title" --item "menu text" [--nth N] [--timeout 5]
   scroll-to "App" --role R --title T [--contains] | scroll dx dy --ax [--app App] [--role R] [--title T]
   wait-text "App" "substring" [--timeout 5] [--gone]
-  observe ["App"] [--max 80] [--snapshot | --since TOKEN]  读取当前窗口控件摘要，可省略与上一次完全相同的摘要
+  observe ["App"] [--max 80] [--snapshot | --since TOKEN] [--guard-refs]  读取当前窗口控件摘要，可省略与上一次完全相同的摘要
+             --guard-refs  专注窗口中返回一次写入有效的 #N@UUID，须使用同一 MCP 或守护进程，重新观察后失效
   selftest  无 GUI / 权限的纯逻辑自测
   AX 目标可用 --pid N 替代应用名；输入结果带 frontmostBefore / frontmostAfter
   输入安全: 无锁全局输入须 --allow-global 或 --app/--pid 已在前台；每次事件前复核，失败 lock 后须 unlock/重新 lock
@@ -4121,6 +4133,7 @@ func publishFocusedRead(_ focus: LockInfo, _ read: () throws -> Void) throws {
     let previouslyEmitted = inputResultEmitted
     let previousRefs = axRefs, previousPID = axRefsPid
     let savedSnapshots = axRefSnapshots
+    let savedGeneration = axRefGeneration
     outBuf = ""
     do {
         try read()
@@ -4131,6 +4144,7 @@ func publishFocusedRead(_ focus: LockInfo, _ read: () throws -> Void) throws {
         axRefs = previousRefs
         axRefsPid = previousPID
         axRefSnapshots = savedSnapshots
+        axRefGeneration = savedGeneration
         throw error
     }
     let verified = outBuf ?? ""
@@ -4232,10 +4246,13 @@ func execute(_ argv: [String]) throws {
     }
     // executeCommand verifies the captured binding after route-specific refusals.
     if axRefsFocusSession != commandFocusLock?.focusSession {
-        axRefs.removeAll()
-        axRefSnapshots.removeAll()
-        axRefsPid = 0
+        resetCompactRefs(pid: 0)
         axRefsFocusSession = commandFocusLock?.focusSession
+    }
+    // A preview is reusable. A guarded mutation may have reached the app even
+    // when a provider or post-dispatch check failed. Never re-arm it on error.
+    defer {
+        if axRefGeneration?.usedForMutation == true { resetCompactRefs(pid: 0) }
     }
     let commandStarted = ProcessInfo.processInfo.systemUptime
     do {
@@ -4308,6 +4325,16 @@ if argv.first == "agent-control" { try executeAgentControl(Array(argv.dropFirst(
 if argv.first == "emergency-stop" { try executeAgentControl(["emergency-stop"]); return }
 if argv.first == "bench" { try executeBenchCommand(Array(argv.dropFirst())); return }
 if argv.first == "session-scope" { try executeSessionScope(Array(argv.dropFirst())); return }
+if let first = argv.first, ["act", "dry-run", "guide"].contains(first) {
+    // These routes run before the normal CLI argument setup. Do not inherit
+    // the previous request's cached target, PID, lock override or --force.
+    args = []
+    commandTargetPid = nil
+    bgCache = nil
+    noLock = false
+    bgMode = initialLock != nil
+    coordOrigin = nil
+}
 if argv.first == "dry-run" { try executePreviewCommand(Array(argv.dropFirst()), mode: .dryRun); return }
 if argv.first == "guide" { try executePreviewCommand(Array(argv.dropFirst()), mode: .guide); return }
 if argv.first == "act" { try executeActCommand(Array(argv.dropFirst())); return }
@@ -4339,6 +4366,7 @@ if let i = argumentOptionIndex("--app") { explicitGlobalApp = args[i + 1] }
 try configureTiming(argv)
 guard !args.isEmpty else { return }
 let cmd = args.removeFirst()
+try checkGuardedRefRoute(cmd, options: args.prefix { $0 != "--" })
 commandTargetPid = nil; keyTargetPid = nil
 if argumentOptionIndex("--pid") != nil {
     guard let raw = option("--pid"), let p = Int32(raw), p > 0 else { try fail("--pid requires a positive integer") }
@@ -4439,29 +4467,44 @@ switch cmd {
 case "selftest": try runSelftest()
 case "observe":
     let prior = option("--since")
+    let guarded = flag("--guard-refs")
     let snapshot = flag("--snapshot") || prior != nil
     if let prior, prior.utf8.count != 64 || !prior.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) {
         try fail("observe --since requires the snapshot token from an earlier observation", code: 4)
     }
     let limit = min(300, max(1, Int(option("--max") ?? "80") ?? 80))
     try rejectUnknownOptions("observe")
+    let generation = guarded ? try focusedRefGeneration() : nil
     var appHint = args.first, bgT: BGTarget? = nil
     if bgMode { let t = try bgTarget(appHint: appHint); bgT = t; appHint = "pid:\(t.pid)"; coordOrigin = t.frame.origin }
     let (root, app) = try axRoot(appHint)
     let birth = snapshot ? try? NativeProcessIdentity.start(app.processIdentifier) : nil
     let win = bgT?.axWin ?? axElement(attr(root, kAXFocusedWindowAttribute)) ?? axElement(attr(root, kAXMainWindowAttribute))
     if bgT != nil && bgT?.axWin == nil { try fail("Cannot resolve the locked AX window", code: 4) }
-    resetCompactRefs(pid: app.processIdentifier)
+    resetCompactRefs(pid: app.processIdentifier, generation: generation)
     let windowID = win.flatMap(axWindowId).map(Int.init)
-    let summary = compactDump([win ?? root], maxDepth: 30, maxItems: limit, withText: true, windowID: windowID)
+    if let generation, windowID != generation.windowID {
+        try refuseFocusScope("Cannot confirm the focused AX window for guarded references.")
+    }
+    let summary = try compactDump([win ?? root], maxDepth: 30, maxItems: limit, withText: true, windowID: windowID)
     let title = win.flatMap { str($0, kAXTitleAttribute) } ?? ""
     let contents = summary.lines.joined(separator: "\n")
     var observation: [String: Any] = ["frontmost": frontmostInfo(), "app": app.xName ?? "", "pid": Int(app.processIdentifier),
         "window": title, "summary": contents,  "visited": summary.visited, "truncated": summary.truncated, "resourcePartial": summary.partial, "route": "ax-observe"]
     observation.merge(compactElementsPayload(window: title, windowID: windowID, resourcePartial: summary.partial, truncated: summary.truncated)) { _, new in new }
+    if guarded {
+        observation["guardedRefs"] = true
+        observation["refsAvailable"] = !summary.truncated && !summary.partial && !axRefSnapshots.isEmpty
+        if summary.truncated || summary.partial {
+            // The visible prefix can still be read. No token or usable slot
+            // from it survives this command.
+            observation["elements"] = axRefSnapshots.map { $0.object.filter { $0.key != "ref" } }
+            resetCompactRefs(pid: 0)
+        }
+    }
     if snapshot {
         observation["unchanged"] = false
-        if !summary.partial, let birth, let id = win.flatMap(axWindowId),
+        if !summary.partial, (!guarded || !summary.truncated), let birth, let id = win.flatMap(axWindowId),
            let now = try? NativeProcessIdentity.start(app.processIdentifier), now == birth {
             // Scope the digest to the observed projection and current window.
             // Keep no AX trees, tokens or window contents between calls.
@@ -5036,7 +5079,10 @@ case "insert", "settext", "set-text":
         } else {
             r = try namedAXWrite(el, text: text, replaceAll: replaceAll, target: bgTarget(appHint: appName), session: session)
         }
-    } else { r = try writeText("pid:\(app.processIdentifier)", el, text, replaceAll: replaceAll, via: via) }
+    } else {
+        let guarded = ref.flatMap(CompactElementRef.parse)?.generation != nil
+        r = try writeText("pid:\(app.processIdentifier)", el, text, replaceAll: replaceAll, via: guarded ? "ax" : via)
+    }
     r["pid"] = Int(app.processIdentifier); r["app"] = app.xName ?? ""; r["role"] = str(el, kAXRoleAttribute) ?? ""; r["window"] = windowTitle(of: el) ?? ""
     r["ms"] = Int(Date().timeIntervalSince(t0) * 1000)
     out(r)
@@ -5355,7 +5401,7 @@ case "ax":
         }
         var roots = content + (focus == "web" ? [] : [w0])
         if withMenu && bgT == nil, let mb = axElement(attr(root, kAXMenuBarAttribute)) { roots.append(mb) }
-        let r = compactDump(roots, maxDepth: depth, maxItems: maxItems, withText: flag("--text"), skip: content, windowID: win.flatMap(axWindowId).map(Int.init))
+        let r = try compactDump(roots, maxDepth: depth, maxItems: maxItems, withText: flag("--text"), skip: content, windowID: win.flatMap(axWindowId).map(Int.init))
         let wt = win.flatMap { str($0, kAXTitleAttribute) } ?? ""
         let cdesc = content.isEmpty ? "" : " content-first=\(content.compactMap { str($0, kAXRoleAttribute) }.joined(separator: ","))"
         let bdesc = bgT.map { " route=ax background coords=window origin=\(Int($0.frame.minX)),\(Int($0.frame.minY))" } ?? ""
@@ -6340,7 +6386,7 @@ func mcpTools() -> [[String: Any]] {
         return ["name": name, "description": desc, "inputSchema": schema,
                 "annotations": ["readOnlyHint": readOnly, "destructiveHint": !readOnly]]
     }
-    let selectors: [String: Any] = ["role": s, "title": s, "contains": b, "index": integer, "window": s, "ref": integer]
+    let selectors: [String: Any] = ["role": s, "title": s, "contains": b, "index": integer, "window": s, "ref": ["oneOf": [integer, s]]]
     return [
         ["name": "focus_status", "description": "Read the selected window and border status.",
          "inputSchema": ["type": "object", "properties": [:] as [String: Any], "additionalProperties": false],
@@ -6355,7 +6401,7 @@ func mcpTools() -> [[String: Any]] {
           ["permission": ["type": "string", "enum": MacPermission.allCases.map(\.rawValue)]], readOnly: true),
         t("screenshot", "Capture JPEG at half scale by default. max_side caps pixels. Metadata maps pixels to points. Prefer the AX text tree (ax with compact, observe) first; take a screenshot only when pixels are needed, and use max_side=1280 for a compact image.",
           ["window": s, "title": s, "window_id": integer, "region": s, "display": integer, "scale": n, "quality": n, "max_side": integer, "diff": b], readOnly: true),
-        t("observe", "Preferred before screenshots: read text instead of pixels. Read the live AX summary and numbered #N elements. Use snapshot=true initially and since=<snapshot> on repeat reads to omit identical text.", ["max": integer, "snapshot": b, "since": s], readOnly: true),
+        t("observe", "Read AX text and numbered elements. In focus, guard_refs=true returns #N@UUID for one attempted write in this process. Copy the entire ref. Renumbering invalidates it. No guarded refs on incomplete output. Use snapshot and since for summary comparison.", ["max": integer, "snapshot": b, "since": s, "guard_refs": b], readOnly: true),
         ["name": "act",
          "description": "Re-check compact #N identity, dispatch one scoped action, then read back role/title/frame. Does not replay uncertain results.",
          "inputSchema": ["type": "object", "additionalProperties": false, "required": ["ref"],
@@ -6638,6 +6684,12 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
         argv += target(positional: false)
     case "observe":
         argv = ["observe"] + target()
+        if let supplied = a["guard_refs"] {
+            guard let flag = supplied as? NSNumber, CFGetTypeID(flag) == CFBooleanGetTypeID() else {
+                return text("observe guard_refs must be a boolean.", true)
+            }
+            if flag.boolValue { argv.append("--guard-refs") }
+        }
         if let m = str("max") { argv += ["--max", m] }
         if let since = a["since"] {
             guard let token = since as? String else { return text("observe since must be a snapshot token.", true) }
@@ -6645,9 +6697,21 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
         }
         if on("snapshot") { argv.append("--snapshot") }
     case "act":
-        guard let ref = str("ref") else { return text("act requires compact ref #N.", true) }
-        argv = ["act", "--ref", ref, "--action", str("action") ?? "press"]
-        if let value = str("text") { argv += ["--", value] }
+        guard Set(a.keys).isSubset(of: ["ref", "action", "text"]),
+              let ref = a["ref"] as? String, CompactElementRef.parse(ref) != nil,
+              a["action"] == nil || a["action"] is String else {
+            return text("act requires a valid ref and a supported action.", true)
+        }
+        let action = a["action"] as? String ?? "press"
+        argv = ["act", "--ref", ref, "--action", action]
+        if action == "set_text" {
+            guard let value = a["text"] as? String, !value.isEmpty, !value.utf8.contains(0) else {
+                return text("act set_text requires nonempty text.", true)
+            }
+            argv += ["--", value]
+        } else if action != "press" || a["text"] != nil {
+            return text("act only accepts press without text or set_text with text.", true)
+        }
     case "dry_run":
         guard let ref = str("ref") else { return text("dry_run requires compact ref #N.", true) }
         argv = ["dry-run", "--ref", ref, "--action", str("action") ?? "press"]
