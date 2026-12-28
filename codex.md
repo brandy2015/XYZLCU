@@ -18,6 +18,8 @@
 
 新增 MCP `verify_text` 对应原有只读 `value` 路径的 `--equals`，只接收完整的受保护编号和显式预期文本。[验收](docs/validation/PEER_UPDATES_20261229.md#check)
 
+应用级 `menu --inspect` 只读可用状态和标记，`--exact` 按完整字节匹配标题。保留窗口绑定拒绝规则，禁用或状态不明时禁止按下，业务效果需另验。[验收](docs/validation/PEER_UPDATES_20261229.md#menu)
+
 ## RC3 整合预发布（2026-12-28）
 
 [预发布版](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.3) · [发布说明](docs/release-notes/v2.0.0-rc.3.md) · [验证](docs/validation/LOGIN_ITEM_20261228.md)。应用源码为 `888d95e`，build 47，发布提交只补文档。只发一个通用包及 SHA256SUMS。已核对本机 RC3 手动重开与登录项路径，实际注销登录仍待验。以下为发布前历史记录。

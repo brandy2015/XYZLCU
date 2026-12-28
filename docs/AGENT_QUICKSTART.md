@@ -237,6 +237,8 @@ After `observe` with `guard_refs` and `delta`, add `"observe":true` to the one i
 
 To check an ordinary text field without echoing it, use `verify_text` with `ref` from a new guarded observation and the full `expected` string. Only `matched` verifies the three samples. Never use it for secrets. [Example and limits](validation/PEER_UPDATES_20261229.md#check)
 
+Outside any window binding, `menu --pid PID "File>Open…" --inspect --exact` checks one application-wide item without opening the menu. Use a real PID and exact labels. Read `enabledKnown`, `enabled` and `mark` together. [Scope and tests](validation/PEER_UPDATES_20261229.md#menu)
+
 ## Try Quick Actions locally
 
 Switch to **Quick Actions** in the same panel. In **XYZLCU → Task Settings** you can enable **⌃⇧Space** for this launch. The app does not grant itself permissions.

@@ -1121,14 +1121,30 @@ func restorePasteboard(_ snap: [[NSPasteboard.PasteboardType: Data]]) {
 
 /// 菜单路径匹配：每一级可写「编辑|Edit」多个候选；比较时忽略大小写和结尾的 … / ...
 func menuNorm(_ s: String) -> String {
-    var t = s.trimmingCharacters(in: .whitespaces).lowercased()
-    for suf in ["…", "..."] where t.hasSuffix(suf) { t = String(t.dropLast(suf.count)) }
-    return t.trimmingCharacters(in: .whitespaces)
+    MenuTitlePolicy.normalized(s)
 }
 var lastMenuWasDisabled = false
 func pressMenu(_ appName: String?, _ path: [[String]]) throws -> [String] {
+    let resolved = try resolveAXMenu(appName, path)
+    _ = try resolved.press(observe: false)
+    return resolved.picked
+}
+func resolveAXMenu(_ appName: String?, _ path: [[String]], exact: Bool = false,
+                   expected: AXMenuOwner? = nil, suggestTitles: Bool = true) throws -> ResolvedAXMenuItem {
     guard LegacyAXBudget.validMenuPath(path) else { try fail("AX menu path budget exceeded; no menu press sent.", code: 4) }
-    let (root, app) = try axRoot(appName)
+    let root: AXUIElement, owner: AXMenuOwner
+    if let expected {
+        try requirePermission(.accessibility)
+        owner = expected
+        root = AXUIElementCreateApplication(owner.pid)
+        AXUIElementSetMessagingTimeout(root, 3)
+    } else {
+        let resolved = try axRoot(appName)
+        owner = try AXMenuOwner(app: resolved.1)
+        root = resolved.0
+    }
+    let app = owner.app
+    try owner.check()
     guard let bar = try boundedLegacyOptionalElement(root, kAXMenuBarAttribute, operation: "AX menu") else { try fail("这个应用没有菜单栏") }
     var remaining = LegacyAXBudget.menuNodes
     func readChildren(_ el: AXUIElement) throws -> [AXUIElement] {
@@ -1138,37 +1154,41 @@ func pressMenu(_ appName: String?, _ path: [[String]]) throws -> [String] {
         return items
     }
     var level = try readChildren(bar)
-    var picked: [String] = []
+    var picked: [ResolvedAXMenuItem.Component] = []
     var ancestors = Set<AXUIElement>([bar])
     for (i, cands) in path.enumerated() {
-        let want = Set(cands.map(menuNorm))
-        var matches: [(AXUIElement, String)] = [], have: [String] = []
+        let want = MenuTitlePolicy.Matcher(cands, exact: exact)
+        var matches: [ResolvedAXMenuItem.Component] = [], have: [String] = []
         for el in level {
+            try checkCommandDeadline()
             let node = try legacyAXMenuMetadata(el, pid: app.processIdentifier)
-            if !node.title.isEmpty { have.append(short(node.title)) }
-            if want.contains(menuNorm(node.title)), !matches.contains(where: { CFEqual($0.0, el) }) {
-                matches.append((el, node.title))
+            guard node.title.utf8.count <= LegacyAXBudget.menuPathBytes else { try fail("Menu title budget exceeded.", code: 5) }
+            if suggestTitles && !exact && !node.title.isEmpty && have.count < 30 { have.append(short(node.title)) }
+            if want.matches(node.title), !matches.contains(where: { CFEqual($0.element, el) }) {
+                guard matches.isEmpty else { try fail("AX menu path is ambiguous; no menu press sent.", code: 4) }
+                matches.append(.init(element: el, role: node.role, title: node.title))
             }
         }
-        guard matches.count <= 1 else { try fail("AX menu path is ambiguous; no menu press sent.", code: 4) }
-        guard let (hit, title) = matches.first else {
+        guard let component = matches.first else {
+            if exact || !suggestTitles {
+                try failPolicy("No matching menu title at level \(i + 1). No menu press sent.",
+                               code: 4, policy: "MENU_TITLE_NOT_FOUND")
+            }
             try fail("菜单里找不到「\(cands.joined(separator: "|"))」。这一级有：\(have.prefix(30).joined(separator: "、"))", code: 4)
         }
+        let hit = component.element
+        guard component.role == kAXMenuItemRole || (i == 0 && component.role == kAXMenuBarItemRole) else {
+            try fail("Unexpected menu role. No menu press sent.", code: 5)
+        }
         guard ancestors.insert(hit).inserted else { try fail("AX menu cycle; no menu press sent.", code: 5) }
-        picked.append(title)
+        picked.append(component)
         if i == path.count - 1 {
-            // AXEnabled 可能是上次打开菜单时的旧状态（应用不在前台时尤其如此），所以只记录、仍然尝试按下
-            if let en = attr(hit, kAXEnabledAttribute) as? Bool, !en { lastMenuWasDisabled = true } else { lastMenuWasDisabled = false }
-            if inputPolicy.strict && lastMenuWasDisabled {
-                let hint = app.isActive ? "" : "; the app is inactive, so NSMenu validation may disable this item only in the background. Use a scoped AX operation (for Select All, AXSelectedTextRange) instead"
-                try fail("Scoped background menu item is disabled; no action sent" + hint, code: 4)
-            }
-            let r = try deadlineAXPerform(hit, kAXPressAction as CFString)
-            guard r == .success else { try fail("按下菜单项失败: AXError \(r.rawValue); inspect before retrying.", code: 5) }
+            return ResolvedAXMenuItem(owner: owner, components: picked, item: hit, exact: exact)
         } else {
             // 菜单栏项 / 子菜单项的唯一子元素是 AXMenu，里面才是菜单项
             level = []
             for child in try readChildren(hit) {
+                try checkCommandDeadline()
                 let node = try legacyAXMenuMetadata(child, pid: app.processIdentifier)
                 if node.role == kAXMenuRole {
                     guard ancestors.insert(child).inserted else { try fail("AX menu cycle; no menu press sent.", code: 5) }
@@ -1177,11 +1197,10 @@ func pressMenu(_ appName: String?, _ path: [[String]]) throws -> [String] {
             }
         }
     }
-    return picked
+    try fail("Missing menu target.", code: 4)
 }
-func parseMenuPath(_ s: String) -> [[String]] {
-    s.components(separatedBy: ">").map { $0.components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }
-        .filter { !$0.isEmpty }
+func parseMenuPath(_ s: String, exact: Bool = false) -> [[String]] {
+    MenuTitlePolicy.parse(s, exact: exact) ?? []
 }
 let menuPaste: [[String]] = [["编辑", "Edit"], ["粘贴", "Paste"]]
 let menuSelectAll: [[String]] = [["编辑", "Edit"], ["全选", "Select All"]]
@@ -4048,7 +4067,8 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
   loop-reset                 清除循环熔断与接管标记并恢复派发
   insert "App" "文字" | settext "App" [--role R] [--title T|--id I] [--window 窗口] "文字" | value "App" [...]
                         （辅助功能直接写值，不经过键盘事件；--via paste = 剪贴板 + 菜单「粘贴」，会恢复剪贴板）
-  menu "App" "文件>存储" [--window 标题] [--activate]   按菜单项（AXPress，按 pid，默认不激活应用；每级可写 文件|File）
+  menu "App" "文件>存储" [--exact] [--window 标题] [--activate]   按可用菜单项（每级可写 文件|File，--exact 区分大小写及省略号）
+  menu --pid PID "文件>存储" --inspect [--exact]   只读应用菜单的可用状态与标记，不激活、不切窗、不按下
   record [--out f.jsonl] [--duration 60] [--no-moves]   只监听地录制键鼠（不拦截输入，Ctrl-C 结束）
   replay f.jsonl [--speed 2] [--no-keys] [--force]       回放录制（事件流卡住时默认拒绝）
   apps | open "App" | activate "App" | hide "App" | windows [--app "App" | --pid PID] [--all]
@@ -5107,24 +5127,46 @@ case "value":
     out(o)
 case "menu":
     // 按菜单路径按下菜单项（AXPress），代替 cmd+s / cmd+w 等快捷键；每级可写多个候选：编辑|Edit>粘贴|Paste
+    let inspect = flag("--inspect"), exact = flag("--exact")
+    if inspect && (bgMode || noLock || unminimizeRestoreFlag || allowForeground || allowGlobalInput ||
+                   argumentOptionIndex("--force") != nil) {
+        try failPolicy("Menu inspection requires an explicit app outside any lock, background or override mode.",
+                       code: 4, policy: "MENU_INSPECTION_SCOPE")
+    }
     try guardUnlocked()
     let winOpt = option("--window")
     let doActivate = flag("--activate")
     if bgMode && doActivate { try bgRefuse("menu --activate") }
     try rejectUnknownOptions("menu")
     if bgMode && args.count == 1 { let t = try bgTarget(); args.insert("pid:\(t.pid)", at: 0) }
-    try need(2, "menu \"App\" \"文件>存储\" [--window 窗口标题] [--activate]   （每级可写 文件|File）")
-    let path = parseMenuPath(args.dropFirst().joined(separator: " "))
-    guard LegacyAXBudget.validMenuPath(path) else { try fail("AX menu path budget exceeded; no menu press sent.", code: 4) }
+    try need(2, "menu \"App\" \"文件>存储\" [--exact] [--inspect | --window 窗口标题 --activate]")
+    let path = parseMenuPath(args.dropFirst().joined(separator: " "), exact: exact)
+    guard LegacyAXBudget.validMenuPath(path) else { try fail("AX menu path invalid or budget exceeded; no menu press sent.", code: 4) }
+    if inspect {
+        guard !doActivate, winOpt == nil else {
+            try failPolicy("Menu inspection cannot activate or change windows.", code: 4, policy: "MENU_INSPECTION_SCOPE")
+        }
+        let owner = try AXMenuOwner(name: args[0], exact: true)
+        actionProducesVerification = false
+        let menu = try resolveAXMenu("pid:\(owner.pid)", path, exact: exact, expected: owner, suggestTitles: false)
+        out(try menu.inspection())
+        break
+    }
+    let requested = exact ? try AXMenuOwner(name: args[0], exact: true) : nil
     if bgMode {
         let t = try bgTarget(appHint: args.first, titleHint: winOpt)
+        if let requested, requested.pid != t.pid { try fail("Menu target conflicts with window.", code: 4) }
         try bgEnsureKeyWindow(t)
         args[0] = "pid:\(t.pid)"
     }
+    let owner = try requested ?? AXMenuOwner(name: args[0], exact: false)
+    try owner.check()
+    args[0] = "pid:\(owner.pid)"
     let t0 = Date()
-    let wasActive = findApp(args[0])?.isActive ?? false
+    let wasActive = owner.app.isActive
     var activated = false
-    if doActivate && !wasActive, let a = findApp(args[0]) {
+    if doActivate && !wasActive {
+        let a = owner.app
         try guardActivation(a)
         a.activate()
         // isActive 靠 KVO 更新，需要跑 run loop 才会刷新；以前台应用的 pid 为准
@@ -5134,19 +5176,21 @@ case "menu":
         activated = NSWorkspace.shared.frontmostApplication?.processIdentifier == a.processIdentifier
     }
     var mainWin: String? = nil
+    try owner.check()
     if let w = winOpt, !bgMode { mainWin = try setMainWindow(args[0], w) }
     try guardScopedMenu(path)
     let scopedMenuTarget = bgMode ? try bgTarget(appHint: args[0]) : nil
     let menuBefore = scopedMenuTarget.flatMap(bgAXFingerprint)
-    let picked = try pressMenu(args[0], path)
-    var o: [String: Any] = ["app": findApp(args[0])?.xName ?? args[0], "pressed": picked.joined(separator: ">"), "ms": Int(Date().timeIntervalSince(t0) * 1000),
-                            "path": "ax-menu", "route": "ax-menu", "pid": Int(findApp(args[0])?.processIdentifier ?? -1), "activated": activated, "appWasActive": wasActive]
-    if let t = scopedMenuTarget { o.merge(bgAXVerification(t, before: menuBefore)) { _, new in new } }
-    if let w = mainWin { o["window"] = w }
-    if lastMenuWasDisabled {
-        o["note"] = (wasActive || activated) ? "按下前该菜单项显示为不可用（可能是旧状态），请确认效果"
-            : "按下前该菜单项显示为不可用：应用在后台时，作用于文稿/输入焦点的菜单项（全选、粗体等）通常不会生效，应用级菜单项（新建、打开等）照常可用；需要时加 --activate"
+    let menu = try resolveAXMenu(args[0], path, exact: exact, expected: owner)
+    var o = try menu.press(observe: true)
+    o.merge(["pressed": menu.picked.joined(separator: ">"), "ms": Int(Date().timeIntervalSince(t0) * 1000),
+             "path": "ax-menu", "route": "ax-menu", "activated": activated, "appWasActive": wasActive]) { _, new in new }
+    if let t = scopedMenuTarget {
+        let windowEvidence = bgAXVerification(t, before: menuBefore)
+        o["windowObservation"] = windowEvidence
+        if let verification = windowEvidence["verification"] { o["verification"] = verification }
     }
+    if let w = mainWin { o["window"] = w }
     let h = inputHealth()
     if !h.keyboardOK { o["warning"] = "检测到卡住的事件监听（\(h.blockerNames.joined(separator: ", "))），请确认菜单动作的效果" }
     out(o)

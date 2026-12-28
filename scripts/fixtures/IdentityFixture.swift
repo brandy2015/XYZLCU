@@ -87,6 +87,7 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
     var windowGeneration = 1
     var controlGeneration = 1
     var counter = 0
+    private var lastMenuTitle = ""
     var lastCounterWindowID = 0
     private var counterEffect: String?
     var cardReadCount = 0
@@ -143,6 +144,14 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
     @objc func popupChanged() { popupCallbacks += 1; publish() }
     @objc func sliderChanged() { sliderCallbacks += 1; publish() }
     @objc func increment() { counter += 1; publish() }
+    @objc func menuEvidence(_ sender: NSMenuItem) {
+        lastMenuTitle = sender.title
+        if sender.title == "Toggle setting" {
+            sender.state = sender.state == .on ? .off : .on
+        }
+        increment()
+        if sender.title == "Delayed setting" { Thread.sleep(forTimeInterval: 0.85) }
+    }
     @objc func countedPress(_ sender: NSButton) {
         lastCounterWindowID = sender.window?.windowNumber ?? 0
         let effect = counterEffect
@@ -195,6 +204,7 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
         let state: [String: Any] = ["fixtureSchemaVersion": 1, "runID": runID, "pid": Int(getpid()),
             "bundleID": Bundle.main.bundleIdentifier!, "bundlePath": Bundle.main.bundleURL.path,
             "windowGeneration": windowGeneration, "controlGeneration": controlGeneration, "counter": counter,
+            "lastMenuTitle": lastMenuTitle, "menuMarked": fixtureMenu?.item(withTitle: "Toggle setting")?.state == .on,
             "lastCounterWindowID": lastCounterWindowID,
             "windowIDs": windows.map { $0.windowNumber }, "titles": windows.map { $0.title },
             "text": fields.map { $0.stringValue }, "lastCommand": lastCommand,
@@ -461,6 +471,15 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
             bar.addItem(top)
             NSApp.mainMenu = bar
             fixtureMenu = menu
+        case "populate-menu-evidence":
+            guard let menu = fixtureMenu, menu.item(withTitle: "Toggle setting") == nil else { break }
+            for title in ["Open Sample…", "Open Sample", "Toggle setting", "Disabled sample", "Delayed setting"] {
+                let disabled = title == "Disabled sample"
+                let item = NSMenuItem(title: title, action: #selector(menuEvidence(_:)), keyEquivalent: disabled ? "8" : "")
+                item.target = self
+                item.isEnabled = !disabled
+                menu.addItem(item)
+            }
         case "populate-duplicate-menu":
             guard let menu = fixtureMenu else { break }
             let item = NSMenuItem(title: "Increment fixture", action: #selector(increment), keyEquivalent: "")

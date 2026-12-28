@@ -16,7 +16,7 @@ import time
 import uuid
 from fixture_process import FixtureProcess
 
-if sys.argv[2:3] in (["--quick-actions"], ["--observation"]) and not __debug__:
+if sys.argv[2:3] in (["--quick-actions"], ["--observation"], ["--bounded-legacy-menu"]) and not __debug__:
     raise SystemExit("This acceptance suite requires Python assertions. Remove -O and PYTHONOPTIMIZE.")
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -32,7 +32,7 @@ ENV = dict(os.environ, XYZLCU_DAEMON="0", XYZLCU_AUTO_RESTART="0", XYZLCU_PREWAR
            XYZLCU_STREAM="0", XYZLCU_BACKGROUND="0", XYZLCU_PROBE="0", XYZLCU_SOCKET=str(WORK / "isolated.sock"))
 for key in ("XYZLCU_TYPE_VIA", "XYZLCU_KEY_VIA", "XYZLCU_EVENTS_HEALTH", "XYZLCU_CORE"):
     ENV.pop(key, None)
-if sys.argv[2:3] in (["--quick-actions"], ["--observation"]):
+if sys.argv[2:3] in (["--quick-actions"], ["--observation"], ["--bounded-legacy-menu"]):
     # The quick panel launches a standalone helper. Keep its preferences,
     # telemetry, session and transaction files inside this fixture directory.
     quick_home = WORK / "home"
@@ -194,7 +194,7 @@ try:
         raise SystemExit(0)
     if sys.argv[2:] == ["--bounded-legacy-menu"]:
         from bounded_legacy_menu_fixture_checks import check_bounded_legacy_menu
-        check_bounded_legacy_menu(CORE, initial, fixture_command, row, parsed)
+        check_bounded_legacy_menu(CORE, initial, fixture_command, row, parsed, ENV, run)
         raise SystemExit(0)
     if sys.argv[2:] == ["--isolated-wait-text"]:
         from isolated_wait_text_fixture_checks import check_isolated_wait_text
