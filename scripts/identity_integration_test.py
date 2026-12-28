@@ -110,6 +110,21 @@ def daemon_request(argv):
     return response, json.loads(response["out"]) if response.get("out", "").strip().startswith("{") else response.get("out")
 
 
+def start_fixture_daemon():
+    global DAEMON
+    require(DAEMON is None and not Path(ENV["XYZLCU_SOCKET"]).exists(), "unexpected isolated daemon")
+    with open(WORK / "daemon.log", "x") as log:
+        DAEMON = subprocess.Popen([str(CORE), "serve"], env=ENV, stdin=subprocess.DEVNULL,
+                                  stdout=log, stderr=log)
+    wait_for(lambda: Path(ENV["XYZLCU_SOCKET"]).exists() or DAEMON.poll() is not None,
+             "isolated daemon startup timed out")
+    require(DAEMON.poll() is None, "isolated daemon exited")
+    transport, caps = daemon_request(["capabilities", "--json"])
+    require(transport["code"] == 0 and caps["executor"]["execution_mode"] == "daemon"
+            and caps["executor"]["pid"] == DAEMON.pid, "wrong isolated daemon identity")
+    return caps
+
+
 def stop_daemon():
     if DAEMON is not None and DAEMON.poll() is None:
         try:
@@ -163,7 +178,7 @@ try:
 
     if sys.argv[2:] == ["--observation"]:
         from observation_fixture_checks import check_observation
-        check_observation(CORE, ENV, initial, fixture_command, row, parsed, HOST)
+        check_observation(CORE, ENV, initial, fixture_command, row, parsed, HOST, start_fixture_daemon, run)
         raise SystemExit(0)
     if sys.argv[2:3] == ["--quick-actions"]:
         from quick_action_fixture_checks import check_quick_actions
@@ -338,14 +353,8 @@ try:
 
     # A separate daemon is our own child with a private socket. Legacy protocol 1/2
     # can execute ordinary operations, but cannot carry consumer secrets or descriptors.
-    daemon_log = open(WORK / "daemon.log", "w")
-    DAEMON = subprocess.Popen([str(CORE), "serve"], env=ENV, stdin=subprocess.DEVNULL,
-                              stdout=daemon_log, stderr=daemon_log)
-    wait_for(lambda: Path(ENV["XYZLCU_SOCKET"]).exists() or DAEMON.poll() is not None, "isolated daemon startup timed out")
-    require(DAEMON.poll() is None, "isolated daemon exited")
-    transport, daemon_caps = daemon_request(["capabilities", "--json"])
-    require(transport["code"] == 0 and daemon_caps["executor"]["execution_mode"] == "daemon", "daemon executor provenance mismatch")
-    require(daemon_caps["executor"]["pid"] == DAEMON.pid and daemon_caps["consumer_available"] is False, "wrong daemon identity/capability")
+    daemon_caps = start_fixture_daemon()
+    require(daemon_caps["consumer_available"] is False, "wrong daemon capability")
     row("isolated actual-daemon capabilities and executor PID")
     transport, daemon_observation = daemon_request(["identity-observe", "--pid", str(initial["pid"]), "--nonce", nonce, "--json"])
     require(transport["code"] == 0 and daemon_observation["nonce"] == nonce and daemon_observation["observed_post"] == process, "daemon process diagnostic mismatch")
@@ -358,7 +367,6 @@ try:
     row("isolated daemon contains no prewarm, live capture or diff buffers")
     daemon_request(["__stop"])
     DAEMON.wait(timeout=5)
-    daemon_log.close()
     row("isolated daemon stops cleanly through owned socket")
 
     replaced_control = fixture_command("replace-control")

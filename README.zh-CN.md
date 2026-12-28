@@ -122,6 +122,7 @@ bash scripts/build_xyzlcu.sh
 | **窗口听写 · 本地开发** | [授权预检与实测记录](docs/validation/VOICE_CHROME_20261228.md)。外部窗口在开启一句话提交和提交前核对辅助功能权限。[编号操作修复](docs/validation/VOICE_CHROME_20261228.md#chrome)已在独立 Chrome 页面实测。[安装版 RC3](docs/validation/VOICE_CHROME_20261228.md#rc3-live) 已用测试文字完成规划、确认与 Chrome 点击。真人听写待接入麦克风。 |
 | **登录时自动启动 · RC3 预发布版** | [菜单栏自选开关](docs/validation/LOGIN_ITEM_20261228.md)读取系统状态，不自动注册或执行 Codex 任务。实测临时签名包无法读取状态时提供系统设置入口。 |
 | **防止误用旧编号 · 开发分支** | 专注窗口内使用 `observe --guard-refs` 或 MCP `guard_refs=true`。再次编号或尝试写入后原编号失效，控件换名也会拒绝。[用法和双窗口实测](docs/validation/PEER_UPDATES_20261229.md#guarded) |
+| **增量读取 · 开发分支** | 专注窗口先用 `observe --delta`，再加 `--since TOKEN`，只传有变化的行和控件。读取不完整会废止比较基准。[用法和实测](docs/validation/PEER_UPDATES_20261229.md#delta) |
 | **常驻守护与批处理** | 常驻守护进程（`xyzlcu serve`）、`batch` 与本机 `plan`（MCP `run_plan`，含等待与断言），以及五档速度预设（`normal` / `fast` / `turbo` / `instant` / `hyper`）。 |
 | **真正后台操控** | 基于辅助功能 API 的无前景 `type` / `key` / 选择器或坐标 `click` / `scroll` / `drag` / `stroke --background`，可选 `--unminimize-restore` 自动恢复最小化窗口并还原。 |
 | **XYZLCU.app · RC2 预发布版** | [主应用整合](docs/validation/XYZLCU_UNIFIED_20261227.md)包括操作中心、Codex 写作、后台进度和停止。[通用 ZIP](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.2)含内置核心与命令行工具。 |

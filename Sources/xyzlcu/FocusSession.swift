@@ -253,6 +253,7 @@ func executeFocus(_ args: [String]) throws {
         let active = lock?.focusSession != nil
         if active || focusFailure { try writeLock(nil) }
         resetCompactRefs(pid: 0)
+        lastObservationBaseline = nil
         var result: [String: Any] = ["active": false, "stopped": active || focusFailure]
         if active, let lock { result["reservationCleanup"] = cleanupReleasedReservation(lock) }
         out(result)
@@ -292,6 +293,7 @@ func executeFocus(_ args: [String]) throws {
             cleanupReleasedReservation($0, appGateAlreadyHeld: $0.pid == target.pid)
         } : nil
         resetCompactRefs(pid: 0)
+        lastObservationBaseline = nil
         if #available(macOS 14.0, *) { for stream in liveStreams.values { (stream as? LiveStream)?.stop() } }
         liveStreams.removeAll()
         prewarmKeys.removeAll()

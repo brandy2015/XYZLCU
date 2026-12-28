@@ -1,11 +1,13 @@
-"""A single disposable, never-activated AppKit target, exercised over real MCP."""
+"""One owned background AppKit target, exercised over MCP and the C client."""
+import json
 import re
 from contextlib import ExitStack
 
 from focus_perf import Client
+from observation_delta import apply_observation_delta
 
 
-def check_observation(core, env, fixture, command, row, parsed, host):
+def check_observation(core, env, fixture, command, row, parsed, host, start_daemon, run):
     first, second = fixture["windowIDs"]
     start = parsed([host, "snapshot"])[1]
     pid = fixture["pid"]
@@ -43,7 +45,11 @@ def check_observation(core, env, fixture, command, row, parsed, host):
         assert not client.call("focus_status", {})[0]["active"]
         reject(client, "observe", {"guard_refs": "true"}, "boolean")
         reject(client, "observe", {"guard_refs": True}, "REF_FOCUS_REQUIRED")
-        row("guarded observations require a real boolean and an active focus")
+        reject(client, "observe", {"delta": True}, "REF_FOCUS_REQUIRED")
+        for invalid in ({"delta": 1}, {"max": False}, {"delta": "true"}, {"pid": True},
+                        {"app": "--snapshot"}, {"guard_refs": True, "max": 301}):
+            reject(client, "observe", invalid, "observe")
+        row("guarded and delta reads require real booleans, a valid scope and an active focus")
         if not client.call("check", {"permission": "accessibility"})[0]["accessibility"]:
             row("native observation checks", "SKIP", "no Accessibility grant for this host")
             return
@@ -56,6 +62,68 @@ def check_observation(core, env, fixture, command, row, parsed, host):
 
         stack.callback(release)
         assert focus["available"] and focus["windowId"] == first
+        start_daemon()
+
+        def cli(*args):
+            reply = run([core.with_name("xyzlcu"), *args], env=dict(env, XYZLCU_DAEMON="1"))
+            assert reply.returncode == 0, (args, reply.stderr, reply.stdout)
+            return json.loads(reply.stdout)
+
+        argv = ["observe", "--delta", "--guard-refs"]
+        initial_cli = cli(*argv)
+        assert initial_cli["delta"]["mode"] == "full" and initial_cli["windowId"] == first
+        next_cli = cli(*argv, "--since", initial_cli["snapshot"])
+        assert next_cli["delta"]["mode"] == "patch" and next_cli["unchanged"]
+        view = apply_observation_delta(initial_cli, next_cli)
+        cli_ref = unique(view, "AXButton", "Fixture counter")
+        assert cli("dry-run", "--ref", cli_ref)["rechecked"]
+        reject(client, "dry_run", {"ref": cli_ref}, "STALE_OBSERVATION")
+        assert cli("dry-run", "--ref", cli_ref)["rechecked"]
+        counter(0)
+        row("C client and isolated daemon shared deltas and guarded previews, separate from MCP")
+        base, _, full_bytes = client.call("observe", {"delta": True})
+        assert base["delta"] == {"mode": "full", "reason": "initial"}, base
+        assert apply_observation_delta(None, base) == base
+        stable, _, patch_bytes = client.call("observe", {"delta": True, "since": base["snapshot"]})
+        assert stable["unchanged"] and stable["delta"]["mode"] == "patch", stable
+        assert patch_bytes < full_bytes and "elements" not in stable and "summary" not in stable
+        stable_view = apply_observation_delta(base, stable)
+        assert stable_view["elements"] == base["elements"] and stable_view["summary"] == base["summary"]
+        row("stable observation omitted both arrays", reason=f"wire bytes {full_bytes} -> {patch_bytes}")
+        command("delta-edit")
+        change, _, edit_bytes = client.call("observe", {"delta": True, "since": stable["snapshot"]})
+        assert not change["unchanged"] and change["delta"]["mode"] == "patch", change
+        assert "Owned fixture text" not in str(change) and "Fixture slow press" not in str(change), change
+        rebuilt = apply_observation_delta(stable_view, change)
+        direct = peer.call("observe", {"delta": True})[0]
+        assert all(rebuilt[key] == direct[key] for key in ("snapshot", "summary", "elements")), (rebuilt, direct)
+        assert "Delta 中文" in rebuilt["summary"] and "Delta label" in rebuilt["summary"]
+        assert edit_bytes < full_bytes and len(change["delta"]["lines"]) >= 2, change
+        row("two separated changes reconstructed exactly from a second process's full view",
+            reason=f"edited wire bytes {edit_bytes}")
+        for wrong in (None, direct):
+            try:
+                apply_observation_delta(wrong, change)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError("reference patch consumer accepted wrong base")
+        command("delta-restore")
+        fallback = client.call("observe", {"delta": True, "since": base["snapshot"]})[0]
+        assert fallback["delta"] == {"mode": "full", "reason": "baseline_unavailable"}
+        assert not fallback["unchanged"] and "Delta label" not in fallback["summary"]
+        resized = client.call("observe", {"max": 100, "delta": True, "since": fallback["snapshot"]})[0]
+        assert resized["delta"]["mode"] == "full" and "summary" in resized
+        row("old token and limit mismatch returned a full view")
+        protected = read(client, delta=True)
+        current = client.call("observe", {"guard_refs": True, "delta": True, "since": protected["snapshot"]})[0]
+        assert current["unchanged"] and current["delta"]["mode"] == "patch"
+        rebuilt = apply_observation_delta(protected, current)
+        button_ref = unique(rebuilt, "AXButton", "Fixture counter")
+        assert button_ref != unique(protected, "AXButton", "Fixture counter")
+        assert client.call("dry_run", {"ref": button_ref})[0]["rechecked"]
+        counter(0)
+        row("guarded patch supplied fresh complete refs even for identical content")
         initial = read(client, snapshot=True)
         old = unique(initial, "AXButton", "Fixture counter")
         latest = read(client, since=initial["snapshot"])
@@ -113,12 +181,17 @@ def check_observation(core, env, fixture, command, row, parsed, host):
         field = unique(read(client), "AXTextField")
         limited = client.call("observe", {"guard_refs": True, "max": 2})[0]
         assert limited["truncated"] and not limited["refsAvailable"]
+        cap = client.call("observe", {"delta": True, "max": 2, "since": protected["snapshot"]})[0]
+        assert cap["delta"]["mode"] == "unavailable" and "snapshot" not in cap and not cap["unchanged"]
         assert all("ref" not in e for e in limited["elements"])
         reject(client, "dry_run", {"ref": field}, "STALE_OBSERVATION")
         row("output cap retired previous refs and exposed no usable token")
-        field = unique(read(client), "AXTextField")
+        pinned = read(client, delta=True)
+        field = unique(pinned, "AXTextField")
         focus = client.call("focus", {"action": "switch", "window_id": second})[0]
         assert focus["available"] and focus["windowId"] == second
+        switched = read(client, delta=True, since=pinned["snapshot"])
+        assert switched["delta"]["mode"] == "full" and marker not in str(switched)
         reject(client, "dry_run", {"ref": field}, "STALE_OBSERVATION")
         reject(peer, "dry_run", {"ref": peer_ref}, "STALE_OBSERVATION")
         assert counter(1)["text"] == [marker, fixture["text"][1]]
@@ -128,6 +201,9 @@ def check_observation(core, env, fixture, command, row, parsed, host):
         command("populate-wide-observation")
         partial = client.call("observe", {"max": 300, "guard_refs": True, "snapshot": True})[0]
         assert partial["resourcePartial"] and not partial["refsAvailable"] and "snapshot" not in partial
+        incomplete = client.call("observe", {"delta": True, "max": 300, "since": pinned["snapshot"]})[0]
+        assert incomplete["delta"]["mode"] == "unavailable" and "snapshot" not in incomplete
+        assert not incomplete["unchanged"] and not incomplete["refsAvailable"]
         assert all("ref" not in e for e in partial["elements"])
         assert counter(1)["text"] == [marker, fixture["text"][1]]
         row("wide child budget refusal supplied no guarded references or snapshot")

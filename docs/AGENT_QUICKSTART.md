@@ -229,6 +229,8 @@ To stop while working in another window, choose **Enable stop shortcut for this 
 
 With the matching development core and an active focus, use MCP `observe` with `{"guard_refs":true}`. Copy the full `elements[].ref` into `dry_run` or `act` only if `refsAvailable` is true. A new numbering pass or one attempted write invalidates the set. Read the target independently after dispatch. [Examples and validation](validation/PEER_UPDATES_20261229.md#guarded)
 
+To reduce repeated output in the same focus, add `"delta":true`. On subsequent reads include `"since"` with the latest snapshot. Keep the last complete view, apply patches from the end and refresh all guarded refs. Discard the view on incomplete reads. [Protocol and sample consumer](validation/PEER_UPDATES_20261229.md#delta)
+
 ## Try Quick Actions locally
 
 Switch to **Quick Actions** in the same panel. In **XYZLCU → Task Settings** you can enable **⌃⇧Space** for this launch. The app does not grant itself permissions.

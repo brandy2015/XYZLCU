@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | [Peekaboo 的快照归属](https://github.com/openclaw/Peekaboo/blob/dc7e3b2329086d95baf5d789b2a87b72838e0589/docs/automation.md) · [v4.11.1，12 月 23 日](https://github.com/openclaw/Peekaboo/releases/tag/v4.11.1) | 区分生成快照的进程，核对实际写入和菜单结果 | 先解决共享编号被下一次观察复用的问题。沿用本机进程和专注会话，不增加远程桥接 |
 | [agent-desktop v1.4.1，12 月 9 日](https://github.com/vercel-labs/agent-desktop/releases/tag/v1.4.1) · [12 月 16 日提交](https://github.com/vercel-labs/agent-desktop/commit/400844799c56fc9b83bad451794d69c01fde7dd7) | 输入回读、让观察共用调用方的超时预算 | 紧凑树遍历检查现有命令截止时间。保留一次派发，不自动补发文本尾部 |
-| [agent-browser v0.45.1，12 月 15 日](https://github.com/vercel-labs/agent-browser/releases/tag/v0.45.1) | 操作后返回小段快照差异 | 候选为局部 AX 差异，避免浏览器调试通道和页面权限 |
+| [agent-browser v0.45.1，12 月 15 日](https://github.com/vercel-labs/agent-browser/releases/tag/v0.45.1) | 操作后返回小段快照差异 | 实现局部 AX 差异，避免浏览器调试通道和页面权限 |
 | [DeskDive v0.5.0，12 月 25 日](https://github.com/lymvista/DeskDive/releases/tag/v0.5.0) · [v0.5.2，12 月 26 日](https://github.com/lymvista/DeskDive/releases/tag/v0.5.2) | 单窗口工作流、逐步准入和客户端状态隔离 | 优先处理目标绑定与本地流程校验。继续使用 stdio |
 | [Freefall v0.3.2，12 月 26 日](https://github.com/walidboulanouar/freefall/releases/tag/v0.3.2) · [12 月 27 日提交](https://github.com/walidboulanouar/freefall/commit/39a6b9e3597bed476619f4ab58eea4e576398c03) | 补足确认环节，任务清单跳过勾选项 | 继续逐次审核外部窗口计划，避免自动执行文档内的指令 |
 | [Opensky v0.9.19，12 月 28 日](https://github.com/saadkamal/opensky/releases/tag/v0.9.19) | 多语言输入及停止语句、目标窗口变化时停止打字 | 使用本机合成文本测试。不开麦、不改变输入法或听写设置 |
@@ -62,3 +62,32 @@ XYZLCU_ADHOC=1 XYZLCU_SIGN_IDENTITY=- bash build.sh
 ```
 
 没有在 Intel 真机、macOS 13 设备、生产站点或其他 Mac 上验收。单次读取超时无法中断正在执行的同步 AX 调用。分支未安装、未公证、未发布。恢复可回到原有构建和新会话，不迁移配置或持久化编号。
+
+<a id="delta"></a>
+## 2. 连续观察只传变化的行和控件
+
+同一专注窗口、同一个 MCP 进程或常驻核心内，先请求 `observe --delta`，后续用 `observe --delta --since TOKEN`。也可以始终附加 `--guard-refs`。MCP 第一次传 `{"delta":true,"guard_refs":true}`，第二次再传 `since` 字段，值为上一条完整响应或已还原补丁的 `snapshot`。默认 `observe` 和 `--snapshot` 仍能独立使用，旧快照不能充当增量基准。
+
+| `delta.mode` | 调用方处理 |
+| --- | --- |
+| `full` | 使用新 `summary` 和 `elements` 覆盖旧视图。首次读取、同批基准缺失、通道或范围变化、补丁过大或不节省输出时走此路径 |
+| `patch` | 先确认本地完整视图的 `snapshot` 与 `delta.base` 一致。将旧摘要按 LF 拆行，空摘要为空数组。分别从后往前应用 `delta.lines` 与 `delta.elements`，每项从旧数组的零基 `at` 删除 `remove` 项并放入 `insert`。检查 `delta.lineCount` 与顶层 `count`。受保护编号一律用 `delta.refs` 整批替换，其他元数据全部来自新响应 |
+| `unavailable` | 观察不完整。丢弃本地视图，无可用编号、比较令牌或“不变”结论。下一次直接完整读取。协议错误、执行失败或还原不匹配时也要放弃旧副本 |
+
+[Python 还原示例](../../scripts/observation_delta.py) 的 `apply_observation_delta(before, response)` 首次传 `None`，后续传上次返回的字典。捕获 `ValueError` 后重新完整读取，不能自动重放动作。例程只处理内存中的 JSON，不读写应用。
+
+- 每个执行进程只保留最近一份可比较基准，最多 300 行、300 个控件。基准保存摘要散列、范围和编号批次信息。原有 AX 编号缓存仍持有当前控件。摘要和补丁中可能包含字段值，不应持久化或写进公共日志。
+- 会话、进程启动标识、窗口、通道、行数上限和编号模式参与比较。补丁合计最多 12 处，补丁本身及编码后的候选响应均限制在 16 KiB 内，且仅在比完整响应小时采用。超过限制返回完整视图，完整视图不受 16 KiB 补丁上限约束。
+- `unchanged=true` 只比较这个范围内导出的窗口名、摘要行与控件投影。不证明应用内数据、前台状态或远端结果未变。通常每次仍需遍历目标 AX 树，节省的是输出量。一次性本地核心、跨进程旧基准和不包含这些实现的已安装守护进程均不适合本用法。
+
+### 第二批验收
+
+| 检查 | 本机实际结果 |
+| --- | --- |
+| `swift test --jobs 5` | 607 项通过。覆盖 3969 对含重复行的小数组、边界、碎片上限、组合字符字节和错误替换区间 |
+| `python3 -B scripts/observation_delta_test.py` | 4 项通过。覆盖顺序、跨窗口、重叠、越界、旧批次和残缺编号 |
+| 调试命令对 `--observation` | 20 项通过，无跳过。C 客户端在独立套接字读两次再预览，另一个 MCP 进程无法消费该编号。用另一进程完整读取核对变化后的摘要、控件和快照 |
+| 原生样本 | 同一自建窗口最后一轮 MCP 完整响应 4352 字节，无投影变化 1442 字节，两处相隔的编辑 2360 字节。首轮通过时为 4350、1440、2358 字节。仅作样本，进程号、控件数和内容均会影响大小 |
+| 回归 | `--focus-reads` 10 项、`--bounded-observe` 9 项通过。专注窗口 20 项通过，因无法观察未遮挡边框跳过 1 项。默认身份检查 22 项通过，严格身份提供程序缺失的 4 项保持跳过 |
+
+首次对照另一 MCP 进程出现 1 次失败。两份完整视图内容相同，提供程序报告的遍历数分别为 14 和 15。增量令牌已排除遍历计数，保留最新 `visited` 诊断字段。修改后两进程相互核验通过，原有普通快照算法未改。
