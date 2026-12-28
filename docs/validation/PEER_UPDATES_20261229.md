@@ -435,3 +435,23 @@ python3 -B scripts/identity_integration_test.py .build/debug/xyzlcu-core --obser
 ### 补充来源
 
 12 月 28 日 19:10 UTC 复核了 5 个项目。[Playwright MCP 的 12 月 28 日提交](https://github.com/microsoft/playwright-mcp/commit/d7cfcf42503dc806f9b55816bc46caa9cd7f1092)更新浏览器依赖，本次采用上方已发布的快照行为。[mirasim 的会话说明](https://github.com/mirasim-ai/computer-use/commit/953ac797d1f947c91aea636e7d68d0a9b02b7552)强调持久连接，与第 13 项的进程选择问题相关。[Screenpipe 的授权检查](https://github.com/screenpipe/screenpipe/commit/b49ba7455b4846de82d8408c98712e8f1c7c1e05)涉及持续采集，XYZLCU 保留按需单窗口捕获和权限复查。[Canopy 的菜单与权限面板](https://github.com/WilShi/canopy/commit/7543b497a737d7f74063a5969e73863e209e77cc)和 [OpenSkydive 的语音测试音量](https://github.com/Mars-CRM-Agent/OpenSkydive/commit/23c3673dcd3903d57e728a0f38ae488f47589031)未移植。此次没有改动麦克风、音量、系统权限或浏览器扩展。
+
+<a id="schema"></a>
+## 15. 客户端可以合法选择表格第一行
+
+[DeskDive 12 月 28 日 19:18 UTC 的工具声明修订](https://github.com/lymvista/DeskDive/commit/745aa984b314e6734fe03a68f6350032ffde3b39)把形状限制同步到参数声明。对照 XYZLCU 实际发送的 [MCP 工具目录](https://modelcontextprotocol.io/specification/2025-06-18/server/tools)发现，通用正整数声明把 `table_rows.row_offset`、`select_index` 的下限都写成了 1。实现和原生表格从 0 开始，严格客户端可能直接拦住首行请求。
+
+- 两个索引下限均改为 0，每页 1 至 50 行，滚动范围 0 至 1。工具继续使用扁平对象。服务端只接收分页、带首格精确文字的可见行选择、滚动三种独立参数组合，在转发前拒绝混用、未知参数、布尔值和缺项。原生窗口、表格、可见性和身份检查完整保留。
+- [JSON Schema 数字规则](https://json-schema.org/understanding-json-schema/reference/numeric)允许整数形式的 `1.0`。解码后的数值必须精确表示整数；初次单测发现 Foundation 混合数字比较可能把高精度小数误判为整数。对保留的十进制数再精确核验，补测越界、负数、布尔值和非有限值。上游 JSON 解码器已丢失的原始字面量精度无法恢复。
+- `verify_text` 给出完整小写代次引用格式，`observe` 声明令牌格式、PID 范围并拒绝未知字段。工具的 [maxLength](https://json-schema.org/understanding-json-schema/reference/string) 只作字符数上界。实际表标识和首格分别限制为 256 和 1,024 个 UTF-8 字节，期望文字上限为 65,536 个 UTF-16 单元。引用存在、会话所有权、行是否可见、参数联动等仍由运行时检查。
+
+本机 Debug 共 672 项 Swift 测试通过。SDK v1.32.3 和 v2.6.0 分别通过默认和命名会话的 41 个输入样例，合计 164 次判断。原生表格 16 项通过，包含首行分页、首行实选、AppKit 回调及拒绝前后选中状态不变。第一次观察回归在等待参数的原声明精确相等断言失败，已去除重复的字段说明，保留原声明及原断言。独立新窗口复测观察 45、SDK 9、表格 16 项均通过，10 个独立连接共 168 个协议应答通过。未连接实际业务表格。
+
+```sh
+swift test --jobs 2 --filter MCPInputContractTests
+python3 -B scripts/mcp_read_contract_test.py .build/debug/xyzlcu-core
+python3 -B scripts/identity_integration_test.py .build/debug/xyzlcu-core --table-rows
+python3 -B scripts/identity_integration_test.py .build/debug/xyzlcu-core --observation
+```
+
+两代客户端使用第 11 项的独立 SDK 测试目录和 `--mcp-sdk`。

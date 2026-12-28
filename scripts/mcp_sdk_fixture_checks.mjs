@@ -33,6 +33,40 @@ const clients = [
     [dependency("@modelcontextprotocol/client"), dependency("@modelcontextprotocol/client/stdio")],
 ]
 
+// Compile the schemas actually received through both SDKs. Cross-argument
+// rules and byte limits are tested separately against the command runtime.
+function checkInputs(inputs) {
+    const table = { table_id: "orders" }
+    const suffix = "@11223344-abcd-4321-9876-aabbccddeeff"
+    const ref = "#1" + suffix
+    const since = "2a".repeat(32)
+    const cases = [
+        ["table_rows", true, [table, { ...table, row_offset: 0, row_limit: 50 },
+            { ...table, select_index: 0, expected_cell: "第一行" },
+            ...[0, 0.25, 1].map(scroll_fraction => ({ ...table, scroll_fraction }))]],
+        ["table_rows", false, [{}, { table_id: "" }, { table_id: "a".repeat(257) },
+            ...[{ row_offset: -1 }, { row_limit: 0 }, { row_limit: 51 }, { row_limit: 1.5 },
+                { row_limit: true }, { select_index: -1 }, { select_index: 1.5 }, { select_index: "0" },
+                { expected_cell: "" }, { scroll_fraction: -0.1 }, { scroll_fraction: 1.1 },
+                { scroll_fraction: false }, { other: true }].map(extra => ({ ...table, ...extra }))]],
+        ["verify_text", true, [{ ref, expected: "" }, { ref: "#10000" + suffix, expected: "a\nb" }]],
+        ["verify_text", false, [{ ref, expected: "\0" }, { ref, expected: "a".repeat(65537) },
+            ...["#1", "#0" + suffix, "#01" + suffix, "#10001" + suffix, ref.toUpperCase(), ref + "\n"]
+                .map(ref => ({ ref, expected: "" }))]],
+        ["observe", true, [{}, { delta: true, since, wait_change_ms: 2000, max: 300, guard_refs: true }]],
+        ["observe", false, [{ since: since.toUpperCase() }, { since: since.slice(1) }, { wait_change_ms: 0 },
+            { wait_change_ms: 2001 }, { pid: 2147483648 }, { max: 0 }, { guard_ref: true }]],
+    ]
+    let count = 0
+    for (const [name, expected, examples] of cases) {
+        for (const value of examples) {
+            assert.equal(inputs.get(name)(value), expected, name + " input case " + count)
+            count++
+        }
+    }
+    return count
+}
+
 async function exercise(index, { Client }, { StdioClientTransport }, named) {
     const client = new Client({ name: "xyzlcu-sdk-acceptance", version: "1.0.0" }, { capabilities: {} })
     const env = { PATH: process.env.PATH, HOME: home, CFFIXED_USER_HOME: home, XYZLCU_DAEMON: "0",
@@ -59,12 +93,14 @@ async function exercise(index, { Client }, { StdioClientTransport }, named) {
         assert.equal(client.getServerVersion().name, "xyzlcu")
         const { tools } = await client.listTools()
         const ajv = new Ajv({ strict: true })
+        const inputs = new Map()
         assert.equal(new Set(tools.map(tool => tool.name)).size, tools.length)
         for (const tool of tools) {
-            ajv.compile(tool.inputSchema)
+            inputs.set(tool.name, ajv.compile(tool.inputSchema))
             if (tool.outputSchema) validate.set(tool.name, ajv.compile(tool.outputSchema))
         }
         assert.deepEqual([...validate.keys()].sort(), ["focus_status", "verify_text"])
+        const inputCases = checkInputs(inputs)
         assert.equal(tools.some(tool => tool.name === "ocr"), !named)
         assert.equal((await read("focus_status")).active, false)
         if (named) {
@@ -103,7 +139,7 @@ async function exercise(index, { Client }, { StdioClientTransport }, named) {
         assert.equal(error.isError, true)
         assert.ok(!("structuredContent" in error))
         assert.ok(!JSON.stringify(error).includes("private-marker"))
-        return { generation: index + 1, named, tools: tools.length, outputs: validate.size }
+        return { generation: index + 1, named, tools: tools.length, outputs: validate.size, inputCases }
     } finally {
         try {
             if (binding) {

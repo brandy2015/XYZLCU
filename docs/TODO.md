@@ -19,6 +19,7 @@
 - [x] [Codex 注册](validation/PEER_UPDATES_20261229.md#registration)覆盖已禁用条目、保留注释、并发写入和保存回读，临时用户目录验证，不写真实配置。
 - [x] [MCP 强制共享](validation/PEER_UPDATES_20261229.md#strict)验证服务缺失、错版、拒绝重放和批量中止。不同进程混用截图的超时仍有独立复现。
 - [x] [紧凑摘要标签](validation/PEER_UPDATES_20261229.md#quoted)覆盖空白标签、控制符、多语言与同一控件的增量重建。
+- [x] [MCP 参数范围](validation/PEER_UPDATES_20261229.md#schema)同步零基行号、分页和滚动上限，两代客户端验证声明，原生表格验证拒绝时选择不变。
 - [ ] Intel 硬件和最低系统另行验证。
 
 ## 当前最新正式版（2026-12-24 · `v1.1.0`）

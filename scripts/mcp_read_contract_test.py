@@ -51,6 +51,16 @@ def check(core, version, named):
     catalog = {tool["name"]: tool for tool in tools}
     assert len(catalog) == len(tools) and {"focus_status", "verify_text"}.issubset(catalog)
     assert ("ocr" in catalog) == (not named)
+    table = catalog["table_rows"]["inputSchema"]
+    assert table["additionalProperties"] is False and table["required"] == ["table_id"]
+    fields = table["properties"]
+    for field in ("row_offset", "select_index"):
+        assert fields[field]["minimum"] == 0 and fields[field]["type"] == "integer"
+    assert (fields["row_limit"]["minimum"], fields["row_limit"]["maximum"]) == (1, 50)
+    assert (fields["scroll_fraction"]["minimum"], fields["scroll_fraction"]["maximum"]) == (0, 1)
+    assert catalog["observe"]["inputSchema"]["additionalProperties"] is False
+    assert catalog["observe"]["inputSchema"]["properties"]["since"]["minLength"] == 64
+    assert catalog["verify_text"]["inputSchema"]["properties"]["ref"]["minLength"] == 39
     advertised = {name for name, t in catalog.items() if "outputSchema" in t}
     assert advertised == ({"focus_status", "verify_text"} if structured else set())
     for name in advertised:

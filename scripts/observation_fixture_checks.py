@@ -53,6 +53,9 @@ def check_observation(core, env, fixture, command, row, parsed, host, start_daem
         reject(client, "observe", {"hints": True}, "REF_FOCUS_REQUIRED")
         for invalid in ({"delta": 1}, {"max": False}, {"delta": "true"}, {"pid": True},
                         {"app": "--snapshot"}, {"guard_refs": True, "max": 301},
+                        {"lane": 7}, {"lane": "--snapshot"}, {"lane": None}, {"lane": " "},
+                        {"since": "F" * 64}, {"since": "a" * 63}, {"since": "--guard-refs"},
+                        {"pid": 2147483648}, {"pid": 2.5}, {"max": 2.5}, {"guard_ref": True},
                         {"controls_only": 1}, {"hints": "yes"}):
             reject(client, "observe", invalid, "observe")
         row("guarded and delta reads require real booleans, a valid scope and an active focus")
