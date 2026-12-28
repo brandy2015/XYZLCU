@@ -640,6 +640,7 @@ final class OnboardingController: NSWindowController {
     private var lastSnapshot: ReadinessSnapshot?
     private var screenRequestClicked = UserDefaults.standard.bool(forKey: OnboardingController.screenRequestedKey)
     private var registrationNote: String?
+    private var registrationTask: Task<RegistrationResult, Never>?
     private static let screenRequestedKey = "xyzlcu.agent.readiness.screenRequested"
     var corePath: String?
 
@@ -688,7 +689,10 @@ final class OnboardingController: NSWindowController {
             root.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -16),
         ])
         NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.stopPermissionPolling() }
+            MainActor.assumeIsolated {
+                self?.stopPermissionPolling()
+                self?.registrationTask?.cancel()
+            }
         }
         NotificationCenter.default.addObserver(forName: L10n.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.applyLocalization() }
@@ -977,29 +981,29 @@ final class OnboardingController: NSWindowController {
     }
 
     private func confirmCodexRegistration() {
+        guard registrationTask == nil else { return }
         let command = Self.installedXYZLCUPath()
+        guard let escaped = CodexRegistration.escapedCommand(command) else {
+            showRegistrationResult(.writeFailed("readiness.error.manual_config"))
+            return
+        }
         let alert = NSAlert()
         alert.messageText = L10n.t("readiness.alert.register.title")
-        alert.informativeText = L10n.f("readiness.alert.register.body", command)
+        alert.informativeText = L10n.f("readiness.alert.register.body", escaped)
         alert.addButton(withTitle: L10n.t("readiness.alert.register.confirm"))
         alert.addButton(withTitle: L10n.t("readiness.alert.register.cancel"))
         let handler: (NSApplication.ModalResponse) -> Void = { [weak self] response in
-            guard let self, response == .alertFirstButtonReturn else { return }
-            switch Self.registerInCodexConfig(command: command) {
-            case .success(let backup):
-                self.registrationNote = backup.map {
-                    L10n.f("readiness.note.registered_backup", ($0 as NSString).lastPathComponent)
-                } ?? L10n.t("readiness.note.registered")
-            case .alreadyPresent:
-                self.registrationNote = L10n.t("readiness.note.already_present")
-            case .readConfigFailed:
-                self.registrationNote = L10n.f("readiness.note.failed", L10n.t("readiness.error.read_config"))
-            case .backupFailed(let message):
-                self.registrationNote = L10n.f("readiness.note.failed", L10n.f("readiness.error.backup_failed", message))
-            case .writeFailed(let message):
-                self.registrationNote = L10n.f("readiness.note.failed", message)
+            guard let self, response == .alertFirstButtonReturn, self.registrationTask == nil else { return }
+            let task = Task.detached(priority: .userInitiated) {
+                Self.registerInCodexConfig(command: command)
             }
-            self.refreshReadiness()
+            self.registrationTask = task
+            Task { @MainActor [weak self] in
+                let result = await task.value
+                guard let self else { return }
+                self.registrationTask = nil
+                self.showRegistrationResult(result)
+            }
         }
         if let window {
             alert.beginSheetModal(for: window, completionHandler: handler)
@@ -1008,59 +1012,30 @@ final class OnboardingController: NSWindowController {
         }
     }
 
-    private enum RegistrationResult {
-        case success(backup: String?)
-        case alreadyPresent
-        case readConfigFailed
-        case backupFailed(String)
-        case writeFailed(String)
-    }
+    private typealias RegistrationResult = CodexRegistration.RegistrationResult
 
     private nonisolated static func registerInCodexConfig(command: String) -> RegistrationResult {
-        let path = NSHomeDirectory() + "/.codex/config.toml"
-        let fm = FileManager.default
-        var text = ""
-        var permissions: Any?
-        if fm.fileExists(atPath: path) {
-            guard let data = fm.contents(atPath: path), let body = String(data: data, encoding: .utf8) else {
-                return .readConfigFailed
-            }
-            text = body
-            permissions = (try? fm.attributesOfItem(atPath: path))?[.posixPermissions]
-            if text.lowercased().contains("xyzlcu") { return .alreadyPresent }
-        } else {
-            do {
-                try fm.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
-            } catch {
-                return .writeFailed(error.localizedDescription)
-            }
+        CodexRegistration.register(home: NSHomeDirectory(), command: command)
+    }
+
+    private func showRegistrationResult(_ result: RegistrationResult) {
+        switch result {
+        case .success(let backup):
+            registrationNote = backup.map {
+                L10n.f("readiness.note.registered_backup", ($0 as NSString).lastPathComponent)
+            } ?? L10n.t("readiness.note.registered")
+        case .alreadyPresent:
+            registrationNote = L10n.t("readiness.note.already_present")
+        case .readConfigFailed:
+            registrationNote = L10n.f("readiness.note.failed", L10n.t("readiness.error.read_config"))
+        case .backupFailed(let message):
+            registrationNote = L10n.f("readiness.note.failed", L10n.f("readiness.error.backup_failed", L10n.t(message)))
+        case .writeFailed(let message):
+            registrationNote = L10n.f("readiness.note.failed", L10n.t(message))
+        case .uncertain:
+            registrationNote = L10n.t("readiness.note.uncertain_config")
         }
-        for rawLine in text.split(whereSeparator: \.isNewline) {
-            let line = rawLine.trimmingCharacters(in: .whitespaces)
-            let normalized = line.lowercased().replacingOccurrences(of: "\"", with: "").replacingOccurrences(of: " ", with: "")
-            if line.hasPrefix("["), normalized.contains("mcp_servers.xyzlcu") {
-                return .alreadyPresent
-            }
-        }
-        var backup: String?
-        if fm.fileExists(atPath: path) {
-            let stamp = Int(Date().timeIntervalSince1970)
-            let candidate = path + ".xyzlcu-backup-" + String(stamp)
-            do { try fm.copyItem(atPath: path, toPath: candidate) } catch { return .backupFailed(error.localizedDescription) }
-            backup = candidate
-        }
-        let escaped = command.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
-        var updated = text
-        if !updated.isEmpty && !updated.hasSuffix("\n") { updated += "\n" }
-        if !updated.isEmpty { updated += "\n" }
-        updated += "[mcp_servers.xyzlcu]\ncommand = \"" + escaped + "\"\nargs = [\"mcp\"]\n"
-        do {
-            try Data(updated.utf8).write(to: URL(fileURLWithPath: path), options: .atomic)
-            if let permissions { try? fm.setAttributes([.posixPermissions: permissions], ofItemAtPath: path) }
-        } catch {
-            return .writeFailed(error.localizedDescription)
-        }
-        return .success(backup: backup)
+        if window?.isVisible == true { refreshReadiness() }
     }
 
     func refreshReadiness() {

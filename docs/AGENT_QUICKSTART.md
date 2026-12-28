@@ -251,6 +251,8 @@ After `initialize`, inspect `tools/list`. For `focus_status` and `verify_text`, 
 
 For the [development build](validation/PEER_UPDATES_20261229.md#build) use a private test directory and the matching pair. `XYZLCU_DAEMON=0` runs one standalone process. Use one MCP connection for a sequence of observations.
 
+When using the review app’s [Codex registration](validation/PEER_UPDATES_20261229.md#registration), review the displayed command before confirming. If the result is uncertain, preserve the config and nearby backups for local comparison. Do not repeat the click.
+
 ## Try Quick Actions locally
 
 Switch to **Quick Actions** in the same panel. In **XYZLCU → Task Settings** you can enable **⌃⇧Space** for this launch. The app does not grant itself permissions.

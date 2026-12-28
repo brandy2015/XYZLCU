@@ -158,6 +158,10 @@
 "readiness.note.failed" = "등록 실패: %@";
 "readiness.error.read_config" = "~/.codex/config.toml을 읽을 수 없습니다";
 "readiness.error.backup_failed" = "백업 실패: %@";
+"readiness.error.write_config" = "설정을 안전하게 저장할 수 없습니다.";
+"readiness.error.changed_config" = "설정이 사용 중이거나 변경되었습니다. 등록 전에 확인하세요.";
+"readiness.error.manual_config" = "config.toml을 확인하고 이 서버를 직접 추가하세요.";
+"readiness.note.uncertain_config" = "저장 여부를 확인할 수 없습니다. 다시 시도하기 전에 config.toml과 백업을 확인하세요.";
 
 /* Software updates */
 "menu.section.updates" = "업데이트";

@@ -158,6 +158,10 @@
 "readiness.note.failed" = "Registrierung fehlgeschlagen: %@";
 "readiness.error.read_config" = "~/.codex/config.toml konnte nicht gelesen werden";
 "readiness.error.backup_failed" = "Backup fehlgeschlagen: %@";
+"readiness.error.write_config" = "Die Konfiguration konnte nicht sicher gespeichert werden.";
+"readiness.error.changed_config" = "Die Konfiguration wird verwendet oder wurde geändert. Prüfe sie vor der Registrierung.";
+"readiness.error.manual_config" = "Prüfe config.toml und füge diesen Server manuell hinzu.";
+"readiness.note.uncertain_config" = "Speichern unbestätigt. Prüfe vor einem weiteren Versuch config.toml und alle Sicherungen.";
 
 /* Software updates */
 "menu.section.updates" = "Aktualisierungen";

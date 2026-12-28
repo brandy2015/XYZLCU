@@ -158,6 +158,10 @@
 "readiness.note.failed" = "註冊失敗：%@";
 "readiness.error.read_config" = "無法讀取 ~/.codex/config.toml";
 "readiness.error.backup_failed" = "備份失敗：%@";
+"readiness.error.write_config" = "無法安全儲存設定。";
+"readiness.error.changed_config" = "設定使用中或已變更，請核對後再註冊。";
+"readiness.error.manual_config" = "請檢查 config.toml 並手動加入此伺服器。";
+"readiness.note.uncertain_config" = "儲存結果未確認。請先核對 config.toml 與備份，避免重複註冊。";
 
 /* Software updates */
 "menu.section.updates" = "版本更新";

@@ -158,6 +158,10 @@
 "readiness.note.failed" = "Falha no registro: %@";
 "readiness.error.read_config" = "Não foi possível ler ~/.codex/config.toml";
 "readiness.error.backup_failed" = "Falha no backup: %@";
+"readiness.error.write_config" = "Não foi possível salvar a configuração com segurança.";
+"readiness.error.changed_config" = "A configuração está em uso ou foi alterada. Confira antes de registrar.";
+"readiness.error.manual_config" = "Confira o config.toml e adicione este servidor manualmente.";
+"readiness.note.uncertain_config" = "Gravação não confirmada. Confira o config.toml e os backups antes de tentar novamente.";
 
 /* Software updates */
 "menu.section.updates" = "Atualizações";

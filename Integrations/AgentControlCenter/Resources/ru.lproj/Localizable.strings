@@ -158,6 +158,10 @@
 "readiness.note.failed" = "Ошибка регистрации: %@";
 "readiness.error.read_config" = "Не удалось прочитать ~/.codex/config.toml";
 "readiness.error.backup_failed" = "Ошибка резервного копирования: %@";
+"readiness.error.write_config" = "Не удалось безопасно сохранить настройки.";
+"readiness.error.changed_config" = "Настройки используются или изменились. Проверьте их перед регистрацией.";
+"readiness.error.manual_config" = "Проверьте config.toml и добавьте этот сервер вручную.";
+"readiness.note.uncertain_config" = "Сохранение не подтверждено. Перед повторной попыткой проверьте config.toml и резервные копии.";
 
 /* Software updates */
 "menu.section.updates" = "Обновления";

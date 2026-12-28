@@ -16,6 +16,7 @@
 - [x] [窗口 OCR 短语查询](validation/PEER_UPDATES_20261229.md#ocr)覆盖同名结果、低置信度隔断、快速语言检查和共享进程。保留独立进程争用失败记录。
 - [x] [MCP 结构化结果](validation/PEER_UPDATES_20261229.md#mcp)覆盖三版协议、无初始化兼容、旧式版本协商、两代官方客户端和单独命名的专注会话。
 - [x] [开发构建标识](validation/PEER_UPDATES_20261229.md#build)区分开发包与已发布的 RC3，核对本地包及不同版本的守护进程。
+- [x] [Codex 注册](validation/PEER_UPDATES_20261229.md#registration)覆盖已禁用条目、保留注释、并发写入和保存回读，临时用户目录验证，不写真实配置。
 - [ ] Intel 硬件和最低系统另行验证。
 
 ## 当前最新正式版（2026-12-24 · `v1.1.0`）
