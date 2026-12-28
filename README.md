@@ -23,13 +23,13 @@
 
 ## Codex tasks in XYZLCU
 
-**Local RC3 build only** · Use **XYZLCU → Launch at Login** in the menu bar. The app checks the current user's setting in macOS. If the menu points to System Settings, use **Open at Login** to add or remove XYZLCU. A recognized login launch leaves the panel closed. [Checks and limitations](docs/validation/LOGIN_ITEM_20261228.md)
+**RC3 pre-release** · Use **XYZLCU → Launch at Login** in the menu bar. The app checks the current user's setting in macOS. If the menu points to System Settings, use **Open at Login** to add or remove XYZLCU. A recognized login launch leaves the panel closed. [Checks and limitations](docs/validation/LOGIN_ITEM_20261228.md)
 
-**[v2.0.0-rc.2 pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.2)** · [Universal ZIP](https://github.com/brandy2015/XYZLCU/releases/download/v2.0.0-rc.2/xyzlcu-v2.0.0-rc.2-macos-universal.zip) · [SHA256SUMS](https://github.com/brandy2015/XYZLCU/releases/download/v2.0.0-rc.2/SHA256SUMS)
+**[v2.0.0-rc.3 pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.3)** · [Universal ZIP](https://github.com/brandy2015/XYZLCU/releases/download/v2.0.0-rc.3/xyzlcu-v2.0.0-rc.3-macos-universal.zip) · [SHA256SUMS](https://github.com/brandy2015/XYZLCU/releases/download/v2.0.0-rc.3/SHA256SUMS)
 
 Move **XYZLCU.app** into Applications.  Open **XYZLCU.app** to start in **Write a draft**. Reopen it from Spotlight or choose **Codex Tasks** from the XYZLCU menu. The same menu shows progress and **Stop current task**. **Task Settings** groups session shortcuts, phrase options and the permission status. [Build and verification](docs/validation/XYZLCU_UNIFIED_20261227.md).
 
-The app includes its task helper. The same ZIP includes the CLI and MCP pair. Starting with RC2, all tasks use the main app. Save drafts and quit earlier versions before replacing them. This pre-release is ad-hoc signed and unnotarized. [Migration and checks](docs/release-notes/v2.0.0-rc.2.md) · [Stable v1.1.7](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.7).
+The app includes its task helper. The same ZIP includes the CLI and MCP pair. Starting with RC2, all tasks use the main app. Save drafts and quit earlier versions before replacing them. This pre-release is ad-hoc signed and unnotarized. [Migration and checks](docs/release-notes/v2.0.0-rc.3.md) · [Stable v1.1.7](https://github.com/brandy2015/XYZLCU/releases/tag/v1.1.7).
 
 **Try one phrase** in an empty draft. Click **One phrase** beside the hint. Once the timer appears, dictate or type “Write in steps, draft an invitation and a follow-up checklist, run it now”. Press Esc within two seconds to cancel. Once it starts, click the red button to stop or the progress label for details. This applies once. In empty Practice, try “Reset, then add three times, run it now”.
 
@@ -85,7 +85,7 @@ Switch to **Quick Actions** in the same panel for local commands with per-step c
 2. **Pick a window.** Use the **Practice** menu to choose a visible window. Press Return in the empty field to see button suggestions. You can also type “Click Export” or “Where is Save?” or use [Mac Dictation](https://support.apple.com/guide/mac-help/mh40584/mac) if enabled. The panel uses Accessibility first. Optional OCR only points.
 3. **Review each click.** Selecting a button previews its location. Confirm within 20 seconds. Look up the control again if the window or target changes. **Esc** stops later steps. Check the target app for any effect already dispatched.
 
-Build a single app from this checkout with the commands below. The second command writes only `build/XYZLCU-2.0.0-rc.2/XYZLCU-2.0.0-rc.2.zip`. Supply a new absolute output directory on repeat builds. This ad-hoc build includes its task helper. It is unnotarized and the build does not install it. See the [quickstart](docs/AGENT_QUICKSTART.md) and [local command checks](docs/validation/QUICK_ACTIONS_20261226.md).
+Build a single app from this checkout with the commands below. The second command writes only `build/XYZLCU-2.0.0-rc.3/XYZLCU-2.0.0-rc.3.zip`. Supply a new absolute output directory on repeat builds. This ad-hoc build includes its task helper. It is unnotarized and the build does not install it. See the [quickstart](docs/AGENT_QUICKSTART.md) and [local command checks](docs/validation/QUICK_ACTIONS_20261226.md).
 
 ```sh
 XYZLCU_ADHOC=1 XYZLCU_SIGN_IDENTITY=- bash build.sh
@@ -117,7 +117,7 @@ The redesigned **XYZLCU** menu-bar control center includes a native card-based *
 
 | Area | Highlights |
 | --- | --- |
-| **Launch at Login · local RC3** | [Opt in from the menu bar](docs/validation/LOGIN_ITEM_20261228.md). A login launch runs no Codex task. The local ad-hoc build reported an unavailable service and offers System Settings. |
+| **Launch at Login · RC3 pre-release** | [Opt in from the menu bar](docs/validation/LOGIN_ITEM_20261228.md). A login launch runs no Codex task. The local ad-hoc build reported an unavailable service and offers System Settings. |
 | **Daemon & Batch** | Resident daemon (`xyzlcu serve`), `batch` / local `plan` (`run_plan`) with on-Mac waits and assertions, and 5 speed profiles (`normal` / `fast` / `turbo` / `instant` / `hyper`). |
 | **Background Control** | Non-foreground `type`, `key`, selector or coordinate `click`, `scroll`, `drag`, and `stroke --background` via Accessibility APIs, plus optional `--unminimize-restore`. |
 | **XYZLCU.app · RC2 pre-release** | [One application](docs/validation/XYZLCU_UNIFIED_20261227.md) combines the control center, Codex drafts, progress and Stop. The [universal ZIP](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.2) includes the matching task helper and command pair. |

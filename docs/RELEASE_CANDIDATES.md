@@ -12,7 +12,7 @@ RC2 builds on `8ce06ad`. The tag `v2.0.0-rc.2` identifies its source. The univer
 
 | Version | State | Source / evidence |
 | --- | --- | --- |
-| 2.0.0-rc.3 | **本地开发，未发布 / Local only** on `8895609` | [登录时自动启动 / Launch at Login](validation/LOGIN_ITEM_20261228.md) |
+| 2.0.0-rc.3 | [预发布 / Pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.3) · app source `888d95e` | [登录时自动启动 / Launch at Login](validation/LOGIN_ITEM_20261228.md) |
 | 2.0.0-rc.2 | [预发布 / Pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.2) | [XYZLCU 主应用与 Codex 任务 / Unified app](validation/XYZLCU_UNIFIED_20261227.md) · [说明 / Notes](release-notes/v2.0.0-rc.2.md) |
 | 2.0.0-rc.1 | [预发布 / Pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.1) | [一句话启动、后台进度和停止 / Codex tasks in Quick](validation/XYZLCU_2_0_0_RC1_20261227.md) |
 | 1.2.0-dev.38 | **原开发检查点 / Previous local preview** on `61df530` | [核对目标编号和收尾口令 / Review window and cue checks](validation/CODEX_REVIEW_AND_CUE_20261227.md) |

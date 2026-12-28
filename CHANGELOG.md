@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.0.0-rc.3 — Launch at Login (unreleased local build 47, 2026-12-28)
+## 2.0.0-rc.3 — Launch at Login ([GitHub pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.3), build 47, 2026-12-28)
 
 - Choose **Launch at Login** in the XYZLCU menu. The checkmark follows macOS. Pending approvals and unavailable status offer System Settings. No login item is registered on startup.
 - A login event keeps the task panel and first-run guide closed. Manual open and reopen still show the panel. [Test evidence and limits](docs/validation/LOGIN_ITEM_20261228.md)
