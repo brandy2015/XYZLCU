@@ -18,6 +18,7 @@
 - [x] [开发构建标识](validation/PEER_UPDATES_20261229.md#build)区分开发包与已发布的 RC3，核对本地包及不同版本的守护进程。
 - [x] [Codex 注册](validation/PEER_UPDATES_20261229.md#registration)覆盖已禁用条目、保留注释、并发写入和保存回读，临时用户目录验证，不写真实配置。
 - [x] [MCP 强制共享](validation/PEER_UPDATES_20261229.md#strict)验证服务缺失、错版、拒绝重放和批量中止。不同进程混用截图的超时仍有独立复现。
+- [x] [紧凑摘要标签](validation/PEER_UPDATES_20261229.md#quoted)覆盖空白标签、控制符、多语言与同一控件的增量重建。
 - [ ] Intel 硬件和最低系统另行验证。
 
 ## 当前最新正式版（2026-12-24 · `v1.1.0`）

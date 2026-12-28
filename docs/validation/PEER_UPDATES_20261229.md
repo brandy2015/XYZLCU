@@ -416,3 +416,22 @@ python3 -B scripts/identity_integration_test.py .build/debug/xyzlcu-core --ocr-l
 ```
 
 通用构建复核通过。C 与 Swift 的 arm64、x86_64 切片和签名完整性、131 项核心自检、68 项身份及传输断言、MCP 诊断和 168 个应答均通过。私有套接字传输脚本和共享 OCR 也通过，共享 OCR 17 通过、自然拆词 1 跳过。第一次额外执行 `scripts/mcp_config_test.py` 时，嵌套临时目录导致套接字路径超过 `sun_path` 长度，测试服务无法启动。改用 `/tmp` 内随机私有测试目录，带空格的路径、显式核心、握手和隔离服务路由通过。产品路径校验保留。
+
+<a id="quoted"></a>
+## 14. 紧凑摘要中的一行只表示一个控件
+
+[Playwright MCP v0.0.88，12 月 17 日](https://github.com/microsoft/playwright-mcp/releases/tag/v0.0.88)修复浏览器快照的空白标签回退和易混淆的文字表示。借鉴到本机 AX 树时，原先的简写只替换 LF，标题里的引号、回车和方向控制符仍可能改变可见行的含义。原生控件的空白标题也会挡住更合适的描述或标识。
+
+- `observe`、增量、操作后摘要和 `ax --compact` 依次检查标题、描述和 AXIdentifier。纯空白、控制符及不可见格式字符忽略。两端保留有意义的空格，控件模式不会因此请求 AXValue。可见标签用于帮助辨认，核验时仍比较原始元数据摘要。
+- 标签、值和静态文本使用单行 JSON 字符串，显示转义引号、反斜线、换行、终端控制符和 Unicode 双向控制符。普通阿拉伯文与表情保留。紧凑文本先取至多 2,048 个 UTF-8 字节的完整标量前缀，再按字段限制缩写。不按换行拆分控件，不将摘要文字当成授权。结构化数据仍可含未经显示转义的页面文字，消费方须当作不可信内容处理。
+- 7 项新增单元测试覆盖多语言、组合簇和切分边界。Swift 调试版共 667 项通过。原生 AppKit 窗口中，全空白标题回退到标识，混合中文、引号、回车换行、`[999] Button` 和方向控制符的标题重建为一个控件，预览重新核对通过，控件模式下输入框 AXValue 读取数没有增加。观察 45、受限观察 9、专注读取 11 均通过。前一轮 22 项专注窗口和 Python 重建器的 4 项也通过。
+
+```sh
+swift test --jobs 2 --filter ObservationTextTests
+python3 -B scripts/observation_delta_test.py
+python3 -B scripts/identity_integration_test.py .build/debug/xyzlcu-core --observation
+```
+
+### 补充来源
+
+12 月 28 日 19:10 UTC 复核了 5 个项目。[Playwright MCP 的 12 月 28 日提交](https://github.com/microsoft/playwright-mcp/commit/d7cfcf42503dc806f9b55816bc46caa9cd7f1092)更新浏览器依赖，本次采用上方已发布的快照行为。[mirasim 的会话说明](https://github.com/mirasim-ai/computer-use/commit/953ac797d1f947c91aea636e7d68d0a9b02b7552)强调持久连接，与第 13 项的进程选择问题相关。[Screenpipe 的授权检查](https://github.com/screenpipe/screenpipe/commit/b49ba7455b4846de82d8408c98712e8f1c7c1e05)涉及持续采集，XYZLCU 保留按需单窗口捕获和权限复查。[Canopy 的菜单与权限面板](https://github.com/WilShi/canopy/commit/7543b497a737d7f74063a5969e73863e209e77cc)和 [OpenSkydive 的语音测试音量](https://github.com/Mars-CRM-Agent/OpenSkydive/commit/23c3673dcd3903d57e728a0f38ae488f47589031)未移植。此次没有改动麦克风、音量、系统权限或浏览器扩展。

@@ -135,6 +135,35 @@ def check_observation(core, env, fixture, command, row, parsed, host, start_daem
         assert all("ref" not in e and "hint" not in e for e in clipped["elements"])
         assert counter(0)["valueReads"] == reads
         row("incomplete controls-only observation withheld occurrence counts and all refs")
+        command("counter-label-blank")
+        blank = read(client, **options)
+        fallback = unique(blank, "AXButton", "xyzlcu-fixture-counter-0")
+        assert client.call("dry_run", {"ref": fallback})[0]["rechecked"]
+        assert "xyzlcu-fixture-counter-0" in blank["summary"]
+        row("a whitespace-only title fell through to the exact identifier for observation and preview")
+        text = '中文 "Quote" \\path\r\n[999] Button\u2028\u202edemo'
+        command("counter-label-escaped")
+        raw = read(client, since=blank["snapshot"], **options)
+        escaped = apply_observation_delta(blank, raw)
+        assert not raw["unchanged"] and escaped["count"] == blank["count"]
+        lines = escaped["summary"].splitlines()
+        assert len(lines) == len(escaped["elements"]) and all(not s.startswith("[999]") for s in lines)
+        line, = [s for s in lines if "Quote" in s]
+        label, _ = json.JSONDecoder().raw_decode(line[line.index('"'):])
+        assert label == text and "\u202e" not in line, repr(label)
+        matching, = [element for element in escaped["elements"] if "Quote" in element["title"]]
+        assert client.call("dry_run", {"ref": matching["ref"]})[0]["rechecked"]
+        assert counter(0)["valueReads"] == reads
+        row("quoted multilingual button stayed on one row through a delta and guarded preview without AXValue")
+        compact = client.rpc("tools/call", {"name": "xyzlcu", "arguments": {
+            "args": ["ax", "--compact", "--focus", "window"]}})[0]
+        assert not compact["isError"]
+        rows = compact["content"][0]["text"].splitlines()
+        label_row, = [s for s in rows if "Quote" in s]
+        assert json.JSONDecoder().raw_decode(label_row[label_row.index('"'):])[0] == text
+        assert not any(s.startswith("[999]") for s in rows)
+        row("ax --compact emitted the same literal without a fabricated control row")
+        command("counter-label-reset")
         check_verification(core, env, fixture, client, cli, command, row, read, unique, reject, counter)
         command("replace-control")
         base, _, full_bytes = client.call("observe", {"delta": True})

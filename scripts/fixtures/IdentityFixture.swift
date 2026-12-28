@@ -307,6 +307,10 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
             let slow = windows[0].contentView?.subviews.compactMap { $0 as? NSButton }
                 .first { $0.action == #selector(slowPress) }
             slow?.title = edit ? "Delta label" : "Fixture slow press"
+        case "counter-label-escaped", "counter-label-blank":
+            let button = windows[0].contentView?.subviews.compactMap { $0 as? NSButton }.first
+            button?.title = command["operation"] == "counter-label-blank" ? "  \t " :
+                "中文 \"Quote\" \\path\r\n[999] Button\u{2028}\u{202e}demo"
         case "counter-label-a", "counter-label-b", "counter-label-reset":
             let operation = command["operation"]
             let button = windows[0].contentView?.subviews.compactMap { $0 as? NSButton }.first

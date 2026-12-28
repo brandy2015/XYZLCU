@@ -646,16 +646,17 @@ func compactDump(_ roots: [AXUIElement], maxDepth: Int, maxItems: Int, withText:
                                     enabled: n.enabled, focused: n.focused, frame: n.frame, pid: axRefsPid,
                                     windowID: windowID, labelDigest: digest)
             var line = "[\(axRefs.count)] \(n.role.dropFirst(2))"
-            if let sub = n.sub, sub != "AXStandardWindow" { line += "(\(sub.dropFirst(2)))" }
-            let label = n.texts[0] ?? n.texts[1] ?? n.texts[3]
-            if let l = label { line += " \"\(short(l, 60))\"" }
-            if let v = n.texts[2], v != label { line += " =\"\(short(v, 40))\"" }
+            if let sub = n.sub, sub != "AXStandardWindow" { line += "(\(ObservationText.subrole(sub)))" }
+            let label = n.compactLabel
+            if let l = label { line += " " + ObservationText.quoted(l, limit: 60) }
+            if let v = n.texts[2], v != label { line += " =" + ObservationText.quoted(v, limit: 40) }
             if let f = n.frame { let (cx, cy) = relPoint(f["x"]! + f["w"]! / 2, f["y"]! + f["h"]! / 2); line += " @\(cx),\(cy)" }
             line += " enabled=\(n.enabled.map(String.init) ?? "unknown")"
             line += " focused=\(n.focused.map(String.init) ?? "unknown")"
             lines.append(line)
-        } else if withText && !controlsOnly && visible && n.role == "AXStaticText", let t = n.texts[2] ?? n.texts[0] {
-            lines.append("  \"\(short(t, 80))\"")
+        } else if withText && !controlsOnly && visible && n.role == "AXStaticText",
+                  let t = ObservationText.label(n.texts[2], n.texts[0], nil) {
+            lines.append("  " + ObservationText.quoted(t, limit: 80))
         }
         if d == maxDepth && strictDepth && observationChildren(el, remaining: 0).partial {
             partial = true
@@ -5495,7 +5496,10 @@ case "ax":
         let wt = win.flatMap { str($0, kAXTitleAttribute) } ?? ""
         let cdesc = content.isEmpty ? "" : " content-first=\(content.compactMap { str($0, kAXRoleAttribute) }.joined(separator: ","))"
         let bdesc = bgT.map { " route=ax background coords=window origin=\(Int($0.frame.minX)),\(Int($0.frame.minY))" } ?? ""
-        emit("# \(app.xName ?? "?") pid=\(app.processIdentifier) window=\"\(wt)\" \(r.lines.count) controls (click-el --ref N)\(cdesc)\(bdesc)")
+        let appName = app.xName ?? "?"
+        let quotedName = ObservationText.quoted(appName, limit: 120)
+        let displayName = quotedName.dropFirst().dropLast() == appName && !appName.contains(" pid=") ? appName : quotedName
+        emit("# \(displayName) pid=\(app.processIdentifier) window=\(ObservationText.quoted(wt, limit: 256)) \(r.lines.count) controls (click-el --ref N)\(cdesc)\(bdesc)")
         r.lines.forEach { emit($0) }
         if discovery.partial || r.partial { emit("# AX observation resourcePartial=true; bounded or unavailable children; not exhaustive") }
         if r.lines.count >= maxItems { emit("# 只列了前 \(maxItems) 个（--max 调整）") }
