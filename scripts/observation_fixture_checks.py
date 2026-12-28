@@ -4,6 +4,7 @@ import re
 from contextlib import ExitStack
 
 from focus_perf import Client
+from field_verification_fixture_checks import check_verification
 from observation_delta import apply_observation_delta
 
 
@@ -130,6 +131,7 @@ def check_observation(core, env, fixture, command, row, parsed, host, start_daem
         assert all("ref" not in e and "hint" not in e for e in clipped["elements"])
         assert counter(0)["valueReads"] == reads
         row("incomplete controls-only observation withheld occurrence counts and all refs")
+        check_verification(core, env, fixture, client, cli, command, row, read, unique, reject, counter)
         command("replace-control")
         base, _, full_bytes = client.call("observe", {"delta": True})
         assert base["delta"] == {"mode": "full", "reason": "initial"}, base

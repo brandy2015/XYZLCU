@@ -235,6 +235,8 @@ bash scripts/build_xyzlcu.sh
 
 开启 `guard_refs` 和 `delta` 后，在要执行的那一次 `act` 里加 `"observe":true`。按增量协议读取 `postObservation`。`verified` 表示目标复核结果，点击后仍要单独核对实际效果。超时不要重放。[各字段含义和限制](validation/PEER_UPDATES_20261229.md#after)
 
+要核对普通文本框、避免回传正文，在新的受保护观察里取得 `ref`，用它和完整的 `expected` 调用 `verify_text`。只有 `matched` 代表三次都一致。不要传密码等敏感信息。[示例和限制](validation/PEER_UPDATES_20261229.md#check)
+
 ## 本地试用快捷操作
 
 在同一面板切到**快捷操作**。从菜单栏选 **XYZLCU → 任务设置**，可以为本次运行启用 **⌃⇧Space**。应用不会自动授权。

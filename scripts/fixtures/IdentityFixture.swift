@@ -6,8 +6,10 @@ import UniformTypeIdentifiers
 /// Installed only by the observation suite to detect accidental AXValue reads.
 final class FixtureValueProbe: NSTextField {
     private(set) var valueReads = 0
+    var responses: [String?] = []
     override func accessibilityValue() -> String? {
         valueReads += 1
+        if !responses.isEmpty { return responses.removeFirst() }
         return super.accessibilityValue()
     }
 }
@@ -270,10 +272,20 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
             let slow = windows[0].contentView?.subviews.compactMap { $0 as? NSButton }
                 .first { $0.action == #selector(slowPress) }
             slow?.title = command["operation"] == "duplicate-labels" ? "Fixture counter" : "Fixture slow press"
-        case "replace-control", "install-value-probe":
+        case "script-unstable-value":
+            (fields[0] as? FixtureValueProbe)?.responses = [fields[0].stringValue, "short rollback", fields[0].stringValue]
+        case "script-missing-value":
+            (fields[0] as? FixtureValueProbe)?.responses = [nil]
+        case "clear-probe-value":
+            fields[0].stringValue = ""
+        case "replace-control", "install-value-probe", "install-secure-probe":
             let previous = fields[0]
-            let replacement = command["operation"] == "install-value-probe"
-                ? FixtureValueProbe(string: previous.stringValue) : NSTextField(string: previous.stringValue)
+            let replacement: NSTextField
+            switch command["operation"] {
+            case "install-value-probe": replacement = FixtureValueProbe(string: previous.stringValue)
+            case "install-secure-probe": replacement = NSSecureTextField(string: previous.stringValue)
+            default: replacement = NSTextField(string: previous.stringValue)
+            }
             replacement.frame = previous.frame
             replacement.setAccessibilityIdentifier("xyzlcu-fixture-text-0")
             previous.removeFromSuperview(); windows[0].contentView?.addSubview(replacement)

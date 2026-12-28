@@ -125,6 +125,7 @@ bash scripts/build_xyzlcu.sh
 | **增量读取 · 开发分支** | 专注窗口先用 `observe --delta`，再加 `--since TOKEN`，只传有变化的行和控件。读取不完整会废止比较基准。[用法和实测](docs/validation/PEER_UPDATES_20261229.md#delta) |
 | **只看控件 · 开发分支** | `observe --controls-only --hints` 跳过字段值和静态文本，为同名或空名控件标明位置。仍显示应用、窗口和控件名称。[读取计数实测](docs/validation/PEER_UPDATES_20261229.md#labels) |
 | **操作后回读 · 开发分支** | `observe --guard-refs --delta` 之后，`act --observe` 可带回同一窗口的变化，单列控件身份、接口返回值和字段匹配结果。[回执和实测](docs/validation/PEER_UPDATES_20261229.md#after) |
+| **只读核对文字 · 开发分支** | MCP `verify_text` 或 `value --ref REF --equals -- TEXT` 连读三次，返回匹配、不同或读取中变化，不回传双方文本。[用法和实测](docs/validation/PEER_UPDATES_20261229.md#check) |
 | **常驻守护与批处理** | 常驻守护进程（`xyzlcu serve`）、`batch` 与本机 `plan`（MCP `run_plan`，含等待与断言），以及五档速度预设（`normal` / `fast` / `turbo` / `instant` / `hyper`）。 |
 | **真正后台操控** | 基于辅助功能 API 的无前景 `type` / `key` / 选择器或坐标 `click` / `scroll` / `drag` / `stroke --background`，可选 `--unminimize-restore` 自动恢复最小化窗口并还原。 |
 | **XYZLCU.app · RC2 预发布版** | [主应用整合](docs/validation/XYZLCU_UNIFIED_20261227.md)包括操作中心、Codex 写作、后台进度和停止。[通用 ZIP](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.2)含内置核心与命令行工具。 |
