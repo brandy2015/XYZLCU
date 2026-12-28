@@ -245,6 +245,8 @@ Outside any window binding, `menu --pid PID "File>Open…" --inspect --exact` ch
 
 With the same arguments as a complete delta, add `--since TOKEN --wait-change-ms 800` or MCP `since` and `wait_change_ms`. Use the newest refs even when the time elapsed. Only sampled changes are visible. [Example](validation/PEER_UPDATES_20261229.md#wait)
 
+For a window you control, use `ocr --private --window-id ID --join-lines --query "Save As"` or MCP `ocr` with `join_lines` and `query`. The result may contain multiple matches. Keep one capture process and verify the target separately before any action. [Examples](validation/PEER_UPDATES_20261229.md#ocr)
+
 ## Try Quick Actions locally
 
 Switch to **Quick Actions** in the same panel. In **XYZLCU → Task Settings** you can enable **⌃⇧Space** for this launch. The app does not grant itself permissions.

@@ -14,13 +14,80 @@ import IdentityProof
 /// macOS Vision OCR. Full screenshots stay on-device; results are text blocks
 /// with confidence plus window-relative and global point boxes.
 
+/// Reject malformed filters before capture. A dropped query, region or
+/// selector could otherwise return a much wider selection of text.
+func ocrArgumentError(_ input: [String: Any]) -> String? {
+    let flags = ["private", "contains", "join_lines", "fast", "background", "assert_no_contention",
+                 "allow_foreground", "allow_global"]
+    let strings = ["app", "region", "lang", "query", "lane"]
+    let allowed = Set(flags + strings + ["window_id", "pid", "min_confidence"])
+    guard Set(input.keys).isSubset(of: allowed), input["app"] == nil || input["pid"] == nil else {
+        return "Unknown or conflicting ocr argument."
+    }
+    for key in flags where input[key] != nil {
+        guard let value = input[key] as? NSNumber, CFGetTypeID(value) == CFBooleanGetTypeID() else {
+            return "Invalid ocr boolean for \(key)."
+        }
+    }
+    for key in strings where input[key] != nil {
+        guard let value = input[key] as? String, !value.utf8.contains(0),
+              !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return "Invalid ocr value for \(key)."
+        }
+    }
+    for key in ["pid", "window_id"] where input[key] != nil {
+        guard let number = input[key] as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+              let value = UInt32(number.stringValue), value > 0,
+              key != "pid" || Int32(exactly: value) != nil else { return "Invalid ocr identifier." }
+    }
+    if let raw = input["min_confidence"] {
+        guard let number = raw as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+              number.doubleValue.isFinite, (0...1).contains(number.doubleValue) else {
+            return "Invalid ocr min_confidence. Supply a number from 0 to 1."
+        }
+    }
+    return nil
+}
+
 func executeOCRCommand() throws {
     let rawLang = option("--lang")
     let explicitLang = rawLang != nil
+    let fast = flag("--fast")
+    if fast, let rawLang, !VisionOCRPolicy.validFastLanguageList(rawLang) {
+        try failPolicy("ocr --fast requires 1 to 64 language tags, up to 2048 bytes.", code: 4,
+                       policy: VisionOCRPolicy.Failure.invalidLanguage.rawValue)
+    }
     let langs: [String]
     switch VisionOCRPolicy.parseLanguages(rawLang) {
     case .failure(let error): try failPolicy("ocr refused: \(error.rawValue)", code: 4, policy: error.rawValue)
-    case .success(let value): langs = value
+    case .success(let value):
+        if fast {
+            guard explicitLang else {
+                try failPolicy("ocr --fast needs an explicit --lang, for example en-US.", code: 4,
+                               policy: "OCR_FAST_LANGUAGE_REQUIRED")
+            }
+            #if canImport(Vision)
+            try checkCommandDeadline()
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .fast
+            let supported: [String]
+            do { supported = try request.supportedRecognitionLanguages() }
+            catch {
+                try failPolicy("Vision could not resolve supported fast recognition languages.", code: 5,
+                               policy: "OCR_FAST_LANGUAGES_UNAVAILABLE")
+            }
+            try checkCommandDeadline()
+            guard let resolved = VisionOCRPolicy.fastLanguages(requested: value, supported: supported) else {
+                let available = supported.filter(VisionOCRPolicy.looksLikeLanguage).prefix(32).joined(separator: ", ")
+                try failPolicy("Unsupported fast recognition language. Available on this Mac: \(available)",
+                               code: 4, policy: "OCR_FAST_LANGUAGE_UNSUPPORTED")
+            }
+            langs = resolved
+            #else
+            try failPolicy("Apple Vision OCR is unavailable on this platform", code: 4,
+                           policy: VisionOCRPolicy.Failure.visionUnavailable.rawValue)
+            #endif
+        } else { langs = value }
     }
     let region: VisionOCRPolicy.Region?
     switch VisionOCRPolicy.parseRegion(option("--region")) {
@@ -35,6 +102,11 @@ func executeOCRCommand() throws {
     let privateMode = flag("--private")
     let query = option("--query")
     let contains = flag("--contains")
+    let joinLines = flag("--join-lines")
+    if (joinLines || fast) && (!VisionOCRPolicy.validLineQuery(query) || (contains && query == nil)) {
+        try failPolicy("Use a single nonempty OCR query up to 4096 bytes. --contains needs --query.",
+                       code: 4, policy: VisionOCRPolicy.LineFailure.invalidQuery.rawValue)
+    }
     let windowTitle = option("--window-title") ?? option("--window")
     let windowIdRaw = option("--window-id")
     _ = option("--app")
@@ -63,10 +135,36 @@ func executeOCRCommand() throws {
     }
     let t = try bgTarget(appHint: ocrAppHint, titleHint: windowTitle, windowIdHint: windowIdHint)
     try guardSessionScope(bundleId: t.app?.bundleIdentifier)
+    let birth = joinLines || fast ? try groundingBirth(t) : nil
+    if let birth { try verifyGroundingWindow(t, birth: birth, origin: t.frame) }
     var timings = [String: Int64]()
     let blocks = try withBackgroundWindowRestore(t) {
-        try recognizeWindowText(t, languages: langs, region: region, minConfidence: minConfidence,
-                                privateMode: privateMode, explicitLanguages: explicitLang, timing: { timings = $0 })
+        // Preserve low-confidence boxes as separators. Never group a prefix.
+        try recognizeWindowText(t, languages: langs, region: region, minConfidence: joinLines ? 0 : minConfidence,
+                                privateMode: privateMode, explicitLanguages: explicitLang,
+                                lineGrouping: joinLines, fast: fast, timing: { timings = $0 })
+    }
+    if let birth { try verifyGroundingWindow(t, birth: birth, origin: t.frame) }
+    if joinLines, let birth {
+        do {
+            var receipt = try VisionOCRPolicy.lineReceipt(blocks: blocks, languages: langs,
+                                                           privateMode: privateMode, region: region,
+                                                           minConfidence: minConfidence, query: query, contains: contains)
+            receipt["pid"] = Int(t.pid)
+            receipt["windowId"] = Int(t.windowId)
+            // Lets clients distinguish a shared capture process from the target app.
+            receipt["captureExecutorPID"] = Int(getpid())
+            if query == nil { receipt["app"] = t.appName }
+            if fast { receipt["recognitionLevel"] = "fast" }
+            if !timings.isEmpty { receipt["timingMs"] = timings }
+            try verifyGroundingWindow(t, birth: birth, origin: t.frame)
+            out(receipt)
+            return
+        } catch let error as VisionOCRPolicy.LineFailure {
+            try failPolicy("Could not group a complete OCR sample. Refine the region.", code: 5, policy: error.rawValue)
+        } catch VisionOCRPolicy.Failure.noMatch {
+            try failPolicy("ocr found no matching line", code: 4, policy: VisionOCRPolicy.Failure.noMatch.rawValue)
+        }
     }
     if let query, !query.isEmpty {
         switch VisionOCRPolicy.lookup(blocks, query: query, contains: contains, minConfidence: minConfidence) {
@@ -75,6 +173,7 @@ func executeOCRCommand() throws {
             var receipt = VisionOCRPolicy.receipt(blocks: hits, languages: langs, privateMode: privateMode, region: region)
             receipt["query"] = query
             receipt["contains"] = contains
+            if fast { receipt["recognitionLevel"] = "fast" }
             receipt["pid"] = Int(t.pid)
             receipt["windowId"] = Int(t.windowId)
             if !timings.isEmpty { receipt["timingMs"] = timings }
@@ -86,6 +185,7 @@ func executeOCRCommand() throws {
     receipt["pid"] = Int(t.pid)
     receipt["windowId"] = Int(t.windowId)
     receipt["app"] = t.appName
+    if fast { receipt["recognitionLevel"] = "fast" }
     if !timings.isEmpty { receipt["timingMs"] = timings }
     out(receipt)
 }
@@ -110,14 +210,14 @@ func ocrFallbackHit(query: String, contains: Bool, appHint: String? = nil) throw
 
 func recognizeWindowText(_ t: BGTarget, languages: [String], region: VisionOCRPolicy.Region?,
                          minConfidence: Double, privateMode: Bool, explicitLanguages: Bool = false,
-                         requireComplete: Bool = false,
+                         requireComplete: Bool = false, lineGrouping: Bool = false, fast: Bool = false,
                          checkCancellation: (() throws -> Void)? = nil,
                          timing: (([String: Int64]) -> Void)? = nil) throws -> [VisionOCRPolicy.Block] {
 #if canImport(Vision)
     if #available(macOS 13.0, *) {
         try checkCommandDeadline()
         let started = SocketExchangeBudget.monotonicMilliseconds()
-        let (image, rect) = try captureWindowImageForOCR(t, privateMode: privateMode)
+        let (image, rect) = try captureWindowImageForOCR(t, privateMode: privateMode, pinWindow: lineGrouping || fast)
         let captured = SocketExchangeBudget.monotonicMilliseconds()
         try checkCommandDeadline()
         try checkCancellation?()
@@ -172,6 +272,7 @@ func recognizeWindowText(_ t: BGTarget, languages: [String], region: VisionOCRPo
                                           contentHeight: contentHeight, pad: pad,
                                           languages: explicitLanguages ? languages : nil,
                                           minConfidence: minConfidence, requireComplete: requireComplete,
+                                          lineGrouping: lineGrouping, fast: fast,
                                           cancellation: cancellation)
                 }
             }
@@ -194,12 +295,17 @@ func recognizeWindowText(_ t: BGTarget, languages: [String], region: VisionOCRPo
 }
 
 #if canImport(Vision)
-private func recognizeOCRImage(_ cgImage: CGImage, origin: CGRect, region: VisionOCRPolicy.Region?, contentWidth: Double,
-                               contentHeight: Double, pad: Int, languages: [String]?,
-                               minConfidence: Double, requireComplete: Bool, cancellation: OCRRecognitionBudget.Cancellation)
+@Sendable private func recognizeOCRImage(_ cgImage: CGImage, origin: CGRect, region: VisionOCRPolicy.Region?,
+                                         contentWidth: Double, contentHeight: Double, pad: Int, languages: [String]?,
+                                         minConfidence: Double, requireComplete: Bool, lineGrouping: Bool, fast: Bool,
+                                         cancellation: OCRRecognitionBudget.Cancellation)
     throws -> [VisionOCRPolicy.Block] {
-    let observations = try cancellation.recognize(cgImage, languages: languages)
+    let observations = try cancellation.recognize(cgImage, languages: languages, fast: fast)
     // Check the raw count before low-confidence blocks are discarded.
+    if lineGrouping && observations.count > VisionOCRPolicy.maxBlocks {
+        try failPolicy("Too many OCR blocks to group. Refine the region.", code: 5,
+                       policy: VisionOCRPolicy.LineFailure.incomplete.rawValue)
+    }
     if requireComplete && observations.count > VisionOCRPolicy.maxBlocks {
         try failPolicy("OCR sample exceeded its limit. Refine the target.", code: 5, policy: "LOCATE_INCOMPLETE")
     }
@@ -221,9 +327,13 @@ private func recognizeOCRImage(_ cgImage: CGImage, origin: CGRect, region: Visio
             windowWidth: Double(origin.width), windowHeight: Double(origin.height), region: region
         ) else { continue }
         let confidence = Double(candidate.confidence)
-        if confidence + 1e-9 < minConfidence { continue }
+        if !lineGrouping && confidence + 1e-9 < minConfidence { continue }
         blocks.append(.init(text: candidate.string, confidence: confidence,
                             window: converted.window, global: converted.global))
+    }
+    if lineGrouping && observations.count != blocks.count {
+        try failPolicy("A Vision observation is missing its candidate or box.", code: 5,
+                       policy: VisionOCRPolicy.LineFailure.incomplete.rawValue)
     }
     return blocks
 }

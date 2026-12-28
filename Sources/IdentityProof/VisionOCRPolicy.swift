@@ -86,6 +86,31 @@ public enum VisionOCRPolicy {
         return out.isEmpty ? .failure(.invalidLanguage) : .success(out)
     }
 
+    /// Fast mode requires an explicit and complete comma-separated list.
+    /// Bound parsing before allocating substrings from a long MCP argument.
+    public static func validFastLanguageList(_ raw: String) -> Bool {
+        guard raw.utf8.count <= 2048 else { return false }
+        let tags = raw.split(separator: ",", omittingEmptySubsequences: false)
+        return (1...64).contains(tags.count) && tags.allSatisfy {
+            looksLikeLanguage($0.trimmingCharacters(in: .whitespaces))
+        }
+    }
+
+    /// Resolve the tags offered by this revision of Vision. Never drop an
+    /// unsupported language or silently downgrade a region-specific tag.
+    public static func fastLanguages(requested: [String], supported: [String]) -> [String]? {
+        guard !requested.isEmpty else { return nil }
+        var result: [String] = []
+        for tag in requested {
+            guard looksLikeLanguage(tag),
+                  let found = supported.first(where: { $0.caseInsensitiveCompare(tag) == .orderedSame }) else {
+                return nil
+            }
+            if !result.contains(found) { result.append(found) }
+        }
+        return result
+    }
+
     public static func looksLikeLanguage(_ tag: String) -> Bool {
         let parts = tag.split(separator: "-", omittingEmptySubsequences: false)
         guard (1...3).contains(parts.count) else { return false }

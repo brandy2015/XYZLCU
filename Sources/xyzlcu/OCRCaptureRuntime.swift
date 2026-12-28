@@ -33,15 +33,21 @@ func ocrUpscaleImage(_ image: CGImage, factor: Double) -> CGImage? {
 
 var ocrForceFreshCapture = false
 
-func captureWindowImageForOCR(_ t: BGTarget, privateMode: Bool) throws -> (CGImage, CGRect) {
+func captureWindowImageForOCR(_ t: BGTarget, privateMode: Bool, pinWindow: Bool = false) throws -> (CGImage, CGRect) {
     let plan = OCRCapturePolicy.plan(privateMode: privateMode, backingScale: 2)
-    let request = SCKCaptureRequest()
+    let request = SCKCaptureRequest(expectedWindowPID: pinWindow ? t.pid : nil)
     try request.requireCapturePermission()
     ocrForceFreshCapture = true
     defer { ocrForceFreshCapture = false }
     guard let (image, rect) = captureSCK(.window(t.windowId, t.frame), scale: plan.captureScale, request: request) else {
         try request.requireCapturePermission()
-        try failPolicy("Window capture for OCR failed; no display crop was used", code: 2,
+        let reason: String
+        if let phase = request.timeoutPhase { reason = "\(phase.rawValue) timeout" }
+        else if let code = request.providerCode { reason = "provider code \(code)" }
+        else if request.errorMessage == "Target window is not available to ScreenCaptureKit" { reason = "window unavailable" }
+        else if request.errorMessage == "Window ownership or geometry changed" { reason = "window changed" }
+        else { reason = "missing capture" }
+        try failPolicy("Window capture for OCR failed (\(reason)). No display crop was used.", code: 2,
                        policy: "OCR_CAPTURE_FAILED")
     }
     try request.requireCapturePermission()

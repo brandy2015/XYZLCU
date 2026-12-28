@@ -282,3 +282,5 @@ Inspect a menu equivalent with `menu --pid PID --inspect --shortcut cmd+s`. Only
 Use `cacheWrite` to distinguish local persistence from update and install outcomes. Never reproduce raw installer logs in the menu or replay a failed or uncertain upgrade. Test checks only against a disposable local release and fake installer. [Coverage](docs/validation/PEER_UPDATES_20261229.md#upgrade)
 
 Use `observe --delta --since TOKEN --wait-change-ms 800` only with the same producer, focus, lane and projection. Read `wait.status`, replace every ref and discard incomplete views. Elapsed samples cannot prove stability, absence or a business effect. [Checks](docs/validation/PEER_UPDATES_20261229.md#wait)
+
+Use `ocr --join-lines` for reading only. Do not use merged coordinates as input targets. Inspect all matches and keep the same capture process. An `OCR_CAPTURE_FAILED` result cannot establish absence or authorize a retry. `--fast` requires explicit supported language tags. [Checks](docs/validation/PEER_UPDATES_20261229.md#ocr)

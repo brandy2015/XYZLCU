@@ -215,6 +215,11 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
             "laterMenuKeys": fixtureMenu?.item(withTitle: "Later")?.submenu?.items.prefix(2).map(\.keyEquivalent) ?? [],
             "lastCounterWindowID": lastCounterWindowID,
             "windowIDs": windows.map { $0.windowNumber }, "titles": windows.map { $0.title },
+            "windowFrames": windows.map { window -> [CGFloat] in
+                guard let main = NSScreen.screens.first else { return [] }
+                let f = window.frame
+                return [f.minX, main.frame.maxY - f.maxY, f.width, f.height]
+            },
             "text": fields.map { $0.stringValue }, "lastCommand": lastCommand,
             "valueReads": (fields.first as? FixtureValueProbe)?.valueReads ?? 0,
             "cardPresses": cards.map { $0.presses },
@@ -273,6 +278,29 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
             }
         case "replace-window":
             windows[0].close(); windows[0] = makeWindow(0); windowGeneration += 1; controlGeneration += 1
+        case "ocr-lines":
+            // Real background window, independent labels and a deliberate
+            // column gap. Vision may return each phrase intact or in pieces.
+            let view = NSView(frame: NSRect(x: 0, y: 0, width: 420, height: 220))
+            view.wantsLayer = true
+            view.layer?.backgroundColor = NSColor.white.cgColor
+            func label(_ word: String, at x: CGFloat, _ y: CGFloat) {
+                let item = NSTextField(labelWithString: word)
+                item.font = .systemFont(ofSize: 30, weight: .medium)
+                item.textColor = .black
+                item.sizeToFit()
+                item.setFrameOrigin(NSPoint(x: x, y: y))
+                view.addSubview(item)
+            }
+            label("Save", at: 24, 155)
+            label("As", at: 107, 155)
+            label("Open", at: 24, 92)
+            label("Cancel", at: 266, 92)
+            label("Save", at: 24, 28)
+            label("As", at: 115, 28)
+            windows[0].contentView = view
+            windows[0].displayIfNeeded()
+            controlGeneration += 1
         case "delta-edit", "delta-restore":
             let edit = command["operation"] == "delta-edit"
             fields[0].stringValue = edit ? "Delta 中文 e\u{301}" : "Owned fixture text"
