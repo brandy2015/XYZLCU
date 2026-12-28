@@ -253,6 +253,8 @@ bash scripts/build_xyzlcu.sh
 
 分支版[注册到 Codex](validation/PEER_UPDATES_20261229.md#registration)前请核对弹窗里的命令。结果未确认时保留配置和相邻备份，先在本地比对，避免重复点击。
 
+多个默认客户端需要[共用截图进程](validation/PEER_UPDATES_20261229.md#strict)时，用同版已运行服务及相同套接字，设置 `XYZLCU_DAEMON=1` 和 `XYZLCU_AUTOSTART=0`。命名会话保持独立。出现不确定结果时先停止。
+
 ## 本地试用快捷操作
 
 在同一面板切到**快捷操作**。从菜单栏选 **XYZLCU → 任务设置**，可以为本次运行启用 **⌃⇧Space**。应用不会自动授权。

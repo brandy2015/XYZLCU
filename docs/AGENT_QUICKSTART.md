@@ -253,6 +253,8 @@ For the [development build](validation/PEER_UPDATES_20261229.md#build) use a pri
 
 When using the review app’s [Codex registration](validation/PEER_UPDATES_20261229.md#registration), review the displayed command before confirming. If the result is uncertain, preserve the config and nearby backups for local comparison. Do not repeat the click.
 
+For [shared OCR](validation/PEER_UPDATES_20261229.md#strict), point default clients at the same running version and socket with `XYZLCU_DAEMON=1` and `XYZLCU_AUTOSTART=0`. Named agents remain independent. Do not retry an uncertain result.
+
 ## Try Quick Actions locally
 
 Switch to **Quick Actions** in the same panel. In **XYZLCU → Task Settings** you can enable **⌃⇧Space** for this launch. The app does not grant itself permissions.

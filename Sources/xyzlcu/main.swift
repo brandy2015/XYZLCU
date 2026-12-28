@@ -4148,6 +4148,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
   doctor --mcp               检查 MCP 四层就绪：二进制与签名、stdio 握手、只读 focus_status、Codex 或插件注册。二进制或握手失败时退出码为 1；未注册或被停用只警告，退出码仍为 0
   通用选项: --delay N  事件间隔毫秒（默认 2，也可用环境变量 XYZLCU_DELAY）；--speed normal|fast|turbo|instant|hyper  速度档位（默认 normal，也可用 XYZLCU_SPEED）
   环境变量: XYZLCU_DAEMON=0 不用守护进程；=1 必须用守护进程
+            MCP 设为 1 时只向已运行的同版守护进程发工具请求。独立会话和仅限本地的工具使用 0。
             XYZLCU_EVENTS_HEALTH=bad 模拟事件流卡住（测试备用路径）；XYZLCU_TAP_THRESHOLD_MS 卡住阈值（默认 1000）
             XYZLCU_PREWARM=1 守护进程启动时预开主屏截图流（默认关闭）；XYZLCU_PREWARM_SCALES 预开哪些缩放（默认 1,0.5）
             XYZLCU_PREWARM_IDLE 预开的流闲置多少秒关闭（默认 600）
@@ -6169,8 +6170,18 @@ func daemonRequest(_ argv: [String], stdin: String? = nil, wait: Bool = true) ->
     // JSON 回复：版本不一致（98）或者旧版本守护进程
     if let j = try? JSONSerialization.jsonObject(with: resp) as? [String: Any], let code = j["code"] as? Int {
         if code == 98 {
-            guard j["err"] as? String == "version mismatch", let old = j["version"] as? String, !old.isEmpty,
-                  Set(j.keys).isSubset(of: ["code", "err", "version"]) else { return uncertain() }
+            // This is the only wire reply that can authorize a different
+            // executor. Match the C client and reject ambiguous JSON first.
+            guard resp.count <= 4096, !resp.contains(0x5c),
+                  let number = j["code"] as? NSNumber, !CFNumberIsFloatType(number),
+                  let old = j["version"] as? String, old != version, (1...128).contains(old.utf8.count),
+                  old.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) ||
+                      (97...122).contains($0) || [43, 45, 46].contains($0) }) else { return uncertain() }
+            do {
+                let strict = try JSONValue.parse(resp, maximumBytes: 4096, maximumDepth: 1)
+                guard strict == .object(["code": .number(98), "err": .string("version mismatch"),
+                                         "version": .string(old)]) else { return uncertain() }
+            } catch { return uncertain() }
             daemonVersionSeen = old; return nil
         }
         guard let resultCode = Int32(exactly: code), let output = j["out"] as? String, let error = j["err"] as? String else { return uncertain() }
@@ -6224,7 +6235,13 @@ func forward(_ top: [String]) -> Int32? {
         consumedStdin = stdin
     }
     let isolated = commandVerb(top).map(ReadIsolationPolicy.commands.contains) == true && ProcessInfo.processInfo.environment["XYZLCU_READ_ISOLATION_MS"] != nil
-    let response = isolated ? daemonRequest(top, stdin: stdin) : requestRestartingStale(top, stdin: stdin)
+    let required = ProcessInfo.processInfo.environment["XYZLCU_DAEMON"] == "1"
+    if required { daemonVersionSeen = nil }
+    let response = isolated || required ? daemonRequest(top, stdin: stdin) : requestRestartingStale(top, stdin: stdin)
+    if required, !isolated, response == nil, daemonVersionSeen != nil {
+        errOut("error: DAEMON_VERSION_MISMATCH. A matching daemon is required. No local fallback.")
+        return 5
+    }
     guard let r = response else { return nil }
     if !r.out.isEmpty { FileHandle.standardOutput.write(Data(r.out.utf8)) }
     if let b = r.bin { FileHandle.standardOutput.write(b) }
@@ -6438,20 +6455,32 @@ func stopDaemon(quiet: Bool = false) -> Int32 {
 }
 
 // MARK: - MCP 服务器（stdio，给只支持 MCP 的客户端用；工具调用直接发给守护进程，没有守护进程就在本进程里执行，不起子进程）
-/// 执行一条 xyzlcu 命令并拿回输出：守护进程在就直接发给它（不起新进程），不在就在本进程里执行
+/// 默认可在本进程中执行。明确要求共享守护进程时，工具调用不能切换执行者。
 var mcpUseDaemon = true
 func mcpRunSelf(_ argv: [String]) -> RunResult {
-    if commandVerb(argv).map(ReadIsolationPolicy.commands.contains) == true, ProcessInfo.processInfo.environment["XYZLCU_READ_ISOLATION_MS"] != nil {
-        if namedAgentSession == nil, mcpUseDaemon, ProcessInfo.processInfo.environment["XYZLCU_DAEMON"] != "0",
+    let environment = ProcessInfo.processInfo.environment
+    let setting = environment["XYZLCU_DAEMON"]
+    let canShare = namedAgentSession == nil && mcpUseDaemon && setting != "0"
+    let identityOptions: Set<String> = ["--assurance", "--consumer", "--request-fd", "--proof-protocol", "--hmac-key-fd", "--thumbnails", "--show-all"]
+    let identityCommands: Set<String> = ["capabilities", "identity-observe", "identity-check", "open-app", "bind-window", "mcp-config"]
+    let localOnly = argv.contains(where: identityOptions.contains) || commandVerb(argv).map(identityCommands.contains) == true
+    if setting == "1" && (!canShare || localOnly) {
+        return readIsolationError("MCP_DAEMON_ROUTE_CONFLICT", "This tool or named session requires local execution. No command sent.", code: 5)
+    }
+    if commandVerb(argv).map(ReadIsolationPolicy.commands.contains) == true, environment["XYZLCU_READ_ISOLATION_MS"] != nil {
+        if canShare,
            let result = daemonRequest(argv) { return result }
         return readIsolationError("READ_ISOLATION_UNAVAILABLE", "Explicit isolation requires a current daemon; no local fallback.", code: 6)
     }
-    let identityOptions: Set<String> = ["--assurance", "--consumer", "--request-fd", "--proof-protocol", "--hmac-key-fd", "--thumbnails", "--show-all"]
-    let identityCommands: Set<String> = ["capabilities", "identity-observe", "identity-check", "open-app", "bind-window", "mcp-config"]
-    if namedAgentSession == nil, mcpUseDaemon, ProcessInfo.processInfo.environment["XYZLCU_DAEMON"] != "0",
-       !argv.contains(where: { identityOptions.contains($0) }),
-       !(argv.first.map { identityCommands.contains($0) } ?? false),
-       let r = requestRestartingStale(argv, stdin: nil) { return r }
+    if setting == "1" {
+        // A successful connection followed by a broken reply returns 75
+        // unchanged. Only an unavailable connection or explicit mismatch is nil.
+        guard let result = daemonRequest(argv) else {
+            return readIsolationError("MCP_DAEMON_REQUIRED", "A running daemon with the same version is required. No local fallback.", code: 5)
+        }
+        return result
+    }
+    if canShare, !localOnly, let r = requestRestartingStale(argv, stdin: nil) { return r }
     return runCaptured(argv)
 }
 
@@ -7089,7 +7118,8 @@ func mcpServe() -> Never {
         d.append(0x0A); FileHandle.standardOutput.write(d)
     }
     // MCP 服务器本身就是常驻进程：没有守护进程时它自己当守护进程用（缓存、常驻截图流都生效）
-    if namedAgentSession != nil || ProcessInfo.processInfo.environment["XYZLCU_DAEMON"] == "0" || connectDaemon(socketPath()).map({ close($0); return true }) != true {
+    let setting = ProcessInfo.processInfo.environment["XYZLCU_DAEMON"]
+    if setting != "1" && (namedAgentSession != nil || setting == "0" || connectDaemon(socketPath()).map({ close($0); return true }) != true) {
         daemonMode = true; envOverlay = ProcessInfo.processInfo.environment; watchApps()
     }
     func handleLine(_ data: Data) {

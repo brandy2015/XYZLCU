@@ -397,3 +397,22 @@ plutil -lint Integrations/AgentControlCenter/Resources/*/Localizable.strings
 ```
 
 本批应用的首次编译因源文件仍在编辑而中止。固定输入后，Swift 6 严格编译通过，另行完成 arm64 和 x86_64 临时签名应用构建、嵌入核心逐字节核对、严格签名完整性检查，以及本机原生 `--selftest`。严格编译只运行了退出测试脚本的构建部分，未执行真实退出弹窗。
+
+<a id="strict"></a>
+## 13. 多个客户端使用同一截图进程
+
+第 10 项的跨进程问题继续跟进。[Peekaboo 关于快照归属的说明](https://github.com/openclaw/Peekaboo/blob/dc7e3b2329086d95baf5d789b2a87b72838e0589/docs/automation.md)也指出，不同客户端的请求可能由不同进程处理。XYZLCU 过去在终端明确要求守护进程时会拒绝本地执行，但默认会话 MCP 仍可能直接在自身进程执行。同一测试目录没有服务时，变更前直接 `focus status` 退出 5，MCP `focus_status` 却返回本地的 `active=false`。
+
+- 让多个默认客户端使用已经启动、同版本、同一路径的私有套接字，并在启动这些客户端时设置 `XYZLCU_DAEMON=1` 和 `XYZLCU_AUTOSTART=0`。先核对 `serve --status` 的版本和 PID，再核对 `ocr --join-lines` 中的 `captureExecutorPID`。命名 MCP 会话保持独立，使用自己的 `XYZLCU_SESSION` 和 `XYZLCU_DAEMON=0`，不能与 `XYZLCU_SOCKET` 混用。
+- 强制共享时 MCP 初始化和工具列表仍在本地完成。工具命令没有匹配的服务时返回 `MCP_DAEMON_REQUIRED`。与独立会话或进程内身份操作冲突时返回 `MCP_DAEMON_ROUTE_CONFLICT`，不转发文件描述符。两者的退出码 5 会中断批量命令。显式隔离读取仍须遵守自己的路由和错误约定。普通模式及直接 CLI 的既有本地专用命令保留。
+- Swift 和 C 对已连接但损坏或超时的回复保留 `TRANSPORT_OUTCOME_UNCERTAIN` 和退出码 75。只有完整、无重复键且版本确实不同的已知回复才算明确错版。强制模式下，明确错版也不触发替换或本地执行。新测试先证实旧 Swift 路径遇到重复版本字段会在本地运行无副作用的测试命令，修正后两端各 9 组异常回复均返回 75。包括重复键、小数代码、额外字段、尾随逗号、超长数据、转义、同版本及非法版本字符。
+- 在私有模拟套接字上核对严格模式成功、缺失、错版、晚到及损坏回复。记录每条转发命令实际发送一次，错版和损坏回复均未继续到批次中的第二步。另用临时真实守护进程验证成功路径。初次测试命名冲突时错误地同时指定了独立命名与套接字，入口正确拒绝；分开后验证了对应工具级错误。660 项 Swift 调试测试、168 条协议应答、9 项 SDK、42 项观察与 15 项隔离读取检查通过。
+- 另用临时源码分别测试 [macOS 26 起的截图配置](https://developer.apple.com/documentation/screencapturekit/scscreenshotconfiguration)与仅将 1.5 秒改为 10 秒的实验。两者都在独立 MCP 已截图仍连接时遇到另一 CLI 的窗口捕获超时，分别 12 通过、1 跳过、1 失败。测试窗口的计数器均为 0 且未到前台，未采取全屏截图或重放。这两种实验都没有并入源码。共享进程的调试版验证为 17 通过、1 跳过，跳过原因与第 10 项相同。强制路由不保证进程永不重启，也不解决任意独立进程同时截图的问题。
+
+```sh
+swift build --jobs 4
+python3 -B scripts/transport_deadline_test.py .build/debug/xyzlcu-core .build/debug/xyzlcu
+python3 -B scripts/identity_integration_test.py .build/debug/xyzlcu-core --ocr-lines-shared
+```
+
+通用构建复核通过。C 与 Swift 的 arm64、x86_64 切片和签名完整性、131 项核心自检、68 项身份及传输断言、MCP 诊断和 168 个应答均通过。私有套接字传输脚本和共享 OCR 也通过，共享 OCR 17 通过、自然拆词 1 跳过。第一次额外执行 `scripts/mcp_config_test.py` 时，嵌套临时目录导致套接字路径超过 `sun_path` 长度，测试服务无法启动。改用 `/tmp` 内随机私有测试目录，带空格的路径、显式核心、握手和隔离服务路由通过。产品路径校验保留。

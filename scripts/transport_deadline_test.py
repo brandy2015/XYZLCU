@@ -11,6 +11,9 @@ import tempfile
 import threading
 import time
 
+if not __debug__:
+    raise SystemExit("Transport checks need assertions. Remove -O and PYTHONOPTIMIZE.")
+
 core = Path(sys.argv[1]).resolve()
 client = Path(sys.argv[2]).resolve()
 base_env = {k: v for k, v in os.environ.items() if not k.startswith("XYZLCU_")}
@@ -44,7 +47,7 @@ with tempfile.TemporaryDirectory(prefix="xl8-", dir="/tmp") as tmp:
     stub.chmod(0o700)
     env = dict(base_env, XYZLCU_SOCKET=path, XYZLCU_SOCKET_TIMEOUT_MS="250",
                XYZLCU_CORE=str(stub))
-    def fake(binary, response, expected, delay=0, *, restart=False):
+    def fake(binary, response, expected, delay=0, *, restart=False, required=False, mcp_input=None):
         requests = []
         errors = []
         with socket.socket(socket.AF_UNIX) as server:
@@ -62,12 +65,26 @@ with tempfile.TemporaryDirectory(prefix="xl8-", dir="/tmp") as tmp:
             thread.start()
             start = time.monotonic()
             settings = dict(env, XYZLCU_AUTO_RESTART="1") if restart else env
-            result = subprocess.run([str(binary), "sleep", "0"], env=settings, capture_output=True, timeout=5)
+            if required:
+                settings = dict(settings, XYZLCU_DAEMON="1")
+            args = ["mcp"] if mcp_input is not None else ["sleep", "0"]
+            result = subprocess.run([str(binary), *args], input=mcp_input, env=settings, capture_output=True, timeout=5)
             elapsed = time.monotonic() - start
             thread.join(timeout=5)
+            if required:
+                server.settimeout(0.04)
+                try:
+                    extra = server.accept()[0]
+                except socket.timeout:
+                    pass
+                else:
+                    extra.close()
+                    raise AssertionError("additional connection after the only expected request")
         os.unlink(path)
         assert not thread.is_alive() and not errors and len(requests)==1, errors
         assert "deadlineMonotonicMs" in requests[0], requests
+        if required:
+            assert requests[0]["argv"] == ["sleep", "0"]
         assert result.returncode == expected, (binary, result.returncode, result.stdout, result.stderr)
         if expected == 75:
             assert b"TRANSPORT_OUTCOME_UNCERTAIN" in result.stderr and b"LOCAL-FALLBACK" not in result.stdout and result.stdout == b"", result
@@ -94,6 +111,74 @@ with tempfile.TemporaryDirectory(prefix="xl8-", dir="/tmp") as tmp:
         result = fake(core, response, 0, restart=True)
         assert result.stdout == b"ok\n" and not os.path.lexists(path + ".restart")
     print("PASS development mismatch preserves the other daemon", peers, flush=True)
+    malformed = [
+        b'{"version":"1.0.0","version":"2.0.0","code":98,"err":"version mismatch"}',
+        b'{"version":"2.0.0","code":98.0,"err":"version mismatch"}',
+        b'{"version":"2.0.0","code":98,"err":"version mismatch",}',
+        b'{"version":"2.0.0","code":98,"err":"version mismatch","out":""}',
+        b'{"version":"2.0.0","code":98,"err":"version mismatch"}' + b" " * 4096,
+        b'{"version":"1.0\\u002e0","code":98,"err":"version mismatch"}',
+    ]
+    for value in (marker, "1 " + marker, "1" * 129):
+        malformed.append(json.dumps({"version": value, "code": 98, "err": "version mismatch"}).encode())
+    for binary in (core, client):
+        for response in malformed:
+            fake(binary, response, 75)
+    print("PASS", len(malformed), "ambiguous version replies per binary preserved uncertainty", flush=True)
+    for binary in (core, client):
+        result = fake(binary, mismatch, 5, required=True, restart=True)
+        assert b"DAEMON_VERSION_MISMATCH" in result.stderr and not result.stdout
+        assert not os.path.lexists(path + ".restart")
+        assert fake(binary, frame(), 0, required=True).stdout == b"remote-ok\n"
+        fake(binary, frame() + b"x", 75, required=True)
+        absent = subprocess.run([binary, "sleep", "0"], env=dict(env, XYZLCU_DAEMON="1"),
+                                capture_output=True, timeout=5)
+        assert absent.returncode == 5 and not absent.stdout
+    print("PASS required CLI and C client route, absence, mismatch and uncertain transport", flush=True)
+
+    def call(name, args=None):
+        request = {"jsonrpc": "2.0", "id": 8, "method": "tools/call",
+                   "params": {"name": name, "arguments": args or {}}}
+        return (json.dumps(request) + "\n").encode()
+
+    def mcp_text(result, error):
+        assert result.returncode == 0, result.returncode
+        answer = json.loads(result.stdout)["result"]
+        assert answer["isError"] is error and (not error or "structuredContent" not in answer)
+        return "\n".join(item["text"] for item in answer["content"])
+
+    def direct_mcp(payload, settings, *, error):
+        return mcp_text(subprocess.run([core, "mcp"], input=payload, env=settings,
+                                       capture_output=True, timeout=5), error)
+
+    strict = dict(base_env, XYZLCU_DAEMON="1", XYZLCU_SOCKET=path, XYZLCU_SOCKET_TIMEOUT_MS="250")
+    assert "MCP_DAEMON_REQUIRED" in direct_mcp(call("focus_status"), strict, error=True)
+    named_strict = dict(base_env, XYZLCU_DAEMON="1", XYZLCU_SESSION="testdaemon")
+    assert "MCP_DAEMON_ROUTE_CONFLICT" in direct_mcp(call("focus_status"), named_strict, error=True)
+    assert "MCP_DAEMON_ROUTE_CONFLICT" in direct_mcp(call("xyzlcu", {"args": ["capabilities"]}), strict, error=True)
+    payload = call("batch", {"steps": ["ocr --query private-test-marker", "version"], "continue_on_error": True})
+    body = direct_mcp(payload, strict, error=True)
+    assert "MCP_DAEMON_REQUIRED" in body and "batch: 1 steps" in body and "private-test-marker" not in body
+    assert "READ_ISOLATION_UNAVAILABLE" in direct_mcp(call("xyzlcu", {"args": ["find", "--role", "AXButton"]}),
+                                                      dict(strict, XYZLCU_READ_ISOLATION_MS="300"), error=True)
+    assert not os.path.lexists(path)
+    for setting in (None, "0"):
+        local = dict(base_env, XYZLCU_SOCKET=path)
+        if setting is not None:
+            local["XYZLCU_DAEMON"] = setting
+        assert json.loads(direct_mcp(call("focus_status"), local, error=False))["active"] is False
+    print("PASS missing strict MCP route, named and identity conflicts, isolated reads, private batch and local modes", flush=True)
+    step = call("xyzlcu", {"args": ["sleep", "0"]})
+    for response, delay, reason in [(frame(), 0, "remote-ok"), (mismatch, 0, "MCP_DAEMON_REQUIRED"),
+                                    (frame() + b"x", 0, "TRANSPORT_OUTCOME_UNCERTAIN"),
+                                    (frame(), 0.65, "TRANSPORT_OUTCOME_UNCERTAIN")]:
+        result = fake(core, response, 0, delay=delay, required=True, restart=True, mcp_input=step)
+        assert reason in mcp_text(result, reason != "remote-ok") and not os.path.lexists(path + ".restart")
+    two_steps = call("batch", {"steps": ["sleep 0", "version"], "continue_on_error": True})
+    for response, reason in [(mismatch, "MCP_DAEMON_REQUIRED"), (b"broken", "TRANSPORT_OUTCOME_UNCERTAIN")]:
+        body = mcp_text(fake(core, response, 0, required=True, mcp_input=two_steps), True)
+        assert reason in body and "batch: 1 steps" in body
+    print("PASS strict MCP one connection per command, mismatch, corrupt and late replies without local fallback", flush=True)
     # Real isolated daemon: reject a syntactically valid already-expired request.
     daemon_env = dict(base_env, XYZLCU_SOCKET=path, XYZLCU_DAEMON="0")
     daemon = subprocess.Popen([str(core), "serve"], env=daemon_env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
@@ -103,6 +188,8 @@ with tempfile.TemporaryDirectory(prefix="xl8-", dir="/tmp") as tmp:
             assert daemon.poll() is None, daemon.stderr.read()
             assert time.monotonic()<until
             time.sleep(.025)
+        assert direct_mcp(step, dict(strict, XYZLCU_SOCKET_TIMEOUT_MS="3000"), error=False).strip() == "ok"
+        print("PASS strict MCP with a matching disposable daemon", flush=True)
         version=subprocess.check_output([str(client),"--client-version"],env=daemon_env,text=True).strip().split()[-1]
         with socket.socket(socket.AF_UNIX) as conn:
             conn.settimeout(5);conn.connect(path)
