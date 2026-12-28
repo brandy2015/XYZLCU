@@ -280,3 +280,5 @@ Application-wide `menu --inspect` requires an explicit exact app or PID outside 
 Inspect a menu equivalent with `menu --pid PID --inspect --shortcut cmd+s`. Only a complete bounded scan of AX-advertised bindings can identify a unique match. Inspection never grants dispatch permission. Do not fall back to keyboard events on disabled, duplicate or unconfirmed matches, or after an attempted menu press. [Checks](docs/validation/PEER_UPDATES_20261229.md#shortcut)
 
 Use `cacheWrite` to distinguish local persistence from update and install outcomes. Never reproduce raw installer logs in the menu or replay a failed or uncertain upgrade. Test checks only against a disposable local release and fake installer. [Coverage](docs/validation/PEER_UPDATES_20261229.md#upgrade)
+
+Use `observe --delta --since TOKEN --wait-change-ms 800` only with the same producer, focus, lane and projection. Read `wait.status`, replace every ref and discard incomplete views. Elapsed samples cannot prove stability, absence or a business effect. [Checks](docs/validation/PEER_UPDATES_20261229.md#wait)

@@ -129,6 +129,7 @@ bash scripts/build_xyzlcu.sh
 | **应用菜单 · 开发分支** | `menu --inspect` 只读目标菜单项，`--exact` 区分“打开”和“打开…”。禁用或可用状态不明时拒绝按下。[标记回读和实测](docs/validation/PEER_UPDATES_20261229.md#menu) |
 | **菜单快捷键预检 · 开发分支** | `menu --inspect --shortcut cmd+s` 查询唯一绑定及禁用状态。后续发现重复或遍历不完整就拒绝按下。[用法和实测](docs/validation/PEER_UPDATES_20261229.md#shortcut) |
 | **升级诊断 · 开发分支** | 菜单用本地化分类或退出码说明失败。`update --check --json` 单独报告缓存写入结果 `cacheWrite`。[离线实测](docs/validation/PEER_UPDATES_20261229.md#upgrade) |
+| **等待专注窗口变化 · 开发分支** | `observe --delta --since TOKEN --wait-change-ms 800` 等待同一观察范围变化。MCP 使用 `wait_change_ms`。[示例及边界](docs/validation/PEER_UPDATES_20261229.md#wait) |
 | **常驻守护与批处理** | 常驻守护进程（`xyzlcu serve`）、`batch` 与本机 `plan`（MCP `run_plan`，含等待与断言），以及五档速度预设（`normal` / `fast` / `turbo` / `instant` / `hyper`）。 |
 | **真正后台操控** | 基于辅助功能 API 的无前景 `type` / `key` / 选择器或坐标 `click` / `scroll` / `drag` / `stroke --background`，可选 `--unminimize-restore` 自动恢复最小化窗口并还原。 |
 | **XYZLCU.app · RC2 预发布版** | [主应用整合](docs/validation/XYZLCU_UNIFIED_20261227.md)包括操作中心、Codex 写作、后台进度和停止。[通用 ZIP](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.2)含内置核心与命令行工具。 |

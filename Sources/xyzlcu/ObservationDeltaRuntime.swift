@@ -28,15 +28,21 @@ private func deltaJSON(_ value: Any, pretty: Bool = false) throws -> Data {
     return try JSONSerialization.data(withJSONObject: value, options: flags)
 }
 
-private func currentBaseline(focus: LockInfo, limit: Int, title: String, profile: ObservationProfile,
-                             lines: [String], elements: [CompactElementSnapshot],
-                             rows: [[String: Any]]) throws -> FocusedObservationBaseline {
+func observationDeltaScope(focus: LockInfo, limit: Int, guarded: Bool,
+                           profile: ObservationProfile) throws -> Data {
     guard let session = focus.focusSession, let birth = focus.processStart else {
         try refuseFocusScope("A focused observation needs a session and process identity.")
     }
     let fields = ["xyzlcu-observation-delta-v1", session, birth, String(focus.pid), String(focus.windowId),
-                  activeLane, String(limit), axRefGeneration == nil ? "numbered" : "guarded"] + profile.scopeFields
-    let scope = deltaDigest(try JSONEncoder().encode(fields))
+                  activeLane, String(limit), guarded ? "guarded" : "numbered"] + profile.scopeFields
+    return deltaDigest(try JSONEncoder().encode(fields))
+}
+
+private func currentBaseline(focus: LockInfo, limit: Int, title: String, profile: ObservationProfile,
+                             lines: [String], elements: [CompactElementSnapshot],
+                             rows: [[String: Any]]) throws -> FocusedObservationBaseline {
+    let scope = try observationDeltaScope(focus: focus, limit: limit, guarded: axRefGeneration != nil,
+                                          profile: profile)
     let lineHashes = lines.map { deltaDigest(Data($0.utf8)) }
     let elementHashes = try zip(elements, rows).map { element, projected in
         var row = projected

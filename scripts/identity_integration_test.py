@@ -16,7 +16,7 @@ import time
 import uuid
 from fixture_process import FixtureProcess
 
-if sys.argv[2:3] in (["--quick-actions"], ["--observation"], ["--bounded-legacy-menu"]) and not __debug__:
+if sys.argv[2:3] in (["--quick-actions"], ["--observation"], ["--focus-reads"], ["--bounded-legacy-menu"]) and not __debug__:
     raise SystemExit("This acceptance suite requires Python assertions. Remove -O and PYTHONOPTIMIZE.")
 
 ROOT = Path(__file__).resolve().parent.parent

@@ -243,6 +243,8 @@ Outside any window binding, `menu --pid PID "File>Open…" --inspect --exact` ch
 
 `update --check --json` reports `cacheWrite` as `saved`, `too_large`, `failed` or `not_attempted`. Check `ok` and `updateAvailable` separately. Do not share the raw local upgrade log or repeat an uncertain install. [Details](validation/PEER_UPDATES_20261229.md#upgrade)
 
+With the same arguments as a complete delta, add `--since TOKEN --wait-change-ms 800` or MCP `since` and `wait_change_ms`. Use the newest refs even when the time elapsed. Only sampled changes are visible. [Example](validation/PEER_UPDATES_20261229.md#wait)
+
 ## Try Quick Actions locally
 
 Switch to **Quick Actions** in the same panel. In **XYZLCU → Task Settings** you can enable **⌃⇧Space** for this launch. The app does not grant itself permissions.

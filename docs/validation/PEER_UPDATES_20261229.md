@@ -234,3 +234,36 @@ python3 -B scripts/test_upgrade_diagnostics.py --core .build/debug/xyzlcu-core
 平台依据包括 Apple 的 [open](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/open.2.html)、[posix_spawn](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/posix_spawn.2.html)、[waitpid](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/waitpid.2.html) 和 [pread](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/read.2.html) 手册，另以本机 SDK 和 macOS 13 部署目标编译核对。工程为 macOS 命令行工具和 AppKit 常驻应用，无 iPad 或 UIScene 路线。本分支未新增权限，仓库未找到 `PrivacyInfo.xcprivacy`。正式分发前仍须按实际分发渠道对照 [Apple 隐私清单](https://developer.apple.com/documentation/bundleresources/privacy-manifest-files)及[需说明理由的 API](https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api)核验最终归档。
 
 两份命令行通用程序的 arm64、x86_64 切片及本地 ad-hoc 严格签名通过。通用核心通过同一套 9 组离线测试，另通过 `scripts/selftest.sh` 的 127 项检查、68 项结构化断言和 MCP doctor。核对 `scripts/test-codex-exit.sh` 的构建部分时，Swift 6 warnings-as-errors 编译和临时签名通过，未启动会显示面板的退出用例。
+
+对 `d8737da` 的附加复核通过。菜单栏应用用分支自有核心构建，双架构、全切片签名校验、内嵌核心逐字节比对及隔离 `--selftest` 通过。未替换 `/Applications` 中的应用。
+
+<a id="wait"></a>
+## 9. 一次请求等待专注窗口变化
+
+参考 [agent-desktop 的等待轮询合并](https://github.com/vercel-labs/agent-desktop/commit/0ef4b7c472b829b7935cea2d1203707bd795e871) 及 [agent-browser v0.45.1 的等待后差量](https://github.com/vercel-labs/agent-browser/releases/tag/v0.45.1)。例如某个按钮触发后，弹窗需要几百毫秒才会出现。可以从上一次完整差量的 `snapshot` 或一次成功的 `postObservation.snapshot` 开始，使用同一个 MCP 进程或分支守护进程。无需重复派发按钮操作。
+
+```sh
+xyzlcu observe --delta --guard-refs --controls-only --hints
+xyzlcu observe --delta --guard-refs --controls-only --hints --since "$TOKEN" --wait-change-ms 800
+```
+
+`TOKEN` 取第一次返回的 `snapshot`。MCP 的 `observe` 传 `delta=true`、`since`、`wait_change_ms` 以及相同的其他观察选项。令牌必须与当前进程保留的最近完整差量一致。进程启动标识、专注会话、窗口、lane、上限、编号方式、控件筛选和提示选项一起限定范围。跨窗口或选项变化时先重新观察，禁止用旧编号操作。
+
+| `wait.status` | 含义 | 如何处理 |
+| --- | --- | --- |
+| `changed` | 本次完整投影与基准不同 | 读取完整视图或应用补丁，重新核对实际业务结果 |
+| `elapsed` | 到采样窗口结束，完整样本都与基准一致 | 换用最新编号。两次采样之间可能有变化 |
+| `incomplete` | 读取不全或超限，不能生成比较结果 | 无可用编号及令牌，丢弃视图 |
+| `sample_limit` | 达到 26 次保护上限 | 停止等待，不能由此推断时间已到 |
+
+`wait` 还给出 `samples`、`requestedMs` 和 `elapsedMs`。只接受 1 至 2000 毫秒的整数，立即采样，在读完后最多暂停 80 毫秒再采样，含到期后的最后一次检查。同步 AX 调用及系统调度可能延长实际耗时。外层命令的截止检查优先，超时以原有代码 75 拒绝发布。专注变化时丢弃中途采样。仅比较所选范围，`--controls-only` 会忽略字段值变化。无常驻监听，不保存历史窗口内容，不创建额外写入或授权。
+
+### 第九批验收
+
+- `swift test --jobs 5` 641 项通过，含时钟回退、整数边界、最后一次暂停时长、异常读取和采样上限。核心自测为 131 项。补丁还原器 `python3 -B scripts/observation_delta_test.py` 4 项通过。用关闭断言的 Python 启动专注读取验收时，程序在创建夹具之前按预期拒绝。
+- `scripts/identity_integration_test.py` 首次 `--observation` 为 40 通过、1 失败。后续单次查询版有一轮为 28 通过、1 失败。两次都是只读观察时应用身份不可用，原测试进程仍能报告状态及响应退出。独立观测的按钮回调计数分别为 4 和 1，均为预期数，未重放。
+- 排查时用全新后台夹具，在两个临时诊断进程中分别采样 2,400 次。两次各有 1 次 [按 PID 查询](https://developer.apple.com/documentation/appkit/nsrunningapplication/init%28processidentifier%3A%29) 返回空，此时进程仍存活，[运行应用列表](https://developer.apple.com/documentation/appkit/nsworkspace/runningapplications)中有且只有一行与 PID 和应用标识一致。这是本机观察，不能确定系统内部原因。最初临时脚本要求只读响应必须含动作统计字段，修正这一测试前提后完成采样。
+- 改为复用本次目标检查获得的进程对象。仅当该对象为空时取一次系统应用列表，要求 PID 唯一、原有 bundle ID 相符、进程未终止，并复核原进程出生标识、会话、窗口归属和 AX 窗口。矛盾直接拒绝。无按名称重选、前台窗口替代或动作补发。通过注入空、重复和矛盾输入验证各分支。修改前后各执行 330 次完整只读观察，均通过。两次诊断的中位耗时为 14.00 毫秒和 11.28 毫秒，不能据此推断普遍性能差异。
+- 最终调试核心运行 `--observation` 42 项、`--focus-reads` 11 项、`--bounded-observe` 9 项、`--command-deadline` 6 项通过，均未跳过。180 毫秒窗口实测 3 次采样、205 毫秒。延迟编辑在 5 次采样、409 毫秒后被发现。另一个受控客户端在首轮读取开始后切换窗口时，未输出原窗口内容、快照和编号。外层 350 毫秒命令预算中止了 2 秒等待。
+
+用两个新的后台夹具再次运行 42 项观察测试，另用独立夹具复测 11 项专注读取，均通过且无跳过。以上只覆盖本机受控样本。

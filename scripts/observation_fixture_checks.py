@@ -6,6 +6,7 @@ from contextlib import ExitStack
 from focus_perf import Client
 from field_verification_fixture_checks import check_verification
 from observation_delta import apply_observation_delta
+from observation_wait_fixture_checks import check_wait
 
 
 def check_observation(core, env, fixture, command, row, parsed, host, start_daemon, run):
@@ -88,6 +89,7 @@ def check_observation(core, env, fixture, command, row, parsed, host, start_daem
         assert cli("dry-run", "--ref", cli_ref)["rechecked"]
         counter(0)
         row("C client and isolated daemon shared deltas and guarded previews, separate from MCP")
+        check_wait(core, env, client, peer, cli, command, row, read, unique, reject, counter)
         command("install-value-probe")
         normal = read(client, delta=True)
         assert "Owned fixture text" in normal["summary"] and "Fixture nonce:" in normal["summary"]
@@ -102,8 +104,9 @@ def check_observation(core, env, fixture, command, row, parsed, host, start_daem
         row("controls_only and guarded preview skipped live AXValue access on the instrumented field",
             reason=f"positive control {reads}, additional reads 0")
         assert command("change-value-only")["text"][0] == "Hidden field contents"
-        invisible = read(client, delta=True, controls_only=True, since=controls["snapshot"])
+        invisible = read(client, delta=True, controls_only=True, since=controls["snapshot"], wait_change_ms=150)
         assert invisible["unchanged"] and invisible["delta"]["mode"] == "patch"
+        assert invisible["wait"]["status"] == "elapsed"
         assert "Hidden field contents" not in str(apply_observation_delta(controls, invisible))
         assert counter(0)["valueReads"] == reads
         command("delta-restore")
@@ -267,6 +270,8 @@ def check_observation(core, env, fixture, command, row, parsed, host, start_daem
         field = unique(pinned, "AXTextField")
         focus = client.call("focus", {"action": "switch", "window_id": second})[0]
         assert focus["available"] and focus["windowId"] == second
+        reject(client, "observe", dict(guard_refs=True, delta=True, since=pinned["snapshot"], wait_change_ms=90),
+               "OBSERVATION_BASE_REQUIRED")
         switched = read(client, delta=True, since=pinned["snapshot"])
         assert switched["delta"]["mode"] == "full" and marker not in str(switched)
         reject(client, "dry_run", {"ref": field}, "STALE_OBSERVATION")
@@ -324,7 +329,14 @@ def check_observation(core, env, fixture, command, row, parsed, host, start_daem
         reject(client, "dry_run", {"ref": button}, "STALE_OBSERVATION")
         counter(4)
         row("press expanded the view past its original limit, withholding all new refs without replay")
+        before_wide = read(client, delta=True, max=300)
         command("populate-wide-observation")
+        waited = client.call("observe", dict(guard_refs=True, delta=True, max=300, wait_change_ms=1000,
+                                             since=before_wide["snapshot"]))[0]
+        assert waited["wait"]["status"] == "incomplete" and waited["wait"]["samples"] == 1
+        assert not waited["refsAvailable"] and not waited["unchanged"] and "snapshot" not in waited
+        assert all("ref" not in e for e in waited["elements"])
+        row("incomplete observation stopped the wait without a token or refs")
         partial = client.call("observe", {"max": 300, "guard_refs": True, "snapshot": True})[0]
         assert partial["resourcePartial"] and not partial["refsAvailable"] and "snapshot" not in partial
         incomplete = client.call("observe", {"delta": True, "max": 300, "since": pinned["snapshot"]})[0]

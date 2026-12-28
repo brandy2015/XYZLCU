@@ -52,7 +52,7 @@ func option(_ name: String) -> String? {
 }
 /// Validate before consuming any options: an absent/empty value must never eat the next flag.
 func validateOptionValues(_ argv: [String]) throws {
-    let valued: Set<String> = Set(["--app", "--at", "--delay", "--depth", "--display", "--duration", "--expect-front", "--focus", "--format", "--h", "--hold", "--id", "--index", "--item", "--label", "--limit", "--max", "--max-nodes", "--max-side", "--nth", "--path", "--permission", "--pid", "--popup", "--quality", "--ref", "--region", "--role", "--scale", "--since", "--speed", "--subrole", "--timeout", "--title", "--via", "--w", "--window", "--window-id", "--window-title", "--worker-window-id", "--location", "--filename", "--select-path", "--row-select-path", "--open-path", "--expand-path", "--confirm-path", "--ax-timeout-ms", "--range-id", "--expected-value", "--set-value", "--web-group", "--before-title", "--after-title", "--table-id", "--row-offset", "--row-limit", "--select-index", "--expected-cell", "--scroll-fraction", "--out", "-o", "--action", "--hint", "--hold-ms", "--text", "--lane", "--points", "--steps", "--duration-ms", "--json", "--timeout-ms", "--poll-ms", "--regex", "--expect-match"]).union(CLIOptionValuePolicy.breakthroughValuedOptions)
+    let valued: Set<String> = Set(["--app", "--at", "--delay", "--depth", "--display", "--duration", "--expect-front", "--focus", "--format", "--h", "--hold", "--id", "--index", "--item", "--label", "--limit", "--max", "--max-nodes", "--max-side", "--nth", "--path", "--permission", "--pid", "--popup", "--quality", "--ref", "--region", "--role", "--scale", "--since", "--wait-change-ms", "--speed", "--subrole", "--timeout", "--title", "--via", "--w", "--window", "--window-id", "--window-title", "--worker-window-id", "--location", "--filename", "--select-path", "--row-select-path", "--open-path", "--expand-path", "--confirm-path", "--ax-timeout-ms", "--range-id", "--expected-value", "--set-value", "--web-group", "--before-title", "--after-title", "--table-id", "--row-offset", "--row-limit", "--select-index", "--expected-cell", "--scroll-fraction", "--out", "-o", "--action", "--hint", "--hold-ms", "--text", "--lane", "--points", "--steps", "--duration-ms", "--json", "--timeout-ms", "--poll-ms", "--regex", "--expect-match"]).union(CLIOptionValuePolicy.breakthroughValuedOptions)
     let end = argv.firstIndex(of: "--") ?? argv.endIndex
     var i = 1
     while i < end {
@@ -3609,6 +3609,19 @@ func runSelftest() throws {
         }
     }
 
+    let ownApp = NSRunningApplication.current
+    var listReads = 0
+    func listedApps() -> [NSRunningApplication] { listReads += 1; return [ownApp] }
+    try check(observationApplication(ownApp, pid: getpid(), bundleID: "", listed: listedApps()) === ownApp
+              && listReads == 0, "focused read uses direct PID sample")
+    try check(observationApplication(nil, pid: getpid(), bundleID: "", listed: listedApps()) === ownApp
+              && listReads == 1, "focused read cross-checks missing PID in one listing")
+    try check(observationApplication(nil, pid: getpid(), bundleID: "", listed: [ownApp, ownApp]) == nil
+              && observationApplication(nil, pid: getpid(), bundleID: "", listed: []) == nil,
+              "no duplicate or absent application accepted")
+    try check(observationApplication(ownApp, pid: getpid(), bundleID: "invalid.fixture.bundle", listed: listedApps()) == nil
+              && observationApplication(ownApp, pid: -1, bundleID: "", listed: listedApps()) == nil
+              && listReads == 1, "conflicting application never triggers another lookup")
     out(["ok": true, "checks": checks, "version": version, "guiRequired": false, "screenshotRegressionChecks": screenshotChecks])
 }
 
@@ -3993,6 +4006,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
   observe ["App"] [--max 80] [--snapshot | --since TOKEN] [--guard-refs] [--delta]  读取当前窗口控件摘要，可省略与上一次完全相同的摘要
     专注窗口可加 --controls-only 跳过字段值和静态文本，--hints 提示同名和空名控件的位置
              --delta  先在专注窗口读一次完整摘要，再用 --delta --since TOKEN 读取变化片段
+             --wait-change-ms 1..2000  和 --delta --since 一起用，按原选项等待变化，读取 wait.status 区分结果
              --guard-refs  专注窗口中返回一次写入有效的 #N@UUID，须使用同一 MCP 或守护进程，重新观察后失效
   selftest  无 GUI / 权限的纯逻辑自测
   AX 目标可用 --pid N 替代应用名；输入结果带 frontmostBefore / frontmostAfter
@@ -4467,6 +4481,7 @@ switch cmd {
 case "selftest": try runSelftest()
 case "observe":
     let prior = option("--since")
+    let waitChange = option("--wait-change-ms")
     let guarded = flag("--guard-refs")
     let delta = flag("--delta")
     let profile = ObservationProfile(controlsOnly: flag("--controls-only"), hints: flag("--hints"))
@@ -4483,8 +4498,17 @@ case "observe":
     let limit = min(ObservationDelta.maximumRows, max(1, Int(rawLimit ?? "80") ?? 80))
     try rejectUnknownOptions("observe")
     guard args.count <= 1 else { try fail("observe takes at most one target app.", code: 4) }
-    out(try observeWindow(appName: args.first, limit: limit, snapshot: snapshot, prior: prior,
-                          guarded: guarded, delta: delta, profile: profile))
+    if let waitChange {
+        guard delta, let prior, waitChange.utf8.allSatisfy({ (48...57).contains($0) }),
+              let ms = Int(waitChange), (1...ObservationChangeWait.maximumMilliseconds).contains(ms) else {
+            try fail("observe --wait-change-ms requires 1...2000, --delta and --since TOKEN.", code: 4)
+        }
+        out(try waitForObservationChange(appName: args.first, limit: limit, prior: prior,
+                                         guarded: guarded, profile: profile, milliseconds: ms))
+    } else {
+        out(try observeWindow(appName: args.first, limit: limit, snapshot: snapshot, prior: prior,
+                              guarded: guarded, delta: delta, profile: profile))
+    }
 case "lock":
     // xyzlcu lock --app Safari [--window-title 标题 | --window-id N]   |   lock --status   |   unlock
     if flag("--status") {
@@ -6438,7 +6462,7 @@ func mcpTools() -> [[String: Any]] {
           ["permission": ["type": "string", "enum": MacPermission.allCases.map(\.rawValue)]], readOnly: true),
         t("screenshot", "Capture JPEG at half scale by default. max_side caps pixels. Metadata maps pixels to points. Prefer the AX text tree (ax with compact, observe) first; take a screenshot only when pixels are needed, and use max_side=1280 for a compact image.",
           ["window": s, "title": s, "window_id": integer, "region": s, "display": integer, "scale": n, "quality": n, "max_side": integer, "diff": b], readOnly: true),
-        t("observe", "Read AX text and numbered elements. In focus, guard_refs=true returns #N@UUID for one attempted write in this process. Copy the entire ref. Renumbering invalidates it. No guarded refs on incomplete output. For focused deltas, start with delta=true, then pass delta=true and since=<snapshot>. Apply patches in reverse and refresh refs. In focus, controls_only skips AXValue and static text. Labels may still disclose content. Hints flag duplicated or empty titles within the projection.", ["max": integer, "snapshot": b, "since": s, "guard_refs": b, "delta": b, "controls_only": b, "hints": b], readOnly: true),
+        t("observe", "Read AX text and numbered elements. In focus, guard_refs=true returns #N@UUID for one attempted write in this process. Copy the entire ref. Renumbering invalidates it. No guarded refs on incomplete output. For focused deltas, start with delta=true, then pass delta=true and since=<snapshot>. Apply patches in reverse and refresh refs. With delta and the latest matching since, wait_change_ms polls once per 80 ms for up to 2000 ms. Inspect wait.status. Elapsed does not prove continuous stability. In focus, controls_only skips AXValue and static text. Labels may still disclose content. Hints flag duplicated or empty titles within the projection.", ["max": integer, "snapshot": b, "since": s, "wait_change_ms": ["type": "integer", "minimum": 1, "maximum": ObservationChangeWait.maximumMilliseconds], "guard_refs": b, "delta": b, "controls_only": b, "hints": b], readOnly: true),
         ["name": "act",
          "description": "Re-check the compact ref, perform one scoped action and read back the target. verified concerns that target only. Optional observe=true requires a fresh ref from observe with guard_refs and delta. It returns postObservation with the same output settings. Check the actual effect independently. Never replay uncertain work.",
          "inputSchema": ["type": "object", "additionalProperties": false, "required": ["ref"],
@@ -6730,7 +6754,7 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
     case "observe":
         argv = ["observe"] + target()
         guard Set(a.keys).isSubset(of: ["app", "pid", "background", "assert_no_contention", "allow_foreground",
-                                        "allow_global", "lane", "max", "since", "guard_refs", "snapshot", "delta",
+                                        "allow_global", "lane", "max", "since", "wait_change_ms", "guard_refs", "snapshot", "delta",
                                         "controls_only", "hints"]),
               a["app"] == nil || a["pid"] == nil else { return text("Invalid observe target or option.", true) }
         if let app = a["app"] {
@@ -6747,6 +6771,14 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
         for key in ["max", "pid"] where a[key] != nil {
             guard let number = a[key] as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
                   let integer = Int32(number.stringValue), integer > 0 else { return text("Invalid observe \(key).", true) }
+        }
+        if let supplied = a["wait_change_ms"] {
+            guard let number = supplied as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+                  let ms = Int(number.stringValue), (1...ObservationChangeWait.maximumMilliseconds).contains(ms),
+                  on("delta"), a["since"] is String else {
+                return text("observe wait_change_ms requires an integer in 1...2000, delta=true and since.", true)
+            }
+            argv += ["--wait-change-ms", String(ms)]
         }
         if on("guard_refs") { argv.append("--guard-refs") }
         if on("delta") { argv.append("--delta") }
