@@ -203,9 +203,21 @@ final class XYZLCUAgentApp: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard CommandLine.arguments.count == 2 else { exit(10) }
         mode = CommandLine.arguments[1]
-        guard ["panel-position", "full-phrase", "menu-progress", "menu-stop", "idle", "resolving", "active", "stopped", "resistant", "laggard"].contains(mode),
+        guard ["login-item", "panel-position", "full-phrase", "menu-progress", "menu-stop", "idle", "resolving", "active", "stopped", "resistant", "laggard"].contains(mode),
               let expected = try? String(contentsOf: root.appendingPathComponent("quit-fixture-mode"), encoding: .utf8),
               mode == expected else { exit(11) }
+        if mode == "login-item" {
+            Task { @MainActor in
+                do {
+                    try await owner.checkLoginItem()
+                    exit(0)
+                } catch {
+                    FileHandle.standardError.write(Data("Login item fixture failed: \(error)\n".utf8))
+                    exit(24)
+                }
+            }
+            return
+        }
         if mode == "full-phrase" || mode == "panel-position" {
             owner.applicationDidFinishLaunching(notification)
             Task { @MainActor in

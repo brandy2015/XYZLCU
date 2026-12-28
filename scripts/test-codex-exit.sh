@@ -13,7 +13,8 @@ cp -R Resources "$app/Contents/"
 cp Info.plist "$app/Contents/"
 plutil -replace CFBundleIdentifier -string com.xyztech.xyzlcu.quick.exit-test "$app/Contents/Info.plist"
 plutil -replace CFBundleExecutable -string Exit "$app/Contents/Info.plist"
-cat ControlCenter.swift "$ROOT/scripts/fixtures/QuickActionQuitFixture.swift" > "$out/Delegate.swift"
+cat ControlCenter.swift "$ROOT/scripts/fixtures/LoginItemChecks.swift" \
+    "$ROOT/scripts/fixtures/QuickActionQuitFixture.swift" > "$out/Delegate.swift"
 clang -std=c11 -D_DARWIN_C_SOURCE -Wall -Wextra -Werror "$ROOT/scripts/fixtures/QuickPlannerStub.c" \
     -o "$app/Contents/MacOS/OwnedStub"
 # Reuse the production dependency list. Do not evaluate build.sh or install anything.
@@ -31,7 +32,7 @@ for file in QuickAction*.swift; do
 done
 swiftc -swift-version 6 -warnings-as-errors -parse-as-library -target "$(uname -m)-apple-macos13" \
     -import-objc-header PermissionRequestBridge.h \
-    "$out/Delegate.swift" L10n.swift UpdateMonitor.swift MenuViews.swift Onboarding.swift EscapeMonitor.swift \
+    "$out/Delegate.swift" L10n.swift UpdateMonitor.swift LoginItemController.swift MenuViews.swift Onboarding.swift EscapeMonitor.swift \
     "${PANEL[@]}" "${PROOF[@]}" \
     -o "$app/Contents/MacOS/Exit"
 codesign --force --deep --sign - "$app"
@@ -48,7 +49,7 @@ def require(condition, message):
     if not condition:
         raise SystemExit(message)
 
-for mode in ('panel-position', 'full-phrase', 'menu-progress', 'menu-stop', 'idle', 'resolving', 'active', 'stopped', 'resistant', 'laggard'):
+for mode in ('login-item', 'panel-position', 'full-phrase', 'menu-progress', 'menu-stop', 'idle', 'resolving', 'active', 'stopped', 'resistant', 'laggard'):
     home, scratch = root / mode / 'home', root / mode / 'tmp'
     for directory in (home, scratch):
         directory.mkdir(mode=0o700, parents=True)
@@ -57,6 +58,13 @@ for mode in ('panel-position', 'full-phrase', 'menu-progress', 'menu-stop', 'idl
                PATH='/usr/bin:/bin:/usr/sbin:/sbin', LANG='en_US.UTF-8', XYZLCU_AUTOSTART='0', XYZLCU_DAEMON='0')
     result = subprocess.run([binary, mode], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                             text=True, timeout=15, check=True)
+    if mode == 'login-item':
+        rows = result.stdout.splitlines()
+        require(len(rows) == 5 and all(row.startswith('LOGIN ') for row in rows)
+                and not (scratch / 'started').exists() and not any(scratch.glob('xyzlcu-task-*')),
+                'login item, app startup or isolation failure')
+        print(result.stdout, end='')
+        continue
     if mode == 'panel-position':
         rows = result.stdout.splitlines()
         require(len(rows) == 15 and all(line.startswith('PASS ') for line in rows) and

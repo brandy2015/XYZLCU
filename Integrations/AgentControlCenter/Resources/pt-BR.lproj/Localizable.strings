@@ -5,6 +5,15 @@
 "menu.section.daemon" = "Daemon";
 "menu.section.safety" = "Segurança e Escopo";
 "menu.section.control" = "Controle";
+"menu.login" = "Abrir ao iniciar sessão";
+"menu.login.hint" = "O XYZLCU inicia na barra de menus ao iniciar sessão. Nenhuma tarefa é executada automaticamente.";
+"menu.login.checking" = "Verificando o item de início…";
+"menu.login.approval" = "Início de sessão · Aprovação necessária…";
+"menu.login.unavailable" = "Abrir ao iniciar sessão nos Ajustes…";
+"menu.login.manual" = "Estado desconhecido. Em Ajustes do Sistema, use + ou − em Abrir ao Iniciar Sessão para adicionar ou remover o XYZLCU.";
+"menu.login.settings" = "Abrir Itens de Início";
+"menu.login.allow" = "Nos Ajustes do Sistema, permita que o XYZLCU abra ao iniciar sessão.";
+"menu.login.failed" = "Não foi possível confirmar a alteração. Confira o estado atual nos Ajustes do Sistema.";
 "menu.daemon.keepalive" = "Manter ativo";
 "menu.daemon.restart" = "Reiniciar daemon";
 "menu.daemon.restarting" = "Reiniciando…";

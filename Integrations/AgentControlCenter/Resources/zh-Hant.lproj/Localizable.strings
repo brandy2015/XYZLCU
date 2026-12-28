@@ -5,6 +5,15 @@
 "menu.section.daemon" = "背景服務";
 "menu.section.safety" = "安全與範圍";
 "menu.section.control" = "控制";
+"menu.login" = "登入時自動啟動";
+"menu.login.hint" = "登入這台 Mac 時，XYZLCU 只會在選單列啟動，不會自動執行任務。";
+"menu.login.checking" = "正在檢查登入項目…";
+"menu.login.approval" = "登入時自動啟動（待核准）…";
+"menu.login.unavailable" = "登入時自動啟動（系統設定）…";
+"menu.login.manual" = "macOS 未回報登入項目狀態。按此打開系統設定，在「登入時打開」中用 + 加入 XYZLCU，或用 − 移除。";
+"menu.login.settings" = "打開登入項目設定";
+"menu.login.allow" = "請在「系統設定」的登入項目中允許 XYZLCU 在登入時打開。";
+"menu.login.failed" = "無法確認變更。請在「系統設定」中查看目前的登入項目狀態。";
 "menu.daemon.keepalive" = "自動保活";
 "menu.daemon.restart" = "重啟背景服務";
 "menu.daemon.restarting" = "重啟中…";

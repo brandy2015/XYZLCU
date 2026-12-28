@@ -5,6 +5,15 @@
 "menu.section.daemon" = "デーモン";
 "menu.section.safety" = "安全と範囲";
 "menu.section.control" = "制御";
+"menu.login" = "ログイン時に自動起動";
+"menu.login.hint" = "ログイン時に XYZLCU をメニューバーで起動します。タスクは自動実行されません。";
+"menu.login.checking" = "ログイン項目を確認中…";
+"menu.login.approval" = "ログイン時に自動起動（承認待ち）…";
+"menu.login.unavailable" = "ログイン時に自動起動（システム設定）…";
+"menu.login.manual" = "状態を取得できません。システム設定の「ログイン時に開く」で + または − を使い、XYZLCU を追加または削除してください。";
+"menu.login.settings" = "ログイン項目を開く";
+"menu.login.allow" = "「システム設定」のログイン項目で、XYZLCU のログイン時の起動を許可してください。";
+"menu.login.failed" = "変更を確認できません。「システム設定」でログイン項目の状態を確認してください。";
 "menu.daemon.keepalive" = "自動キープアライブ";
 "menu.daemon.restart" = "デーモンを再起動";
 "menu.daemon.restarting" = "再起動中…";

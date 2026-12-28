@@ -110,8 +110,8 @@ PROOF=(
 for arch in arm64 x86_64; do
   xcrun swiftc -swift-version 6 -parse-as-library -O -target "$arch-apple-macos13" \
     -import-objc-header PermissionRequestBridge.h \
-    main.swift L10n.swift UpdateMonitor.swift ControlCenter.swift MenuViews.swift Onboarding.swift EscapeMonitor.swift QuickAction*.swift "${PROOF[@]}" \
-    -framework AppKit -framework ApplicationServices -framework CoreGraphics -framework Security \
+    main.swift L10n.swift UpdateMonitor.swift LoginItemController.swift ControlCenter.swift MenuViews.swift Onboarding.swift EscapeMonitor.swift QuickAction*.swift "${PROOF[@]}" \
+    -framework AppKit -framework ApplicationServices -framework CoreGraphics -framework Security -framework ServiceManagement \
     -o "$out/agent-$arch"
 done
 cp Resources/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"

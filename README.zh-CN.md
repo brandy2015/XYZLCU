@@ -23,6 +23,8 @@
 
 ## 在 XYZLCU 中使用 Codex
 
+**仅本地 RC3 开发版** · 从菜单栏选择 **XYZLCU → 登录时自动启动**。如菜单提示「系统设置」，在「登录时打开」中用 + 添加 XYZLCU，用 − 移除。识别到登录启动时只显示菜单栏图标，手动打开仍显示任务面板。[验证范围与使用说明](docs/validation/LOGIN_ITEM_20261228.md)
+
 **[v2.0.0-rc.2 预发布版](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.2)** · [下载通用 ZIP](https://github.com/brandy2015/XYZLCU/releases/download/v2.0.0-rc.2/xyzlcu-v2.0.0-rc.2-macos-universal.zip) · [SHA256SUMS](https://github.com/brandy2015/XYZLCU/releases/download/v2.0.0-rc.2/SHA256SUMS)
 
 解压后将 **XYZLCU.app** 移到“应用程序”。打开 **XYZLCU.app** 直接进入**写文稿**。收起后，在 Spotlight 搜索 XYZLCU 或从菜单栏选 **Codex 任务**。菜单栏可看进度、**停止当前任务**，快捷键、口令和权限状态集中在**任务设置**里。[构建与实测](docs/validation/XYZLCU_UNIFIED_20261227.md)。
@@ -117,6 +119,7 @@ bash scripts/build_xyzlcu.sh
 
 | 模块 | 特性亮点 |
 | --- | --- |
+| **登录时自动启动 · 本地 RC3** | [菜单栏自选开关](docs/validation/LOGIN_ITEM_20261228.md)读取系统状态，不自动注册或执行 Codex 任务。实测临时签名包无法读取状态时提供系统设置入口。 |
 | **常驻守护与批处理** | 常驻守护进程（`xyzlcu serve`）、`batch` 与本机 `plan`（MCP `run_plan`，含等待与断言），以及五档速度预设（`normal` / `fast` / `turbo` / `instant` / `hyper`）。 |
 | **真正后台操控** | 基于辅助功能 API 的无前景 `type` / `key` / 选择器或坐标 `click` / `scroll` / `drag` / `stroke --background`，可选 `--unminimize-restore` 自动恢复最小化窗口并还原。 |
 | **XYZLCU.app · RC2 预发布版** | [主应用整合](docs/validation/XYZLCU_UNIFIED_20261227.md)包括操作中心、Codex 写作、后台进度和停止。[通用 ZIP](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.2)含内置核心与命令行工具。 |
