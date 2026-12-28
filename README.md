@@ -117,6 +117,7 @@ The redesigned **XYZLCU** menu-bar control center includes a native card-based *
 
 | Area | Highlights |
 | --- | --- |
+| **External window dictation · local development** | [Permission preflight and checks](docs/validation/VOICE_CHROME_20261228.md). Codex checks Accessibility before arming or submitting. [Focused reference actions](docs/validation/VOICE_CHROME_20261228.md#chrome) passed a separate Chrome counter test. [Installed RC3](docs/validation/VOICE_CHROME_20261228.md#rc3-live) executed one confirmed Chrome click from test text. Live speech awaits an audio input. |
 | **Launch at Login · RC3 pre-release** | [Opt in from the menu bar](docs/validation/LOGIN_ITEM_20261228.md). A login launch runs no Codex task. The local ad-hoc build reported an unavailable service and offers System Settings. |
 | **Daemon & Batch** | Resident daemon (`xyzlcu serve`), `batch` / local `plan` (`run_plan`) with on-Mac waits and assertions, and 5 speed profiles (`normal` / `fast` / `turbo` / `instant` / `hyper`). |
 | **Background Control** | Non-foreground `type`, `key`, selector or coordinate `click`, `scroll`, `drag`, and `stroke --background` via Accessibility APIs, plus optional `--unminimize-restore`. |

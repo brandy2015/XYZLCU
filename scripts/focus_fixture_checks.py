@@ -198,6 +198,29 @@ def check_focus(core, host, fixture, parsed, fixture_command, state, row, env):
             assert until(lambda: state()["counter"] == fixture["counter"] + 1), "button press missed fixture"
             assert not changed["everFrontmost"], changed
             row("background AX edit and button press reach the selected window")
+            from focus_perf import Client
+            client = Client(core, env)
+            try:
+                for role, action in (("AXButton", "press"), ("AXTextField", "set_text")):
+                    obs = client.call("observe", {})[0]
+                    assert not obs["resourcePartial"] and not obs["truncated"]
+                    matches = [e for e in obs["elements"] if e["role"] == role and e["enabled"]
+                               and e["pid"] == pid and e["windowId"] == window
+                               and (role != "AXButton" or e["title"] == "Fixture counter")]
+                    assert len(matches) == 1, matches
+                    args = {"ref": matches[0]["ref"], "action": action}
+                    if action == "set_text":
+                        args["text"] = marker + " compact"
+                    preview = client.call("dry_run", args)[0]
+                    assert not preview["dispatched"] and preview["target"]["windowId"] == window
+                    receipt = client.call("act", args)[0]
+                    assert receipt["dispatched"] and receipt["verified"], receipt
+                    changed = fixture_command("refresh")
+                    assert changed["counter"] == fixture["counter"] + 2 and not changed["everFrontmost"], changed
+                    assert changed["text"] == [args.get("text", marker), fixture["text"][1]], changed
+                    row("focused compact " + action + " ran once without reacquiring its own lock")
+            finally:
+                client.close()
             caption = ["click-el", "--role", "AXStaticText", "--title", "Open fixture card"]
             result = cli(*caption)
             assert result["route"] == "ax-ancestor-press" and result["windowId"] == window, result

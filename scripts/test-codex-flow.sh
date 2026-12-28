@@ -65,7 +65,7 @@ run_suite() {
         --button-preview) expected='^RESULT 6 button preview scenarios, 14 synthetic requests, no CLI or AX target$' ;;
         --draft-keys) expected='^RESULT 7 draft key scenarios, 0 synthetic requests, owned files only$' ;;
         --image) expected='^RESULT 7 image scenarios, 1 synthetic request, no capture or CLI$' ;;
-        --phrase-safety) expected='^RESULT 6 phrase safety scenarios, 1 synthetic request, no CLI or AX target$' ;;
+        --phrase-safety) expected='^RESULT 7 phrase safety scenarios, 1 synthetic request, no CLI or AX target$' ;;
         --one-phrase) expected='^RESULT 7 one phrase scenarios, 6 synthetic requests, no CLI or AX target$' ;;
         --examples) expected='^RESULT 8 example scenarios, 4 synthetic requests, no CLI or AX target$' ;;
         --compact-pause) expected='^RESULT 6 compact pause scenarios, 13 synthetic requests, no CLI or AX target$' ;;

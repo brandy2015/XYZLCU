@@ -119,6 +119,7 @@ bash scripts/build_xyzlcu.sh
 
 | 模块 | 特性亮点 |
 | --- | --- |
+| **窗口听写 · 本地开发** | [授权预检与实测记录](docs/validation/VOICE_CHROME_20261228.md)。外部窗口在开启一句话提交和提交前核对辅助功能权限。[编号操作修复](docs/validation/VOICE_CHROME_20261228.md#chrome)已在独立 Chrome 页面实测。[安装版 RC3](docs/validation/VOICE_CHROME_20261228.md#rc3-live) 已用测试文字完成规划、确认与 Chrome 点击。真人听写待接入麦克风。 |
 | **登录时自动启动 · RC3 预发布版** | [菜单栏自选开关](docs/validation/LOGIN_ITEM_20261228.md)读取系统状态，不自动注册或执行 Codex 任务。实测临时签名包无法读取状态时提供系统设置入口。 |
 | **常驻守护与批处理** | 常驻守护进程（`xyzlcu serve`）、`batch` 与本机 `plan`（MCP `run_plan`，含等待与断言），以及五档速度预设（`normal` / `fast` / `turbo` / `instant` / `hyper`）。 |
 | **真正后台操控** | 基于辅助功能 API 的无前景 `type` / `key` / 选择器或坐标 `click` / `scroll` / `drag` / `stroke --background`，可选 `--unminimize-restore` 自动恢复最小化窗口并还原。 |

@@ -638,6 +638,33 @@ final class QuickActionController: NSObject, NSTextFieldDelegate, NSWindowDelega
         if spokenSubmission { updateSpokenGoal() } else { settingsChanged() }
     }
 
+    func windowDidBecomeKey(_ notification: Notification) {
+        guard selected != nil, !busy, !suspended, !spokenSubmission else { return }
+        let granted = AXIsProcessTrusted()
+        view.setAccessibilityStatus(granted)
+        if granted, hasWarning, view.status.stringValue == L10n.t("quick.permission") {
+            showHint()
+        }
+    }
+
+    // Never consume a spoken suffix or start planning for an inaccessible
+    // external window. A later grant only refreshes the hint, never retries.
+    private func canStartWindowPlan() -> Bool {
+        guard selected != nil else { return true }
+        let granted = AXIsProcessTrusted()
+        view.setAccessibilityStatus(granted)
+        guard granted else {
+            refuseWindowAccess()
+            return false
+        }
+        return true
+    }
+
+    func refuseWindowAccess() {
+        disarm()
+        warn("quick.permission")
+    }
+
     func windowDidResignKey(_ notification: Notification) {
         cancelGuidanceWait()
         if spokenSubmission { disarm(); showHint() }
@@ -868,6 +895,7 @@ final class QuickActionController: NSObject, NSTextFieldDelegate, NSWindowDelega
         if let event = NSApp.currentEvent, event.type == .keyDown, event.isARepeat { return }
         if automatic && (!codexMode || !spokenSubmission) { return }
         if codexMode {
+            guard canStartWindowPlan() else { return }
             // Preserve the full unsent input, including a spoken marker, when
             // the selected source no longer matches what was shown.
             let excerpt = armedExcerpt
@@ -1153,7 +1181,7 @@ extension QuickActionController {
              "AGENT_DENIED", "AGENT_TAKEOVER", "AGENT_EMERGENCY_STOP", "WINDOW_ALREADY_RESERVED": warn("quick.scope")
         case "TCC_SCREEN_RECORDING_REQUIRED", "SCREEN_RECORDING_REQUIRED": warn("quick.screen")
         case "OCR_CAPTURE_FAILED": warn("quick.capture")
-        case "PERMISSION", "ACCESSIBILITY_REQUIRED": warn("quick.permission")
+        case "PERMISSION", "ACCESSIBILITY_REQUIRED": refuseWindowAccess()
         case "QUICK_ACTION_STOPPED": warn("quick.stopped")
         case "QUICK_ACTION_EXPIRED": warn("quick.expired")
         default:
@@ -2402,6 +2430,7 @@ extension QuickActionController {
         if once && !canArmOnSummon { return }
         guard codexMode, !busy, !saving, draftHistory.hasRoom, !isComposing, isVisible else { return }
         if spokenSubmission { disarm(); showHint(); return }
+        guard canStartWindowPlan() else { return }
         guard !suspended, panel.attachedSheet == nil, NSApp.modalWindow == nil,
               panel.makeFirstResponder(view.input), panel.isKeyWindow,
               let editor = view.input.currentEditor(), panel.firstResponder === editor else { return }
