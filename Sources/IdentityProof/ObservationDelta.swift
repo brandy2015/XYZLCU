@@ -7,6 +7,10 @@ public enum ObservationDelta {
     public static let maximumHunks = 12
     public static let maximumBytes = 16 * 1024
 
+    public static func validSnapshotToken(_ token: String) -> Bool {
+        token.utf8.count == 64 && token.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
+    }
+
     public struct Hunk: Equatable, Sendable {
         public let removed: Range<Int>
         public let inserted: Range<Int>

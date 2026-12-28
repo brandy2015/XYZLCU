@@ -101,8 +101,14 @@ def check_table_rows(core, env, fixture, command, row, parsed):
         assert top["verified"] and top["selectionUnchanged"], top
         page = mcp(table | {"row_offset": 0, "row_limit": 5})
         assert page["verified"] and page["rows"][0]["visible"], page
+        first = mcp(table | {"row_offset": 0.0, "row_limit": 1.0})
+        assert first["verified"] and first["rows"] == page["rows"][:1], first
+        row("zero-based MCP page accepts integral JSON numbers with a decimal point")
         before = command("refresh")
-        for invalid in ({"row_limit": True}, {"row_limit": 1.5}, {"row_limit": 51},
+        for invalid in ({"row_limit": True}, {"row_limit": 1.5}, {"row_limit": 51}, {"row_offset": -1},
+                        {"row_offset": None}, {"select_index": False, "expected_cell": "Fixture item 0000"},
+                        {"expected_cell": "Fixture item 0000"}, {"scroll_fraction": True},
+                        {"select_index": 0, "expected_cell": "Fixture item 0000\u0000"},
                         {"select_index": 0}, {"scroll_fraction": 2}, {"scroll_fraction": 0, "select_index": 0, "expected_cell": "Fixture item 0000"},
                         {"row_offset": 0, "select_index": 0, "expected_cell": "Fixture item 0000"},
                         {"unknown": True}):

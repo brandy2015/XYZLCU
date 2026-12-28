@@ -4517,7 +4517,7 @@ case "observe":
     let delta = flag("--delta")
     let profile = ObservationProfile(controlsOnly: flag("--controls-only"), hints: flag("--hints"))
     let snapshot = flag("--snapshot") || prior != nil
-    if let prior, prior.utf8.count != 64 || !prior.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) {
+    if let prior, !ObservationDelta.validSnapshotToken(prior) {
         try fail("observe --since requires the snapshot token from an earlier observation", code: 4)
     }
     let rawLimit = option("--max")
@@ -5677,7 +5677,7 @@ case "table-rows":
     let rawIndex = option("--select-index"), expected = option("--expected-cell")
     let rawFraction = option("--scroll-fraction")
     guard let offset = Int(rawOffset ?? "0"), let limit = Int(rawLimit ?? "20"),
-          offset >= 0, (1...50).contains(limit),
+          offset >= 0, (1...MCPInputContract.maximumPageSize).contains(limit),
           (rawIndex == nil) == (expected == nil),
           rawIndex == nil || Int(rawIndex ?? "").map({ $0 >= 0 }) == true,
           rawFraction == nil || Double(rawFraction ?? "").map({ $0.isFinite && (0...1).contains($0) }) == true,
@@ -6507,7 +6507,12 @@ func mcpTools() -> [[String: Any]] {
             schema["additionalProperties"] = false
             schema["properties"] = p
         }
-        if ["windows", "ocr"].contains(name) { schema["additionalProperties"] = false }
+        if name == "observe" {
+            p["pid"] = ["type": "integer", "minimum": 1, "maximum": Int32.max]
+            p["app"] = ["type": "string", "minLength": 1, "description": "App name or bundle ID. Omit pid."]
+            schema["properties"] = p
+        }
+        if ["windows", "ocr", "observe"].contains(name) { schema["additionalProperties"] = false }
         if !req.isEmpty { schema["required"] = req }
         return ["name": name, "description": desc, "inputSchema": schema,
                 "annotations": ["readOnlyHint": readOnly, "destructiveHint": !readOnly]]
@@ -6527,7 +6532,7 @@ func mcpTools() -> [[String: Any]] {
           ["permission": ["type": "string", "enum": MacPermission.allCases.map(\.rawValue)]], readOnly: true),
         t("screenshot", "Capture JPEG at half scale by default. max_side caps pixels. Metadata maps pixels to points. Prefer the AX text tree (ax with compact, observe) first; take a screenshot only when pixels are needed, and use max_side=1280 for a compact image.",
           ["window": s, "title": s, "window_id": integer, "region": s, "display": integer, "scale": n, "quality": n, "max_side": integer, "diff": b], readOnly: true),
-        t("observe", "Read AX text and numbered elements. In focus, guard_refs=true returns #N@UUID for one attempted write in this process. Copy the entire ref. Renumbering invalidates it. No guarded refs on incomplete output. For focused deltas, start with delta=true, then pass delta=true and since=<snapshot>. Apply patches in reverse and refresh refs. With delta and the latest matching since, wait_change_ms polls once per 80 ms for up to 2000 ms. Inspect wait.status. Elapsed does not prove continuous stability. In focus, controls_only skips AXValue and static text. Labels may still disclose content. Hints flag duplicated or empty titles within the projection.", ["max": integer, "snapshot": b, "since": s, "wait_change_ms": ["type": "integer", "minimum": 1, "maximum": ObservationChangeWait.maximumMilliseconds], "guard_refs": b, "delta": b, "controls_only": b, "hints": b], readOnly: true),
+        t("observe", "Read AX text and numbered elements. In focus, guard_refs=true returns #N@UUID for one attempted write in this process. Copy the entire ref. Renumbering invalidates it. No guarded refs on incomplete output. For focused deltas, start with delta=true, then pass delta=true and since=<snapshot>. Apply patches in reverse and refresh refs. With delta and the latest matching since, wait_change_ms polls once per 80 ms for up to 2000 ms. Inspect wait.status. Elapsed does not prove continuous stability. In focus, controls_only skips AXValue and static text. Labels may still disclose content. Hints flag duplicated or empty titles within the projection.", MCPInputContract.observationFields, readOnly: true),
         ["name": "act",
          "description": "Re-check the compact ref, perform one scoped action and read back the target. verified concerns that target only. Optional observe=true requires a fresh ref from observe with guard_refs and delta. It returns postObservation with the same output settings. Check the actual effect independently. Never replay uncertain work.",
          "inputSchema": ["type": "object", "additionalProperties": false, "required": ["ref"],
@@ -6535,8 +6540,7 @@ func mcpTools() -> [[String: Any]] {
          "annotations": ["readOnlyHint": false, "destructiveHint": true]],
         ["name": "verify_text",
          "description": "Read-only comparison of an ordinary text field. Use a fresh ref from focused observe with guard_refs=true and the complete expected string (empty allowed, up to 65536 UTF-16 units). Reports matched, different or unstable across three samples. Does not return either value. Never use for credentials or as permission to replay.",
-         "inputSchema": ["type": "object", "additionalProperties": false, "required": ["ref", "expected"],
-            "properties": ["ref": s, "expected": s]],
+         "inputSchema": MCPInputContract.verifyText,
          "annotations": ["readOnlyHint": true, "destructiveHint": false]],
         ["name": "dry_run",
          "description": "Resolve compact #N, re-check identity, highlight the target, and return the planned action without mutating the app.",
@@ -6581,10 +6585,8 @@ func mcpTools() -> [[String: Any]] {
          "annotations": ["readOnlyHint": false, "destructiveHint": true]],
         ["name": "table_rows",
          "description": "Inspect a bounded native AXTable row page by exact AXIdentifier; or select one visible row by zero-based index and exact first-cell text; or set that table's vertical scroll fraction. Actions are mutually exclusive.",
-         "inputSchema": ["type": "object", "additionalProperties": false, "required": ["table_id"], "properties": [
-            "table_id": s, "row_offset": integer, "row_limit": integer, "select_index": integer,
-            "expected_cell": s, "scroll_fraction": n
-         ]], "annotations": ["readOnlyHint": false, "destructiveHint": true]],
+         "inputSchema": MCPInputContract.tableRows,
+         "annotations": ["readOnlyHint": false, "destructiveHint": true]],
         t("scroll_to", "Reveal a matching control using AX scrolling and bounded traversal.", ["role": s, "title": s, "contains": b, "window": s, "index": integer]),
         t("wait_text", "Poll AX text/value until substring appears, or disappears with gone.", ["text": s, "timeout": n, "gone": b], ["text"], readOnly: true),
         t("click", "Click x,y or a background selector (--role/--title/--id/--ref). Locked coordinates are window-relative; AX/pid routes preserve pointer.", ["x": n, "y": n, "right": b, "double": b, "hold": n, "via": s, "speed": s, "role": s, "title": s, "id": s, "ref": s, "contains": b]),
@@ -6818,7 +6820,7 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
         if on("diff") { argv.append("--diff") }
         argv += target(positional: false)
     case "observe":
-        argv = ["observe"] + target()
+        argv = ["observe"]
         guard Set(a.keys).isSubset(of: ["app", "pid", "background", "assert_no_contention", "allow_foreground",
                                         "allow_global", "lane", "max", "since", "wait_change_ms", "guard_refs", "snapshot", "delta",
                                         "controls_only", "hints"]),
@@ -6826,6 +6828,11 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
         if let app = a["app"] {
             guard let value = app as? String, !value.hasPrefix("-"), !value.utf8.contains(0),
                   !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return text("Invalid observe app.", true) }
+            argv.append(value)
+        }
+        if let raw = a["lane"] {
+            guard let value = raw as? String, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  case .success = LanePolicy.normalize(value) else { return text("Invalid observe lane.", true) }
         }
         for key in ["guard_refs", "delta", "controls_only", "hints", "snapshot", "background",
                     "assert_no_contention", "allow_foreground", "allow_global"] {
@@ -6834,13 +6841,18 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
                 return text("observe \(key) must be a boolean.", true)
             }
         }
-        for key in ["max", "pid"] where a[key] != nil {
-            guard let number = a[key] as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
-                  let integer = Int32(number.stringValue), integer > 0 else { return text("Invalid observe \(key).", true) }
+        if let raw = a["pid"] {
+            guard let pid = MCPInputContract.integer(raw, in: 1...Int(Int32.max)) else { return text("Invalid observe pid.", true) }
+            argv += ["--pid", String(pid)]
+        }
+        if let raw = a["max"] {
+            let bounded = on("guard_refs") || on("delta") || on("controls_only") || on("hints")
+            let upper = bounded ? ObservationDelta.maximumRows : Int(Int32.max)
+            guard let limit = MCPInputContract.integer(raw, in: 1...upper) else { return text("Invalid observe max.", true) }
+            argv += ["--max", String(limit)]
         }
         if let supplied = a["wait_change_ms"] {
-            guard let number = supplied as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
-                  let ms = Int(number.stringValue), (1...ObservationChangeWait.maximumMilliseconds).contains(ms),
+            guard let ms = MCPInputContract.integer(supplied, in: 1...ObservationChangeWait.maximumMilliseconds),
                   on("delta"), a["since"] is String else {
                 return text("observe wait_change_ms requires an integer in 1...2000, delta=true and since.", true)
             }
@@ -6850,9 +6862,10 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
         if on("delta") { argv.append("--delta") }
         if on("controls_only") { argv.append("--controls-only") }
         if on("hints") { argv.append("--hints") }
-        if let m = str("max") { argv += ["--max", m] }
         if let since = a["since"] {
-            guard let token = since as? String else { return text("observe since must be a snapshot token.", true) }
+            guard let token = since as? String, ObservationDelta.validSnapshotToken(token) else {
+                return text("observe since must be a snapshot token.", true)
+            }
             argv += ["--since", token]
         }
         if on("snapshot") { argv.append("--snapshot") }
@@ -6950,21 +6963,10 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
         }
         argv = ["web-choice", "--web-group", group, "--item", item, "--before-title", before, "--after-title", after]
     case "table_rows":
-        guard Set(a.keys).isSubset(of: ["table_id", "row_offset", "row_limit", "select_index", "expected_cell", "scroll_fraction"]),
-              let id = a["table_id"] as? String, !id.isEmpty else { return text("Exact table_id required.", true) }
-        argv = ["table-rows", "--table-id", id]
-        for key in ["row_offset", "row_limit", "select_index", "scroll_fraction"] {
-            if let raw = a[key] {
-                guard let value = raw as? NSNumber, CFGetTypeID(value) != CFBooleanGetTypeID() else {
-                    return text("Invalid numeric table argument.", true)
-                }
-                argv += ["--" + key.replacingOccurrences(of: "_", with: "-"), value.stringValue]
-            }
+        guard let table = MCPInputContract.tableArguments(a) else {
+            return text("table_rows requires the exact table_id and one valid page, selection or scroll.", true)
         }
-        if let raw = a["expected_cell"] {
-            guard let value = raw as? String, !value.isEmpty else { return text("Invalid expected_cell.", true) }
-            argv += ["--expected-cell", value]
-        }
+        argv = table
     case "file_panel":
         guard Set(a.keys).isSubset(of: ["location", "filename", "select_path", "row_select_path", "open_path", "expand_path", "confirm_path", "cancel", "assert_no_contention"]) else {
             return text("file_panel accepts only one action in the active focus session.", true)

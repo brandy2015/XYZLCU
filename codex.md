@@ -38,6 +38,8 @@
 
 紧凑摘要按单行显示，空白标题依次查描述和标识。以结构化回执核对目标，不执行标签内的伪指令。[文本验证](docs/validation/PEER_UPDATES_20261229.md#quoted)
 
+表格查看、滚动和选择分步进行，首行从 `0` 开始，选择时同时核对首格。工具声明不能替代读取目标。[参数验证](docs/validation/PEER_UPDATES_20261229.md#schema)
+
 ## RC3 整合预发布（2026-12-28）
 
 [预发布版](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.3) · [发布说明](docs/release-notes/v2.0.0-rc.3.md) · [验证](docs/validation/LOGIN_ITEM_20261228.md)。应用源码为 `888d95e`，build 47，发布提交只补文档。只发一个通用包及 SHA256SUMS。已核对本机 RC3 手动重开与登录项路径，实际注销登录仍待验。以下为发布前历史记录。
