@@ -225,6 +225,10 @@ To stop while working in another window, choose **Enable stop shortcut for this 
 
 [How XYZLCU uses Codex (Chinese)](CODEX_REUSE.zh-CN.md) · [Validation notes](validation/CODEX_TASKS_20261227.md) · [Task status and stopping](validation/CODEX_ACTIVITY_20261227.md) · [Revisions and quitting](validation/CODEX_REVISIONS_20261227.md) · [Source and export checks](validation/CODEX_SOURCE_20261227.md) · [Sleep and stop checks](validation/CODEX_WORKSPACE_20261227.md)
 
+## Development branch · match the current observation
+
+With the matching development core and an active focus, use MCP `observe` with `{"guard_refs":true}`. Copy the full `elements[].ref` into `dry_run` or `act` only if `refsAvailable` is true. A new numbering pass or one attempted write invalidates the set. Read the target independently after dispatch. [Examples and validation](validation/PEER_UPDATES_20261229.md#guarded)
+
 ## Try Quick Actions locally
 
 Switch to **Quick Actions** in the same panel. In **XYZLCU → Task Settings** you can enable **⌃⇧Space** for this launch. The app does not grant itself permissions.

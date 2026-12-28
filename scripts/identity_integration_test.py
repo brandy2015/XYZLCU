@@ -16,8 +16,8 @@ import time
 import uuid
 from fixture_process import FixtureProcess
 
-if sys.argv[2:3] == ["--quick-actions"] and not __debug__:
-    raise SystemExit("Quick Actions acceptance requires Python assertions. Remove -O and PYTHONOPTIMIZE.")
+if sys.argv[2:3] in (["--quick-actions"], ["--observation"]) and not __debug__:
+    raise SystemExit("This acceptance suite requires Python assertions. Remove -O and PYTHONOPTIMIZE.")
 
 ROOT = Path(__file__).resolve().parent.parent
 CORE = Path(sys.argv[1]).resolve()
@@ -32,7 +32,7 @@ ENV = dict(os.environ, XYZLCU_DAEMON="0", XYZLCU_AUTO_RESTART="0", XYZLCU_PREWAR
            XYZLCU_STREAM="0", XYZLCU_BACKGROUND="0", XYZLCU_PROBE="0", XYZLCU_SOCKET=str(WORK / "isolated.sock"))
 for key in ("XYZLCU_TYPE_VIA", "XYZLCU_KEY_VIA", "XYZLCU_EVENTS_HEALTH", "XYZLCU_CORE"):
     ENV.pop(key, None)
-if sys.argv[2:3] == ["--quick-actions"]:
+if sys.argv[2:3] in (["--quick-actions"], ["--observation"]):
     # The quick panel launches a standalone helper. Keep its preferences,
     # telemetry, session and transaction files inside this fixture directory.
     quick_home = WORK / "home"
@@ -161,6 +161,10 @@ try:
     pointer_still = before["pointerX"] == after["pointerX"] and before["pointerY"] == after["pointerY"]
     row("pointer position unchanged across launch", "PASS" if pointer_still else "SKIP", "" if pointer_still else "external pointer contention; fixture sends no pointer events")
 
+    if sys.argv[2:] == ["--observation"]:
+        from observation_fixture_checks import check_observation
+        check_observation(CORE, ENV, initial, fixture_command, row, parsed, HOST)
+        raise SystemExit(0)
     if sys.argv[2:3] == ["--quick-actions"]:
         from quick_action_fixture_checks import check_quick_actions
         require(len(sys.argv) in (3, 4), "usage: CORE --quick-actions [BASELINE_CORE]")
@@ -429,7 +433,7 @@ finally:
               "tcc": globals().get("capabilities", {}).get("tcc", {}),
               "executor": globals().get("capabilities", {}).get("executor", {}),
               "notes": ["Injected stale expected timestamp is not observed OS PID reuse.", "Fixture generation protocol is isolated test evidence, not shipping content authority."]}
-    suite = {"--quick-actions": "quick-actions", "--perf": "perf", "--capture-perf": "capture-perf", "--text-wait-perf": "text-wait-perf", "--focus": "focus",
+    suite = {"--observation": "observation", "--quick-actions": "quick-actions", "--perf": "perf", "--capture-perf": "capture-perf", "--text-wait-perf": "text-wait-perf", "--focus": "focus",
              "--focus-reads": "focus-reads", "--diff-retry": "diff-retry", "--lock-capture": "lock-capture", "--agent-sessions": "agent-sessions", "--agent-stress": "agent-stress", "--scheduler": "scheduler", "--scheduler-mixed": "scheduler-mixed", "--scheduler-launchd-ax": "scheduler-launchd-ax", "--file-panel": "file-panel", "--table-rows": "table-rows", "--web-controls": "web-controls", "--background-text": "background-text", "--background-ax-value": "background-ax-value", "--named-ax-text": "named-ax-text", "--press-capability": "press-capability", "--range-controls": "range-controls", "--bounded-observe": "bounded-observe", "--bounded-async-path": "bounded-async-path", "--bounded-legacy-menu": "bounded-legacy-menu", "--isolated-wait-text": "isolated-wait-text", "--bounded-deep-search": "bounded-deep-search", "--command-deadline": "command-deadline", "--bounded-legacy-ax": "bounded-legacy-ax", "--bounded-scroll-search": "bounded-scroll-search", "--bounded-popup-search": "bounded-popup-search", "--popup-selection": "popup-selection", "--bounded-press-search": "bounded-press-search"}.get(
         next(iter(sys.argv[2:]), None), "identity")
     report_path = Path(os.environ.get("XYZLCU_INTEGRATION_REPORT", str(ROOT / f"build/{suite}-integration-results.json")))

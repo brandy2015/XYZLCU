@@ -229,6 +229,11 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
             }
         case "replace-window":
             windows[0].close(); windows[0] = makeWindow(0); windowGeneration += 1; controlGeneration += 1
+        case "counter-label-a", "counter-label-b", "counter-label-reset":
+            let operation = command["operation"]
+            let button = windows[0].contentView?.subviews.compactMap { $0 as? NSButton }.first
+            button?.title = operation == "counter-label-reset" ? "Fixture counter" :
+                String(repeating: "a", count: 70) + (operation == "counter-label-a" ? "A" : "B")
         case "replace-control":
             let previous = fields[0], replacement = NSTextField(string: previous.stringValue)
             replacement.frame = previous.frame

@@ -2,6 +2,11 @@
 
 本页面向复现问题的用户和维护者。想完成安装、授权或第一次后台编辑，请先看[中文操作指南](USER_GUIDE.zh-CN.md)。下表保留历史可复现检查；最新整合版本及后续验收以本页顶部清单为准。[版本更新](../CHANGELOG.md)
 
+## GitHub 同类项目跟进 · 开发分支 2026-12-29
+
+- [x] [带观察批次的控件编号](validation/PEER_UPDATES_20261229.md#guarded)已在两个自建 AppKit 窗口验收。稳定版与已发布预览包均未更新。
+- [ ] Intel 硬件和最低系统另行验证。
+
 ## 当前最新正式版（2026-12-24 · `v1.1.0`）
 
 - **`v1.1.0`**（最新稳定版）：第 5 档速度 `hyper`（超瞬，12 语菜单栏）、常驻实时帧流 `xyzlcu stream`、AX 校验点击 `checked-click`、`xyzlcu live` 实时桥接、`plan` / `--lane` / `locate` / 后台 `drag`·`stroke`，MCP 工具增至 44 个，并修复 12 份 README 语言栏。
