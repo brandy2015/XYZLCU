@@ -24,6 +24,8 @@
 
 升级菜单只展示有限的失败分类或退出码。`cacheWrite` 只描述缓存写入状态，不能据此判断安装成功。不要把可能含有敏感内容的日志贴到聊天中。[实测](docs/validation/PEER_UPDATES_20261229.md#upgrade)
 
+等待差量变化用 `observe --delta --since TOKEN --wait-change-ms 800`。保持同一进程、专注窗口及选项。`elapsed` 仅说明采样未见变化，`incomplete` 须丢弃该次视图。[验收](docs/validation/PEER_UPDATES_20261229.md#wait)
+
 ## RC3 整合预发布（2026-12-28）
 
 [预发布版](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.3) · [发布说明](docs/release-notes/v2.0.0-rc.3.md) · [验证](docs/validation/LOGIN_ITEM_20261228.md)。应用源码为 `888d95e`，build 47，发布提交只补文档。只发一个通用包及 SHA256SUMS。已核对本机 RC3 手动重开与登录项路径，实际注销登录仍待验。以下为发布前历史记录。

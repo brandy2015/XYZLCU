@@ -10,6 +10,7 @@
 - [Application menu inspection and literal titles](docs/validation/PEER_UPDATES_20261229.md#menu) check the selected owner, role and title, refuse disabled or unconfirmed items, and distinguish a stable mark change from provider acceptance. Empty path components and empty aliases now fail.
 - [Menu shortcut preflight](docs/validation/PEER_UPDATES_20261229.md#shortcut) reads a single keyboard equivalent. The menu route scans the bounded tree, rechecks the key and enabled state, and stops on duplicates, incomplete metadata or a failed press.
 - [Bounded upgrade diagnostics](docs/validation/PEER_UPDATES_20261229.md#upgrade) add localized failure categories, private output and a separate `cacheWrite` result. A late cache read cannot replace a newer status.
+- [Bounded wait for a delta](docs/validation/PEER_UPDATES_20261229.md#wait) adds `wait_change_ms` to `observe`. It samples the same window, checks the command deadline and discards intermediate output if the binding changes.
 
 ## 2.0.0-rc.3 — Launch at Login ([GitHub pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.3), build 47, 2026-12-28)
 

@@ -243,6 +243,8 @@ bash scripts/build_xyzlcu.sh
 
 `update --check --json` 的 `cacheWrite` 区分 `saved`、`too_large`、`failed` 和 `not_attempted`。另看 `ok` 和 `updateAvailable` 判断检查结果。勿公开原始日志或重试结果不明的安装。[说明](validation/PEER_UPDATES_20261229.md#upgrade)
 
+保持上一次完整 `--delta` 的选项，增加 `--since TOKEN --wait-change-ms 800`。MCP 使用 `since`、`wait_change_ms`。即使等待结束也要换用最新编号。两次采样之间的短暂变化可能被漏掉。[示例](validation/PEER_UPDATES_20261229.md#wait)
+
 ## 本地试用快捷操作
 
 在同一面板切到**快捷操作**。从菜单栏选 **XYZLCU → 任务设置**，可以为本次运行启用 **⌃⇧Space**。应用不会自动授权。
