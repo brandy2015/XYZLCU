@@ -288,3 +288,5 @@ Use `ocr --join-lines` for reading only. Do not use merged coordinates as input 
 Use the negotiated `tools/list` output schemas for `focus_status` and `verify_text`. Check `isError` first. A valid comparison receipt may still say `different` or `unstable`. No structured success may be inferred from an error or a missing receipt. [SDK validation](docs/validation/PEER_UPDATES_20261229.md#mcp)
 
 `2.0.0-dev.20261229` is an unpublished branch build. Use its matched client, core and app. Keep the installed pair, login setting and service unchanged. The local checkout test and the release archive verifier have different scopes. [Build evidence](docs/validation/PEER_UPDATES_20261229.md#build)
+
+Codex registration in the review app requires the existing explicit confirmation. Test only with disposable homes. Preserve disabled entries, backups and any displaced file. If saving is unconfirmed, inspect the config and displaced files locally before any new decision. Never replay or infer that a client loaded the server. [Registration checks](docs/validation/PEER_UPDATES_20261229.md#registration)

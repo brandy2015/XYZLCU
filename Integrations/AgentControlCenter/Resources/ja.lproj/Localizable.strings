@@ -158,6 +158,10 @@
 "readiness.note.failed" = "登録に失敗しました: %@";
 "readiness.error.read_config" = "~/.codex/config.toml を読み込めません";
 "readiness.error.backup_failed" = "バックアップに失敗しました: %@";
+"readiness.error.write_config" = "設定を安全に保存できません。";
+"readiness.error.changed_config" = "設定が使用中か変更されています。登録前に確認してください。";
+"readiness.error.manual_config" = "config.toml を確認し、このサーバーを手動で追加してください。";
+"readiness.note.uncertain_config" = "保存を確認できません。再試行する前に config.toml とバックアップを確認してください。";
 
 /* Software updates */
 "menu.section.updates" = "アップデート";

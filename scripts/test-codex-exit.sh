@@ -32,7 +32,7 @@ for file in QuickAction*.swift; do
 done
 swiftc -swift-version 6 -warnings-as-errors -parse-as-library -target "$(uname -m)-apple-macos13" \
     -import-objc-header PermissionRequestBridge.h \
-    "$out/Delegate.swift" L10n.swift UpdateMonitor.swift UpgradeRunner.swift LoginItemController.swift MenuViews.swift Onboarding.swift EscapeMonitor.swift \
+    "$out/Delegate.swift" L10n.swift UpdateMonitor.swift UpgradeRunner.swift LoginItemController.swift MenuViews.swift Onboarding.swift CodexRegistration.swift EscapeMonitor.swift \
     "${PANEL[@]}" "${PROOF[@]}" \
     -o "$app/Contents/MacOS/Exit"
 codesign --force --deep --sign - "$app"

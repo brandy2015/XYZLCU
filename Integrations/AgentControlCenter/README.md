@@ -20,6 +20,7 @@ The [universal archive](https://github.com/brandy2015/XYZLCU/releases/download/v
   - Automatic 1.5 s permission polling while waiting for grants, plus a one-click relaunch button after granting Screen Recording.
   - Inline **Resume** action when `focus_status` is in emergency-stop state.
   - One-click **Codex MCP registration** (with automatic config backup) and one-click JSON config copy.
+  - The [development branch](../../docs/validation/PEER_UPDATES_20261229.md#registration) checks the displayed command, serializes confirmed app writes and verifies config and backup bytes. Keep any uncertain result for local review. Use `python3 -B scripts/test_codex_registration.py --core build/xyzlcu-core` from the repository root to test with disposable homes.
 - **12-Language Native Localization + RTL**: `en`, `zh-Hans`, `zh-Hant`, `ja`, `ko`, `de`, `fr`, `es`, `pt-BR`, `it`, `ru`, and `ar` (full right-to-left layout mirroring). Switch languages live from the menu bar (**Follow System** + all 12 native language names) with instant UI refresh and zero restart.
 
 ## Build the menu app with the installed command pair

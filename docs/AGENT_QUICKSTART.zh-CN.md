@@ -251,6 +251,8 @@ bash scripts/build_xyzlcu.sh
 
 核查[开发构建](validation/PEER_UPDATES_20261229.md#build)时使用单独测试目录和同版客户端、核心。`XYZLCU_DAEMON=0` 在当前进程执行，连续观察用同一条 MCP 连接。
 
+分支版[注册到 Codex](validation/PEER_UPDATES_20261229.md#registration)前请核对弹窗里的命令。结果未确认时保留配置和相邻备份，先在本地比对，避免重复点击。
+
 ## 本地试用快捷操作
 
 在同一面板切到**快捷操作**。从菜单栏选 **XYZLCU → 任务设置**，可以为本次运行启用 **⌃⇧Space**。应用不会自动授权。

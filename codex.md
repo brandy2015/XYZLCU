@@ -32,6 +32,8 @@
 
 开发标识为 `2.0.0-dev.20261229`，构建号 48。在此分支测试时先核对客户端、核心及应用版本。不得用开发包覆盖正式安装或标记为 RC3。[构建证据](docs/validation/PEER_UPDATES_20261229.md#build)
 
+开发版注册 Codex 仍需用户确认。只用临时目录运行 `python3 -B scripts/test_codex_registration.py --core build/xyzlcu-core`，不得将真实配置、备份或内容写入日志。[注册验证与恢复](docs/validation/PEER_UPDATES_20261229.md#registration)
+
 ## RC3 整合预发布（2026-12-28）
 
 [预发布版](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.3) · [发布说明](docs/release-notes/v2.0.0-rc.3.md) · [验证](docs/validation/LOGIN_ITEM_20261228.md)。应用源码为 `888d95e`，build 47，发布提交只补文档。只发一个通用包及 SHA256SUMS。已核对本机 RC3 手动重开与登录项路径，实际注销登录仍待验。以下为发布前历史记录。

@@ -158,6 +158,10 @@
 "readiness.note.failed" = "فشل التسجيل: %@";
 "readiness.error.read_config" = "تعذر قراءة ~/.codex/config.toml";
 "readiness.error.backup_failed" = "فشل النسخ الاحتياطي: %@";
+"readiness.error.write_config" = "تعذّر حفظ الإعدادات بأمان.";
+"readiness.error.changed_config" = "الإعدادات قيد الاستخدام أو تغيّرت. راجعها قبل التسجيل.";
+"readiness.error.manual_config" = "راجع ملف config.toml وأضف هذا الخادم يدويًا.";
+"readiness.note.uncertain_config" = "تعذّر تأكيد الحفظ. راجع ملف config.toml والنسخ الاحتياطية قبل المحاولة مجددًا.";
 
 /* Software updates */
 "menu.section.updates" = "التحديثات";

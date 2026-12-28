@@ -374,3 +374,26 @@ DEST="$(mktemp -d)/review"
 bash scripts/build_xyzlcu.sh "$DEST" "$PWD/build/xyzlcu-core"
 python3 -B scripts/test_unified_app.py "$DEST/XYZLCU-2.0.0-dev.20261229.zip"
 ```
+
+**首次开发版打包结果。** 在提交 `9dbd132` 上，26 个本地发布标签通过来源检查，没有与开发版本号相同的发布。Swift Debug 660 项、通用版命令行自测、68 项身份和传输断言、MCP doctor、168 个协议应答与 3 种版本不匹配测试通过。首次本地压缩包解出一个应用。分别验证 arm64 与 x86_64 架构、完整包及内置助手的签名完整性，解压后核心和构建核心字节相同。仅在 Apple Silicon 原生启动，隔离目录下 `--selftest`、`--selftest-unified` 通过，包括 12 种语言、菜单、预览输入与控制中心。预览只读取系统状态，未注册登录项。包内没有 `PrivacyInfo.xcprivacy`，未执行公证、安装、真实 Codex 注册、升级或 Intel 机器验证。
+
+<a id="registration"></a>
+## 12. 保护用户确认过的 Codex 配置
+
+12 月 28 日 18:10 UTC 的 [Cua 提交](https://github.com/trycua/cua/commit/49e338265f7c86a26aff5890117efd4dbe3ab74d)把注册表的读、改、写放进同一个锁内。这次核查发现菜单栏应用原先会把注释中提及的 xyzlcu 当成注册记录。多个应用实例还能在读到同一份旧内容后互相覆盖。按 [Codex 的个人配置约定](https://developers.openai.com/codex/config-basic/)、[MCP stdio 配置](https://developers.openai.com/codex/mcp/)和 [TOML 语法](https://toml.io/en/v1.0.0)独立实现下列改动。
+
+- 保留“注册到 Codex”的显式确认。弹窗显示经过转义的命令，确认后才访问默认用户文件 `~/.codex/config.toml`。不改项目配置、其他客户端、服务或权限。取消确认不触发写入。文件操作离开主线程，窗口关闭请求取消，提交前再检查任务和 5 秒协作式预算。已经发生的交换不能据此撤回，同步文件调用也不能保证按时中断。
+- 最多读写 1 MiB。检查表名、带引号的键、点分键和多行数组。保留已有条目、禁用状态和原有字节，新增内容沿用第一种换行符。多行字符串、带转义的键、根级内联 `mcp_servers` 等复杂形式交给用户手动处理。这个检查只处理追加时的命名冲突，不替用户验证整个 TOML 或判断客户端是否加载。
+- 用 [目录与文件的非阻塞锁](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/flock.2.html)串行化遵循同一约定的写入者。拒绝不明归属、扩展 ACL、可被他人写入的目录或文件、软链接、硬链接和特殊文件。新建目录 0700，新建配置 0600。已有文件先保存逐字节相同的 0600 备份，沿用安全的普通权限位。发布前核对文件身份和内容，再用 [Darwin 排他创建或交换](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/man/man2/rename.2)，不支持时不做普通覆盖。
+- 其他编辑器可能忽略锁。若它在最后一次检查与交换之间保存，交换后的 `config.toml` 可能已经包含新配置，外部编辑内容保留在同目录 `.xyzlcu-swap-<UUID>`。身份或回读不符时，界面提示保存未确认，不重放、强制覆盖或自动回滚。检查只证明观察时的内容，无法排除最后一次核对后的外部写入或断电。
+
+**恢复。** 停止同时编辑，先在本地另存当前文件、`config.toml.xyzlcu-backup-<时间>-<UUID>` 和存在的同编号交换文件，保持私有。逐份比较后只删除本次新增的服务器段，或在确认没有后续改动后从备份恢复原内容。原文件不存在时没有备份，保留其他新条目。配置和备份可能包含凭据，请勿提交或粘贴。核对后可用只读诊断检查识别结果。
+
+**实测。** 独立 Swift 6 程序在 52 个私有临时目录中完成确认后的文件步骤，包括 16 个并发进程只写入一次、3 个交换后不确定结果、取消、预算、注释、引号、禁用、链接、FIFO、目录调换和写入前后编辑。诊断核心逐字读回包含中文、引号和反斜杠的测试命令及参数。12 份语言资源通过语法检查。未点击真实注册弹窗、改动个人配置、启动外部客户端或验证其他文件系统。
+
+```sh
+python3 -B scripts/test_codex_registration.py --core build/xyzlcu-core
+plutil -lint Integrations/AgentControlCenter/Resources/*/Localizable.strings
+```
+
+本批应用的首次编译因源文件仍在编辑而中止。固定输入后，Swift 6 严格编译通过，另行完成 arm64 和 x86_64 临时签名应用构建、嵌入核心逐字节核对、严格签名完整性检查，以及本机原生 `--selftest`。严格编译只运行了退出测试脚本的构建部分，未执行真实退出弹窗。
