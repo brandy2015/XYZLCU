@@ -6326,7 +6326,7 @@ func serve() throws -> Never {
     try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     chmod(dir, 0o700)
     // 启动锁：同一时间只有一个守护进程；拿不到锁说明已经有一个在运行或正在启动，等它好了直接返回（幂等）
-    lockFd = open(path + ".lock", O_CREAT | O_RDWR, 0o600)
+    lockFd = open(path + ".lock", O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
     guard lockFd >= 0 else { try fail("打不开锁文件: \(path).lock") }
     var fl = flock(); fl.l_type = Int16(F_WRLCK); fl.l_whence = Int16(SEEK_SET)
     if fcntl(lockFd, F_SETLK, &fl) != 0 {
@@ -6341,7 +6341,10 @@ func serve() throws -> Never {
     }
     unlink(path)   // 没有活着的守护进程，留下的 socket 文件是旧的
     let fd = socket(AF_UNIX, SOCK_STREAM, 0)
-    guard fd >= 0, var a = makeAddr(path) else { try fail("无法创建 socket: \(path)") }
+    guard fd >= 0, fcntl(fd, F_SETFD, FD_CLOEXEC) == 0, var a = makeAddr(path) else {
+        if fd >= 0 { close(fd) }
+        try fail("无法创建 socket: \(path)")
+    }
     let old = umask(0o077)
     let r = withUnsafePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) } }
     umask(old)
@@ -6363,25 +6366,7 @@ func serve() throws -> Never {
     let me = getuid()
     FileHandle.standardError.write("xyzlcu \(version) 守护进程已启动 pid=\(getpid()) socket=\(path)\n".data(using: .utf8)!)
     Thread {
-        while true {
-            let c = accept(fd, nil, nil); if c < 0 { continue }
-            var one: Int32 = 1; setsockopt(c, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
-            var uid: uid_t = 0, gid: gid_t = 0
-            // 只接受同一用户的连接
-            if getpeereid(c, &uid, &gid) != 0 || uid != me { close(c); continue }
-            guard SocketExchangeBudget.nonblocking(c),
-                  let body = SocketExchangeBudget(milliseconds: 5_000).read(c, maximum: SocketExchangeBudget.requestBytes) else {
-                close(c); continue
-            }
-            if body.isEmpty { close(c); continue }   // 只是连上看看守护进程在不在
-            var reply = Data(); var stop = false
-            DispatchQueue.main.sync { (reply, stop) = handle(body) }
-            if reply.count <= SocketExchangeBudget.replyBytes {
-                _ = SocketExchangeBudget(milliseconds: 10_000).write(c, reply)
-            }
-            close(c)
-            if stop { unlink(path); exit(0) }
-        }
+        DaemonSocketServer().run(listener: fd, path: path, owner: me)
     }.start()
     // Prewarming is opt-in; ordinary daemon startup does not acquire screen content.
     DispatchQueue.main.async {

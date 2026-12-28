@@ -259,6 +259,8 @@ bash scripts/build_xyzlcu.sh
 
 读取首行时，给 `table_rows` 传准确的 `table_id`、`row_offset: 0`、`row_limit: 1`。确认首格可见后再单独传行号和精确文字选择，别混用分页或滚动。[参数约束](validation/PEER_UPDATES_20261229.md#schema)
 
+[本地服务](validation/PEER_UPDATES_20261229.md#peers)优先处理已收齐的请求。步骤相互依赖时，先核对上一条的结果，再发下一条。不要用连接建立的先后推断执行顺序。
+
 ## 本地试用快捷操作
 
 在同一面板切到**快捷操作**。从菜单栏选 **XYZLCU → 任务设置**，可以为本次运行启用 **⌃⇧Space**。应用不会自动授权。
