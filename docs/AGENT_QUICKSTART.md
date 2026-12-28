@@ -231,6 +231,8 @@ With the matching development core and an active focus, use MCP `observe` with `
 
 To reduce repeated output in the same focus, add `"delta":true`. On subsequent reads include `"since"` with the latest snapshot. Keep the last complete view, apply patches from the end and refresh all guarded refs. Discard the view on incomplete reads. [Protocol and sample consumer](validation/PEER_UPDATES_20261229.md#delta)
 
+Use `{"guard_refs":true,"controls_only":true,"hints":true}` in focus to omit AXValue and static text and identify repeated titles. App, window and control names can still contain sensitive content. Never select by occurrence alone. [Examples](validation/PEER_UPDATES_20261229.md#labels)
+
 ## Try Quick Actions locally
 
 Switch to **Quick Actions** in the same panel. In **XYZLCU → Task Settings** you can enable **⌃⇧Space** for this launch. The app does not grant itself permissions.

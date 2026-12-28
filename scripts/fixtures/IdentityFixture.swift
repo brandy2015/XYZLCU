@@ -3,6 +3,15 @@ import AppKit
 import WebKit
 import UniformTypeIdentifiers
 
+/// Installed only by the observation suite to detect accidental AXValue reads.
+final class FixtureValueProbe: NSTextField {
+    private(set) var valueReads = 0
+    override func accessibilityValue() -> String? {
+        valueReads += 1
+        return super.accessibilityValue()
+    }
+}
+
 // Some applications expose the caption of a clickable card as a separate AXStaticText.
 final class FixtureCard: NSView {
     var presses = 0
@@ -175,6 +184,7 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
             "lastCounterWindowID": lastCounterWindowID,
             "windowIDs": windows.map { $0.windowNumber }, "titles": windows.map { $0.title },
             "text": fields.map { $0.stringValue }, "lastCommand": lastCommand,
+            "valueReads": (fields.first as? FixtureValueProbe)?.valueReads ?? 0,
             "cardPresses": cards.map { $0.presses },
             "cardReadCount": cardReadCount,
             "slowPressStarted": slowPressStarted, "slowPressFinished": slowPressFinished,
@@ -240,8 +250,16 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
             let button = windows[0].contentView?.subviews.compactMap { $0 as? NSButton }.first
             button?.title = operation == "counter-label-reset" ? "Fixture counter" :
                 String(repeating: "a", count: 70) + (operation == "counter-label-a" ? "A" : "B")
-        case "replace-control":
-            let previous = fields[0], replacement = NSTextField(string: previous.stringValue)
+        case "change-value-only":
+            fields[0].stringValue = "Hidden field contents"
+        case "duplicate-labels", "restore-labels":
+            let slow = windows[0].contentView?.subviews.compactMap { $0 as? NSButton }
+                .first { $0.action == #selector(slowPress) }
+            slow?.title = command["operation"] == "duplicate-labels" ? "Fixture counter" : "Fixture slow press"
+        case "replace-control", "install-value-probe":
+            let previous = fields[0]
+            let replacement = command["operation"] == "install-value-probe"
+                ? FixtureValueProbe(string: previous.stringValue) : NSTextField(string: previous.stringValue)
             replacement.frame = previous.frame
             replacement.setAccessibilityIdentifier("xyzlcu-fixture-text-0")
             previous.removeFromSuperview(); windows[0].contentView?.addSubview(replacement)

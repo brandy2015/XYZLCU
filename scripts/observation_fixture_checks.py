@@ -46,8 +46,11 @@ def check_observation(core, env, fixture, command, row, parsed, host, start_daem
         reject(client, "observe", {"guard_refs": "true"}, "boolean")
         reject(client, "observe", {"guard_refs": True}, "REF_FOCUS_REQUIRED")
         reject(client, "observe", {"delta": True}, "REF_FOCUS_REQUIRED")
+        reject(client, "observe", {"controls_only": True}, "REF_FOCUS_REQUIRED")
+        reject(client, "observe", {"hints": True}, "REF_FOCUS_REQUIRED")
         for invalid in ({"delta": 1}, {"max": False}, {"delta": "true"}, {"pid": True},
-                        {"app": "--snapshot"}, {"guard_refs": True, "max": 301}):
+                        {"app": "--snapshot"}, {"guard_refs": True, "max": 301},
+                        {"controls_only": 1}, {"hints": "yes"}):
             reject(client, "observe", invalid, "observe")
         row("guarded and delta reads require real booleans, a valid scope and an active focus")
         if not client.call("check", {"permission": "accessibility"})[0]["accessibility"]:
@@ -81,6 +84,50 @@ def check_observation(core, env, fixture, command, row, parsed, host, start_daem
         assert cli("dry-run", "--ref", cli_ref)["rechecked"]
         counter(0)
         row("C client and isolated daemon shared deltas and guarded previews, separate from MCP")
+        command("install-value-probe")
+        normal = read(client, delta=True)
+        assert "Owned fixture text" in normal["summary"] and "Fixture nonce:" in normal["summary"]
+        reads = counter(0)["valueReads"]
+        assert reads > 0
+        controls = read(client, delta=True, controls_only=True, since=normal["snapshot"])
+        assert controls["controlsOnly"] is True and controls["delta"]["mode"] == "full"
+        assert "Owned fixture text" not in str(controls) and "Fixture nonce:" not in str(controls)
+        assert "Open fixture card" not in str(controls)
+        assert client.call("dry_run", {"ref": unique(controls, "AXTextField")})[0]["rechecked"]
+        assert counter(0)["valueReads"] == reads
+        row("controls_only and guarded preview skipped live AXValue access on the instrumented field",
+            reason=f"positive control {reads}, additional reads 0")
+        assert command("change-value-only")["text"][0] == "Hidden field contents"
+        invisible = read(client, delta=True, controls_only=True, since=controls["snapshot"])
+        assert invisible["unchanged"] and invisible["delta"]["mode"] == "patch"
+        assert "Hidden field contents" not in str(apply_observation_delta(controls, invisible))
+        assert counter(0)["valueReads"] == reads
+        command("delta-restore")
+        row("hidden field changes did not alter the controls-only token or appear in the patch")
+        command("duplicate-labels")
+        options = {"delta": True, "controls_only": True, "hints": True}
+        duplicates = read(client, since=controls["snapshot"], **options)
+        assert duplicates["hintsAvailable"] and duplicates["delta"]["mode"] == "full"
+        twins = [entry for entry in duplicates["elements"] if entry["title"] == "Fixture counter"]
+        assert len(twins) == 2 and [item["hint"]["ordinal"] for item in twins] == [1, 2]
+        assert all(item["hint"]["reason"] == "duplicate_title" and item["hint"]["matches"] == 2
+                   and item["hint"]["region"] for item in twins)
+        from_cli = cli(*argv, "--hints", "--controls-only")
+        assert [item.get("hint") for item in from_cli["elements"]] == [
+            item.get("hint") for item in duplicates["elements"]]
+        command("restore-labels")
+        changed = read(client, since=duplicates["snapshot"], **options)
+        single = apply_observation_delta(duplicates, changed)
+        assert not changed["unchanged"]
+        assert all("hint" not in item for item in single["elements"] if item["title"] == "Fixture counter")
+        assert counter(0)["valueReads"] == reads
+        row("two identical button labels received hints and both lost them after one label changed")
+        clipped = client.call("observe", {"max": 2, "hints": True, "controls_only": True})[0]
+        assert clipped["truncated"] and not clipped["hintsAvailable"] and not clipped["refsAvailable"]
+        assert all("ref" not in e and "hint" not in e for e in clipped["elements"])
+        assert counter(0)["valueReads"] == reads
+        row("incomplete controls-only observation withheld occurrence counts and all refs")
+        command("replace-control")
         base, _, full_bytes = client.call("observe", {"delta": True})
         assert base["delta"] == {"mode": "full", "reason": "initial"}, base
         assert apply_observation_delta(None, base) == base

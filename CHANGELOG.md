@@ -4,6 +4,7 @@
 
 - [Guarded observation refs](docs/validation/PEER_UPDATES_20261229.md#guarded) reject stale numbering, relabelled controls and cross-window reuse. Strict action parsing rejects malformed presses. Compact traversal checks the caller’s deadline.
 - [Focused AX deltas](docs/validation/PEER_UPDATES_20261229.md#delta) send bounded edits to summary lines and controls, with full fallback for a missing base or an expensive patch. Includes an offline Python consumer.
+- [Controls-only reads and label hints](docs/validation/PEER_UPDATES_20261229.md#labels) skip value acquisition or annotate ambiguous labels on request. Both choices are part of the comparison scope.
 
 ## 2.0.0-rc.3 — Launch at Login ([GitHub pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.3), build 47, 2026-12-28)
 

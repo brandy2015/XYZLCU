@@ -529,17 +529,22 @@ func relFrame(_ f: [String: Int]) -> [String: Int] {
 // projection for mutation identity or exhaustive uniqueness checks.
 private let observationChildLimit = 256
 private let observationAttrs = (Array(nodeAttributeNames.prefix(8)) + [kAXEnabledAttribute, kAXFocusedAttribute]) as CFArray
+private let controlObservationAttrs = (Array(nodeAttributeNames.prefix(8)).filter { $0 != kAXValueAttribute }
+                                       + [kAXEnabledAttribute, kAXFocusedAttribute]) as CFArray
 private let layoutAttrs = [kAXRoleAttribute, kAXPositionAttribute, kAXSizeAttribute] as CFArray
 
-func observationNode(_ el: AXUIElement) -> AXNode? {
-    guard let v = axValues(el, observationAttrs), legacyAXReadComplete(v),
+func observationNode(_ el: AXUIElement, includeValue: Bool = true) -> AXNode? {
+    let attributes = includeValue ? observationAttrs : controlObservationAttrs
+    guard let v = axValues(el, attributes), legacyAXReadComplete(v),
           let role = axs(clean(v[0])) else { return nil }
     let sub = axs(clean(v[1]))
     let secure = role == "AXSecureTextField" || sub == "AXSecureTextField"
+    let identifier = includeValue ? 5 : 4
     return AXNode(role: role, sub: sub,
-                  texts: [axs(clean(v[2])), axs(clean(v[3])), secure ? nil : axs(clean(v[4])), axs(clean(v[5]))],
-                  frame: axFrame(v[6], v[7]), kids: [],
-                  enabled: v[8] as? Bool, focused: v[9] as? Bool)
+                  texts: [axs(clean(v[2])), axs(clean(v[3])),
+                          includeValue && !secure ? axs(clean(v[4])) : nil, axs(clean(v[identifier]))],
+                  frame: axFrame(v[identifier + 1], v[identifier + 2]), kids: [],
+                  enabled: v[identifier + 3] as? Bool, focused: v[identifier + 4] as? Bool)
 }
 
 /// One metadata round trip per node, with per-attribute transport checks.
@@ -605,7 +610,7 @@ func contentRoots(_ win: AXUIElement, webOnly: Bool = false) -> (roots: [AXUIEle
     if let big = scrolls.max(by: { $0.1 < $1.1 }), windowArea > 0, big.1 >= 0.3 * windowArea { return ([big.0], partial) }
     return ([], partial)
 }
-func compactDump(_ roots: [AXUIElement], maxDepth: Int, maxItems: Int, withText: Bool = false, skip: [AXUIElement] = [], windowID: Int? = nil, strictDepth: Bool = false) throws -> (lines: [String], visited: Int, partial: Bool, truncated: Bool) {
+func compactDump(_ roots: [AXUIElement], maxDepth: Int, maxItems: Int, withText: Bool = false, skip: [AXUIElement] = [], windowID: Int? = nil, strictDepth: Bool = false, controlsOnly: Bool = false) throws -> (lines: [String], visited: Int, partial: Bool, truncated: Bool) {
     var lines: [String] = [], visited = 0
     var partial = false
     var budget = ObservationNodeBudget<AXUIElement>(limit: 5000)
@@ -625,7 +630,7 @@ func compactDump(_ roots: [AXUIElement], maxDepth: Int, maxItems: Int, withText:
         visited += 1
         // 已经先列过的内容区，第二遍（整个窗口）时跳过整棵子树
         if skipCount > 0 && d > 0 && skip.contains(where: { CFEqual($0, el) }) { continue }
-        guard let n = observationNode(el) else { partial = true; continue }
+        guard let n = observationNode(el, includeValue: !controlsOnly) else { partial = true; continue }
         // 隐藏 / 零尺寸的控件不列（看不见也点不到）
         let fr = n.frame.map { CGRect(x: $0["x"]!, y: $0["y"]!, width: $0["w"]!, height: $0["h"]!) }
         var clip = clip0
@@ -649,7 +654,7 @@ func compactDump(_ roots: [AXUIElement], maxDepth: Int, maxItems: Int, withText:
             line += " enabled=\(n.enabled.map(String.init) ?? "unknown")"
             line += " focused=\(n.focused.map(String.init) ?? "unknown")"
             lines.append(line)
-        } else if withText && visible && n.role == "AXStaticText", let t = n.texts[2] ?? n.texts[0] {
+        } else if withText && !controlsOnly && visible && n.role == "AXStaticText", let t = n.texts[2] ?? n.texts[0] {
             lines.append("  \"\(short(t, 80))\"")
         }
         if d == maxDepth && strictDepth && observationChildren(el, remaining: 0).partial {
@@ -4001,6 +4006,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
   scroll-to "App" --role R --title T [--contains] | scroll dx dy --ax [--app App] [--role R] [--title T]
   wait-text "App" "substring" [--timeout 5] [--gone]
   observe ["App"] [--max 80] [--snapshot | --since TOKEN] [--guard-refs] [--delta]  读取当前窗口控件摘要，可省略与上一次完全相同的摘要
+    专注窗口可加 --controls-only 跳过字段值和静态文本，--hints 提示同名和空名控件的位置
              --delta  先在专注窗口读一次完整摘要，再用 --delta --since TOKEN 读取变化片段
              --guard-refs  专注窗口中返回一次写入有效的 #N@UUID，须使用同一 MCP 或守护进程，重新观察后失效
   selftest  无 GUI / 权限的纯逻辑自测
@@ -4473,21 +4479,22 @@ case "observe":
     let prior = option("--since")
     let guarded = flag("--guard-refs")
     let delta = flag("--delta")
+    let profile = ObservationProfile(controlsOnly: flag("--controls-only"), hints: flag("--hints"))
     let snapshot = flag("--snapshot") || prior != nil
     if let prior, prior.utf8.count != 64 || !prior.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) {
         try fail("observe --since requires the snapshot token from an earlier observation", code: 4)
     }
     let rawLimit = option("--max")
-    if let rawLimit, guarded || delta {
+    if let rawLimit, guarded || delta || profile.custom {
         guard let value = Int(rawLimit), (1...ObservationDelta.maximumRows).contains(value) else {
-            try fail("observe --max must be an integer in 1...300 for guarded or delta output.", code: 4)
+            try fail("observe --max must be an integer in 1...300 for this output.", code: 4)
         }
     }
     let limit = min(ObservationDelta.maximumRows, max(1, Int(rawLimit ?? "80") ?? 80))
     try rejectUnknownOptions("observe")
     guard args.count <= 1 else { try fail("observe takes at most one target app.", code: 4) }
     out(try observeWindow(appName: args.first, limit: limit, snapshot: snapshot, prior: prior,
-                          guarded: guarded, delta: delta))
+                          guarded: guarded, delta: delta, profile: profile))
 case "lock":
     // xyzlcu lock --app Safari [--window-title 标题 | --window-id N]   |   lock --status   |   unlock
     if flag("--status") {
@@ -6369,7 +6376,7 @@ func mcpTools() -> [[String: Any]] {
           ["permission": ["type": "string", "enum": MacPermission.allCases.map(\.rawValue)]], readOnly: true),
         t("screenshot", "Capture JPEG at half scale by default. max_side caps pixels. Metadata maps pixels to points. Prefer the AX text tree (ax with compact, observe) first; take a screenshot only when pixels are needed, and use max_side=1280 for a compact image.",
           ["window": s, "title": s, "window_id": integer, "region": s, "display": integer, "scale": n, "quality": n, "max_side": integer, "diff": b], readOnly: true),
-        t("observe", "Read AX text and numbered elements. In focus, guard_refs=true returns #N@UUID for one attempted write in this process. Copy the entire ref. Renumbering invalidates it. No guarded refs on incomplete output. For focused deltas, start with delta=true, then pass delta=true and since=<snapshot>. A patch replaces summary lines and element ranges. Use its fresh refs.", ["max": integer, "snapshot": b, "since": s, "guard_refs": b, "delta": b], readOnly: true),
+        t("observe", "Read AX text and numbered elements. In focus, guard_refs=true returns #N@UUID for one attempted write in this process. Copy the entire ref. Renumbering invalidates it. No guarded refs on incomplete output. For focused deltas, start with delta=true, then pass delta=true and since=<snapshot>. Apply patches in reverse and refresh refs. In focus, controls_only skips AXValue and static text. Labels may still disclose content. Hints flag duplicated or empty titles within the projection.", ["max": integer, "snapshot": b, "since": s, "guard_refs": b, "delta": b, "controls_only": b, "hints": b], readOnly: true),
         ["name": "act",
          "description": "Re-check compact #N identity, dispatch one scoped action, then read back role/title/frame. Does not replay uncertain results.",
          "inputSchema": ["type": "object", "additionalProperties": false, "required": ["ref"],
@@ -6653,13 +6660,15 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
     case "observe":
         argv = ["observe"] + target()
         guard Set(a.keys).isSubset(of: ["app", "pid", "background", "assert_no_contention", "allow_foreground",
-                                        "allow_global", "lane", "max", "since", "guard_refs", "snapshot", "delta"]),
+                                        "allow_global", "lane", "max", "since", "guard_refs", "snapshot", "delta",
+                                        "controls_only", "hints"]),
               a["app"] == nil || a["pid"] == nil else { return text("Invalid observe target or option.", true) }
         if let app = a["app"] {
             guard let value = app as? String, !value.hasPrefix("-"), !value.utf8.contains(0),
                   !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return text("Invalid observe app.", true) }
         }
-        for key in ["guard_refs", "delta", "snapshot", "background", "assert_no_contention", "allow_foreground", "allow_global"] {
+        for key in ["guard_refs", "delta", "controls_only", "hints", "snapshot", "background",
+                    "assert_no_contention", "allow_foreground", "allow_global"] {
             guard let supplied = a[key] else { continue }
             guard let flag = supplied as? NSNumber, CFGetTypeID(flag) == CFBooleanGetTypeID() else {
                 return text("observe \(key) must be a boolean.", true)
@@ -6671,6 +6680,8 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
         }
         if on("guard_refs") { argv.append("--guard-refs") }
         if on("delta") { argv.append("--delta") }
+        if on("controls_only") { argv.append("--controls-only") }
+        if on("hints") { argv.append("--hints") }
         if let m = str("max") { argv += ["--max", m] }
         if let since = a["since"] {
             guard let token = since as? String else { return text("observe since must be a snapshot token.", true) }

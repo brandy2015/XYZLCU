@@ -13,6 +13,7 @@ struct FocusedObservationBaseline {
     let elements: [Data]
     let generation: UUID?
     let limit: Int
+    let profile: ObservationProfile
 }
 
 var lastObservationBaseline: FocusedObservationBaseline?
@@ -27,17 +28,18 @@ private func deltaJSON(_ value: Any, pretty: Bool = false) throws -> Data {
     return try JSONSerialization.data(withJSONObject: value, options: flags)
 }
 
-private func currentBaseline(focus: LockInfo, limit: Int, title: String,
-                             lines: [String], elements: [CompactElementSnapshot]) throws -> FocusedObservationBaseline {
+private func currentBaseline(focus: LockInfo, limit: Int, title: String, profile: ObservationProfile,
+                             lines: [String], elements: [CompactElementSnapshot],
+                             rows: [[String: Any]]) throws -> FocusedObservationBaseline {
     guard let session = focus.focusSession, let birth = focus.processStart else {
         try refuseFocusScope("A focused observation needs a session and process identity.")
     }
     let fields = ["xyzlcu-observation-delta-v1", session, birth, String(focus.pid), String(focus.windowId),
-                  activeLane, String(limit), axRefGeneration == nil ? "numbered" : "guarded"]
+                  activeLane, String(limit), axRefGeneration == nil ? "numbered" : "guarded"] + profile.scopeFields
     let scope = deltaDigest(try JSONEncoder().encode(fields))
     let lineHashes = lines.map { deltaDigest(Data($0.utf8)) }
-    let elementHashes = try elements.map { element in
-        var row = element.object
+    let elementHashes = try zip(elements, rows).map { element, projected in
+        var row = projected
         // Ref generation changes on every pass. Compare the stable projection
         // and send the new, complete refs separately on every guarded patch.
         row["ref"] = element.ref.index
@@ -53,13 +55,15 @@ private func currentBaseline(focus: LockInfo, limit: Int, title: String,
     for value in elementHashes { digest.update(data: value) }
     let token = digest.finalize().map { String(format: "%02x", $0) }.joined()
     return FocusedObservationBaseline(scope: scope, token: token, lines: lineHashes,
-                                      elements: elementHashes, generation: axRefGeneration?.id, limit: limit)
+                                      elements: elementHashes, generation: axRefGeneration?.id,
+                                      limit: limit, profile: profile)
 }
 
 /// The caller performs its usual final focus check before publishing. On a
 /// publication error, publishFocusedRead restores the old baseline and slots.
 func addObservationDelta(_ result: inout [String: Any], prior: String?, focus: LockInfo,
-                         limit: Int, title: String, lines: [String], complete: Bool) throws {
+                         limit: Int, title: String, lines: [String], profile: ObservationProfile,
+                         complete: Bool) throws {
     try checkCommandDeadline()
     result["unchanged"] = false
     let old = lastObservationBaseline
@@ -73,8 +77,8 @@ func addObservationDelta(_ result: inout [String: Any], prior: String?, focus: L
         resetCompactRefs(pid: 0)
         return
     }
-    let current = try currentBaseline(focus: focus, limit: limit, title: title,
-                                      lines: lines, elements: axRefSnapshots)
+    let current = try currentBaseline(focus: focus, limit: limit, title: title, profile: profile,
+                                      lines: lines, elements: axRefSnapshots, rows: rows)
     lastObservationBaseline = current
     result["snapshot"] = current.token
     result["refsAvailable"] = !rows.isEmpty

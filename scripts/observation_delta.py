@@ -70,7 +70,8 @@ def apply_observation_delta(before, response):
     _source(before)
     old_generation = _validate_rows(before)
     if (delta.get("mode") != "patch" or before["snapshot"] != delta.get("base")
-            or any(before.get(k) != response.get(k) for k in ("pid", "windowId", "schema", "guardedRefs"))
+            or any(before.get(k) != response.get(k) for k in
+                   ("pid", "windowId", "schema", "guardedRefs", "controlsOnly", "hintsAvailable"))
             or type(delta.get("lineCount")) is not int
             or not isinstance(delta.get("lines"), list) or not isinstance(delta.get("elements"), list)
             or len(delta["lines"]) + len(delta["elements"]) > 12):

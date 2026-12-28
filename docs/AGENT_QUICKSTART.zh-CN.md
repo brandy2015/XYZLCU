@@ -231,6 +231,8 @@ bash scripts/build_xyzlcu.sh
 
 同一专注窗口连续读取时，可加 `"delta":true`。后续携带最近一次的 `snapshot` 作为 `since`。分段变化需倒序应用，并用新编号替换整批旧编号。读取不完整时清空本地副本。[协议和示例程序](validation/PEER_UPDATES_20261229.md#delta)
 
+专注窗口内可用 `{"guard_refs":true,"controls_only":true,"hints":true}` 跳过字段值和静态文本，标出重名位置。应用、窗口和控件名称仍可能包含敏感信息。不要单凭第几个同名按钮决定操作。[示例](validation/PEER_UPDATES_20261229.md#labels)
+
 ## 本地试用快捷操作
 
 在同一面板切到**快捷操作**。从菜单栏选 **XYZLCU → 任务设置**，可以为本次运行启用 **⌃⇧Space**。应用不会自动授权。

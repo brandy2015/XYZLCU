@@ -27,6 +27,7 @@ class ObservationConsumerTests(unittest.TestCase):
 
     def test_reject_bad_base_and_partial(self):
         for data in (None, {}, dict(self.base, snapshot="c" * 64), dict(self.base, windowId=8),
+                     dict(self.base, controlsOnly=True), dict(self.base, hintsAvailable=True),
                      dict(self.base, resourcePartial=True), dict(self.base, truncated=True)):
             with self.assertRaises(ValueError):
                 apply_observation_delta(data, self.patch)
