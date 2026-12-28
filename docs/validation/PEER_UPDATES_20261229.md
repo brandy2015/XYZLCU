@@ -205,3 +205,9 @@ xyzlcu value --ref "$ref" --equals -- "预期文字"
 `swift test --jobs 5` 628 项通过，含 16 种修饰键掩码交叉组合、缺失数据、物理键码和字形。首次扩展快捷键夹具时 20 项通过，1 项失败。测试要求两个可用的 ⌘9 都存在。额外两次独立只读探查发现，AppKit 的第二项 `keyEquivalent` 为空，AX 也没有报告这项的键。此时未按下 ⌘9。测试改为先取应用实际保留的绑定。在这台机器上，⌘7 确实有两个绑定，其中一个禁用，两个 ⌘9 均可用的情形未获原生验证。
 
 全新夹具的 `--bounded-legacy-menu` 共 25 项通过，未跳过。⌘7 和 ⇧⌘7 触发各自回调，禁用项、后续子菜单同键冲突、命中后出现的 2,100 项子树在显式菜单和模拟键盘异常的自动模式下均被拒绝，夹具本地键盘事件计数为零。`--bounded-legacy-ax` 8 项、`--command-deadline` 6 项通过。`--focus` 20 项通过，前台遮挡使边框几何观测跳过 1 项。
+
+### 第七批通用构建复核
+
+源码 `04f01ed7b024431d2a1dc0bbdf75150701ce5c1e`。只在分支工作目录构建。逐个用 `lipo -verify_arch` 核对两个程序的 arm64、x86_64 架构，`codesign --verify --strict` 验证本地 ad-hoc 签名。`scripts/selftest.sh` 的 127 项核心检查、68 项结构化断言及 MCP doctor 通过。在 Apple Silicon 本机用该通用核心复测 25 项菜单、36 项观察、8 项传统 AX、6 项截止时间、10 项专注读取，均通过，无跳过。未在 Intel 硬件或 macOS 13 上运行，未改动稳定安装。
+
+2026-12-28 17:41 UTC 复查原先的 8 个 GitHub 仓库（含 [CUA](https://github.com/trycua/cua/releases)）。公开发布标签未改变，另外核对了提交记录。后续按本项目实际入口取舍。保留现有操作上限，不因 [DeskDive 调整默认任务上限](https://github.com/lymvista/DeskDive/commit/ff36bba2665d8d3b605e8c09410cc941946aa859) 就取消本地限制。也不直接照搬 [agent-browser 的被动流程记录](https://github.com/vercel-labs/agent-browser/commit/bd448ace895740e990477d2513c9c6b78b08fc81)，避免扩大窗口内容的留存范围。
