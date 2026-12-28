@@ -235,6 +235,8 @@ Use `{"guard_refs":true,"controls_only":true,"hints":true}` in focus to omit AXV
 
 After `observe` with `guard_refs` and `delta`, add `"observe":true` to the one intended `act`. Check `postObservation` as a separate delta response. `verified` describes the target check. A press still requires an independent result check. Never replay on a timeout. [Receipt fields and limits](validation/PEER_UPDATES_20261229.md#after)
 
+To check an ordinary text field without echoing it, use `verify_text` with `ref` from a new guarded observation and the full `expected` string. Only `matched` verifies the three samples. Never use it for secrets. [Example and limits](validation/PEER_UPDATES_20261229.md#check)
+
 ## Try Quick Actions locally
 
 Switch to **Quick Actions** in the same panel. In **XYZLCU → Task Settings** you can enable **⌃⇧Space** for this launch. The app does not grant itself permissions.

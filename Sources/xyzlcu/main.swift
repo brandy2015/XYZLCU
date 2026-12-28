@@ -3602,6 +3602,7 @@ func runSelftest() throws {
         "web_choice": ["group", "item", "before_title", "after_title"],
         "table_rows": ["table_id", "row_offset", "row_limit", "select_index", "expected_cell", "scroll_fraction"],
         "act": ["ref", "action", "text", "observe"],
+        "verify_text": ["ref", "expected"],
         "dry_run": ["ref", "action", "label"],
         "guide": ["ref", "label", "circle"]
     ]
@@ -3612,7 +3613,7 @@ func runSelftest() throws {
         let props = schema["properties"] as? [String: Any] ?? [:]
         if let expected = scopedSchemas[name] {
             let annotations = tool["annotations"] as? [String: Bool] ?? [:]
-            let readOnly = name == "focus_status" || name == "worker_status" || name == "dry_run" || name == "guide"
+            let readOnly = ["focus_status", "worker_status", "dry_run", "guide", "verify_text"].contains(name)
             try check(Set(props.keys) == expected &&
                       schema["additionalProperties"] as? Bool == false &&
                       annotations["readOnlyHint"] == readOnly &&
@@ -4059,6 +4060,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
   click-el --ref N ["App"]   按上一次 observe / ax --compact 的编号点（需要守护进程或 MCP；支持 #N）
   observe 会发布结构化 elements[#N]；act --ref #N --action press|set_text 会在动作前复核角色/范围/进程
     从 observe --guard-refs --delta 取得完整编号后，act 可加 --observe 读取同一窗口的新变化
+  value --ref REF --equals -- "预期值"  用受保护编号只读核对普通文本框，不输出实际内容
   dry-run --ref #N [--action press|set_text]  解析目标并高亮，不派发
   guide --ref #N [--label TEXT] [--circle]    只指向/圈出目标，不执行输入
   agent-control status|allow|deny|takeover|stop|resume|confirm-on
@@ -5068,6 +5070,14 @@ case "insert", "settext", "set-text":
     out(r)
     if (r["verified"] as? Bool) != true { try fail("写入后读回的内容和预期不一致（verified=false），请用 xyzlcu value 检查", code: 1) }
 case "value":
+    if argumentOptionIndex("--equals") != nil {
+        out(try compareGuardedText(args))
+        break
+    }
+    if args.contains("--"), let i = argumentOptionIndex("--ref"), i + 1 < args.count,
+       args[i + 1].contains("@") {
+        try failPolicy("Guarded value literals require --equals.", code: 4, policy: "GUARDED_COMPARISON_ARGUMENT")
+    }
     // 读回元素的值（默认焦点元素），用来核对 insert / settext / type 的结果
     let role = option("--role"), subrole = option("--subrole"), title = option("--title") ?? option("--id"), win = option("--window")
     let idx = try legacyAXPositiveInt(option("--index") ?? "1", maximum: LegacyAXBudget.findNodes)
@@ -5076,6 +5086,13 @@ case "value":
     try rejectUnknownOptions("value")
     try need(1, "value \"App\" [--role R] [--title T|--id I] [--window 窗口标题]")
     let (el, app) = try inputTarget(args[0], role: role, subrole: subrole, title: title, window: win, index: idx, contains: contains, ref: ref)
+    if let ref, CompactElementRef.parse(ref)?.generation != nil {
+        guard let node = observationNode(el, includeValue: false),
+              node.role != "AXSecureTextField", node.sub != "AXSecureTextField" else {
+            try failPolicy("Guarded value read cannot inspect a secure or unknown field.",
+                           code: 4, policy: "GUARDED_FIELD_REQUIRED")
+        }
+    }
     var o: [String: Any] = ["pid": Int(app.processIdentifier), "app": app.xName ?? "", "role": str(el, kAXRoleAttribute) ?? "", "window": windowTitle(of: el) ?? ""]
     if ProcessInfo.processInfo.environment["XYZLCU_READ_WORKER_SESSION"] != nil {
         try checkCommandDeadline()
@@ -5940,7 +5957,8 @@ func runMain(_ top: [String], stdinText: () -> String, err: (String) -> Void) ->
                 }
                 defer { markIfMutating(c) }
                 do { try guardUserTakeover(mutating: true); try execute(c) } catch let e as XErr {
-                    err("error: 第 \(n + 1) 步（\(c.joined(separator: " "))）: \(e.msg)")
+                    let label = privateAXStepLabel(c) ?? c.joined(separator: " ")
+                    err("error: 第 \(n + 1) 步（\(label)）: \(e.msg)")
                     inputError(e.msg, e.code, hint: e.hint, policyCode: e.policyCode)
                     if !coe || e.code == 5 || e.code == 75 { return e.code }
                     worst = e.code
@@ -6393,6 +6411,11 @@ func mcpTools() -> [[String: Any]] {
          "inputSchema": ["type": "object", "additionalProperties": false, "required": ["ref"],
             "properties": ["ref": s, "action": ["type": "string", "enum": ["press", "set_text"]], "text": s, "observe": b]],
          "annotations": ["readOnlyHint": false, "destructiveHint": true]],
+        ["name": "verify_text",
+         "description": "Read-only comparison of an ordinary text field. Use a fresh ref from focused observe with guard_refs=true and the complete expected string (empty allowed, up to 65536 UTF-16 units). Reports matched, different or unstable across three samples. Does not return either value. Never use for credentials or as permission to replay.",
+         "inputSchema": ["type": "object", "additionalProperties": false, "required": ["ref", "expected"],
+            "properties": ["ref": s, "expected": s]],
+         "annotations": ["readOnlyHint": true, "destructiveHint": false]],
         ["name": "dry_run",
          "description": "Resolve compact #N, re-check identity, highlight the target, and return the planned action without mutating the app.",
          "inputSchema": ["type": "object", "additionalProperties": false, "required": ["ref"],
@@ -6496,7 +6519,9 @@ func mcpBatch(_ steps: [String], continueOnError: Bool, allowGlobal: Bool = fals
     var content: [[String: Any]] = []
     var failed = false, n = 0
     outer: for step in steps {
-        for var argv in parseScript(step) {
+        let parsed = parseScript(step)
+        let stepLabel = parsed.contains { privateAXStepLabel($0) != nil } ? "[guarded]" : step
+        for var argv in parsed {
             guard let f = argv.first else { continue }
             if ProcessInfo.processInfo.systemUptime - batchStart >= budgetSeconds {
                 content.append(["type": "text", "text": "BATCH_DEADLINE_EXPIRED; no next step sent. Earlier steps may have executed."])
@@ -6504,7 +6529,7 @@ func mcpBatch(_ steps: [String], continueOnError: Bool, allowGlobal: Bool = fals
             }
             n += 1
             if f.hasPrefix("__") || ["mcp", "serve", "record", "replay", "batch", "run"].contains(f) {
-                content.append(["type": "text", "text": "[\(n)] \(step)\n`\(f)` 不能放进 batch / not allowed in batch"]); failed = true
+                content.append(["type": "text", "text": "[\(n)] \(stepLabel)\n`\(f)` 不能放进 batch / not allowed in batch"]); failed = true
                 if continueOnError { continue } else { break outer }
             }
             let isShot = f == "screenshot" && !argv.contains("--base64") && !argv.contains("--out")
@@ -6520,13 +6545,14 @@ func mcpBatch(_ steps: [String], continueOnError: Bool, allowGlobal: Bool = fals
             let ms = Int(Date().timeIntervalSince(ts) * 1000)
             if isShot && r.code == 0 {
                 var c = mcpImageContent(r)
-                if var last = c.popLast() { last["text"] = "[\(n)] \(step) (\(ms) ms)\n" + (last["text"] as? String ?? ""); c.append(last) }
+                if var last = c.popLast() { last["text"] = "[\(n)] \(stepLabel) (\(ms) ms)\n" + (last["text"] as? String ?? ""); c.append(last) }
                 content += c
             } else {
                 var s = r.out
                 if !r.err.isEmpty { s += (s.isEmpty ? "" : "\n") + r.err }
                 if r.code != 0 { s += "\nexit code \(r.code)" }
-                content.append(["type": "text", "text": "[\(n)] \(argv.joined(separator: " ")) (\(ms) ms)\n" + (s.isEmpty ? "ok" : s)])
+                let label = privateAXStepLabel(argv) ?? argv.joined(separator: " ")
+                content.append(["type": "text", "text": "[\(n)] \(label) (\(ms) ms)\n" + (s.isEmpty ? "ok" : s)])
             }
             if r.code != 0 {
                 failed = true
@@ -6721,6 +6747,13 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
         } else if action != "press" || a["text"] != nil {
             return text("act only accepts press without text or set_text with text.", true)
         }
+    case "verify_text":
+        guard Set(a.keys) == ["ref", "expected"],
+              let ref = a["ref"] as? String, let expected = a["expected"] as? String,
+              let request = GuardedTextRequest(ref: ref, expected: expected) else {
+            return text("verify_text needs one complete guarded ref and expected string.", true)
+        }
+        argv = ["value", "--ref", request.ref.token, "--equals", "--", request.expected]
     case "dry_run":
         guard let ref = str("ref") else { return text("dry_run requires compact ref #N.", true) }
         argv = ["dry-run", "--ref", ref, "--action", str("action") ?? "press"]
@@ -6978,7 +7011,7 @@ func mcpServe() -> Never {
             let tools = mcpTools()
             let allowed: Set<String> = ["focus", "focus_status", "check", "screenshot", "observe", "apps", "windows", "cursor",
                 "ax", "find", "click_element", "set_text", "press", "worker_status", "select_popup_item", "file_panel", "table_rows", "web_choice", "range_control", "scroll_to", "wait_text", "xyzlcu",
-                "act", "dry_run", "guide", "locate", "locate_click"]
+                "act", "dry_run", "guide", "verify_text", "locate", "locate_click"]
             send(["jsonrpc": "2.0", "id": id, "result": ["tools": namedAgentSession == nil ? tools : tools.filter { allowed.contains($0["name"] as? String ?? "") }]])
         case "tools/call":
             let name = params["name"] as? String ?? ""

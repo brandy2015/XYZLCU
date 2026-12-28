@@ -16,6 +16,8 @@
 
 同一批完整的受保护增量观察可用 `act --observe`。只复用已有窗口，保持范围和原有截止时间。超时返回的派发凭据不能当作业务结果或重放依据。[实测](docs/validation/PEER_UPDATES_20261229.md#after)
 
+新增 MCP `verify_text` 对应原有只读 `value` 路径的 `--equals`，只接收完整的受保护编号和显式预期文本。[验收](docs/validation/PEER_UPDATES_20261229.md#check)
+
 ## RC3 整合预发布（2026-12-28）
 
 [预发布版](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.3) · [发布说明](docs/release-notes/v2.0.0-rc.3.md) · [验证](docs/validation/LOGIN_ITEM_20261228.md)。应用源码为 `888d95e`，build 47，发布提交只补文档。只发一个通用包及 SHA256SUMS。已核对本机 RC3 手动重开与登录项路径，实际注销登录仍待验。以下为发布前历史记录。

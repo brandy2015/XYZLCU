@@ -2,6 +2,12 @@ import XCTest
 @testable import IdentityProof
 
 final class MCPToolCatalogTests: XCTestCase {
+    func testObservationsAndExpectedTextChecksAreReadOnly() {
+        XCTAssertTrue(MCPToolCatalog.registers("verify_text"))
+        XCTAssertTrue(MCPToolCatalog.registers("observe"))
+        XCTAssertFalse(MCPToolCatalog.readOnlyObservationTools.contains("act"))
+    }
+
     func testParityToolsAreRegisteredAndLocateIsReadOnly() {
         XCTAssertEqual(MCPToolCatalog.parityTools, ["run_plan", "locate", "locate_click", "drag", "stroke"])
         XCTAssertTrue(MCPToolCatalog.registers("run_plan"))

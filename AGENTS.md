@@ -272,3 +272,5 @@ For `observe --delta`, keep only the most recent complete projection per executo
 In focus, `controls_only` omits AXValue and static lines. Labels and window titles can still carry content. `hints` describe the current complete projection only. A region, count or occurrence cannot establish identity or authorize input. [Checks](docs/validation/PEER_UPDATES_20261229.md#labels)
 
 Use `act --observe` only with a fresh ref from `observe --guard-refs --delta`. `postObservation` retains the same profile and limit. `verified` refers to the target check, `providerAccepted` to AX and `fieldVerification` to a specific guarded write. Check business effects independently. A provider error, unavailable post-read or timeout may follow a dispatch. Never replay. [Examples](docs/validation/PEER_UPDATES_20261229.md#after)
+
+`verify_text` compares one complete expected string to a fresh guarded text-field ref in the original executor. `different`, `unstable` and an unreadable field are distinct outcomes. Never probe credentials, log expected values, or use a mismatch as retry permission. [Checks](docs/validation/PEER_UPDATES_20261229.md#check)

@@ -6,6 +6,7 @@
 - [Focused AX deltas](docs/validation/PEER_UPDATES_20261229.md#delta) send bounded edits to summary lines and controls, with full fallback for a missing base or an expensive patch. Includes an offline Python consumer.
 - [Controls-only reads and label hints](docs/validation/PEER_UPDATES_20261229.md#labels) skip value acquisition or annotate ambiguous labels on request. Both choices are part of the comparison scope.
 - [Action receipts and opt-in post-action observations](docs/validation/PEER_UPDATES_20261229.md#after) distinguish provider replies, target identity, stable exact text and verified no-ops. Preserve dispatch evidence on command expiry. Guarded actions require direct AXPress or whole-field AXValue.
+- [Read-only `verify_text`](docs/validation/PEER_UPDATES_20261229.md#check) checks three exact UTF-16 samples, with separate missing and unstable results. Comparison output omits both strings and their lengths. Guarded batch headings omit argument text.
 
 ## 2.0.0-rc.3 — Launch at Login ([GitHub pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.3), build 47, 2026-12-28)
 

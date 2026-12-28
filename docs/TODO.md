@@ -8,6 +8,7 @@
 - [x] [局部变化还原](validation/PEER_UPDATES_20261229.md#delta)覆盖两个 MCP 进程、C 客户端和独立守护进程。超额和截断的观察不参与下轮比较。
 - [x] [只看控件和同名提示](validation/PEER_UPDATES_20261229.md#labels)通过自建输入框计数和同名按钮变化检查。
 - [x] [操作后回读和派发凭据](validation/PEER_UPDATES_20261229.md#after)覆盖改名、原值不重写、实际派发后超时、界面扩展超额和不重试。
+- [x] [预期文本核对](validation/PEER_UPDATES_20261229.md#check)覆盖中英文、空字符串、组合字符、读回回退、不可读值、普通及命名会话和自建安全控件。
 - [ ] Intel 硬件和最低系统另行验证。
 
 ## 当前最新正式版（2026-12-24 · `v1.1.0`）
