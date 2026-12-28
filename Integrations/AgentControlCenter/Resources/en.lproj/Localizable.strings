@@ -5,6 +5,15 @@
 "menu.section.daemon" = "Daemon";
 "menu.section.safety" = "Safety & Scope";
 "menu.section.control" = "Control";
+"menu.login" = "Launch at Login";
+"menu.login.hint" = "Start XYZLCU in the menu bar when you sign in. No task runs automatically.";
+"menu.login.checking" = "Checking Login Item…";
+"menu.login.approval" = "Launch at Login · Approval Needed…";
+"menu.login.unavailable" = "Launch at Login in Settings…";
+"menu.login.manual" = "macOS didn’t report a status. Open System Settings and use + or − under Open at Login to add or remove XYZLCU.";
+"menu.login.settings" = "Open Login Items";
+"menu.login.allow" = "Allow XYZLCU to open at login in System Settings.";
+"menu.login.failed" = "The change couldn’t be confirmed. Check the current status in System Settings.";
 "menu.daemon.keepalive" = "Auto Keepalive";
 "menu.daemon.restart" = "Restart Daemon";
 "menu.daemon.restarting" = "Restarting…";

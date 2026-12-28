@@ -5,6 +5,15 @@
 "menu.section.daemon" = "Daemon";
 "menu.section.safety" = "Sicherheit & Bereich";
 "menu.section.control" = "Steuerung";
+"menu.login" = "Beim Anmelden starten";
+"menu.login.hint" = "XYZLCU startet bei der Anmeldung in der Menüleiste. Aufgaben starten nicht automatisch.";
+"menu.login.checking" = "Anmeldeobjekt wird geprüft…";
+"menu.login.approval" = "Beim Anmelden starten · Freigabe nötig…";
+"menu.login.unavailable" = "Beim Anmelden starten · Einstellungen…";
+"menu.login.manual" = "Status unbekannt. Unter „Bei der Anmeldung öffnen“ in den Systemeinstellungen kannst du XYZLCU mit + hinzufügen oder mit − entfernen.";
+"menu.login.settings" = "Anmeldeobjekte öffnen";
+"menu.login.allow" = "Erlaube in den Systemeinstellungen, dass XYZLCU bei der Anmeldung geöffnet wird.";
+"menu.login.failed" = "Die Änderung konnte nicht bestätigt werden. Prüfe den Status in den Systemeinstellungen.";
 "menu.daemon.keepalive" = "Automatisch aktiv halten";
 "menu.daemon.restart" = "Daemon neu starten";
 "menu.daemon.restarting" = "Neustart…";

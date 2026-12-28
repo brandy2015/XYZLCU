@@ -5,6 +5,15 @@
 "menu.section.daemon" = "الخدمة الخلفية";
 "menu.section.safety" = "الأمان والنطاق";
 "menu.section.control" = "التحكم";
+"menu.login" = "الفتح عند تسجيل الدخول";
+"menu.login.hint" = "يبدأ XYZLCU في شريط القوائم عند تسجيل الدخول. لا تُشغّل أي مهمة تلقائيًا.";
+"menu.login.checking" = "جارٍ التحقق من عنصر الدخول…";
+"menu.login.approval" = "الفتح عند تسجيل الدخول · بانتظار الموافقة…";
+"menu.login.unavailable" = "الفتح عند تسجيل الدخول في الإعدادات…";
+"menu.login.manual" = "الحالة غير معروفة. في إعدادات النظام، استخدم + أو − ضمن «الفتح عند تسجيل الدخول» لإضافة XYZLCU أو إزالته.";
+"menu.login.settings" = "فتح عناصر الدخول";
+"menu.login.allow" = "اسمح بفتح XYZLCU عند تسجيل الدخول من «إعدادات النظام».";
+"menu.login.failed" = "تعذّر تأكيد التغيير. تحقّق من الحالة الحالية في «إعدادات النظام».";
 "menu.daemon.keepalive" = "إبقاء نشطًا تلقائيًا";
 "menu.daemon.restart" = "إعادة تشغيل الخدمة";
 "menu.daemon.restarting" = "جارٍ إعادة التشغيل…";

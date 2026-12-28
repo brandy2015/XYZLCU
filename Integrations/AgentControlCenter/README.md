@@ -10,6 +10,8 @@ The [universal archive](https://github.com/brandy2015/XYZLCU/releases/download/v
 
 ## Features
 
+- **Launch at Login** (local RC3). Open the XYZLCU menu and check or uncheck this item. Only an explicit request changes registration. Approval and unavailable states offer the Login Items pane. In the latter case add or remove XYZLCU under **Open at Login**. A recognized login launch keeps the panel and onboarding closed. Daemon keepalive remains a separate preference. [Implementation and checks](../../docs/validation/LOGIN_ITEM_20261228.md)
+
 - **Menu-Bar Control Center**: live session, target window, last action/result from `~/.xyzlcu/agent-control.json`; one-click **Allow next**, **Deny**, **Take over**, **Emergency stop**, **Resume**, speed profile switch (`normal` / `fast` / `turbo` / `instant` / `hyper`), **Guide** read-only toggle, session-scope & clipboard guards, takeover / loop-breaker reset, manual daemon restart, and live p50/p95 latency from `~/.xyzlcu/latency.jsonl`. Double-Esc also triggers emergency stop.
 - **Redesigned First-Launch Readiness UI**: native macOS card layout checking System Permissions (Accessibility & Screen Recording), Runtime (signing identity & `xyzlcu-core` version), and MCP & Connections (stdio handshake across 3 protocol versions, read-only `focus_status`, and client registration):
   - One-click Accessibility & Screen Recording guidance with System Settings deep links and Finder reveal.
@@ -37,6 +39,8 @@ XYZLCU_AGENT_SIGN_IDENTITY='<existing identity>' ./build.sh /absolute/new/agent-
 Save drafts and quit before changing versions. Back up the current app in a ZIP, verify that it extracts correctly and keep a single installed copy in Applications. Neither build command installs the app.
 
 ## Self-test
+
+The login control is disabled during both bundled self-tests. `--selftest-unified` reports a read-only `loginItemStatus` from this exact bundle. A result of `notFound` leaves the registration unknown. Run `bash scripts/test-codex-exit.sh` from the repository root for offline login-event and registration fixtures.
 
 Verifies control admission, double-Esc halt, Guide refusal, readiness rows, and 100% key/format parity across all 12 `.lproj` bundles:
 

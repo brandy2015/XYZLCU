@@ -34,6 +34,7 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
     private var updateBannerItem = NSMenuItem()
     private var checkUpdatesItem = NSMenuItem()
     private var autoCheckUpdatesItem = NSMenuItem()
+    private let loginItem = LoginItemController()
     private var guideModeItem = NSMenuItem()
     private var clipboardItem = NSMenuItem()
     private var loopResetItem = NSMenuItem()
@@ -226,6 +227,10 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
         daemonSub.addItem(cacheCleanItem)
         menu.addItem(daemonParent)
 
+        let login = item(L10n.t("menu.login"), action: #selector(selectLoginItem(_:)), symbol: "power.circle")
+        login.identifier = NSUserInterfaceItemIdentifier("app.login")
+        loginItem.bind(login)
+        menu.addItem(login)
         menu.addItem(makeLanguageSubmenuItem())
 
         // 10-11. Bottom essentials
@@ -241,6 +246,11 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        finishLaunching(launchEvent: NSAppleEventManager.shared().currentAppleEvent)
+    }
+
+    private func finishLaunching(launchEvent: NSAppleEventDescriptor?) {
+        let atLogin = LoginItemController.isLoginLaunch(launchEvent)
         NSApp.setActivationPolicy(.accessory)
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         configureStatusButton(item.button)
@@ -259,9 +269,10 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
                 if visible { self.presentQuickActions() }
             }
         }
-        // Opening the app never arms dictation or submits an existing draft.
-        presentQuickActions()
+        // A login launch stays in the menu bar. Reopening remains explicit.
+        if !atLogin { presentQuickActions() }
         guard !previewOnly else { return }
+        loginItem.start(.system)
         NotificationCenter.default.addObserver(forName: UpdateMonitor.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.refresh()
@@ -282,7 +293,7 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
                 if self.daemonTick % 10 == 0 { self.checkDaemon(startIfMissing: self.daemonKeepalive) }
             }
         }
-        if !UserDefaults.standard.bool(forKey: "xyzlcu.agent.onboarding.seen") {
+        if !atLogin && !UserDefaults.standard.bool(forKey: "xyzlcu.agent.onboarding.seen") {
             showOnboarding()
             UserDefaults.standard.set(true, forKey: "xyzlcu.agent.onboarding.seen")
         }
@@ -319,6 +330,7 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        loginItem.stop()
         quitTimer?.invalidate()
         quitTimer = nil
         shortcut.disable()
@@ -333,9 +345,21 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
         return true
     }
 
+    func applicationDidBecomeActive(_ notification: Notification) {
+        loginItem.refresh()
+    }
+
+    @objc private func selectLoginItem(_ sender: NSMenuItem) {
+        guard quitDeadline == nil, let menu = statusItem?.menu, menu === builtMenu,
+              sender.menu === menu, sender.target === self, sender.action == #selector(selectLoginItem(_:)),
+              sender.identifier?.rawValue == "app.login", !sender.isHidden else { return }
+        loginItem.select(sender)
+    }
+
     // AppKit permits changes to menu items before tracking here.
     func menuNeedsUpdate(_ menu: NSMenu) {
         if menu === statusItem?.menu {
+            loginItem.refresh()
             let locked = quickActions?.holdsWork == true
             menu.items.first(where: { $0.title == L10n.t("menu.language") })?.isEnabled = !locked
         }
@@ -1277,6 +1301,8 @@ extension ControlCenterDelegate {
               ], menu.items.contains(where: { $0.view === quickControl }),
               menu.items.contains(where: { $0.view === statusHeader }),
               titles.contains(L10n.t("menu.submenu.control_policy")),
+              menu.items.contains(where: { $0.identifier?.rawValue == "app.login" &&
+                  $0.title == L10n.t("menu.login") && !$0.isEnabled && $0.state == .off }),
               titles.contains(L10n.t("menu.submenu.daemon_updates")), titles.last == L10n.t("menu.quit")
         else { return failed("unified menu entries \(titles)") }
         guard !shortcut.enabled, !stopOptIn, !taskShortcut.enabled, timer == nil, let access = previewAccess

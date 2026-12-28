@@ -76,9 +76,27 @@ struct XYZLCUAgentApp {
             DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(250)) {
                 guard delegate.checkPreviewLaunch() else { exit(1) }
                 print("PASS: unified XYZLCU launch, control center and Codex settings, draft input, marked text, panel Command-D, practice field editor, review, keyboard, Command-A, hit testing, menu, empty summon, opt-out, automatic progress preference, one phrase, button preview preference, stale action rejection and passive reopen")
-                // Point-in-time status only. Neither query asks for a grant.
+                // Read-only observations from this exact bundle. Never change
+                // a login item or ask for permissions during a self-test.
                 print("XYZLCU AX=\(AXIsProcessTrusted()) ScreenCapture=\(CGPreflightScreenCaptureAccess())")
-                exit(0)
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let status: String
+                    switch LoginItemService.system.read() {
+                    case .enabled: status = "enabled"
+                    case .notRegistered: status = "notRegistered"
+                    case .requiresApproval: status = "requiresApproval"
+                    case .notFound: status = "notFound"
+                    @unknown default: status = "unknown"
+                    }
+                    DispatchQueue.main.async {
+                        print("XYZLCU loginItemStatus=\(status)")
+                        exit(0)
+                    }
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(5)) {
+                    print("XYZLCU loginItemStatus=timeout")
+                    exit(1)
+                }
             }
         }
         if workflowTest {
@@ -271,9 +289,13 @@ func agentControlSelfTest() -> Bool {
         let expectedTop = [L10n.t("menu.codex.tasks"), L10n.t("codex.once"), L10n.t("menu.codex.options"),
                            L10n.t("menu.safety.guide_mode"), L10n.t("menu.safety.clipboard"),
                            L10n.t("menu.submenu.control_policy"), L10n.t("menu.submenu.daemon_updates"),
-                           L10n.t("menu.language"), L10n.t("menu.readiness"),
+                           L10n.t("menu.login"), L10n.t("menu.language"), L10n.t("menu.readiness"),
                            L10n.t("menu.restart_app"), L10n.t("menu.quit")]
         guard titles == expectedTop else { return fail("top-level \(lang): \(titles)") }
+        guard let login = menu.items.first(where: { $0.identifier?.rawValue == "app.login" }),
+              login.title == L10n.t("menu.login"), login.title != "menu.login",
+              login.toolTip == L10n.t("menu.login.hint"), login.image != nil,
+              login.state == .off, !login.isEnabled else { return fail("isolated login item \(lang)") }
         guard let settings = menu.items.first(where: { $0.identifier?.rawValue == "quick.settings" })?.submenu,
               settings.items.filter({ !$0.isSeparatorItem }).map({ $0.title }) == [
                 L10n.t("quick.shortcut") + "  ⌃⇧Space", L10n.t("codex.stopShortcut") + "  ⌃⇧.",
@@ -311,7 +333,7 @@ func agentControlSelfTest() -> Bool {
                        "togglePhraseOnSummon", "toggleCompactOnPhrase", "toggleButtonPreview",
                        "allow", "deny", "resume", "resetTakeoverAndLoop",
                        "toggleGuideMode", "toggleClipboardScope", "toggleDaemonKeepalive", "restartDaemon",
-                       "checkForUpdates", "toggleAutoCheckUpdates", "showOnboarding", "restartApp", "quit"] {
+                       "checkForUpdates", "toggleAutoCheckUpdates", "selectLoginItem", "showOnboarding", "restartApp", "quit"] {
             guard actions.contains(where: { $0.hasPrefix(needed) }) else { return fail("missing action \(needed) \(lang)") }
         }
 

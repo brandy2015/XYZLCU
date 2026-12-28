@@ -5,6 +5,15 @@
 "menu.section.daemon" = "守护进程";
 "menu.section.safety" = "安全与范围";
 "menu.section.control" = "控制";
+"menu.login" = "登录时自动启动";
+"menu.login.hint" = "登录这台 Mac 时，XYZLCU 只在菜单栏启动，不会自动执行任务。";
+"menu.login.checking" = "正在检查登录项…";
+"menu.login.approval" = "登录时自动启动（待批准）…";
+"menu.login.unavailable" = "登录时自动启动（系统设置）…";
+"menu.login.manual" = "macOS 未返回登录项状态。点此打开系统设置，在“登录时打开”中用 + 添加 XYZLCU，或用 − 移除。";
+"menu.login.settings" = "打开登录项设置";
+"menu.login.allow" = "请在“系统设置”的登录项中允许 XYZLCU 在登录时打开。";
+"menu.login.failed" = "无法确认更改。请在“系统设置”中查看当前登录项状态。";
 "menu.daemon.keepalive" = "自动保活";
 "menu.daemon.restart" = "重启守护进程";
 "menu.daemon.restarting" = "重启中…";

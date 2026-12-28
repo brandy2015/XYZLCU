@@ -5,6 +5,15 @@
 "menu.section.daemon" = "Démon";
 "menu.section.safety" = "Sécurité et portée";
 "menu.section.control" = "Contrôle";
+"menu.login" = "Ouvrir à la connexion";
+"menu.login.hint" = "XYZLCU démarre dans la barre des menus à la connexion. Aucune tâche ne démarre automatiquement.";
+"menu.login.checking" = "Vérification à l’ouverture de session…";
+"menu.login.approval" = "Ouvrir à la connexion · Autorisation requise…";
+"menu.login.unavailable" = "Ouvrir à la connexion · Réglages…";
+"menu.login.manual" = "État inconnu. Dans Réglages Système, utilisez + ou − dans la liste d’ouverture de session pour ajouter ou retirer XYZLCU.";
+"menu.login.settings" = "Ouvrir les réglages d’ouverture";
+"menu.login.allow" = "Dans Réglages Système, autorisez XYZLCU à s’ouvrir à l’ouverture de session.";
+"menu.login.failed" = "La modification n’a pas pu être confirmée. Vérifiez l’état actuel dans Réglages Système.";
 "menu.daemon.keepalive" = "Maintien automatique";
 "menu.daemon.restart" = "Redémarrer le démon";
 "menu.daemon.restarting" = "Redémarrage…";

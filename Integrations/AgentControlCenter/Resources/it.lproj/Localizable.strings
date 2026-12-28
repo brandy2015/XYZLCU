@@ -5,6 +5,15 @@
 "menu.section.daemon" = "Demone";
 "menu.section.safety" = "Sicurezza e ambito";
 "menu.section.control" = "Controllo";
+"menu.login" = "Apri al login";
+"menu.login.hint" = "XYZLCU si apre nella barra dei menu al login. Nessuna attività si avvia automaticamente.";
+"menu.login.checking" = "Verifica elemento di login…";
+"menu.login.approval" = "Apri al login · Approvazione richiesta…";
+"menu.login.unavailable" = "Apri al login · Impostazioni…";
+"menu.login.manual" = "Stato sconosciuto. In Impostazioni di Sistema, usa + o − in «Apri al login» per aggiungere o rimuovere XYZLCU.";
+"menu.login.settings" = "Apri Elementi login";
+"menu.login.allow" = "In Impostazioni di Sistema, consenti a XYZLCU di aprirsi al login.";
+"menu.login.failed" = "Impossibile confermare la modifica. Controlla lo stato attuale in Impostazioni di Sistema.";
 "menu.daemon.keepalive" = "Mantieni attivo";
 "menu.daemon.restart" = "Riavvia demone";
 "menu.daemon.restarting" = "Riavvio…";
