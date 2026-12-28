@@ -268,3 +268,5 @@ RC3 pre-release adds opt-in Launch at Login. Preserve system approval, explicit 
 Keep the entire ref from a focused `observe --guard-refs` in the same MCP process or daemon. Re-numbering, scope changes and one attempted guarded write retire the set. Never shorten a guarded ref, use an incomplete projection to authorize input, bypass a stale-reference refusal or replay uncertain work. Verify the effect independently. [Validation](docs/validation/PEER_UPDATES_20261229.md#guarded)
 
 For `observe --delta`, keep only the most recent complete projection per executor and focus. Check `delta.base`, apply each array’s edits in reverse order and use all new guarded refs. Discard incomplete or mismatched results and request a full read. `unchanged` covers only this projection. [Delta contract](docs/validation/PEER_UPDATES_20261229.md#delta)
+
+In focus, `controls_only` omits AXValue and static lines. Labels and window titles can still carry content. `hints` describe the current complete projection only. A region, count or occurrence cannot establish identity or authorize input. [Checks](docs/validation/PEER_UPDATES_20261229.md#labels)

@@ -28,7 +28,7 @@ func resetCompactRefs(pid: pid_t, generation: CompactRefGeneration? = nil) {
 func focusedRefGeneration() throws -> CompactRefGeneration {
     guard daemonMode, let focus = commandFocusLock, let session = focus.focusSession,
           let birth = focus.processStart else {
-        try failPolicy("Guarded references and deltas need an active focus in the same MCP process or daemon.",
+        try failPolicy("Guarded refs, deltas, hints and controls-only reads need an active focus in the same MCP process or daemon.",
                        code: 4, policy: "REF_FOCUS_REQUIRED")
     }
     try verifyFocusTarget(focus)
@@ -92,7 +92,7 @@ func liveCompactWindowID(_ el: AXUIElement) -> Int? {
 }
 
 func liveCompactSnapshot(_ el: AXUIElement, ref: CompactElementRef, planned: CompactElementSnapshot? = nil) -> CompactElementSnapshot? {
-    guard let node = observationNode(el), node.role != "?" else { return nil }
+    guard let node = observationNode(el, includeValue: ref.generation == nil), node.role != "?" else { return nil }
     var livePid: pid_t = 0
     if AXUIElementGetPid(el, &livePid) != .success { livePid = 0 }
     var windowID = liveCompactWindowID(el)

@@ -9,8 +9,8 @@ import IdentityProof
 /// Runs inside the caller's transaction and deadline. The publishing caller
 /// must revalidate the same focus after the last AX read.
 func observeWindow(appName: String?, limit: Int, snapshot: Bool, prior: String?,
-                   guarded: Bool, delta: Bool) throws -> [String: Any] {
-    let scope = guarded || delta ? try focusedRefGeneration() : nil
+                   guarded: Bool, delta: Bool, profile: ObservationProfile = .init()) throws -> [String: Any] {
+    let scope = guarded || delta || profile.custom ? try focusedRefGeneration() : nil
     let generation = guarded ? scope : nil
     var appHint = appName, bgT: BGTarget? = nil
     if bgMode { let t = try bgTarget(appHint: appHint); bgT = t; appHint = "pid:\(t.pid)"; coordOrigin = t.frame.origin }
@@ -23,9 +23,10 @@ func observeWindow(appName: String?, limit: Int, snapshot: Bool, prior: String?,
     if let scope, windowID != scope.windowID {
         try refuseFocusScope("Cannot confirm the focused AX window for guarded references.")
     }
-    let summary = try compactDump([win ?? root], maxDepth: 30, maxItems: limit, withText: true, windowID: windowID, strictDepth: delta || guarded)
+    let summary = try compactDump([win ?? root], maxDepth: 30, maxItems: limit, withText: true,
+                                  windowID: windowID, strictDepth: scope != nil, controlsOnly: profile.controlsOnly)
     let title: String
-    if delta, let win {
+    if delta || profile.custom, let win {
         var raw: CFTypeRef?
         let status = AXUIElementCopyAttributeValue(win, kAXTitleAttribute as CFString, &raw)
         if status == .success, let text = raw as? String { title = text }
@@ -38,8 +39,21 @@ func observeWindow(appName: String?, limit: Int, snapshot: Bool, prior: String?,
     var observation: [String: Any] = ["frontmost": frontmostInfo(), "app": app.xName ?? "", "pid": Int(app.processIdentifier),
         "window": title, "summary": contents,  "visited": summary.visited, "truncated": summary.truncated, "resourcePartial": summary.partial, "route": "ax-observe"]
     observation.merge(compactElementsPayload(window: title, windowID: windowID, resourcePartial: summary.partial, truncated: summary.truncated)) { _, new in new }
-    if guarded {
-        observation["guardedRefs"] = true
+    if guarded { observation["guardedRefs"] = true }
+    if profile.controlsOnly { observation["controlsOnly"] = true }
+    if profile.hints {
+        let available = !summary.truncated && !summary.partial
+        observation["hintsAvailable"] = available
+        if available {
+            let hints = ObservationHint.make(axRefSnapshots, window: bgT?.frame ?? .null)
+            observation["elements"] = zip(axRefSnapshots, hints).map { element, hint -> [String: Any] in
+                var row = element.object
+                if let hint { row["hint"] = hint.object }
+                return row
+            }
+        }
+    }
+    if guarded || profile.custom {
         observation["refsAvailable"] = !summary.truncated && !summary.partial && !axRefSnapshots.isEmpty
         if !delta && (summary.truncated || summary.partial) {
             // The visible prefix can still be read. No token or usable slot
@@ -51,19 +65,25 @@ func observeWindow(appName: String?, limit: Int, snapshot: Bool, prior: String?,
     if delta {
         guard let focus = commandFocusLock else { try refuseFocusScope("Observation deltas require focus.") }
         try addObservationDelta(&observation, prior: prior, focus: focus, limit: limit, title: title,
-                                lines: summary.lines,
+                                lines: summary.lines, profile: profile,
                                 complete: !summary.truncated && !summary.partial)
     } else {
         lastObservationBaseline = nil
     }
     if snapshot && !delta {
         observation["unchanged"] = false
-        if !summary.partial, (!guarded || !summary.truncated), let birth, let id = win.flatMap(axWindowId),
+        if !summary.partial, (scope == nil || !summary.truncated), let birth, let id = win.flatMap(axWindowId),
            let now = try? NativeProcessIdentity.start(app.processIdentifier), now == birth {
             // Scope the digest to the observed projection and current window.
             // Keep no AX trees, tokens or window contents between calls.
-            let fields = ["observe-v1", String(app.processIdentifier), String(birth.0), String(birth.1), String(id),
+            var fields = ["observe-v1", String(app.processIdentifier), String(birth.0), String(birth.1), String(id),
                           commandFocusLock?.focusSession ?? "", String(limit), String(summary.visited), title, contents]
+                         + profile.scopeFields
+            if profile.custom, let rows = observation["elements"] as? [[String: Any]] {
+                let stable = rows.map { row in row.filter { $0.key != "ref" } }
+                let data = try JSONSerialization.data(withJSONObject: stable, options: [.sortedKeys])
+                fields.append(Data(SHA256.hash(data: data)).base64EncodedString())
+            }
             let digest = SHA256.hash(data: try JSONEncoder().encode(fields))
             let token = Data(digest).map { String(format: "%02x", $0) }.joined()
             observation["windowId"] = Int(id)

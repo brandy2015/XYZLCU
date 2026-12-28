@@ -91,3 +91,18 @@ XYZLCU_ADHOC=1 XYZLCU_SIGN_IDENTITY=- bash build.sh
 | 回归 | `--focus-reads` 10 项、`--bounded-observe` 9 项通过。专注窗口 20 项通过，因无法观察未遮挡边框跳过 1 项。默认身份检查 22 项通过，严格身份提供程序缺失的 4 项保持跳过 |
 
 首次对照另一 MCP 进程出现 1 次失败。两份完整视图内容相同，提供程序报告的遍历数分别为 14 和 15。增量令牌已排除遍历计数，保留最新 `visited` 诊断字段。修改后两进程相互核验通过，原有普通快照算法未改。
+
+<a id="labels"></a>
+## 3. 只看控件，给同名项目加提示
+
+专注窗口里 `observe --guard-refs --delta --controls-only --hints` 对应 MCP `observe` 参数 `{"guard_refs":true,"delta":true,"controls_only":true,"hints":true}`。四个选项相互独立。普通观察行为保留。
+
+- `controls_only` 在遍历每个节点前从属性清单移除 AXValue，静态文本不进入摘要。只依靠字段值才能辨认的行可能不在输出中。应用名、窗口名、标题、描述和辅助功能标识仍可能含敏感文字。此选项不能隐去其中所有内容。只改字段值时可能得到 `unchanged=true`。核验写入需专门读回目标。
+- `hints` 依据 [agent-browser v0.43.0](https://github.com/vercel-labs/agent-browser/releases/tag/v0.43.0) 的同名、无名控件提示思路。仅分析本轮已显示的名称和位置。标题去掉首尾空白、合并连续空白后，有重复则附加 `hint.reason=duplicate_title`，无名项按角色分组给 `empty_title`。例如 `{"reason":"duplicate_title","matches":2,"ordinal":1,"region":"bottom-left"}`。序号按观察返回顺序从 1 起算。位置按控件中心在窗口内的九宫格计算，无法确认时省略。不会把窗口外文本、父行或其他字段值加进提示。
+- 两个开关都参与快照和增量比较。截断或部分读取不发布提示、可用编号或比较令牌。提示只帮助人或代理比较控件。多个项目可能在同一区域，不能据此认定目标唯一。
+
+### 第三批验收
+
+本机调试构建通过 611 项 Swift 测试，4 项 Python 还原测试通过。`--observation` 24 项、`--focus-reads` 10 项、`--press-capability` 9 项通过。前一轮 `--focus` 22 项全部通过，包含第二批曾被遮挡的边框检查。`--bounded-observe` 9 项通过。以上各轮无跳过。
+
+自建 AppKit 输入框覆写 [accessibilityValue()](https://developer.apple.com/documentation/appkit/nsaccessibilitystatictext/accessibilityvalue()) 统计提供程序读取次数。首次测试夹具编译曾使用过宽的返回类型，按本机 SDK 的 NSTextField 签名改为 `String?` 后重新编译通过。普通观察使计数为 1，只看控件、受保护预览、两次重名变化观察、命令行提示读取和截断读取均未增加该计数。修改字段值后，还原结果不含新文字，增量令牌不变。两个同名按钮都有提示，改名其中一个后两个提示都消失。本证据限于测试输入框和上述读路径，实际写入和专用的值核验会访问目标字段。

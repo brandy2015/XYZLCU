@@ -12,6 +12,8 @@
 
 增量读取用 `observe --delta`，后续带 `--since`。基准仅驻留当前进程，补丁按两组数组各自倒序应用。[示例和验收](docs/validation/PEER_UPDATES_20261229.md#delta)
 
+只看控件用 `--controls-only`。`--hints` 的位置、同名计数只帮助辨认当前投影。切换这些选项时重新读取完整结果。[验收](docs/validation/PEER_UPDATES_20261229.md#labels)
+
 ## RC3 整合预发布（2026-12-28）
 
 [预发布版](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.3) · [发布说明](docs/release-notes/v2.0.0-rc.3.md) · [验证](docs/validation/LOGIN_ITEM_20261228.md)。应用源码为 `888d95e`，build 47，发布提交只补文档。只发一个通用包及 SHA256SUMS。已核对本机 RC3 手动重开与登录项路径，实际注销登录仍待验。以下为发布前历史记录。

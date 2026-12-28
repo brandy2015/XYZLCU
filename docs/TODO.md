@@ -6,6 +6,7 @@
 
 - [x] [带观察批次的控件编号](validation/PEER_UPDATES_20261229.md#guarded)已在两个自建 AppKit 窗口验收。稳定版与已发布预览包均未更新。
 - [x] [局部变化还原](validation/PEER_UPDATES_20261229.md#delta)覆盖两个 MCP 进程、C 客户端和独立守护进程。超额和截断的观察不参与下轮比较。
+- [x] [只看控件和同名提示](validation/PEER_UPDATES_20261229.md#labels)通过自建输入框计数和同名按钮变化检查。
 - [ ] Intel 硬件和最低系统另行验证。
 
 ## 当前最新正式版（2026-12-24 · `v1.1.0`）
