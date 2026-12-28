@@ -20,10 +20,12 @@ final class UpdateMonitor {
     private(set) var isChecking = false
     private(set) var isUpgrading = false
     private(set) var upgradeError: String?
+    private(set) var cacheWrite: UpdateStatusRecord.CacheWrite = .notAttempted
 
     private var launchTimer: Timer?
     private var periodicTimer: Timer?
     private var started = false
+    private var pendingCacheRead: UUID?
 
     var currentVersion: String {
         AppVersionInfo.shortVersion
@@ -59,10 +61,21 @@ final class UpdateMonitor {
     }
 
     func reloadCache() {
-        if let cached = UpdateStatusRecord.readCache(from: cachePath) {
-            status = cached.reconciled(withCurrentVersion: currentVersion)
-            NotificationCenter.default.post(name: Self.didChangeNotification, object: self)
+        guard !isChecking, !isUpgrading else { return }
+        let ticket = UUID(), path = cachePath
+        pendingCacheRead = ticket
+        DispatchQueue.global(qos: .utility).async {
+            let cached = UpdateStatusRecord.readCache(from: path)
+            DispatchQueue.main.async { self.applyCachedStatus(cached, ticket: ticket) }
         }
+    }
+
+    private func applyCachedStatus(_ cached: UpdateStatusRecord?, ticket: UUID) {
+        guard pendingCacheRead == ticket else { return }
+        pendingCacheRead = nil
+        guard let cached, !isChecking, !isUpgrading else { return }
+        status = cached.reconciled(withCurrentVersion: currentVersion)
+        NotificationCenter.default.post(name: Self.didChangeNotification, object: self)
     }
 
     func checkNow(force: Bool = true) {
@@ -75,9 +88,11 @@ final class UpdateMonitor {
         }
         let runningVersion = currentVersion
         let targetCache = cachePath
-        let previous = status
+        let priorStatus = status
 
+        pendingCacheRead = nil
         isChecking = true
+        cacheWrite = .notAttempted
         if force { upgradeError = nil }
         NotificationCenter.default.post(name: Self.didChangeNotification, object: self)
 
@@ -91,6 +106,7 @@ final class UpdateMonitor {
 
         let task = session.dataTask(with: request) { data, response, error in
             defer { session.invalidateAndCancel() }
+            let previous = priorStatus ?? UpdateStatusRecord.readCache(from: targetCache)
             let record: UpdateStatusRecord
             if let error {
                 record = UpdateStatusRecord.failed(
@@ -122,10 +138,11 @@ final class UpdateMonitor {
                     previous: previous
                 )
             }
-            try? UpdateStatusRecord.writeCache(record, to: targetCache)
+            let persisted = record.persistCache(to: targetCache)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     self.status = record
+                    self.cacheWrite = persisted
                     self.isChecking = false
                     NotificationCenter.default.post(name: Self.didChangeNotification, object: self)
                 }
@@ -142,84 +159,45 @@ final class UpdateMonitor {
     }
 
     func startUpgrade(preferredCLIPath: String? = nil) {
-        guard !isUpgrading else { return }
         let candidates = [
             preferredCLIPath,
             NSHomeDirectory() + "/.local/bin/xyzlcu",
             "/usr/local/bin/xyzlcu",
             "/opt/homebrew/bin/xyzlcu",
         ].compactMap { $0 }
-        guard let cli = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else {
-            upgradeError = "xyzlcu CLI not found (~/.local/bin/xyzlcu)"
-            NotificationCenter.default.post(name: Self.didChangeNotification, object: self)
-            return
-        }
-
         let dir = NSHomeDirectory() + "/.xyzlcu"
-        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        let logPath = dir + "/last-upgrade.json"
-        try? FileManager.default.removeItem(atPath: logPath)
+        beginUpgrade(candidates: candidates, directory: dir)
+    }
 
+    private func beginUpgrade(candidates: [String], directory dir: String) {
+        guard !isUpgrading else { return }
+        pendingCacheRead = nil
         isUpgrading = true
         upgradeError = nil
         NotificationCenter.default.post(name: Self.didChangeNotification, object: self)
 
-        // Detach into a new session (POSIX_SPAWN_SETSID) so install.sh quitting the old
-        // XYZLCU.app cannot terminate the upgrader mid-flight.
-        var attr: posix_spawnattr_t? = nil
-        posix_spawnattr_init(&attr)
-        defer { posix_spawnattr_destroy(&attr) }
-        posix_spawnattr_setflags(&attr, Int16(POSIX_SPAWN_SETSID))
-
-        let shellPath = "/bin/sh"
-        let script = "\"$1\" upgrade --yes --json > \"$2\" 2>&1"
-        let args = [shellPath, "-c", script, "xyzlcu-upgrade", cli, logPath]
-        let argv: [UnsafeMutablePointer<CChar>?] = args.map { strdup($0) } + [nil]
-        defer { for p in argv { free(p) } }
-
-        var pid: pid_t = 0
-        let rc = argv.withUnsafeBufferPointer { buffer in
-            posix_spawn(&pid, shellPath, nil, &attr, buffer.baseAddress, environ)
-        }
-        guard rc == 0 else {
-            isUpgrading = false
-            upgradeError = String(cString: strerror(rc))
-            NotificationCenter.default.post(name: Self.didChangeNotification, object: self)
-            return
-        }
-
-        // Watch the detached child: if verification/download fails BEFORE install.sh quits
-        // this app, report the error back to the UI immediately.
-        let childPid = pid
+        // Filesystem checks, detached process lifetime and bounded log reads
+        // stay off the main actor. Only a closed set of outcomes crosses back.
         DispatchQueue.global(qos: .utility).async {
-            var exitStatus: Int32 = 0
-            while waitpid(childPid, &exitStatus, 0) < 0 && errno == EINTR {}
-            let ok = (exitStatus & 0x7f) == 0 && ((exitStatus >> 8) & 0xff) == 0
-            var parsedError: String?
-            if !ok {
-                if let data = try? Data(contentsOf: URL(fileURLWithPath: logPath)),
-                   let text = String(data: data, encoding: .utf8) {
-                    if let firstLine = text.split(whereSeparator: \.isNewline).first,
-                       let lineData = String(firstLine).data(using: .utf8),
-                       let obj = try? JSONSerialization.jsonObject(with: lineData) as? [String: Any],
-                       let msg = obj["error"] as? String, !msg.isEmpty {
-                        parsedError = msg
-                    } else {
-                        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                        parsedError = trimmed.isEmpty ? "Upgrade exited with status \((exitStatus >> 8) & 0xff)" : String(trimmed.prefix(180))
-                    }
-                } else {
-                    parsedError = "Upgrade failed (exit \((exitStatus >> 8) & 0xff))"
-                }
+            let failure: UpgradeFailure?
+            if let cli = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) {
+                failure = AgentUpgradeRunner.run(cli: cli, directory: dir)
+            } else {
+                failure = .missingCLI
             }
             DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    self.isUpgrading = false
-                    self.upgradeError = parsedError
-                    self.reloadCache()
-                    NotificationCenter.default.post(name: Self.didChangeNotification, object: self)
-                }
+                self.isUpgrading = false
+                self.upgradeError = failure.map(Self.description)
+                self.reloadCache()
+                NotificationCenter.default.post(name: Self.didChangeNotification, object: self)
             }
         }
+    }
+}
+
+private extension UpdateMonitor {
+    static func description(_ failure: UpgradeFailure) -> String {
+        if case let .status(code) = failure { return L10n.f(failure.localizationKey, code) }
+        return L10n.t(failure.localizationKey)
     }
 }

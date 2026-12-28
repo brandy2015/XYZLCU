@@ -171,6 +171,16 @@
 "menu.updates.upgrade_now" = "Обновить сейчас";
 "menu.updates.release_notes" = "Список изменений";
 "menu.updates.error" = "Ошибка обновления: %@";
+"menu.updates.failure.missing" = "Не найден интерфейс XYZLCU CLI";
+"menu.updates.failure.launch" = "Не удалось запустить установщик";
+"menu.updates.failure.output" = "Закрытый журнал обновления недоступен";
+"menu.updates.failure.active" = "Уже идёт другое обновление";
+"menu.updates.failure.usage" = "Проверьте версию CLI";
+"menu.updates.failure.network" = "Проверьте подключение к сети";
+"menu.updates.failure.verification" = "Обновление не прошло проверку";
+"menu.updates.failure.installation" = "Проверьте установку";
+"menu.updates.failure.status" = "Код выхода установщика %d";
+"menu.updates.failure.uncertain" = "Сначала проверьте установленную версию";
 "readiness.update.title" = "Обновление ПО";
 "readiness.update.checking" = "Проверка GitHub Releases…";
 "readiness.update.upgrading" = "Загрузка, проверка подписи и установка…";

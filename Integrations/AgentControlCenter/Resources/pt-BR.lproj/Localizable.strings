@@ -171,6 +171,16 @@
 "menu.updates.upgrade_now" = "Atualizar agora";
 "menu.updates.release_notes" = "Notas da versão";
 "menu.updates.error" = "Falha na atualização: %@";
+"menu.updates.failure.missing" = "CLI do XYZLCU não encontrada";
+"menu.updates.failure.launch" = "Não foi possível iniciar o instalador";
+"menu.updates.failure.output" = "Log privado de atualização indisponível";
+"menu.updates.failure.active" = "Outra atualização está em andamento";
+"menu.updates.failure.usage" = "Confira a versão da CLI";
+"menu.updates.failure.network" = "Confira a conexão de rede";
+"menu.updates.failure.verification" = "Falha na verificação da atualização";
+"menu.updates.failure.installation" = "Confira a instalação";
+"menu.updates.failure.status" = "Código de saída %d";
+"menu.updates.failure.uncertain" = "Confira a versão instalada antes de tentar de novo";
 "readiness.update.title" = "Atualização de software";
 "readiness.update.checking" = "Verificando GitHub Releases…";
 "readiness.update.upgrading" = "Baixando, verificando e instalando…";

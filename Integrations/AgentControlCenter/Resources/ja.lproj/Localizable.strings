@@ -171,6 +171,16 @@
 "menu.updates.upgrade_now" = "今すぐアップグレード";
 "menu.updates.release_notes" = "リリースノート";
 "menu.updates.error" = "アップグレード失敗: %@";
+"menu.updates.failure.missing" = "XYZLCU CLI が見つかりません";
+"menu.updates.failure.launch" = "インストーラを起動できません";
+"menu.updates.failure.output" = "非公開の更新ログを開けません";
+"menu.updates.failure.active" = "別の更新を実行中です";
+"menu.updates.failure.usage" = "CLI のバージョンを確認してください";
+"menu.updates.failure.network" = "ネットワーク接続を確認してください";
+"menu.updates.failure.verification" = "更新の検証に失敗しました";
+"menu.updates.failure.installation" = "インストール状況を確認してください";
+"menu.updates.failure.status" = "終了コード %d";
+"menu.updates.failure.uncertain" = "再試行の前に現在のバージョンを確認してください";
 "readiness.update.title" = "ソフトウェアアップデート";
 "readiness.update.checking" = "GitHub Releases を確認中…";
 "readiness.update.upgrading" = "ダウンロード・検証・インストール中…";

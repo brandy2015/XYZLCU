@@ -278,3 +278,5 @@ Use `act --observe` only with a fresh ref from `observe --guard-refs --delta`. `
 Application-wide `menu --inspect` requires an explicit exact app or PID outside focus and lock modes. `--exact` preserves ellipses and case. Disabled, ambiguous or unconfirmed targets cannot be pressed. `verificationScope=menu_mark` covers only two matching follow-up mark samples. Check the app independently and do not replay. [Checks](docs/validation/PEER_UPDATES_20261229.md#menu)
 
 Inspect a menu equivalent with `menu --pid PID --inspect --shortcut cmd+s`. Only a complete bounded scan of AX-advertised bindings can identify a unique match. Inspection never grants dispatch permission. Do not fall back to keyboard events on disabled, duplicate or unconfirmed matches, or after an attempted menu press. [Checks](docs/validation/PEER_UPDATES_20261229.md#shortcut)
+
+Use `cacheWrite` to distinguish local persistence from update and install outcomes. Never reproduce raw installer logs in the menu or replay a failed or uncertain upgrade. Test checks only against a disposable local release and fake installer. [Coverage](docs/validation/PEER_UPDATES_20261229.md#upgrade)

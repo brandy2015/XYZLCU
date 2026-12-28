@@ -171,6 +171,16 @@
 "menu.updates.upgrade_now" = "Jetzt aktualisieren";
 "menu.updates.release_notes" = "Hinweise";
 "menu.updates.error" = "Upgrade fehlgeschlagen: %@";
+"menu.updates.failure.missing" = "XYZLCU-CLI nicht gefunden";
+"menu.updates.failure.launch" = "Installation konnte nicht starten";
+"menu.updates.failure.output" = "Privates Updateprotokoll nicht verfügbar";
+"menu.updates.failure.active" = "Ein anderes Update läuft";
+"menu.updates.failure.usage" = "CLI-Version prüfen";
+"menu.updates.failure.network" = "Netzwerkverbindung prüfen";
+"menu.updates.failure.verification" = "Updateprüfung fehlgeschlagen";
+"menu.updates.failure.installation" = "Installation prüfen";
+"menu.updates.failure.status" = "Installationsprogramm mit Code %d beendet";
+"menu.updates.failure.uncertain" = "Vor erneutem Versuch installierte Version prüfen";
 "readiness.update.title" = "Softwareupdate";
 "readiness.update.checking" = "GitHub Releases werden geprüft…";
 "readiness.update.upgrading" = "Update wird geladen, geprüft und installiert…";
