@@ -26,6 +26,7 @@
 "menu.control.takeover" = "수동 인계";
 "menu.control.emergency_stop" = "긴급 중지";
 "menu.control.resume" = "전달 재개";
+"menu.control.unconfirmed" = "변경 미확인. 상태를 확인하세요.";
 "menu.readiness" = "준비 상태 확인…";
 "menu.language" = "언어";
 "menu.language.system" = "시스템 설정 따르기";
@@ -348,6 +349,10 @@
 "codex.hideCompact" = "작업을 유지하고 진행 상황 가리기";
 "codex.compactPaused" = "일시 정지됨";
 "codex.moveCompact" = "드래그하여 위치 변경";
+"quick.dockLeft" = "왼쪽 위";
+"quick.dockCenter" = "상단 중앙";
+"quick.dockRight" = "오른쪽 위";
+"quick.dockHint" = "드래그하여 이동합니다. ⌥ 키를 누르면 자동 정렬하지 않습니다. 우클릭으로 위치를 선택하세요.";
 "codex.compactReview" = "계획 검토";
 "codex.compactPlanning" = "계획 중";
 "codex.compactChecking" = "작업 대상 확인 중";

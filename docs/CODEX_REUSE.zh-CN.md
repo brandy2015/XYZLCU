@@ -12,6 +12,18 @@
 
 [OpenAI 的 Skydive 帮助](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows)区分了 Mac 上的 X 和 Stop。在 XYZLCU 的 [Codex 面板](../Integrations/AgentControlCenter/QuickActionController.swift)中，**X 只收起面板**，任务和确认倒计时继续。**停止**会拦截后续步骤并丢弃迟到结果。已经发出的点击无法撤回，结果不明时不要自动重试。本地模式关闭面板、切换界面语言或退出时会清除待处理任务。
 
+本地开发版新增顶部三处停靠位。拖动横条、应用图标或进度图标，接近目标后松手，按住 ⌥ 可保留自由位置。也可以右键选择。参考同一份官方说明，双 Esc 的时间窗调整为 1 秒。XYZLCU 的双 Esc 属于紧急停止，作用范围比面板中的单任务停止更广。已有辅助功能授权时菜单栏可监听全局按键。输入框内建议直接点击停止。恢复前先核对目标，避免重复操作。参见[停靠与接管验证](validation/SKYDIVE_TAKEOVER_20261229.md)。
+
+## Safari · 2.0.0-rc.5
+
+本地 RC5（49，未发布）支持在已绑定窗口按网页正文等待，核对按钮标题后只点击一次。截图预检和实际窗口验证分开报告。 [使用与边界](validation/SAFARI_WEB_RC5_20261229.md)。遇到 WEB_RESULT_UNCERTAIN 先只读核对，不重放。
+
+## 本地 RC4 的窗口与输入保护
+
+屏幕布局在拖动中变化时，主面板和进度条各自等待松手，再用最新的可见区域调整位置。有关联的附表时，等附表关闭。移动窗口不会重新提交任务，也不会延长确认期限。
+
+CLI 或 MCP 批次已移动共享指针时，显式等待期间观察到新的按下或滚动计数，会中止本次队列。这里不采集字符，计数也不能判断发送者。位移越过阈值及双 Esc 仍按紧急停止处理。检查目标后再决定下一步。详见[本地验证与边界](validation/SKYDIVE_HANDOFF_RC4_20261229.md)。
+
 ## GitHub 参考与取舍
 
 [OpenAI Codex](https://github.com/openai/codex/blob/main/LICENSE) 采用 Apache-2.0 许可。按 2026-12-26 查阅的 `main` 分支，[TypeScript SDK](https://github.com/openai/codex/blob/main/sdk/typescript/README.md) 每轮启动 `codex app-server`，通过 JSON-RPC 通信。[App Server](https://github.com/openai/codex/blob/main/codex-rs/app-server/README.md) 支持会话恢复和审批交互。快捷操作只需独立请求的进度与最终结果，直接使用 CLI 即可，无需另加 Node.js 运行时或维护会话协议。

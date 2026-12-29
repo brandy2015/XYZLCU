@@ -1,7 +1,35 @@
 import AppKit
 
+extension QuickPanel {
+    static func preferredWidth(on visible: NSRect) -> CGFloat {
+        min(588, max(430, visible.width - 24))
+    }
+
+    /// Use the same width as a newly opened palette. Keep the user's top
+    /// edge and midpoint when moving from a wide display to a narrow one.
+    static func recoveryFrame(_ frame: NSRect, on visible: NSRect) -> NSRect? {
+        guard !frame.isEmpty, frame.width.isFinite, frame.height.isFinite else { return nil }
+        let width = preferredWidth(on: visible)
+        let desired = NSRect(x: frame.midX - width / 2, y: frame.minY, width: width, height: frame.height)
+        return reachableFrame(desired, on: visible)
+    }
+
+    /// Preserve a reachable top edge on short displays. If the screen is
+    /// narrower than the supported minimum, keep the centre grip available.
+    static func reachableFrame(_ frame: NSRect, on visible: NSRect) -> NSRect? {
+        guard [frame.minX, frame.maxY, frame.width, frame.height, visible.minX, visible.maxX,
+               visible.minY, visible.maxY, visible.width, visible.height].allSatisfy(\.isFinite),
+              !frame.isEmpty, !visible.isEmpty else { return nil }
+        let x = frame.width > visible.width ? visible.midX - frame.width / 2 :
+            min(max(frame.minX, visible.minX), visible.maxX - frame.width)
+        let top = min(visible.maxY, max(frame.maxY, visible.minY + frame.height))
+        return NSRect(x: x, y: top - frame.height, width: frame.width, height: frame.height)
+    }
+}
+
 @MainActor
 final class QuickPanel: NSPanel {
+    lazy var docking = QuickWindowDock(self)
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
     var onEscape: (() -> Void)?
@@ -12,7 +40,13 @@ final class QuickPanel: NSPanel {
     // a different event, including while the field editor finishes editing.
     override func sendEvent(_ event: NSEvent) {
         if ignoresRepeatedSubmit(event) { return }
+        docking.observe(event)
         super.sendEvent(event)
+    }
+
+    override func orderOut(_ sender: Any?) {
+        docking.cancel()
+        super.orderOut(sender)
     }
 
     func ignoresRepeatedSubmit(_ event: NSEvent) -> Bool {
@@ -169,6 +203,19 @@ final class QuickRequestView: NSView {
     }
 }
 
+/// Only the two decorative header views opt in. AppKit tracks the drag,
+/// including the first press while another application is active.
+@MainActor
+private final class QuickPanelHandle: NSImageView {
+    override var mouseDownCanMoveWindow: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        addCursorRect(bounds, cursor: .openHand)
+    }
+}
+
 /// Compact command palette using native controls so the field retains the
 /// user's keyboard input source, marked text, Dictation and accessibility.
 @MainActor
@@ -253,7 +300,13 @@ final class QuickActionView: NSVisualEffectView {
     let status = NSTextField(wrappingLabelWithString: "")
     let progress = NSTextField(labelWithString: "")
     let spinner = NSProgressIndicator()
-    private let brand = NSImageView()
+    private let brand = QuickPanelHandle()
+    private let grip = QuickPanelHandle()
+
+    func installDocking(_ docking: QuickWindowDock) {
+        docking.attach(brand)
+        docking.attach(grip)
+    }
     private let title = NSTextField(labelWithString: "")
     private let icon = NSImageView()
     private let prompt = NSView()
@@ -294,6 +347,14 @@ final class QuickActionView: NSVisualEffectView {
         }
         brand.image = Bundle.main.image(forResource: "AppIcon") ?? NSApp.applicationIconImage
         brand.imageScaling = .scaleProportionallyUpOrDown
+        grip.setAccessibilityElement(false)
+        grip.imageScaling = .scaleNone
+        grip.image = NSImage(size: NSSize(width: 40, height: 4), flipped: false) { rect in
+            NSColor.tertiaryLabelColor.setFill()
+            NSBezierPath(roundedRect: rect, xRadius: 2, yRadius: 2).fill()
+            return true
+        }
+        addSubview(grip)
         title.stringValue = L10n.t("quick.title")
         title.font = .systemFont(ofSize: 14, weight: .semibold)
         title.lineBreakMode = .byTruncatingTail
@@ -1228,6 +1289,9 @@ final class QuickActionView: NSVisualEffectView {
             let top = view.superview?.isFlipped == true ? y : parent.height - y - height
             view.frame = CGRect(x: left, y: top, width: max(0, width), height: height).integral
         }
+        // The document switcher replaces the icon and starts at y = 11.
+        // Keep the grip reachable in both modes, above every control.
+        place(grip, 28, 0, w - 56, 11)
         place(brand, 16, 14, 26, 26)
         let right = ocr.isHidden ? w - 78 : w - 147
         place(documents, 13, 11, 65, 32)

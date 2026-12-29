@@ -123,7 +123,11 @@ struct QuickActionFlowFixture {
     static func wait(_ message: String, until done: () -> Bool) async throws {
         let end = ContinuousClock.now + .seconds(5)
         while !done() {
-            try check(ContinuousClock.now < end, "timeout waiting for " + message)
+            if ContinuousClock.now >= end {
+                let visible = NSApp.windows.filter(\.isVisible).count
+                print("TIMEOUT visible=\(visible) key=\(NSApp.keyWindow != nil) active=\(NSApp.isActive) requests=\(Planner.requests)")
+                throw Failure(reason: "timeout waiting for " + message)
+            }
             try await settle(4)
         }
     }
@@ -1197,13 +1201,28 @@ struct QuickActionFlowFixture {
             }
         }
         _ = NSApplication.shared
+        #if XYZLCU_NATIVE_DOCK
+        if CommandLine.arguments.dropFirst().elementsEqual(["--native-dock"]) {
+            NSApp.setActivationPolicy(.accessory)
+            L10n.useLanguageForTesting(.zhHans)
+            Task { @MainActor in
+                do { try await runNativeDock(); exit(0) }
+                catch {
+                    FileHandle.standardError.write(Data("Native dock test failed: \(error)\n".utf8))
+                    exit(1)
+                }
+            }
+            NSApp.run()
+            exit(1)
+        }
+        #endif
         let testPicker = CommandLine.arguments.dropFirst().elementsEqual(["--picker"])
         let testEntry = CommandLine.arguments.dropFirst().elementsEqual(["--entry"])
         let testItems = CommandLine.arguments.dropFirst().elementsEqual(["--items"])
         let testPause = ["--pause", "--spoken-guidance", "--guidance-expiry"].contains(CommandLine.arguments.dropFirst().first ?? "")
         let testKeys = ["--keys", "--examples", "--draft-keys"].contains(CommandLine.arguments.dropFirst().first ?? "")
         let testSummon = ["--summon", "--summon-expiry", "--once-expiry", "--one-phrase", "--phrase-safety", "--panel-phrase", "--spoken-steps"].contains(CommandLine.arguments.dropFirst().first ?? "")
-        let testCompact = ["--progress-position", "--compact-note", "--return-progress", "--button-preview", "--compact", "--auto-compact", "--compact-pause"].contains(CommandLine.arguments.dropFirst().first ?? "")
+        let testCompact = ["--screen-recovery", "--progress-position", "--compact-note", "--return-progress", "--button-preview", "--compact", "--auto-compact", "--compact-pause"].contains(CommandLine.arguments.dropFirst().first ?? "")
         let testDrafts = ["--drafts", "--writing-style", "--excerpt", "--excerpt-voice", "--excerpt-merge", "--collection", "--full-phrase"].contains(CommandLine.arguments.dropFirst().first ?? "")
         let testWindows = CommandLine.arguments.dropFirst().elementsEqual(["--windows"])
         let testImage = CommandLine.arguments.dropFirst().elementsEqual(["--image"])
@@ -1236,6 +1255,7 @@ struct QuickActionFlowFixture {
             if CommandLine.arguments.dropFirst().elementsEqual(["--excerpt-voice"]) { try await runExcerptVoice(); return }
             if CommandLine.arguments.dropFirst().elementsEqual(["--excerpt"]) { try await runExcerpt(); return }
             if CommandLine.arguments.dropFirst().elementsEqual(["--writing-style"]) { try await runWritingStyle(); return }
+            if CommandLine.arguments.dropFirst().elementsEqual(["--screen-recovery"]) { try await runScreenRecovery(); return }
             if CommandLine.arguments.dropFirst().elementsEqual(["--progress-position"]) { try await runProgressPosition(); return }
             if CommandLine.arguments.dropFirst().elementsEqual(["--compact-note"]) { try await runCompactNote(); return }
             if CommandLine.arguments.dropFirst().elementsEqual(["--return-progress"]) { try await runGuidanceReturn(); return }

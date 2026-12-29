@@ -5,8 +5,10 @@ import IdentityProof
 #endif
 
 var axRefSnapshots: [CompactElementSnapshot] = []
+var compactObservationIncomplete = true
 
 func resetCompactRefs(pid: pid_t) {
+    compactObservationIncomplete = true
     axRefs = []
     axRefSnapshots = []
     axRefsPid = pid

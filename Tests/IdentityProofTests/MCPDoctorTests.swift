@@ -170,6 +170,27 @@ final class MCPDoctorTests: XCTestCase {
         XCTAssertTrue(mixed.registered)
     }
 
+    func testRegistrationScanDiscardsPartialMatchesAtBudget() throws {
+        func scan(_ object: Any) throws -> MCPDoctorJSONMatch {
+            MCPDoctor.parseRegistrationJSON(try JSONSerialization.data(withJSONObject: object))
+        }
+        let entry = ["name": "xyzlcu"]
+        var list: [Any] = [entry] + Array(repeating: 0, count: 9_997)
+        let boundary = try scan(list)
+        XCTAssertNil(boundary.error)
+        XCTAssertTrue(boundary.registered)
+        list.append(0)
+        var deep: Any = "value"
+        for _ in 0..<11 { deep = [deep] }
+        XCTAssertTrue(try scan([entry, deep]).registered)
+        for value in [list, [entry, [deep]]] {
+            let match = try scan(value)
+            XCTAssertEqual(match.error, "JSON exceeds the doctor scan budget")
+            XCTAssertFalse(match.registered)
+            XCTAssertNil(match.matchedName)
+        }
+    }
+
     func testMarketplaceAndCacheRegistration() {
         let listed = MCPDoctor.parseRegistrationJSON(Data(#"{"plugins":[{"name":"xyzlcu","enabled":true}]}"#.utf8))
         XCTAssertTrue(listed.registered)

@@ -2,6 +2,8 @@
 
 [简体中文](AGENT_QUICKSTART.zh-CN.md) · [Install XYZLCU](../README.md#quick-start) · [Full user guide](USER_GUIDE.md)
 
+> Local RC5 (49, unpublished) can wait for web text in a bound window and press a reviewed button once. Capture preflight and a real window probe have separate results. [MCP examples](validation/SAFARI_WEB_RC5_20261229.md)
+
 ## Try one message in chat
 
 > Call the XYZLCU `focus_status` tool now. Just tell me whether a window is currently selected.

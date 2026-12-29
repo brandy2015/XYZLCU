@@ -131,7 +131,9 @@ struct XYZLCUAgentApp {
 @MainActor
 func agentControlSelfTest() -> Bool {
     var detector = DoubleEscapeDetector()
-    guard detector.noteEscape(at: 10) == false, detector.noteEscape(at: 200) == true else { return fail("escape") }
+    guard detector.noteEscape(at: 10) == false, detector.noteEscape(at: 1_010) == true,
+          detector.noteEscape(at: 1_080) == false, detector.noteEscape(at: 2_081) == false
+    else { return fail("escape") }
     guard case .failure(.guideRefusesMutation) = ActionPreviewPolicy.plan(mode: .guide, actionRaw: "press", refRaw: "#1", label: nil, circle: false) else { return fail("guide") }
     let denied = AgentControlCenterState.apply("deny", to: AgentControlRecord(), now: 1)!
     guard AgentControlCenterState.admit(mutation: true, record: denied) == .refuse("AGENT_DENIED") else { return fail("deny") }
@@ -226,6 +228,10 @@ func agentControlSelfTest() -> Bool {
             palette.view.window?.setContentSize(.init(width: width, height: palette.view.bounds.height))
             palette.view.needsLayout = true
             palette.view.layoutSubtreeIfNeeded()
+            guard palette.view.window?.isMovable == true, palette.view.window?.isMovableByWindowBackground == true,
+                  quickDragHandleCheck(palette.view, at: .init(x: width / 2, y: 6)),
+                  quickDragHandleCheck(palette.view, at: .init(x: L10n.isRTL ? width - 29 : 29, y: 27))
+            else { return fail("task panel drag handles \(lang) \(width)") }
             for button in [oldConfirm, oldStop] {
                 guard button.isEnabled, !button.isHidden, button.target === palette,
                       button.superview === palette.view, button.userInterfaceLayoutDirection == L10n.layoutDirection,
@@ -419,6 +425,21 @@ private func quickHasTakeover(_ views: [NSView]) -> Bool {
     return quick.leadingAction == .takeover && quick.leadingButton.onClick != nil && quick.trailingButton.onClick != nil
 }
 
+/// Check the actual hit view. A movable panel alone doesn't make an image draggable.
+@MainActor
+private func quickDragHandleCheck(_ root: NSView, at point: NSPoint) -> Bool {
+    let hit = root.hitTest(root.convert(point, to: root.superview))
+    guard let handle = hit as? NSImageView, handle.superview === root,
+          let menu = handle.menu, let target = menu.items.first?.target as? QuickWindowDock,
+          menu.items.map(\.title) == QuickWindowDock.Position.allCases.map({ L10n.t($0.title) }),
+          menu.items.allSatisfy({ $0.target === target && $0.action != nil }),
+          handle.toolTip == L10n.t("quick.dockHint"),
+          handle.mouseDownCanMoveWindow, handle.acceptsFirstMouse(for: nil) else { return false }
+    return !root.subviews.contains {
+        $0 !== handle && !$0.isHidden && $0 is NSControl && $0.frame.intersects(handle.frame)
+    }
+}
+
 /// Measure both widths in every language. File intake never offers the
 /// compact button, so only a running Codex job supplies a compact surface.
 @MainActor
@@ -433,6 +454,7 @@ private func quickCompactChecks() -> Bool {
     defer { bar.dismissProgress() }
     let view = bar.strip
     guard !bar.canBecomeKey, !bar.canBecomeMain, bar.styleMask.contains(.nonactivatingPanel),
+          bar.isMovable, bar.isMovableByWindowBackground,
           view.stop.image != nil, view.hide.image != nil else { return false }
     for width in [324, 376] {
         bar.setContentSize(NSSize(width: width, height: 64))
@@ -440,6 +462,8 @@ private func quickCompactChecks() -> Bool {
         for activity in samples {
             view.display(activity, elapsed: 125)
             view.layoutSubtreeIfNeeded()
+            let x = L10n.isRTL ? view.bounds.width - 29 : 29
+            guard quickDragHandleCheck(view, at: .init(x: x, y: 32)) else { return fail("progress drag handle") }
             let actions = activity.active ? [view.expand, view.stop, view.hide] : [view.expand, view.hide]
             guard view.stop.isHidden != activity.active, view.stop.isEnabled == activity.active,
                   view.stage.intrinsicContentSize.width <= view.stage.frame.width + 1,
@@ -681,6 +705,15 @@ private func quickDraftVersionChecks() -> Bool {
     for width: CGFloat in [430, 588] {
         guard quickExcerptReviewChecks(width) else { return fail("excerpt merge at \(width)") }
         let ui = QuickActionView(frame: NSRect(x: 0, y: 0, width: width, height: 448 + QuickActionView.versionNoticeHeight))
+        // The dock and its menu targets belong to the window. Attach the
+        // draft view exactly as the controller does, without showing it.
+        let host = QuickPanel(contentRect: ui.bounds, styleMask: [.borderless, .nonactivatingPanel],
+                              backing: .buffered, defer: false)
+        host.isReleasedWhenClosed = false
+        host.isMovableByWindowBackground = true
+        host.contentView = ui
+        ui.installDocking(host.docking)
+        defer { host.orderOut(nil) }
         ui.configureTaskMode(codex: true, draft: true, practice: false)
         ui.taskCard.showDocument("Text 9\n")
         ui.showStatus(L10n.t("codex.ready"))
@@ -714,6 +747,7 @@ private func quickDraftVersionChecks() -> Bool {
         }
         ui.setDraftSwitcher(slot: 5, menu: NSMenu())
         ui.layoutSubtreeIfNeeded()
+        guard quickDragHandleCheck(ui, at: .init(x: width / 2, y: 6)) else { return fail("draft grip \(width)") }
         let button = ui.documents
         let point = button.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), to: ui.superview)
         guard !button.isHidden, button.isEnabled, button.image != nil, ui.hitTest(point) === button,

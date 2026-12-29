@@ -26,6 +26,7 @@
 "menu.control.takeover" = "手動引き継ぎ";
 "menu.control.emergency_stop" = "緊急停止";
 "menu.control.resume" = "ディスパッチを再開";
+"menu.control.unconfirmed" = "操作未確認。状態を確認してください";
 "menu.readiness" = "準備チェック…";
 "menu.language" = "言語";
 "menu.language.system" = "システムに従う";
@@ -348,6 +349,10 @@
 "codex.hideCompact" = "タスクを残して進捗を隠す";
 "codex.compactPaused" = "一時停止中";
 "codex.moveCompact" = "ドラッグして移動";
+"quick.dockLeft" = "左上";
+"quick.dockCenter" = "上部中央";
+"quick.dockRight" = "右上";
+"quick.dockHint" = "ドラッグで移動。⌥ を押しながらドラッグすると吸着しません。右クリックで位置を選べます。";
 "codex.compactReview" = "計画を確認";
 "codex.compactPlanning" = "計画中";
 "codex.compactChecking" = "操作対象を確認中";

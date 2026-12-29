@@ -7,7 +7,12 @@ CORE="${XYZLCU_IDENTITY_TEST_CORE:-$PWD/build/xyzlcu-core}"
 export XYZLCU_AUTO_RESTART=0 XYZLCU_PREWARM=0 XYZLCU_STREAM=0 XYZLCU_PROBE=0
 # Core selftest exercises the production ranking/conflict helpers with synthetic
 # metadata (including XYZStudio helper windows and --pid without a selector).
-"$CORE" selftest | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["ok"] and r["screenshotRegressionChecks"] >= 10; print(json.dumps(r))'
+"$CORE" selftest | python3 -c '
+import json,sys
+r = json.load(sys.stdin)
+assert r["ok"] and r["screenshotRegressionChecks"] >= 10
+assert sorted(r["checkedEventSources"] + r["unavailableEventSources"]) == ["hid", "private"]
+print(json.dumps(r))'
 python3 - "$CORE" <<'PY'
 import json
 import os
@@ -96,7 +101,7 @@ scoped_schemas = {
     'web_choice': {'group', 'item', 'before_title', 'after_title'},
     'table_rows': {'table_id', 'row_offset', 'row_limit', 'select_index', 'expected_cell', 'scroll_fraction'},
     # Compact #N tools are bound to the focused session and take no pid selector.
-    'act': {'ref', 'action', 'text'},
+    'act': {'ref', 'action', 'text', 'expected_title', 'wait_for', 'timeout_ms', 'stable_ms', 'min_texts'},
     'dry_run': {'ref', 'action', 'label'},
     'guide': {'ref', 'label', 'circle'},
 }

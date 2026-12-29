@@ -26,6 +26,7 @@
 "menu.control.takeover" = "Prise en main manuelle";
 "menu.control.emergency_stop" = "Arrêt d'urgence";
 "menu.control.resume" = "Reprendre l'exécution";
+"menu.control.unconfirmed" = "Modification non confirmée. Vérifiez l’état.";
 "menu.readiness" = "Vérification…";
 "menu.language" = "Langue";
 "menu.language.system" = "Langue du système";
@@ -348,6 +349,10 @@
 "codex.hideCompact" = "Masquer le suivi et conserver la tâche";
 "codex.compactPaused" = "En pause";
 "codex.moveCompact" = "Faites glisser pour déplacer";
+"quick.dockLeft" = "En haut à gauche";
+"quick.dockCenter" = "En haut au centre";
+"quick.dockRight" = "En haut à droite";
+"quick.dockHint" = "Faites glisser pour déplacer. Maintenez ⌥ pour éviter l’alignement. Clic droit pour choisir la position.";
 "codex.compactReview" = "Vérifier le plan";
 "codex.compactPlanning" = "Planification";
 "codex.compactChecking" = "Vérification";

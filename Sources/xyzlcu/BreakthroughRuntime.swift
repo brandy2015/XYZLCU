@@ -13,11 +13,12 @@ var backgroundRestoreActive = false
 
 func guideModePath() -> String { absorbedStateDir() + "/" + GuideModeState.fileName }
 
-func loadGuideModeFile() -> Bool {
-    guard let data = FileManager.default.contents(atPath: guideModePath()),
-          let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-          let record = GuideModeState.parse(obj) else { return false }
-    return record.enabled
+func loadGuideModeFile() throws -> Bool {
+    do { return try AgentControlStorage.readGuideMode(at: guideModePath()) }
+    catch {
+        try failPolicy("Cannot verify Guide mode. Inspect its configuration before changing it.",
+                       policy: "GUIDE_MODE_UNREADABLE")
+    }
 }
 
 func saveGuideMode(_ enabled: Bool) throws {
@@ -25,12 +26,11 @@ func saveGuideMode(_ enabled: Bool) throws {
                                             attributes: [.posixPermissions: 0o700])
     let record = GuideModeState.Record(enabled: enabled, updatedAt: Int(Date().timeIntervalSince1970))
     let data = try JSONSerialization.data(withJSONObject: record.object, options: [.prettyPrinted, .sortedKeys])
-    try data.write(to: URL(fileURLWithPath: guideModePath()), options: .atomic)
-    chmod(guideModePath(), 0o600)
+    try AgentControlStorage.publishPrivateRecord(data, to: guideModePath(), beforeCommit: checkCommandDeadline)
 }
 
-func currentGuideMode() -> Bool {
-    GuideModeState.isEnabled(env: envv("XYZLCU_MODE"), fileEnabled: loadGuideModeFile())
+func currentGuideMode() throws -> Bool {
+    try GuideModeState.isEnabled(env: envv("XYZLCU_MODE"), fileEnabled: loadGuideModeFile())
 }
 
 func failPolicy(_ message: String, code: Int32 = 6, policy: String) throws -> Never {
@@ -141,7 +141,6 @@ func backgroundClickElement(_ t: BGTarget, _ el: AXUIElement, right: Bool, confi
                            policy: BackgroundControlPolicy.Failure.actionUnavailable.rawValue)
         }
         let center = CGPoint(x: rect.midX, y: rect.midY)
-        try bgEnsureKeyWindow(t, beforeDispatch: beforeDispatch)
         try pidMouse(t, center, right: right, double: false, beforeDispatch: beforeDispatch)
         info["at"] = ["x": Int(center.x - t.frame.minX), "y": Int(center.y - t.frame.minY)]
         info["note"] = "PID mouse events were posted without moving the shared pointer"
@@ -153,20 +152,24 @@ func executeGuideModeCommand(_ argv: [String]) throws {
     let verb = argv.first ?? "status"
     switch verb {
     case "status":
+        let enabled = try loadGuideModeFile()
         out([
             "ok": true,
             "schema": GuideModeState.schema,
-            "enabled": currentGuideMode(),
+            "enabled": GuideModeState.isEnabled(env: envv("XYZLCU_MODE"), fileEnabled: enabled),
             "env": envv("XYZLCU_MODE") as Any,
-            "file": loadGuideModeFile(),
+            "file": enabled,
         ])
     case "on", "off", "enable", "disable":
+        // This explicit setting can repair an unreadable record. No other
+        // operation guesses whether Guide mode should be enabled.
+        guard argv.count == 1 else { try fail("guide-mode on|off") }
         guard let next = GuideModeState.apply(verb == "enable" ? "on" : (verb == "disable" ? "off" : verb),
-                                              to: GuideModeState.Record(enabled: loadGuideModeFile()),
+                                              to: GuideModeState.Record(),
                                               now: Int(Date().timeIntervalSince1970)) else {
             try fail("guide-mode status|on|off")
         }
-        try saveGuideMode(next.enabled)
+        try withAgentControlLock(at: globalAgentControlPath()) { try saveGuideMode(next.enabled) }
         out(["ok": true, "schema": GuideModeState.schema, "enabled": next.enabled])
     default:
         try fail("guide-mode status|on|off")
@@ -174,9 +177,17 @@ func executeGuideModeCommand(_ argv: [String]) throws {
 }
 
 func executeLoopResetCommand() throws {
-    try? FileManager.default.removeItem(atPath: loopBreakerPath())
-    try? FileManager.default.removeItem(atPath: takeoverPath())
-    try executeAgentControl(["resume"])
+    let next = try withAgentControlLock {
+        try checkCommandDeadline()
+        guard let record = AgentControlCenterState.apply("resume", to: readAgentControlRecord(),
+                                                         now: Int(Date().timeIntervalSince1970)) else {
+            try failPolicy("Cannot resume after reset.", policy: "AGENT_RESET_FAILED")
+        }
+        try writeAgentControlRecord(record, resetting: absorbedStateDir())
+        noteTakeoverReset()
+        return record
+    }
+    out(next.object)
 }
 
 func runProcess(_ executable: String, _ arguments: [String], timeout: TimeInterval = 15) throws -> (Int32, Data, Data) {

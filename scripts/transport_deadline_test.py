@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import select
 import socket
 import struct
 import subprocess
@@ -37,6 +38,7 @@ def recv_all(conn):
         chunks.append(x)
 
 with tempfile.TemporaryDirectory(prefix="xl8-", dir="/tmp") as tmp:
+    base_env.update(HOME=tmp, CFFIXED_USER_HOME=tmp, TMPDIR=tmp+"/")
     path = str(Path(tmp)/"sock")
     stub = Path(tmp)/"core-stub"
     stub.write_text("#!/bin/sh\nprintf 'LOCAL-FALLBACK\\n'\nexit 42\n")
@@ -81,6 +83,50 @@ with tempfile.TemporaryDirectory(prefix="xl8-", dir="/tmp") as tmp:
         r = fake(binary, mismatch, 42 if binary==client else 0)
         assert r.stdout == (b"LOCAL-FALLBACK\n" if binary==client else b"ok\n"), r
         print("PASS", binary.name, "valid frame, malformed mismatch, trailing bytes, invalid reply, delayed reply, explicit version mismatch", flush=True)
+    # Simulate a movement before the daemon's answer arrives. The point is
+    # deliberately unreachable even if a regression bypasses this local stub.
+    # Never use real input or write a takeover flag in the account home.
+    def mcp_move_receipt(output, expected):
+        with tempfile.TemporaryDirectory(dir=tmp) as home:
+            path = str(Path(home)/"move.sock")
+            isolated = dict(base_env, XYZLCU_SOCKET=path, XYZLCU_DAEMON="1", XYZLCU_AUTOSTART="0",
+                            XYZLCU_SOCKET_TIMEOUT_MS="1200", XYZLCU_TAKEOVER_GUARD="1",
+                            HOME=home, CFFIXED_USER_HOME=home, TMPDIR=home+"/")
+            payload = {"jsonrpc":"2.0", "id":1, "method":"tools/call", "params":{"name":"batch",
+                       "arguments":{"steps":["move 99999999 99999999 --allow-global", "sleep 0"],
+                                    "continue_on_error":True}}}
+            with socket.socket(socket.AF_UNIX) as server:
+                server.bind(path)
+                server.listen(2)
+                server.settimeout(5)
+                with subprocess.Popen([str(core), "mcp"], env=isolated, stdin=subprocess.PIPE,
+                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
+                    proc.stdin.write((json.dumps(payload)+"\n").encode())
+                    proc.stdin.flush()
+                    # MCP can open an empty readiness probe before its first
+                    # request. Accept no more than one non-empty request.
+                    for _ in range(2):
+                        with server.accept()[0] as conn:
+                            conn.settimeout(3)
+                            raw = recv_all(conn)
+                            if not raw:
+                                continue
+                            requested = json.loads(raw)
+                            conn.sendall(frame(out=output))
+                            break
+                    else:
+                        raise AssertionError("Missing MCP request")
+                    stdout, error = proc.communicate(timeout=6)
+                    assert not select.select([server], [], [], 0)[0], "Unexpected second daemon request"
+                assert proc.returncode == 0 and requested["argv"][0] == "move", error
+                assert requested["env"]["XYZLCU_MCP_MOVE_RECEIPT"] == "1"
+                response = json.loads(stdout)["result"]
+                text = "\n".join(row["text"] for row in response["content"])
+                assert response["isError"] and expected in text and "batch: 1 steps" in text, response
+            os.unlink(path)
+    mcp_move_receipt(b"ok\n", "POINTER_RECEIPT_UNCERTAIN")
+    mcp_move_receipt(b'{"route":"events-hid","lastPostedPointer":{"x":99999999,"y":99999999}}', "USER_MOUSE_OVERRIDE")
+    print("PASS MCP missing or displaced daemon move receipts stop the batch without a second request", flush=True)
     # Real isolated daemon: reject a syntactically valid already-expired request.
     daemon_env = dict(base_env, XYZLCU_SOCKET=path, XYZLCU_DAEMON="0")
     daemon = subprocess.Popen([str(core), "serve"], env=daemon_env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
@@ -104,15 +150,23 @@ with tempfile.TemporaryDirectory(prefix="xl8-", dir="/tmp") as tmp:
             code,out,err,bin_data=unpack(recv_all(conn))
             assert code==0 and out==b"ok\n",(code,out,err)
         print("PASS isolated daemon expired request refused, next valid request succeeds",flush=True)
-        def daemon_call(argv, *, wire=None, overrides=None):
+        def daemon_call(argv, *, wire=None, overrides=None, extra=None):
             req={"v":version,"proto":2,"argv":argv,"env":overrides or {}}
             if wire is not None: req["deadlineMonotonicMs"]=wire
+            if extra: req.update(extra)
             with socket.socket(socket.AF_UNIX) as conn:
                 conn.settimeout(5);conn.connect(path)
                 conn.sendall(json.dumps(req).encode())
                 conn.shutdown(socket.SHUT_WR)
                 return unpack(recv_all(conn))
         def now_ms(): return time.clock_gettime_ns(time.CLOCK_MONOTONIC)//1_000_000
+        for bad in (None, [], [1], [0,1,2], [0,True], ["0",1], [0,2**31], {"x":0,"y":0}):
+            code,out,err,_=daemon_call(["version"],wire=now_ms()+3000,extra={"previousSharedPointer":bad})
+            assert code==6 and not out and b"INVALID_POINTER_CHECKPOINT" in err,(code,out,err)
+        code,out,err,_=daemon_call(["version"],extra={"previousSharedPointer":[0,0]})
+        assert code==6 and not out and b"INVALID_POINTER_CHECKPOINT" in err,(code,out,err)
+        assert daemon_call(["sleep","0"])[0:2]==(0,b"ok\n")
+        print("PASS 9 malformed pointer checkpoints refused, next isolated request clean",flush=True)
         code,out,err,_=daemon_call(["__stop"],wire=1)
         assert code==75 and b"REQUEST_DEADLINE_EXPIRED" in err and daemon.poll() is None,(code,out,err)
         print("PASS expired stop does not terminate isolated daemon",flush=True)
@@ -152,4 +206,4 @@ with tempfile.TemporaryDirectory(prefix="xl8-", dir="/tmp") as tmp:
         r=subprocess.run([str(core),"sleep",val],env=command_env,capture_output=True,timeout=5)
         assert r.returncode==4,r
     print("PASS malformed sleep durations refuse without crash",flush=True)
-print("PASS 25 transport, command and batch checks")
+print("PASS 37 transport, command and batch checks")

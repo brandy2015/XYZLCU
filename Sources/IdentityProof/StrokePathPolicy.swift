@@ -1,3 +1,4 @@
+import CoreFoundation
 import Foundation
 
 /// Parse and interpolate multi-point drag / stroke paths. Coordinates are
@@ -34,6 +35,46 @@ public enum StrokePathPolicy {
             self.steps = steps
             self.durationMs = durationMs
         }
+
+        /// Absolute offset from the press, avoiding accumulated rounding errors.
+        public func dragOffsetMs(at step: Int) -> Int? {
+            guard (1...maxSteps).contains(steps), (1...steps).contains(step),
+                  (1...10_000).contains(durationMs) else { return nil }
+            return durationMs * step / steps
+        }
+
+        /// Resolve both original waypoints and samples before pressing. The
+        /// resolver must be side-effect free. Wait before each drag so that a
+        /// timeout always sees the last successfully dispatched position.
+        /// A failed release must never be retried.
+        public func dispatch<Position>(resolve: (Point) throws -> Position,
+                                       press: (Position) throws -> Void,
+                                       beforeDrag: (Int) throws -> Void = { _ in },
+                                       drag: (Position) throws -> Void,
+                                       mayReleaseAfter: (Error) -> Bool = { _ in true },
+                                       release: (Position) throws -> Void) throws {
+            guard samples.count >= 2 else { throw Failure.tooFewPoints }
+            guard (1...maxSteps).contains(steps), samples.count == steps + 1 else { throw Failure.invalidSteps }
+            guard (0...10_000).contains(durationMs) else { throw Failure.invalidDuration }
+            _ = try StrokePathPolicy.validate(waypoints).get()
+            _ = try StrokePathPolicy.validate(samples).get()
+            for waypoint in waypoints { _ = try resolve(waypoint) }
+            let path = try samples.map(resolve)
+            var last = path[0]
+            try press(last)
+            do {
+                for step in 1...steps {
+                    try beforeDrag(step)
+                    let point = path[step]
+                    try drag(point)
+                    last = point
+                }
+            } catch {
+                if mayReleaseAfter(error) { try release(last) }
+                throw error
+            }
+            try release(last)
+        }
     }
 
     public static func parsePoints(_ raw: String?) -> Result<[Point], Failure> {
@@ -43,7 +84,8 @@ public enum StrokePathPolicy {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.hasPrefix("[") { return parseJSON(trimmed) }
         var points: [Point] = []
-        for chunk in trimmed.split(separator: ";") {
+        for chunk in trimmed.split(separator: ";", maxSplits: maxPoints, omittingEmptySubsequences: false) {
+            guard points.count < maxPoints else { return .failure(.tooManyPoints) }
             let parts = chunk.split(separator: ",", omittingEmptySubsequences: false)
                 .map { $0.trimmingCharacters(in: .whitespaces) }
             guard parts.count == 2, let x = Double(parts[0]), let y = Double(parts[1]),
@@ -81,17 +123,23 @@ public enum StrokePathPolicy {
     }
 
     public static func interpolate(_ points: [Point], steps: Int) -> [Point] {
-        guard points.count >= 2, steps >= 1 else { return points }
+        guard points.count >= 2, (1...maxSteps).contains(steps) else { return points }
         var samples: [Point] = [points[0]]
         let segments = points.count - 1
-        for step in 1...steps {
+        func blend(_ a: Double, _ b: Double, _ fraction: Double) -> Double {
+            // Opposite extreme signs can overflow b - a even for finite inputs.
+            if a.sign != b.sign { return a * (1 - fraction) + b * fraction }
+            return a + (b - a) * fraction
+        }
+        for step in 1..<steps {
             let t = Double(step) / Double(steps)
             let scaled = t * Double(segments)
             let index = min(segments - 1, Int(scaled))
             let local = scaled - Double(index)
             let a = points[index], b = points[index + 1]
-            samples.append(Point(x: a.x + (b.x - a.x) * local, y: a.y + (b.y - a.y) * local))
+            samples.append(Point(x: blend(a.x, b.x, local), y: blend(a.y, b.y, local)))
         }
+        samples.append(points[segments])
         return samples
     }
 
@@ -100,10 +148,12 @@ public enum StrokePathPolicy {
               let array = try? JSONSerialization.jsonObject(with: data) as? [Any] else {
             return .failure(.invalidPoints)
         }
+        guard array.count <= maxPoints else { return .failure(.tooManyPoints) }
         var points: [Point] = []
         for item in array {
-            if let pair = item as? [Double], pair.count == 2, pair[0].isFinite, pair[1].isFinite {
-                points.append(Point(x: pair[0], y: pair[1]))
+            if let pair = item as? [Any], pair.count == 2,
+               let x = number(pair[0]), let y = number(pair[1]) {
+                points.append(Point(x: x, y: y))
             } else if let object = item as? [String: Any],
                       let x = number(object["x"]), let y = number(object["y"]) {
                 points.append(Point(x: x, y: y))
@@ -122,9 +172,8 @@ public enum StrokePathPolicy {
     }
 
     private static func number(_ raw: Any?) -> Double? {
-        if let value = raw as? Double, value.isFinite { return value }
-        if let value = raw as? Int { return Double(value) }
-        if let value = raw as? NSNumber { let d = value.doubleValue; return d.isFinite ? d : nil }
-        return nil
+        guard let value = raw as? NSNumber, CFGetTypeID(value) != CFBooleanGetTypeID(),
+              value.doubleValue.isFinite else { return nil }
+        return value.doubleValue
     }
 }

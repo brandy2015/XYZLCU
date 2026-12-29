@@ -179,11 +179,19 @@ private func checkQuickActionConnection() throws {
     }
 }
 
-func guardGroundingDispatch(_ target: BGTarget, birth: String, origin: CGRect) throws {
-    try verifyGroundingWindow(target, birth: birth, origin: origin)
-    try guardUnlocked()
-    try guardGuideSession("locate-click")
-    try guardUserTakeover(mutating: true)
+func guardOngoingAgentMutation() throws {
+    try guardTaskControl(checkPointer: true)
+}
+
+/// Reads and waits cannot own a pressed button. In a task that already
+/// moved the shared pointer, also yield to a press within the movement
+/// threshold. In-flight gestures check their own button sets separately.
+func guardTaskControl(checkPointer: Bool) throws {
+    // The daemon's passive Escape monitor runs on this same run loop. Process
+    // queued signals before another input, including during long press waits.
+    drainRunLoop()
+    try guardUserTakeover(mutating: checkPointer)
+    if !checkPointer, lastAgentPostedPointer != nil { try guardPointerFree() }
     // The command already consumed any one-shot permission at admission.
     // Check for a new stop, denial or takeover without consuming a second grant.
     let path = agentControlPath()
@@ -196,7 +204,18 @@ func guardGroundingDispatch(_ target: BGTarget, birth: String, origin: CGRect) t
         }
     default: break
     }
+}
+
+func guardGroundingDispatch(_ target: BGTarget, birth: String, origin: CGRect) throws {
+    try verifyGroundingWindow(target, birth: birth, origin: origin)
+    try guardUnlocked()
+    try guardGuideSession("locate-click")
+    try guardOngoingAgentMutation()
     try checkCommandDeadline()
+    try guardQuickActionReview()
+}
+
+func guardQuickActionReview() throws {
     try checkQuickActionConnection()
     // Even with an open pipe, review time may have run out in AX traversal
     // or while the Mac was asleep. Recheck after all blocking guard work.

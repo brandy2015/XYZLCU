@@ -41,8 +41,9 @@ func executeDOMCommand() throws {
         if safariFlag { return .safari }
         return BrowserDOMPolicy.classify(bundleId: bundle, appName: explicitGlobalApp ?? "chrome")
     }()
-    let scope = loadSessionScope()
-    switch BrowserDOMPolicy.admit(subcommand: subcommand, guideMode: currentGuideMode(),
+    let scope = try loadSessionScope()
+    let guideMode = try currentGuideMode()
+    switch BrowserDOMPolicy.admit(subcommand: subcommand, guideMode: guideMode,
                                   namedSession: namedAgentSession != nil,
                                   safariEnabled: BrowserDOMPolicy.safariEnabled(flag: safariFlag, env: envv("XYZLCU_SAFARI_JS")),
                                   allowEval: allowEval, browser: browser, bundleId: bundle,
@@ -65,7 +66,7 @@ func executeDOMCommand() throws {
         let result = try safariDOM(subcommand: subcommand, selector: selector, text: textValue,
                                    expression: expression ?? args.joined(separator: " "))
         var receipt = BrowserDOMPolicy.receipt(subcommand: subcommand, browser: browser, port: nil,
-                                               guideMode: currentGuideMode(), namedSession: namedAgentSession != nil)
+                                               guideMode: guideMode, namedSession: namedAgentSession != nil)
         receipt["ok"] = true
         receipt["result"] = result
         receipt["route"] = "safari-js"
@@ -77,7 +78,7 @@ func executeDOMCommand() throws {
     let result = try chromeDOM(endpoint: endpoint, subcommand: subcommand, selector: selector,
                                text: textValue, expression: expression ?? args.joined(separator: " "))
     var receipt = BrowserDOMPolicy.receipt(subcommand: subcommand, browser: browser, port: endpoint.port,
-                                           guideMode: currentGuideMode(), namedSession: namedAgentSession != nil)
+                                           guideMode: guideMode, namedSession: namedAgentSession != nil)
     receipt["ok"] = true
     receipt["result"] = result
     receipt["route"] = "cdp"

@@ -1,4 +1,5 @@
 import Foundation
+import CoreFoundation
 
 /// Local multi-step plan: waits and assertions run on the Mac with no extra
 /// LLM round-trip. Action steps reuse existing CLI verbs.
@@ -106,7 +107,9 @@ public enum LocalPlanPolicy {
             return parseSteps(array, stopOnError: true)
         }
         guard let dict = object as? [String: Any] else { return .failure(.invalidPlan) }
-        let stop = (dict["stop_on_error"] as? Bool) ?? (dict["stopOnError"] as? Bool) ?? true
+        let setting = dict["stop_on_error"] ?? dict["stopOnError"]
+        guard setting == nil || boolean(setting) != nil else { return .failure(.invalidPlan) }
+        let stop = boolean(setting) ?? true
         if let steps = dict["steps"] as? [Any] { return parseSteps(steps, stopOnError: stop) }
         return .failure(.invalidPlan)
     }
@@ -121,8 +124,11 @@ public enum LocalPlanPolicy {
     public static func textMatches(_ haystack: String, text: String?, regex: String?, gone: Bool) -> Bool {
         let present: Bool
         if let regex, !regex.isEmpty {
-            present = (try? NSRegularExpression(pattern: regex, options: [.caseInsensitive]))
-                .map { $0.firstMatch(in: haystack, range: NSRange(haystack.startIndex..., in: haystack)) != nil } ?? false
+            guard let expression = try? NSRegularExpression(pattern: regex, options: [.caseInsensitive]) else {
+                // An invalid pattern cannot prove disappearance.
+                return false
+            }
+            present = expression.firstMatch(in: haystack, range: NSRange(haystack.startIndex..., in: haystack)) != nil
         } else if let text, !text.isEmpty {
             present = haystack.localizedCaseInsensitiveContains(text)
         } else {
@@ -181,19 +187,26 @@ public enum LocalPlanPolicy {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !op.isEmpty else { return .failure(.unknownOp) }
         let normalized = op.replacingOccurrences(of: "-", with: "_")
+        guard dict["argv"] == nil || dict["argv"] is [String] else { return .failure(.invalidPlan) }
+        let argv = (dict["argv"] as? [String]) ?? []
+        let flags = argvFlags(argv)
+        let timeoutArg = flags.values["timeout-ms"] ?? flags.values["timeout_ms"]
+        let pollArg = flags.values["poll-ms"] ?? flags.values["poll_ms"]
+        let timeoutRaw: Any? = dict["timeout_ms"] ?? dict["timeoutMs"] ?? timeoutArg
+        let pollRaw: Any? = dict["poll_ms"] ?? dict["pollMs"] ?? pollArg
+        guard flags.flags.isDisjoint(with: ["timeout-ms", "timeout_ms", "poll-ms", "poll_ms"]),
+              timeoutRaw == nil || intValue(timeoutRaw) != nil,
+              pollRaw == nil || intValue(pollRaw) != nil else { return .failure(.invalidWait) }
         let timeout: Int
-        let argvPreview = argvFlags((dict["argv"] as? [String]) ?? [])
-        switch clampTimeout(intValue(dict["timeout_ms"] ?? dict["timeoutMs"] ?? argvPreview.values["timeout-ms"] ?? argvPreview.values["timeout_ms"])) {
+        switch clampTimeout(intValue(timeoutRaw)) {
         case .failure(let error): return .failure(error)
         case .success(let value): timeout = value
         }
         let poll: Int
-        switch clampPoll(intValue(dict["poll_ms"] ?? dict["pollMs"])) {
+        switch clampPoll(intValue(pollRaw)) {
         case .failure(let error): return .failure(error)
         case .success(let value): poll = value
         }
-        let argv = (dict["argv"] as? [String]) ?? []
-        let flags = argvFlags(argv)
         let text = stringValue(dict["text"] ?? dict["contains"]) ?? flags.positionals.first
         let regex = stringValue(dict["regex"] ?? dict["matches"]) ?? flags.values["regex"]
         let role = stringValue(dict["role"]) ?? flags.values["role"]
@@ -203,9 +216,16 @@ public enum LocalPlanPolicy {
         let app = stringValue(dict["app"]) ?? flags.values["app"]
         let window = stringValue(dict["window"] ?? dict["window_title"] ?? dict["windowTitle"])
             ?? flags.values["window"] ?? flags.values["window-title"]
-        let gone = (dict["gone"] as? Bool) ?? flags.flags.contains("gone")
-        let enabled = dict["enabled"] as? Bool
+        guard dict["gone"] == nil || boolean(dict["gone"]) != nil,
+              dict["enabled"] == nil || boolean(dict["enabled"]) != nil else { return .failure(.invalidWait) }
+        let gone = boolean(dict["gone"]) ?? flags.flags.contains("gone")
+        let enabled = boolean(dict["enabled"])
         let source = stringValue(dict["source"]) ?? "ax"
+        if normalized == "assert_text" || normalized == "wait_for_text" {
+            if let regex, (try? NSRegularExpression(pattern: regex, options: [.caseInsensitive])) == nil {
+                return .failure(.invalidWait)
+            }
+        }
 
         switch normalized {
         case "wait_for_text":
@@ -262,12 +282,15 @@ public enum LocalPlanPolicy {
         return nil
     }
 
+    private static func boolean(_ raw: Any?) -> Bool? {
+        guard let number = raw as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() else { return nil }
+        return number.boolValue
+    }
+
     private static func intValue(_ raw: Any?) -> Int? {
-        if let value = raw as? Int { return value }
-        if let value = raw as? Double, value.isFinite { return Int(value) }
-        if let value = raw as? NSNumber { return value.intValue }
         if let value = raw as? String { return Int(value) }
-        return nil
+        guard let value = raw as? NSNumber, CFGetTypeID(value) != CFBooleanGetTypeID() else { return nil }
+        return Int(exactly: value.doubleValue)
     }
 
     private static func stringify(_ raw: Any) -> String {
@@ -287,6 +310,10 @@ public enum LocalPlanPolicy {
         var i = 0
         while i < argv.count {
             let token = argv[i]
+            if token == "--" {
+                parsed.positionals.append(contentsOf: argv.dropFirst(i + 1))
+                break
+            }
             if token.hasPrefix("--"), token.count > 2 {
                 let name = String(token.dropFirst(2))
                 if i + 1 < argv.count, !argv[i + 1].hasPrefix("-") {

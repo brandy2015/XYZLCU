@@ -259,7 +259,7 @@ func executeStatusCommand() throws {
         "stream": LiveStreamPolicy.statusObject(running: continuousLiveCapture != nil,
                                                 config: continuousLiveCapture?.config,
                                                 buffer: continuousLiveCapture?.ring.status()),
-        "guideMode": currentGuideMode(),
+        "guideMode": try currentGuideMode(),
     ]
     if daemonMode {
         payload["daemon"] = true

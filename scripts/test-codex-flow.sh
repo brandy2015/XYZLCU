@@ -7,21 +7,27 @@
 # --draft-keys opens and cancels this fixture's native sheets. Simulated
 # selection callbacks exercise real writes only within a private directory.
 # --summon-expiry, --once-expiry and --guidance-expiry each wait a real 90 seconds.
+# --native-dock is opt-in only, excluded from --all. It moves the pointer
+# on two owned test windows and requires an idle Mac with existing access.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # --all builds once, then runs each suite with an independent temporary
 # home and process. The expiry checks use elapsed time.
-options=(--progress-position --phrase-safety --compact-note --full-phrase --collection --panel-phrase --excerpt-merge --excerpt-voice --panel-actions --active-time --excerpt --writing-style --return-progress --spoken-guidance --guidance-expiry --button-preview --draft-keys --image --one-phrase --examples --compact-pause --auto-compact --spoken-steps --windows --drafts --compact --summon --summon-expiry --once-expiry --picker --expiry --keys --pause --items --entry)
+options=(--screen-recovery --progress-position --phrase-safety --compact-note --full-phrase --collection --panel-phrase --excerpt-merge --excerpt-voice --panel-actions --active-time --excerpt --writing-style --return-progress --spoken-guidance --guidance-expiry --button-preview --draft-keys --image --one-phrase --examples --compact-pause --auto-compact --spoken-steps --windows --drafts --compact --summon --summon-expiry --once-expiry --picker --expiry --keys --pause --items --entry)
 valid=false
+compile=(-parse-as-library)
 if [[ $# == 0 || ( $# == 1 && "$1" == --all ) ]]; then
     valid=true
+elif [[ $# == 1 && "$1" == --native-dock ]]; then
+    valid=true
+    compile+=(-D XYZLCU_NATIVE_DOCK scripts/fixtures/PointerHoldFixture.swift)
 elif [[ $# == 1 ]]; then
     for flag in "${options[@]}"; do
         if [[ "$1" == "$flag" ]]; then valid=true; fi
     done
 fi
 if [[ "$valid" != true ]]; then
-    echo "Usage: bash scripts/test-codex-flow.sh [--all|$(IFS='|'; echo "${options[*]}")]" >&2
+    echo "Usage: bash scripts/test-codex-flow.sh [--all|--native-dock|$(IFS='|'; echo "${options[*]}")]" >&2
     exit 2
 fi
 tmp=$(cd "${TMPDIR:-/tmp}" && pwd -P)
@@ -34,19 +40,19 @@ cp -R "$ui/Resources" "$app/Contents/"
 cp "$ui/Info.plist" "$app/Contents/"
 plutil -replace CFBundleIdentifier -string com.xyztech.xyzlcu.quick.offline-test "$app/Contents/Info.plist"
 plutil -replace CFBundleExecutable -string Flow "$app/Contents/Info.plist"
-swiftc -parse-as-library -swift-version 6 -warnings-as-errors -target "$(uname -m)-apple-macos13" \
+swiftc "${compile[@]}" -swift-version 6 -warnings-as-errors -target "$(uname -m)-apple-macos13" \
     Sources/IdentityProof/{StrictJSON,QuickActionPolicy,QuickCodexEvents,QuickCodexDraft,QuickTextSource,QuickCodexPlan,CommandDeadline,OCRRecognitionBudget,VisionOCRPolicy,VisionTextRecognition,QuickImageSource}.swift \
-    "$ui"/{L10n,QuickActionImageSample,QuickActionView,QuickActionTaskView,QuickActionCompact,QuickActionWindowSearch,QuickActionWritingStyle,QuickActionExcerptReview,QuickActionCollection,QuickActionClient,QuickActionTextImport,QuickActionTextEntry,QuickActionController}.swift \
+    "$ui"/{L10n,QuickActionImageSample,QuickActionDock,QuickActionView,QuickActionTaskView,QuickActionCompact,QuickActionWindowSearch,QuickActionWritingStyle,QuickActionExcerptReview,QuickActionCollection,QuickActionClient,QuickActionTextImport,QuickActionTextEntry,QuickActionController}.swift \
     scripts/fixtures/{QuickActionFlowFixture,QuickImageChecks,QuickWritingPauseChecks,QuickEditingKeyChecks,QuickSummonChecks,QuickCompactChecks,QuickDraftWorkspaceChecks,QuickWindowSearchChecks}.swift -o "$app/Contents/MacOS/Flow"
 codesign --force --sign - "$app"
 
 run_suite() {
     local directory="$work/${1:-flow}"
     local expected
-    mkdir -m 700 "$directory" "$directory/home" "$directory/temp"
+    mkdir -m 700 "$directory" "$directory/home" "$directory/temp" || return 1
     env -i HOME="$directory/home" CFFIXED_USER_HOME="$directory/home" PATH=/usr/bin:/bin:/usr/sbin:/sbin \
         TMPDIR="$directory/temp/" LANG=en_US.UTF-8 XYZLCU_AUTOSTART=0 XYZLCU_DAEMON=0 \
-        "$app/Contents/MacOS/Flow" "$@" | tee "$directory/result"
+        "$app/Contents/MacOS/Flow" "$@" | tee "$directory/result" || return 1
     # An AppKit modal loop can end a test process early with status zero.
     case "${1:-}" in
         --panel-actions) expected='^RESULT 4 panel action scenarios, 2 synthetic requests, no CLI or AX target$' ;;
@@ -73,7 +79,9 @@ run_suite() {
         --spoken-steps) expected='^RESULT 10 spoken step scenarios, 6 synthetic requests, no CLI or AX target$' ;;
         --windows) expected='^RESULT 9 window search scenarios, 0 synthetic requests, no AX target$' ;;
         --drafts) expected='^RESULT 9 switching scenarios, 5 synthetic requests, no files or CLI$' ;;
-        --progress-position) expected='^RESULT 6 position scenarios, 3 synthetic requests, no CLI or AX target$' ;;
+        --screen-recovery) expected='^RESULT 10 screen scenarios, 1 synthetic request, no system input$' ;;
+        --progress-position) expected='^RESULT 18 position scenarios, 3 synthetic requests, no CLI or AX target$' ;;
+        --native-dock) expected='^RESULT 2 native docking drags, pointer restored, no CLI or planner$' ;;
         --compact) expected='^RESULT 6 compact scenarios, 9 synthetic requests, no global input or CLI$' ;;
         --summon) expected='^RESULT 8 summon scenarios, 5 synthetic requests, no global shortcut or CLI$' ;;
         --once-expiry) expected='^PASS one-shot countdown 1:30, 1:00, 0:59, 0:01, expired after .* late text sent no request$' ;;
@@ -88,15 +96,22 @@ run_suite() {
     esac
     if ! tail -n 1 "$directory/result" | grep -Eq "$expected"; then
         echo "Flow did not report completion for ${1:-the offline suite}." >&2
-        exit 1
+        return 1
     fi
 }
 if [[ "${1:-}" == --all ]]; then
-    run_suite
+    # Losing key focus can legitimately stop a countdown. Keep its failure,
+    # then run the independent suites without re-arming or retrying anything.
+    failures=""
+    run_suite || failures=" default"
     for flag in "${options[@]}"; do
         echo "SUITE $flag"
-        run_suite "$flag"
+        run_suite "$flag" || failures="$failures $flag"
     done
+    if [[ -n "$failures" ]]; then
+        echo "FAILED offline suites:$failures" >&2
+        exit 1
+    fi
     echo "COMPLETE $((1 + ${#options[@]})) offline suites"
 else
     run_suite "$@"

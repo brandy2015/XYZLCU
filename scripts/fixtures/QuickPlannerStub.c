@@ -59,6 +59,23 @@ static int full_phrase_reply(void) {
 }
 
 int main(int argc, char **argv) {
+    if (argc == 3 && strcmp(argv[1], "guide-mode") == 0) {
+        usleep(850000);
+        return 6;
+    }
+    if (argc == 3 && strcmp(argv[1], "serve") == 0 && strcmp(argv[2], "--status") == 0) {
+        puts("{\"running\":false}");
+        return 0;
+    }
+    if (argc == 2 && strcmp(argv[1], "--fixture-timeout") == 0) {
+        signal(SIGTERM, SIG_IGN);
+        usleep(900000);
+        return 0;
+    }
+    if (argc == 2 && strcmp(argv[1], "--fixture-oversize") == 0) {
+        for (int i = 0; i < 1200000; i++) putchar('x');
+        return 0;
+    }
     if (argc < 2 || strcmp(argv[1], "--no-daemon") != 0) return 2;
     // Runner's current directory is the private xyzlcu-task-UUID/work.
     FILE *mode_file = fopen("../../quit-fixture-mode", "r");

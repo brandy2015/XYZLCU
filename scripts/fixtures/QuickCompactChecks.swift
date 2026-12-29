@@ -74,9 +74,374 @@ extension QuickActionFlowFixture {
         passed("floating placement respects negative coordinates, edge bounds and unavailable geometry")
     }
 
+    /// The panels, sheet and observers are real. Only the display bounds
+    /// and button bitmask are synthetic. No production test flag or hook.
+    @MainActor private final class DisplaySample {
+        var buttons = 0
+        var visible: NSRect?
+        var reads = 0
+
+        func dock(_ window: NSWindow) -> QuickWindowDock {
+            QuickWindowDock(window, pressedButtons: { self.buttons }, availableFrame: { _ in
+                self.reads += 1
+                return self.visible
+            })
+        }
+    }
+
+    /// Exercise both sides of each width and height threshold. A repeated
+    /// display notification must leave the result in exactly the same place.
+    private static func checkRecoveryGrid() throws {
+        let widths: [CGFloat] = [240, 299.5, 323, 324, 325, 339, 340, 341, 391, 392, 429, 430,
+                                 431, 453, 454, 455, 491, 588, 611, 612, 613, 1440, 3840]
+        let heights: [CGFloat] = [52, 63.5, 64, 75, 79, 80, 81, 276, 298, 299, 900, 2160]
+        let origins = [NSPoint(x: -2048, y: -1080), .zero, NSPoint(x: 1680.5, y: -17.5)]
+        let offsets: [CGFloat] = [-4200, -16, 0, 81.5, 8192]
+        var samples = 0
+        for origin in origins {
+            for width in widths {
+                for height in heights {
+                    let screen = NSRect(origin: origin, size: NSSize(width: width, height: height))
+                    for offset in offsets {
+                        let panel = NSRect(x: screen.minX + offset, y: screen.minY - offset, width: 588, height: 298)
+                        let strip = NSRect(x: panel.minX, y: panel.minY, width: 376, height: 64)
+                        guard let full = QuickPanel.recoveryFrame(panel, on: screen),
+                              let mini = QuickProgressPanel.recoveryFrame(strip, on: screen) else {
+                            throw Failure(reason: "valid recovery input refused at grid entry \(samples)")
+                        }
+                        try check(QuickPanel.recoveryFrame(full, on: screen) == full &&
+                                  QuickProgressPanel.recoveryFrame(mini, on: screen) == mini,
+                                  "repeated screen change moved a recovered window at grid entry \(samples)")
+                        try check(full.width <= width ? full.minX >= screen.minX && full.maxX <= screen.maxX :
+                                  full.midX == screen.midX, "palette grip unreachable at grid entry \(samples)")
+                        try check(mini.width <= width ? mini.minX >= screen.minX && mini.maxX <= screen.maxX :
+                                  mini.maxX == screen.maxX, "stop controls unreachable at grid entry \(samples)")
+                        for result in [full, mini] {
+                            try check(result.maxY <= screen.maxY &&
+                                      result.maxY >= screen.minY + min(height, result.height),
+                                      "lost top edge at grid entry \(samples)")
+                        }
+                        samples += 1
+                    }
+                }
+            }
+        }
+        try check(samples == 4140, "incomplete screen size and position matrix")
+    }
+
+    static func runScreenRecovery() async throws {
+        let sample = DisplaySample()
+        func changed() {
+            NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: NSApp)
+        }
+        let tiny = NSRect(x: -630, y: -920, width: 300, height: 75)
+        let initial = NSRect(x: 100, y: 80, width: 588, height: 298)
+        let full = QuickPanel.recoveryFrame(initial, on: tiny)
+        let mini = QuickProgressPanel.recoveryFrame(initial, on: tiny)
+        try check(full?.width == 430 && full?.midX == tiny.midX && full?.maxY == tiny.maxY &&
+                  mini?.maxX == tiny.maxX && mini?.height == 64 && mini?.width == 324 &&
+                  QuickProgressPanel.placement(near: initial, on: tiny) == nil &&
+                  QuickProgressPanel.recoveryFrame(initial, on: .zero) == nil &&
+                  QuickPanel.recoveryFrame(initial, on: .zero) == nil, "small display fallback")
+        try checkRecoveryGrid()
+        passed("short negative-origin screen retains the grip and stop edge, 4140 recovery cases stay put")
+        do {
+            let local = Controller(core: nil)
+            defer { local.hide() }
+            local.show()
+            try await settle()
+            guard let window = local.view.window as? QuickPanel, let visible = window.screen?.visibleFrame,
+                  visible.width >= 720 else { throw Failure(reason: "missing palette screen") }
+            window.docking = sample.dock(window)
+            local.view.installDocking(window.docking)
+            let narrow = NSRect(x: visible.minX + 34, y: visible.minY, width: 492, height: visible.height)
+            sample.visible = visible
+            sample.buttons = 1
+            window.setFrameOrigin(.init(x: visible.minX - 200, y: visible.midY - 95))
+            let clipped = window.frame
+            for _ in 0..<16 { changed() }
+            try await settle(140)
+            try check(clipped.minX < visible.minX && window.frame == clipped && sample.reads == 0,
+                      "layout overrode held drag")
+            passed("sixteen display updates left a held palette untouched")
+            sample.visible = narrow
+            sample.buttons = 0
+            try await wait("release without new notification") { narrow.contains(window.frame) }
+            try await settle(120)
+            try check(window.frame.width == 468 && sample.reads == 1 && !local.hasTask, "coalesced layout")
+            passed("one release used the latest screen, shrank the palette and required no second notification")
+
+            sample.visible = visible
+            changed()
+            sample.buttons = 2
+            changed()
+            window.setFrameOrigin(.init(x: visible.minX + 47, y: visible.minY + 43))
+            let free = window.frame
+            sample.buttons = 0
+            try await settle(160)
+            try check(window.frame == free && window.frame.width == 588 && sample.reads == 3,
+                      "free drag overwritten with stale coordinates")
+            passed("a free position chosen during the wait survives release on the larger display")
+
+            sample.visible = nil
+            changed()
+            try await settle(110)
+            try check(window.frame == free, "no screen should preserve the current frame")
+            sample.visible = narrow
+            try await wait("screen comes back") { window.frame.width == 468 }
+            passed("transient missing display recovered without touching the desktop configuration")
+
+            let sheet = NSPanel(contentRect: .init(x: 0, y: 0, width: 220, height: 110),
+                                styleMask: .titled, backing: .buffered, defer: false)
+            sheet.isReleasedWhenClosed = false
+            window.beginSheet(sheet, completionHandler: nil)
+            try await wait("attached sheet") { window.attachedSheet === sheet }
+            let reads = sample.reads
+            sample.visible = visible
+            changed()
+            try await settle(130)
+            let deferred = window.frame.width == 468 && sample.reads == reads
+            window.endSheet(sheet)
+            try await wait("sheet dismissal") { window.attachedSheet == nil && window.frame.width == 588 }
+            try check(deferred && sample.reads == reads + 1, "sheet dismissal did not resume layout once")
+            passed("native sheet blocks layout until its own dismissal")
+
+            sample.buttons = 4
+            sample.visible = narrow
+            changed()
+            NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.screensDidSleepNotification,
+                                                       object: NSWorkspace.shared)
+            sample.buttons = 0
+            try await settle(150)
+            try check(window.frame.width == 588 && sample.reads == reads + 1, "sleep kept deferred layout")
+            passed("screen sleep cancels the queued correction")
+
+            sample.buttons = 1
+            changed()
+            local.collapse()
+            local.show()
+            sample.buttons = 0
+            try await settle(150)
+            try check(window.frame.width == 588 && sample.reads == reads + 1 && !local.hasTask &&
+                      Planner.requests == 0, "reused window inherited a layout job")
+            passed("collapsing and reopening the same window revokes its old correction")
+        }
+
+        let panel = try await openCompactSample(0)
+        defer { panel.hide() }
+        let pending = try await compactSubmit(panel, "写一份周会报告")
+        let strip = try await enterCompact(panel)
+        guard let visible = strip.screen?.visibleFrame, let task = panel.stopTaskID else {
+            throw Failure(reason: "no active strip")
+        }
+        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        strip.docking = sample.dock(strip)
+        sample.visible = visible
+        sample.buttons = 1
+        strip.setFrameOrigin(.init(x: visible.minX - 154, y: visible.midY))
+        let before = strip.frame
+        changed()
+        try await settle(110)
+        try check(strip.frame == before && before.minX < visible.minX, "strip jumped while held")
+        sample.buttons = 0
+        try await wait("strip back in view") { visible.contains(strip.frame) }
+        try check(!strip.isKeyWindow && panel.stopTaskID == task && Planner.requests == 1 &&
+                  NSWorkspace.shared.frontmostApplication?.processIdentifier == front,
+                  "strip recovery retargeted or activated")
+        passed("an active strip recovered without changing task, foreground or request count")
+
+        let prior = sample.reads
+        sample.buttons = 1
+        changed()
+        panel.stop()
+        try check(!panel.hasTask && strip.isVisible && strip.onStop == nil &&
+                  strip.strip.stage.stringValue == L10n.t("codex.compactStopped"), "missing Stop receipt")
+        strip.onHide?()
+        pending.answer(outline)
+        sample.buttons = 0
+        try await settle(170)
+        try check(!strip.isVisible && !panel.hasTask && panel.compactPanel == nil && sample.reads == prior &&
+                  Planner.pending.isEmpty && Planner.requests == 1, "old strip survived Stop")
+        passed("Stop kept the receipt, closing it cancelled layout, a late reply did not revive either")
+        print("RESULT \(passed) screen scenarios, \(Planner.requests) synthetic request, no system input")
+    }
+
+    /// The button sampler can see a release before AppKit delivers the
+    /// final frame and mouseUp. No event is posted outside this observer.
+    private static func delayedDockingChecks() async throws {
+        let strip = QuickProgressPanel()
+        defer { strip.dismissProgress() }
+        strip.strip.display(.done(1))
+        guard let visible = NSScreen.main?.visibleFrame, visible.width >= 620, visible.height >= 220 else {
+            throw Failure(reason: "no suitable display for docking checks")
+        }
+        let sample = DisplaySample()
+        sample.visible = visible
+        strip.docking = sample.dock(strip)
+        strip.strip.installDocking(strip.docking)
+        strip.orderFrontRegardless()
+        try await settle()
+        let y = visible.maxY - 27
+        func place(_ x: CGFloat) { strip.setFrameTopLeftPoint(.init(x: visible.minX + x, y: y)) }
+        func observe(_ type: NSEvent.EventType, _ modifiers: NSEvent.ModifierFlags = []) throws {
+            guard let event = NSEvent.mouseEvent(with: type, location: .init(x: 29, y: 32),
+                      modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime,
+                      windowNumber: strip.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)
+            else { throw Failure(reason: "fixture docking event") }
+            strip.docking.observe(event)
+        }
+        func startDrag() throws {
+            place(60)
+            sample.buttons = 1
+            try observe(.leftMouseDown)
+        }
+        func docked() -> Bool {
+            abs(strip.frame.minX - visible.minX - 16) < 1 && abs(visible.maxY - strip.frame.maxY - 18) < 1
+        }
+        try startDrag()
+        place(42)
+        sample.buttons = 0
+        try await settle(78)
+        place(24)
+        try observe(.leftMouseUp)
+        try await wait("button state led the final window position") { docked() }
+        passed("a late native frame and mouseUp still dock after an intermediate 18-point move")
+
+        try startDrag()
+        place(42)
+        sample.buttons = 0
+        try await settle(75)
+        place(24)
+        try await wait("AppKit consumed mouseUp") { docked() }
+        passed("a late frame docks once when AppKit consumes mouseUp")
+
+        try startDrag()
+        place(24)
+        let free = strip.frame
+        try await settle(145)
+        try check(strip.frame == free, "the window snapped while the button was held")
+        sample.buttons = 0
+        try observe(.leftMouseUp, [.option])
+        try await settle(230)
+        try check(strip.frame == free, "Option on release was lost before the next sample")
+        passed("a held window stays free and Option on release cancels docking")
+
+        try startDrag()
+        place(24)
+        sample.buttons = 0
+        try observe(.leftMouseUp)
+        sample.buttons = 1
+        try observe(.leftMouseDown, [.option])
+        sample.buttons = 0
+        try await settle(215)
+        try check(strip.frame == free && Planner.requests == 0, "an old release overrode a new gesture")
+        passed("a new press cancels the previous pending dock without starting work")
+    }
+
     /// Keep one native job pending while changing presentations. The
     /// foreground, request count and target cannot depend on the geometry.
     static func runProgressPosition() async throws {
+        try await delayedDockingChecks()
+        let negative = NSRect(x: -1400, y: -900, width: 1280, height: 800)
+        let outside = NSRect(x: -2000, y: -200, width: 588, height: 272)
+        let tiny = NSRect(x: 90, y: -60, width: 300, height: 200)
+        let recovered = QuickPanel.reachableFrame(outside, on: negative)
+        let centred = QuickPanel.reachableFrame(outside, on: tiny)
+        try check(recovered?.minX == negative.minX && recovered?.maxY == negative.maxY &&
+                  centred?.midX == tiny.midX && centred?.maxY == tiny.maxY &&
+                  QuickPanel.reachableFrame(outside, on: .zero) == nil &&
+                  QuickPanel.reachableFrame(.zero, on: negative) == nil, "unreachable title grip")
+        passed("short and negative-coordinate screens keep the grip visible")
+        for position in QuickWindowDock.Position.allCases {
+            guard let frame = QuickWindowDock.frame(position, size: outside.size, on: negative) else {
+                throw Failure(reason: "missing dock frame")
+            }
+            let near = frame.offsetBy(dx: 12, dy: -9)
+            try check(negative.contains(frame) && frame.maxY == negative.maxY - 18 &&
+                      QuickWindowDock.snap(from: outside, to: near, on: negative) == frame &&
+                      QuickWindowDock.snap(from: frame, to: near, on: negative) == nil &&
+                      QuickWindowDock.snap(from: outside, to: frame.offsetBy(dx: 0, dy: -65), on: negative) == nil,
+                      "wrong snap edge, small nudge or free drag")
+            let strip = QuickProgressPanel.placement(near: frame, on: negative)
+            try check(strip == QuickWindowDock.frame(position, size: .init(width: 376, height: 64), on: negative),
+                      "a smaller progress strip lost the docked edge")
+        }
+        try check(QuickWindowDock.frame(.left, size: outside.size, on: tiny) == nil &&
+                  QuickWindowDock.frame(.center, size: .init(width: CGFloat.nan, height: 62), on: negative) == nil,
+                  "invalid dock geometry")
+        passed("top corners, centre, free dragging and compact transitions on a negative-origin screen")
+        do {
+            let local = Controller(core: nil)
+            defer { local.hide() }
+            local.show()
+            try await settle()
+            guard let window = local.view.window, let screen = window.screen else {
+                throw Failure(reason: "no local palette screen")
+            }
+            let visible = screen.visibleFrame
+            local.view.layoutSubtreeIfNeeded()
+            guard let palette = window as? QuickPanel,
+                  let grip = local.view.hitTest(local.view.convert(.init(x: local.view.bounds.midX, y: 6),
+                                                                   to: local.view.superview)),
+                  let menu = grip.menu, menu.numberOfItems == 3 else { throw Failure(reason: "missing dock menu") }
+            for position in QuickWindowDock.Position.allCases {
+                menu.performActionForItem(at: position.rawValue)
+                guard let expected = QuickWindowDock.frame(position, size: window.frame.size, on: visible) else {
+                    throw Failure(reason: "no menu position")
+                }
+                try check(abs(window.frame.minX - expected.minX) <= 1 && abs(window.frame.maxY - expected.maxY) <= 1 &&
+                          !local.hasTask && Planner.requests == 0, "menu moved the wrong window or triggered work")
+            }
+            passed("main grip menu offers all three positions without submitting work")
+            func simulateDrag(_ flags: NSEvent.ModifierFlags) async throws -> NSRect {
+                menu.performActionForItem(at: QuickWindowDock.Position.center.rawValue)
+                guard let event = NSEvent.mouseEvent(with: .leftMouseDown,
+                          location: grip.convert(.init(x: grip.bounds.midX, y: grip.bounds.midY), to: nil),
+                          modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+                          windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)
+                else { throw Failure(reason: "fixture mouse event") }
+                // Exercise the observer only. No system event or native drag is posted.
+                palette.docking.observe(event)
+                window.setFrameTopLeftPoint(.init(x: visible.minX + 6, y: visible.maxY - 10))
+                let free = window.frame
+                if flags.contains(.option) {
+                    try await settle(250)
+                } else {
+                    try await wait("consumed palette release") { window.frame != free }
+                }
+                return free
+            }
+            let free = try await simulateDrag([.option])
+            try check(free == window.frame, "Option did not keep a free position")
+            _ = try await simulateDrag([])
+            try check(abs(window.frame.minX - visible.minX - 16) < 1 && abs(visible.maxY - window.frame.maxY - 18) < 1,
+                      "release did not align the main window")
+            passed("the local observer aligns the released frame and respects Option")
+            window.setFrameTopLeftPoint(.init(x: visible.minX + 18, y: visible.maxY - 64))
+            let original = window.frame
+            local.collapse()
+            local.show()
+            try await settle()
+            try check(window.frame.minX == original.minX && window.frame.maxY == original.maxY &&
+                      local.isVisible && !local.hasTask && Planner.requests == 0,
+                      "local collapse lost the dragged position")
+            passed("the local palette retained its top edge when reopened on the same screen")
+
+            local.collapse()
+            NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.screensDidSleepNotification,
+                                                       object: NSWorkspace.shared)
+            local.show()
+            try await settle()
+            try check(abs(window.frame.midX - visible.midX) <= 1 && !local.hasTask && Planner.requests == 0,
+                      "a stale position survived screen sleep")
+            passed("screen sleep discarded the local placement without starting work")
+            window.setFrameOrigin(.init(x: visible.minX - 80, y: visible.minY + 10))
+            NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: NSApp)
+            try await settle()
+            try check(window.frame.minX >= visible.minX && window.frame.maxY <= visible.maxY &&
+                      !local.hasTask && Planner.requests == 0, "the header remained outside the visible screen")
+            passed("display layout change restored a clipped palette without starting a task")
+        }
         let panel = try await openCompactSample(0)
         defer { panel.hide() }
         let view = panel.view
@@ -88,6 +453,15 @@ extension QuickActionFlowFixture {
               let staleOpen = first.onExpand, let staleHide = first.onHide else {
             throw Failure(reason: "no first progress actions")
         }
+        guard let placementMenu = first.strip.subviews.compactMap({ ($0 as? NSImageView)?.menu }).first else {
+            throw Failure(reason: "missing strip menu")
+        }
+        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        placementMenu.performActionForItem(at: QuickWindowDock.Position.right.rawValue)
+        try check(abs(first.frame.maxX - available.maxX + 16) < 1 && !first.isKeyWindow &&
+                  NSWorkspace.shared.frontmostApplication?.processIdentifier == front &&
+                  panel.stopTaskID == task && Planner.requests == 1, "dock menu disturbed live work")
+        passed("docking the live strip preserves foreground, task identity and request count")
 
         func normalFrame() throws -> NSRect {
             guard let rect = QuickProgressPanel.placement(near: window.frame, on: available)
@@ -120,6 +494,8 @@ extension QuickActionFlowFixture {
 
         let placed = try move(first)
         try await expand(first)
+        placementMenu.performActionForItem(at: QuickWindowDock.Position.left.rawValue)
+        try check(first.frame == placed, "retired progress controls moved a hidden surface")
         let second = try await enterCompact(panel)
         let ordinary = try normalFrame()
         print("OBSERVE joined position=\(second.frame == placed) default=\(second.frame == ordinary) active=\(panel.hasTask) requests=\(Planner.requests)")
@@ -935,13 +1311,15 @@ extension QuickActionFlowFixture {
             // All requests here are synthetic. Preserve the original five-second
             // timeout and report state, never the pending text, if it expires.
             var finished = false
+            var before: pid_t?
             defer {
                 if !finished {
                     let editor = view.guidance.currentEditor() as? NSTextView
                     let key = window.isKeyWindow && window.firstResponder === editor && editor != nil
                     let parked = view.status.stringValue == L10n.t("codex.paused")
                     let armed = view.progress.stringValue.contains("0:")
-                    print("RETURN failure path=\(path) delta=\(Planner.requests - count) task=\(panel.hasTask) visible=\(panel.isVisible) key=\(window.isKeyWindow) guidance=\(key) marked=\(editor?.hasMarkedText() == true) paused=\(parked) clock=\(armed)")
+                    let changed = before != NSWorkspace.shared.frontmostApplication?.processIdentifier
+                    print("RETURN failure path=\(path) delta=\(Planner.requests - count) task=\(panel.hasTask) visible=\(panel.isVisible) key=\(window.isKeyWindow) guidance=\(key) marked=\(editor?.hasMarkedText() == true) paused=\(parked) clock=\(armed) foregroundChanged=\(changed)")
                 }
             }
             if path == "preference" { panel.setAutomaticProgress(true) }
@@ -975,7 +1353,7 @@ extension QuickActionFlowFixture {
             try check(mini.onExpand == nil && mini.onStop == nil && !mini.isVisible &&
                       panel.compactPanel == nil && panel.isVisible && Planner.requests == count + 2,
                       "stale active strip")
-            let before = NSWorkspace.shared.frontmostApplication?.processIdentifier
+            before = NSWorkspace.shared.frontmostApplication?.processIdentifier
             let note = path == "tooLarge" ? String(repeating: "\"", count: 2047) + "a" : "写明楼层"
             try send(panel, note)
             let notice = view.status.stringValue == L10n.t("codex.guidanceReturn")

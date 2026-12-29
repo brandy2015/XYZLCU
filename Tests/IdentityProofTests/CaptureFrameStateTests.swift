@@ -8,12 +8,12 @@ final class CaptureFrameStateTests: XCTestCase {
     func testStopDropsFrameAndRejectsLatePublication() {
         let state = CaptureFrameState<Frame>()
         var value: Frame? = Frame()
-        weak var retained = value
+        let retained = { [weak value] in value }
         if let value { XCTAssertTrue(state.publish(value)) }
         value = nil
-        XCTAssertNotNil(retained)
+        XCTAssertNotNil(retained())
         state.stop()
-        XCTAssertNil(retained)
+        XCTAssertNil(retained())
         XCTAssertEqual(state.snapshot().phase, .stopped)
         XCTAssertNil(state.snapshot().frame)
         XCTAssertFalse(state.publish(Frame()))
@@ -35,15 +35,15 @@ final class CaptureFrameStateTests: XCTestCase {
     func testSnapshotKeepsFrameAliveOnlyWhileHeld() {
         let state = CaptureFrameState<Frame>()
         var value: Frame? = Frame()
-        weak var retained = value
+        let retained = { [weak value] in value }
         if let value { state.publish(value) }
         value = nil
         var snapshot: CaptureFrameState<Frame>.Snapshot? = state.snapshot()
         state.stop()
         XCTAssertNotNil(snapshot?.frame)
-        XCTAssertNotNil(retained)
+        XCTAssertNotNil(retained())
         snapshot = nil
-        XCTAssertNil(retained)
+        XCTAssertNil(retained())
     }
 
     func testLatestPublicationTimestampAndValue() {

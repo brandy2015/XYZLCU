@@ -2,6 +2,8 @@
 
 [English](AGENT_QUICKSTART.md) · [安装 XYZLCU](../README.zh-CN.md#快速开始) · [完整用户手册](USER_GUIDE.zh-CN.md)
 
+> 本地 RC5（49，未发布）支持在已绑定窗口按网页正文等待，核对按钮标题后只点击一次。截图预检和实际窗口验证分开报告。 [MCP 示例](validation/SAFARI_WEB_RC5_20261229.md)
+
 ## 先在聊天框里试一句
 
 > 请实际调用 XYZLCU 的 `focus_status`，只告诉我当前有没有选中的窗口。

@@ -87,7 +87,7 @@
 2. **换成自己的窗口**　从顶部「练习区」菜单选一个可见窗口。留空按回车查看按钮，或键入「点击导出」「保存在哪里」等短句。可使用已启用的 [Mac 系统听写](https://support.apple.com/zh-cn/guide/mac-help/mh40584/27/mac/27)。默认通过辅助功能查找，按需勾选 OCR 仅用于定位。
 3. **核对再操作**　选按钮会先高亮。每次点击都需在 20 秒内确认，窗口或目标变化时重新查找。**Esc** 停止后续步骤，已发出的点击无法撤回。请到目标窗口核对结果。
 
-在开发源码根目录运行以下命令。第二条只生成 `build/XYZLCU-2.0.0-rc.3/XYZLCU-2.0.0-rc.3.zip`，再次构建时可传入新的绝对输出目录。压缩包内的主程序自带任务核心，使用 ad-hoc 签名、未公证。构建过程不会安装应用。详见[入门指南](docs/AGENT_QUICKSTART.zh-CN.md)和[本机操作验证](docs/validation/QUICK_ACTIONS_20261226.md)。
+在开发源码根目录运行以下命令构建尚未发布的 RC5。第二条只生成 `build/XYZLCU-2.0.0-rc.5/XYZLCU-2.0.0-rc.5.zip`，再次构建时可传入新的绝对输出目录。压缩包内的主程序自带任务核心，使用 ad-hoc 签名、未公证。构建过程不会安装应用。详见[入门指南](docs/AGENT_QUICKSTART.zh-CN.md)和[本机操作验证](docs/validation/QUICK_ACTIONS_20261226.md)。
 
 ```sh
 XYZLCU_ADHOC=1 XYZLCU_SIGN_IDENTITY=- bash build.sh
@@ -119,6 +119,10 @@ bash scripts/build_xyzlcu.sh
 
 | 模块 | 特性亮点 |
 | --- | --- |
+| **Safari · RC5** | 本地 RC5（49，未发布）支持在已绑定窗口按网页正文等待，核对按钮标题后只点击一次。截图预检和实际窗口验证分开报告。 [验证与限制](docs/validation/SAFARI_WEB_RC5_20261229.md) |
+| **用户接管 · 本地 RC4，未发布** | 后台拖动过程中开始拖窗，工具会让出操作权。任务移动过共享指针后，在显式等待时点击、打字或滚动也可中止后续步骤。拖动中遇到屏幕布局变化，松手后会重新安放面板。粘贴恢复前会检查是否有新复制的内容。[复现、验证与限制](docs/validation/SKYDIVE_HANDOFF_RC4_20261229.md) |
+| **窗口拖动 · 本地开发** | 拖住顶部短横条或应用图标移动任务面板，拖住进度图标移动小窗。本地模式折叠后，在同一屏幕重开一次可保留位置。按住鼠标时，新发起的模拟鼠标操作和鼠标回放会让出指针。[起拖对照](docs/validation/WINDOW_DRAG_20261228.md) · [并发拖动、超时和限制](docs/validation/WINDOW_DRAG_20261229.md) |
+| **停靠与接管 · 本地开发** | 拖到屏幕顶部左侧、居中或右侧附近松手即可停靠。按住 ⌥ 自由移动，也可右键拖动区直接选位置。Codex 模式下，X 收起面板，停止按钮结束当前任务。监听生效时，1 秒内分两次按下 Esc 可请求紧急停止。即使开了 `--continue-on-error`，队列也会在下一个检查点停止。[验证、限制与恢复](docs/validation/SKYDIVE_TAKEOVER_20261229.md) |
 | **窗口听写 · 本地开发** | [授权预检与实测记录](docs/validation/VOICE_CHROME_20261228.md)。外部窗口在开启一句话提交和提交前核对辅助功能权限。[编号操作修复](docs/validation/VOICE_CHROME_20261228.md#chrome)已在独立 Chrome 页面实测。[安装版 RC3](docs/validation/VOICE_CHROME_20261228.md#rc3-live) 已用测试文字完成规划、确认与 Chrome 点击。真人听写待接入麦克风。 |
 | **登录时自动启动 · RC3 预发布版** | [菜单栏自选开关](docs/validation/LOGIN_ITEM_20261228.md)读取系统状态，不自动注册或执行 Codex 任务。实测临时签名包无法读取状态时提供系统设置入口。 |
 | **常驻守护与批处理** | 常驻守护进程（`xyzlcu serve`）、`batch` 与本机 `plan`（MCP `run_plan`，含等待与断言），以及五档速度预设（`normal` / `fast` / `turbo` / `instant` / `hyper`）。 |

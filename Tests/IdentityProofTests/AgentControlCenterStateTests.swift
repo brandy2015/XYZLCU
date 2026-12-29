@@ -43,6 +43,22 @@ final class AgentControlCenterStateTests: XCTestCase {
         XCTAssertEqual(parsed?.session.count, 80)
         XCTAssertEqual(parsed?.lastRef, "#3")
     }
+
+    func testConfirmationCannotDowngradeStopOrTakeover() throws {
+        for mode in [AgentControlMode.stopped, .takeover] {
+            var record = AgentControlRecord(mode: mode, speed: .turbo)
+            for command in ["confirm-on", "allow", "deny", "takeover", "allow"] {
+                record = try XCTUnwrap(AgentControlCenterState.apply(command, to: record, now: 1))
+                XCTAssertEqual(record.mode, mode)
+                XCTAssertEqual(record.speed, .turbo)
+                XCTAssertFalse(record.allowOnce)
+                XCTAssertNotEqual(AgentControlCenterState.admit(mutation: true, record: record), .allow)
+            }
+            let stop = try XCTUnwrap(AgentControlCenterState.apply("stop", to: record, now: 2))
+            XCTAssertEqual(stop.mode, .stopped)
+            XCTAssertEqual(AgentControlCenterState.apply("resume", to: stop, now: 3)?.mode, .open)
+        }
+    }
 }
 
 extension AgentControlCenterStateTests {

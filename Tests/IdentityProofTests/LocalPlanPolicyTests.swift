@@ -2,6 +2,38 @@ import XCTest
 @testable import IdentityProof
 
 final class LocalPlanPolicyTests: XCTestCase {
+    func testWaitIntervalsRejectInvalidOrOverflowingInputsBeforeActions() throws {
+        for key in ["timeout_ms", "pollMs"] {
+            for raw in ["true", "null", "1e100", "9223372036854775808", "25.1", #""abc""#, "-1", "[]"] {
+                let json = #"[{"op":"sleep","argv":["0"]},{"op":"wait_for_window","app":"Sample","\#(key)":\#(raw)}]"#
+                XCTAssertEqual(LocalPlanPolicy.parseJSON(json), .failure(.invalidWait), "\(key) \(raw)")
+            }
+        }
+        let valid = try LocalPlanPolicy.parseArgv(["wait_for_text", "ok", "--poll-ms", "20",
+                                                   "--timeout-ms", "100"]).get()
+        XCTAssertEqual(valid.pollMs, 20)
+        XCTAssertEqual(valid.timeoutMs, 100)
+        for suffix in [["--poll-ms"], ["--timeout-ms", "-1"], ["--poll-ms", "1e3"]] {
+            XCTAssertEqual(LocalPlanPolicy.parseArgv(["wait_for_text", "ok"] + suffix), .failure(.invalidWait))
+        }
+        let literal = try LocalPlanPolicy.parseArgv(["type", "--", "--timeout-ms", "--poll-ms"]).get()
+        XCTAssertEqual(literal.argv, ["--", "--timeout-ms", "--poll-ms"])
+    }
+
+    func testInvalidRegexIsNeverEvidenceOfAbsence() {
+        XCTAssertFalse(LocalPlanPolicy.textMatches("any", text: nil, regex: "(", gone: true))
+        XCTAssertEqual(LocalPlanPolicy.parseJSON(#"[{"op":"assert_text","regex":"(","gone":true}]"#),
+                       .failure(.invalidWait))
+    }
+
+    func testPlanMustNotCoerceControlBooleansOrDropMalformedArguments() {
+        XCTAssertEqual(LocalPlanPolicy.parseJSON(#"{"stop_on_error":0,"steps":["sleep 1"]}"#), .failure(.invalidPlan))
+        XCTAssertEqual(LocalPlanPolicy.parseJSON(#"[{"op":"sleep","argv":[0]}]"#), .failure(.invalidPlan))
+        XCTAssertEqual(LocalPlanPolicy.parseJSON(#"[{"op":"assert_text","text":"x","gone":1}]"#), .failure(.invalidWait))
+        XCTAssertEqual(LocalPlanPolicy.parseJSON(#"[{"op":"assert_element","role":"button","enabled":"false"}]"#),
+                       .failure(.invalidWait))
+    }
+
     func testJSONPlanParsesWaitAssertAndClick() {
         let raw = """
         {"stop_on_error":true,"steps":[

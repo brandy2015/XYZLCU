@@ -99,7 +99,8 @@ private func runLiveSession(config: LiveSessionPolicy.Config, background: Bool, 
                             actions: actionsExecuted, provider: config.provider))
             return
         }
-        if liveEscapePressed(), escapeDetector.noteEscape(at: Int64(Date().timeIntervalSince1970 * 1000)) {
+        if escapeDetector.sampleEscape(isDown: liveEscapePressed(),
+                                       at: Int64(ProcessInfo.processInfo.systemUptime * 1_000)) {
             out(liveReceipt(ok: false, reason: LiveSessionPolicy.AbortReason.doubleEscape.rawValue,
                             actions: actionsExecuted, provider: config.provider))
             return

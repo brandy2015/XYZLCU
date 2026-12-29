@@ -19,6 +19,116 @@ enum QuickActionCodexHost {
 // Concatenated with ControlCenter.swift only for this fixture. Access the
 // delegate's own controller without adding a test API to the shipping app.
 extension ControlCenterDelegate {
+    /// Exercise the real AppKit actions in an empty test home. No signed-in
+    /// CLI, daemon, user control state, real keyboard or pointer input.
+    func checkControlDelivery() async throws {
+        struct Failure: Error { let line: Int }
+        func expect(_ value: Bool, line: Int = #line) throws {
+            guard value else { throw Failure(line: line) }
+        }
+        func waitForWrites() async throws {
+            let end = ContinuousClock.now + .seconds(2)
+            while pendingControlWrites > 0, ContinuousClock.now < end {
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            try expect(pendingControlWrites == 0)
+        }
+        let directory = xyzlcuDir()
+        let expected = XYZLCUAgentApp.scratchRoot.deletingLastPathComponent()
+            .appendingPathComponent("home", isDirectory: true).resolvingSymlinksInPath().path
+        let stub = Bundle.main.bundlePath + "/Contents/MacOS/OwnedStub"
+        try expect(URL(fileURLWithPath: NSHomeDirectory()).resolvingSymlinksInPath().path == expected)
+        try expect(expected.hasSuffix("/menu-control/home"))
+        try expect(locateCore().map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path }
+                   == URL(fileURLWithPath: stub).resolvingSymlinksInPath().path)
+        try expect(!FileManager.default.fileExists(atPath: directory))
+        try expect(readRecordIfValid()?.mode == .open)
+        toggleGuideMode()
+        try expect(settingsBusy)
+        emergencyStop()
+        try await waitForWrites()
+        try expect(settingsBusy && readRecord().mode == .stopped && !controlWriteFailed)
+        for _ in 0..<12 { try await Task.sleep(for: .milliseconds(10)) }
+        try expect(settingsBusy)
+        print("CONTROL stop persisted while a slow helper was running and the main actor kept ticking")
+
+        resume()
+        allow()
+        applySpeed(.turbo)
+        try await waitForWrites()
+        try expect(readRecord().mode == .confirm && readRecord().allowOnce && readRecord().speed == .turbo)
+        let lock = open(directory + "/agent-control.lock", O_RDWR | O_NOFOLLOW, 0o600)
+        try expect(lock >= 0)
+        defer { close(lock) }
+        try expect(flock(lock, LOCK_EX | LOCK_NB) == 0)
+        let start = ContinuousClock.now
+        emergencyStop()
+        try await waitForWrites()
+        try expect(ContinuousClock.now - start < .milliseconds(450) && controlWriteFailed &&
+                   AgentControlStorage.requiresReset(in: directory) && readRecord().mode == .confirm)
+        resetTakeoverAndLoop()
+        try await waitForWrites()
+        try expect(controlWriteFailed && AgentControlStorage.requiresReset(in: directory))
+        try expect(flock(lock, LOCK_UN) == 0)
+        resume()
+        try await waitForWrites()
+        try expect(controlWriteFailed && AgentControlStorage.requiresReset(in: directory))
+        resetTakeoverAndLoop()
+        try await waitForWrites()
+        try expect(!controlWriteFailed && readRecord().mode == .open && !AgentControlStorage.requiresReset(in: directory))
+        print("CONTROL locked stop latched, ordinary resume refused and explicit reset recovered")
+
+        try Data("{".utf8).write(to: URL(fileURLWithPath: controlPath()))
+        applySpeed(.hyper)
+        try await waitForWrites()
+        try expect(controlWriteFailed && readRecordIfValid() == nil && readRecord().mode == .stopped)
+        for name in ["guide-mode.json", "session-scope.json", "action-loop.json", "latency.jsonl"] {
+            try expect(mkfifo(directory + "/" + name, 0o600) == 0)
+        }
+        refresh()
+        try expect(readLatencyTail(path: directory + "/latency.jsonl") == nil)
+        print("CONTROL corrupt state stayed closed and four FIFOs could not block menu refresh")
+
+        let result = await Task.detached(priority: .utility) {
+            let valid = Self.daemonStatus(stub) == false && Self.daemonStatus(stub + ".absent") == nil
+            let began = ContinuousClock.now
+            let timeout = Self.runCore(stub, ["--fixture-timeout"], timeout: 0.12)
+            let elapsed = ContinuousClock.now - began
+            let large = Self.runCore(stub, ["--fixture-oversize"], timeout: 2)
+            return valid && timeout.0 == -1 && timeout.1.isEmpty && elapsed < .milliseconds(700)
+                && large.0 == -1 && large.1.isEmpty
+        }.value
+        let end = ContinuousClock.now + .seconds(3)
+        while settingsBusy && ContinuousClock.now < end { try await Task.sleep(for: .milliseconds(10)) }
+        try expect(result && !settingsBusy && settingsFailed)
+        print("CONTROL timeout and excess output were refused, missing status stayed unknown")
+
+        refresh()
+        try expect(guideModeItem.state == .mixed && clipboardItem.state == .mixed)
+        try expect(!guideModeItem.isEnabled && !clipboardItem.isEnabled)
+        toggleGuideMode()
+        toggleClipboardScope()
+        try expect(!settingsBusy)
+        let guide = directory + "/guide-mode.json"
+        let scope = directory + "/session-scope.json"
+        try expect(unlink(guide) == 0 && unlink(scope) == 0)
+        try AgentControlStorage.publishPrivateRecord(Data(#"{"malformed":42}"#.utf8), to: guide)
+        try AgentControlStorage.publishPrivateRecord(Data(#"{"apps":false}"#.utf8), to: scope)
+        refresh()
+        try expect(guideModeItem.state == .mixed && clipboardItem.state == .mixed)
+        try expect(!guideModeItem.isEnabled && !clipboardItem.isEnabled)
+        try AgentControlStorage.publishPrivateRecord(
+            JSONSerialization.data(withJSONObject: GuideModeState.Record(enabled: true).object), to: guide)
+        refresh()
+        try expect(guideModeItem.isEnabled && guideModeItem.state == .on && !clipboardItem.isEnabled)
+        try AgentControlStorage.publishPrivateRecord(
+            Data(#"{"apps":["com.example.test"],"clipboardWrite":false}"#.utf8), to: scope)
+        refresh()
+        try expect(clipboardItem.isEnabled && clipboardItem.state == .off)
+        try expect(loadScope()?.allowedBundleIds == ["com.example.test"])
+        print("CONTROL unreadable settings disabled their toggles, valid settings recovered independently")
+    }
+
     func createFixturePanel() -> QuickActionController {
         let controller = QuickActionController(core: nil)
         controller.setCodexMode(true)
@@ -203,9 +313,19 @@ final class XYZLCUAgentApp: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard CommandLine.arguments.count == 2 else { exit(10) }
         mode = CommandLine.arguments[1]
-        guard ["login-item", "panel-position", "full-phrase", "menu-progress", "menu-stop", "idle", "resolving", "active", "stopped", "resistant", "laggard"].contains(mode),
+        guard ["menu-control", "login-item", "panel-position", "full-phrase", "menu-progress", "menu-stop", "idle", "resolving", "active", "stopped", "resistant", "laggard"].contains(mode),
               let expected = try? String(contentsOf: root.appendingPathComponent("quit-fixture-mode"), encoding: .utf8),
               mode == expected else { exit(11) }
+        if mode == "menu-control" {
+            Task { @MainActor in
+                do { try await owner.checkControlDelivery(); exit(0) }
+                catch {
+                    FileHandle.standardError.write(Data("Menu controls failed: \(error)\n".utf8))
+                    exit(25)
+                }
+            }
+            return
+        }
         if mode == "login-item" {
             Task { @MainActor in
                 do {

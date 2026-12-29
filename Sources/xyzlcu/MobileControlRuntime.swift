@@ -23,7 +23,8 @@ func executeMobileCommand() throws {
         }
         platform = value
     }
-    switch MobileControlPolicy.admit(subcommand: subcommand, guideMode: currentGuideMode(),
+    let guideMode = try currentGuideMode()
+    switch MobileControlPolicy.admit(subcommand: subcommand, guideMode: guideMode,
                                      namedSession: namedAgentSession != nil) {
     case .failure(let error): try failPolicy("mobile refused: \(error.rawValue)", code: 6, policy: error.rawValue)
     case .success: break
@@ -59,7 +60,7 @@ func executeMobileCommand() throws {
             try fail("adb screenshot failed: \(String(decoding: err, as: UTF8.self))", code: 4)
         }
         try data.write(to: URL(fileURLWithPath: output), options: .atomic)
-        var receipt = MobileControlPolicy.receipt(invocation, guideMode: currentGuideMode())
+        var receipt = MobileControlPolicy.receipt(invocation, guideMode: guideMode)
         receipt["ok"] = true
         receipt["path"] = output
         receipt["bytes"] = data.count
@@ -68,7 +69,7 @@ func executeMobileCommand() throws {
     }
 
     let (code, stdout, stderr) = try runProcess(invocation.executable, invocation.arguments, timeout: 20)
-    var receipt = MobileControlPolicy.receipt(invocation, guideMode: currentGuideMode())
+    var receipt = MobileControlPolicy.receipt(invocation, guideMode: guideMode)
     receipt["ok"] = code == 0
     receipt["exit"] = Int(code)
     if subcommand == .screenshot, platform == .ios, let output {

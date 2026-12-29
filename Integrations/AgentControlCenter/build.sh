@@ -95,6 +95,7 @@ PROOF=(
   "$ROOT/Sources/IdentityProof/EmergencyStopPolicy.swift"
   "$ROOT/Sources/IdentityProof/SpeedProfile.swift"
   "$ROOT/Sources/IdentityProof/AgentControlCenterState.swift"
+  "$ROOT/Sources/IdentityProof/AgentControlStorage.swift"
   "$ROOT/Sources/IdentityProof/AgentControlMenuPresentation.swift"
   "$ROOT/Sources/IdentityProof/AgentReadiness.swift"
   "$ROOT/Sources/IdentityProof/GuideSessionPolicy.swift"
