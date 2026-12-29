@@ -6492,7 +6492,7 @@ func mcpTools() -> [[String: Any]] {
             schema["additionalProperties"] = false
             schema["properties"] = p
         }
-        if name == "observe" {
+        if name == "observe" || name == "ocr" {
             p["pid"] = ["type": "integer", "minimum": 1, "maximum": Int32.max]
             p["app"] = ["type": "string", "minLength": 1, "description": "App name or bundle ID. Omit pid."]
             schema["properties"] = p
@@ -6590,8 +6590,10 @@ func mcpTools() -> [[String: Any]] {
         t("stroke", "Multi-point background or foreground stroke. --points accepts x,y;x,y or JSON waypoints.",
           ["points": s, "steps": integer, "duration_ms": integer], ["points"]),
         t("ocr", "On-device Apple Vision OCR for a target window. Returns text blocks with confidence and window/global boxes. Optional fast requires explicit supported lang tags. Set join_lines to look up a phrase across nearby blocks on one row. Inferred lines are read-only, never click targets. Returned text can contain sensitive data.",
-          ["window_id": integer, "region": s, "lang": s, "query": s, "contains": b, "private": b,
-           "join_lines": b, "fast": b, "min_confidence": ["type": "number", "minimum": 0, "maximum": 1]], readOnly: true),
+          ["window_id": ["type": "integer", "minimum": 1, "maximum": UInt32.max],
+           "region": s, "lang": s, "query": s, "contains": b, "private": b,
+           "join_lines": b, "fast": b, "min_confidence": ["type": "number", "minimum": 0, "maximum": 1],
+           "one_shot": ["type": "boolean", "description": "Optional fresh capture process. Requires XYZLCU_DAEMON=0, no binding, exact pid and window_id, private=true and join_lines=true. No fallback."]], readOnly: true),
         t("dom", "Optional loopback Chrome/Electron CDP or explicit Safari JavaScript bridge. Guide mode allows status/query/text only.",
           ["subcommand": s, "selector": s, "text": s, "cdp_port": integer, "safari": b, "allow_eval": b, "eval_js": s]),
         t("mobile", "Unified iOS Simulator (simctl) and Android (adb) control. devices/screenshot are read-only.",
@@ -7027,8 +7029,14 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
     case "key": argv = ["key"] + ((a["keys"] as? [String]) ?? []) + target(positional: false)
     case "ocr":
         if let problem = ocrArgumentError(a) { return text(problem, true) }
-        argv = ["ocr"] + target(positional: false)
-        if let w = str("window_id") { argv += ["--window-id", w] }
+        if on("one_shot") {
+            do { return text(try OneShotOCR.call(a)) }
+            catch { return text("ocr one_shot " + OneShotOCR.diagnostic(error), true) }
+        }
+        argv = ["ocr"]
+        if let pid = a["pid"] as? NSNumber { argv += ["--pid", String(pid.int32Value)] }
+        if let app = a["app"] as? String { argv += ["--app", app] }
+        if let window = a["window_id"] as? NSNumber { argv += ["--window-id", String(window.uint32Value)] }
         if let r = str("region") { argv += ["--region", r] }
         if let l = str("lang") { argv += ["--lang", l] }
         if let q = str("query") { argv += ["--query", q] }
@@ -7207,6 +7215,9 @@ do {
   catch { errOut("error: \(error)"); exit(6) }
 if top.contains(where: { ["--assurance", "--consumer", "--request-fd", "--proof-protocol", "--hmac-key-fd"].contains($0) }) {
     exit(runMain(top, stdinText: { "" }, err: errOut))
+}
+if top == [OneShotOCR.entry] {
+    exit(OneShotOCR.runWorker())
 }
 if top.first == "__focus-border" {
     guard top.count == 2 else { exit(1) }
