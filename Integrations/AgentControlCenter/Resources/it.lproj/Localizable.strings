@@ -159,6 +159,10 @@
 "readiness.note.failed" = "Registrazione non riuscita: %@";
 "readiness.error.read_config" = "Impossibile leggere ~/.codex/config.toml";
 "readiness.error.backup_failed" = "Backup non riuscito: %@";
+"readiness.error.write_config" = "Impossibile salvare la configurazione in modo sicuro.";
+"readiness.error.changed_config" = "La configurazione è in uso o è cambiata. Controllala prima della registrazione.";
+"readiness.error.manual_config" = "Controlla config.toml e aggiungi questo server manualmente.";
+"readiness.note.uncertain_config" = "Salvataggio non confermato. Controlla config.toml e le copie di backup prima di riprovare.";
 
 /* Software updates */
 "menu.section.updates" = "Aggiornamenti";
@@ -172,6 +176,16 @@
 "menu.updates.upgrade_now" = "Aggiorna ora";
 "menu.updates.release_notes" = "Note di rilascio";
 "menu.updates.error" = "Aggiornamento non riuscito: %@";
+"menu.updates.failure.missing" = "CLI di XYZLCU non trovata";
+"menu.updates.failure.launch" = "Impossibile avviare l’installazione";
+"menu.updates.failure.output" = "Registro privato non disponibile";
+"menu.updates.failure.active" = "È in corso un altro aggiornamento";
+"menu.updates.failure.usage" = "Controlla la versione della CLI";
+"menu.updates.failure.network" = "Controlla la connessione di rete";
+"menu.updates.failure.verification" = "Verifica dell’aggiornamento non riuscita";
+"menu.updates.failure.installation" = "Controlla l’installazione";
+"menu.updates.failure.status" = "Codice di uscita %d";
+"menu.updates.failure.uncertain" = "Verifica la versione installata prima di riprovare";
 "readiness.update.title" = "Aggiornamento software";
 "readiness.update.checking" = "Controllo di GitHub Releases…";
 "readiness.update.upgrading" = "Download, verifica e installazione…";

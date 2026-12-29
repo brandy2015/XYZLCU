@@ -12,7 +12,9 @@ root = Path(__file__).resolve().parent.parent
 core = root / "build" / "xyzlcu-core"
 client = root / "build" / "xyzlcu"
 
-with tempfile.TemporaryDirectory(prefix="xyzlcu mcp config ") as tmp:
+# Keep the private fixture socket within sockaddr_un.sun_path even when a
+# build runner supplies a deeply nested TMPDIR. Still test paths with spaces.
+with tempfile.TemporaryDirectory(prefix="xyzlcu mcp config ", dir="/tmp") as tmp:
     work = Path(tmp)
     env = dict(os.environ, XYZLCU_SOCKET=str(work / "daemon.sock"),
                XYZLCU_PREWARM="0", XYZLCU_STREAM="0", XYZLCU_AUTO_RESTART="0")

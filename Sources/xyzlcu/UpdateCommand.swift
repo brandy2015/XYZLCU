@@ -42,18 +42,19 @@ private enum UpdateCommandError: Error, CustomStringConvertible {
 
 func runUpdateCommand(_ argv: [String], invokedAsUpgrade: Bool) -> Int32 {
     signal(SIGPIPE, SIG_IGN)
+    var cacheWrite = UpdateStatusRecord.CacheWrite.notAttempted
     do {
         let options = try parseUpdateOptions(argv, invokedAsUpgrade: invokedAsUpgrade)
         if options.apply {
-            return try performUpgrade(options)
+            return try performUpgrade(options, cacheWrite: &cacheWrite)
         } else {
-            return try performUpdateCheck(options)
+            return try performUpdateCheck(options, cacheWrite: &cacheWrite)
         }
     } catch let error as UpdateCommandError {
-        emitUpdateError(code: error.code, message: error.description)
+        emitUpdateError(code: error.code, message: error.description, cacheWrite: cacheWrite)
         return error.code == "UPDATE_USAGE_ERROR" ? 2 : 1
     } catch {
-        emitUpdateError(code: "UPDATE_ERROR", message: String(describing: error))
+        emitUpdateError(code: "UPDATE_ERROR", message: String(describing: error), cacheWrite: cacheWrite)
         return 1
     }
 }
@@ -148,12 +149,13 @@ private func releaseAPIURL() throws -> URL {
     return url
 }
 
-private func emitUpdateError(code: String, message: String) {
-    out(["ok": false, "code": code, "error": message])
+private func emitUpdateError(code: String, message: String, cacheWrite: UpdateStatusRecord.CacheWrite) {
+    out(["ok": false, "code": code, "error": message, "cacheWrite": cacheWrite.rawValue])
     errOut("error: \(message)")
 }
 
-private func statusDictionary(_ record: UpdateStatusRecord, cachePath: String) -> [String: Any] {
+private func statusDictionary(_ record: UpdateStatusRecord, cachePath: String,
+                              cacheWrite: UpdateStatusRecord.CacheWrite) -> [String: Any] {
     var dict: [String: Any] = [
         "ok": record.error == nil,
         "currentVersion": record.currentVersion,
@@ -161,6 +163,7 @@ private func statusDictionary(_ record: UpdateStatusRecord, cachePath: String) -
         "checkedAt": record.checkedAt,
         "expectedTeamId": record.expectedTeamId,
         "cachePath": cachePath,
+        "cacheWrite": cacheWrite.rawValue,
     ]
     if let v = record.latestVersion { dict["latestVersion"] = v }
     if let v = record.releaseUrl { dict["releaseUrl"] = v }
@@ -285,7 +288,7 @@ private func downloadURLToFile(_ url: URL, destination: URL, timeout: TimeInterv
 
 // MARK: - Check
 
-private func fetchLatestReleaseRecord() throws -> UpdateStatusRecord {
+private func fetchLatestReleaseRecord(cacheWrite: inout UpdateStatusRecord.CacheWrite) throws -> UpdateStatusRecord {
     let cachePath = updateCachePath()
     let teamID = expectedTeamID()
     let apiURL = try releaseAPIURL()
@@ -300,17 +303,10 @@ private func fetchLatestReleaseRecord() throws -> UpdateStatusRecord {
                 checkedAt: UpdateStatusRecord.iso8601Now(),
                 expectedTeamId: teamID
             )
-            try? UpdateStatusRecord.writeCache(record, to: cachePath)
+            cacheWrite = record.persistCache(to: cachePath)
             return record
         case .failure(let policyError):
-            let failed = UpdateStatusRecord.failed(
-                currentVersion: version,
-                error: policyError.description,
-                checkedAt: UpdateStatusRecord.iso8601Now(),
-                expectedTeamId: teamID,
-                previous: previous
-            )
-            try? UpdateStatusRecord.writeCache(failed, to: cachePath)
+            // The shared error path below records the failure once.
             throw UpdateCommandError.network(policyError.description)
         }
     } catch let err as UpdateCommandError {
@@ -321,15 +317,15 @@ private func fetchLatestReleaseRecord() throws -> UpdateStatusRecord {
             expectedTeamId: teamID,
             previous: previous
         )
-        try? UpdateStatusRecord.writeCache(failed, to: cachePath)
+        cacheWrite = failed.persistCache(to: cachePath)
         throw err
     }
 }
 
-private func performUpdateCheck(_ options: UpdateCLIOptions) throws -> Int32 {
+private func performUpdateCheck(_ options: UpdateCLIOptions, cacheWrite: inout UpdateStatusRecord.CacheWrite) throws -> Int32 {
     let cachePath = updateCachePath()
-    let record = try fetchLatestReleaseRecord()
-    out(statusDictionary(record, cachePath: cachePath))
+    let record = try fetchLatestReleaseRecord(cacheWrite: &cacheWrite)
+    out(statusDictionary(record, cachePath: cachePath, cacheWrite: cacheWrite))
     return 0
 }
 
@@ -466,7 +462,7 @@ private func probeInstalledVersion(in binDir: String) -> String? {
     return SemanticVersion(parsing: trimmed)?.description
 }
 
-private func performUpgrade(_ options: UpdateCLIOptions) throws -> Int32 {
+private func performUpgrade(_ options: UpdateCLIOptions, cacheWrite: inout UpdateStatusRecord.CacheWrite) throws -> Int32 {
     let cachePath = updateCachePath()
     let teamID = expectedTeamID()
     let fromVersion = version
@@ -495,9 +491,9 @@ private func performUpgrade(_ options: UpdateCLIOptions) throws -> Int32 {
         remoteArchiveURL = URL(fileURLWithPath: expandedArchive)
         remoteChecksumsURL = URL(fileURLWithPath: expandedChecksums)
     } else {
-        let record = try fetchLatestReleaseRecord()
+        let record = try fetchLatestReleaseRecord(cacheWrite: &cacheWrite)
         if !record.updateAvailable && !options.force {
-            var payload = statusDictionary(record, cachePath: cachePath)
+            var payload = statusDictionary(record, cachePath: cachePath, cacheWrite: cacheWrite)
             payload["upgraded"] = false
             payload["upToDate"] = true
             payload["fromVersion"] = fromVersion
@@ -639,7 +635,7 @@ private func performUpgrade(_ options: UpdateCLIOptions) throws -> Int32 {
         expectedTeamId: teamID,
         error: nil
     )
-    try? UpdateStatusRecord.writeCache(updatedRecord, to: cachePath)
+    cacheWrite = updatedRecord.persistCache(to: cachePath)
 
     out([
         "ok": true,
@@ -651,6 +647,7 @@ private func performUpgrade(_ options: UpdateCLIOptions) throws -> Int32 {
         "verifiedTeamId": verifiedTeam,
         "daemonRestarted": daemonRestarted,
         "cachePath": cachePath,
+        "cacheWrite": cacheWrite.rawValue,
     ])
     return 0
 }

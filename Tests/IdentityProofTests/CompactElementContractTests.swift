@@ -2,6 +2,45 @@ import XCTest
 @testable import IdentityProof
 
 final class CompactElementContractTests: XCTestCase {
+    func testGuardedRefsRoundTripOnlyCanonicalTokens() throws {
+        let id = try XCTUnwrap(UUID(uuidString: "f6863ae9-5d60-4483-90f7-3b19d3b86718"))
+        for index in [1, 10, 999, 9999, 10_000] {
+            let ref = try XCTUnwrap(CompactElementRef(index: index, generation: id))
+            XCTAssertEqual(CompactElementRef.parse(ref.token), ref)
+            XCTAssertNotEqual(CompactElementRef.parse("#\(index)"), ref)
+            XCTAssertEqual(try ActionPreviewPolicy.plan(mode: .live, actionRaw: "press", refRaw: ref.token,
+                                                       label: nil, circle: false).get().ref, ref)
+        }
+        let suffix = id.uuidString.lowercased()
+        for bad in ["1@", "#01@", "#0@", "#+1@", "#10001@", "[1]@", "#1@@", " #1@", "#１@"] {
+            XCTAssertNil(CompactElementRef.parse(bad + suffix))
+        }
+        for bad in ["", id.uuidString, suffix + " ", suffix + "\0", suffix + "\n", "invalid", String(suffix.dropLast())] {
+            XCTAssertNil(CompactElementRef.parse("#1@" + bad))
+        }
+    }
+
+    func testGuardedRecheckRequiresOriginalGenerationAndUnshortenedLabel() throws {
+        let ref = try XCTUnwrap(CompactElementRef(index: 2, generation: UUID()))
+        let planned = CompactElementSnapshot(ref: ref, role: "AXButton", title: "Same visible prefix",
+                                             enabled: true, focused: false,
+                                             frame: CompactFrame(x: 4, y: 5, w: 90, h: 22),
+                                             pid: 8, windowID: 12, labelDigest: Data([1, 2]))
+        XCTAssertNil(CompactElementContract.recheck(planned: planned, live: planned, requireEnabled: true))
+        XCTAssertEqual(planned.object["ref"] as? String, ref.token)
+        XCTAssertNil(planned.object["labelDigest"])
+        var sample = planned
+        sample.ref = try XCTUnwrap(CompactElementRef(index: 2, generation: UUID()))
+        XCTAssertEqual(CompactElementContract.recheck(planned: planned, live: sample, requireEnabled: true), .generationChanged)
+        sample.ref = try XCTUnwrap(CompactElementRef(index: 2))
+        XCTAssertEqual(CompactElementContract.recheck(planned: planned, live: sample, requireEnabled: true), .generationChanged)
+        sample = planned
+        sample.labelDigest = Data([1, 3])
+        XCTAssertEqual(CompactElementContract.recheck(planned: planned, live: sample, requireEnabled: false), .labelChanged)
+        sample.labelDigest = nil
+        XCTAssertEqual(CompactElementContract.recheck(planned: sample, live: sample, requireEnabled: true), .labelChanged)
+    }
+
     func testParseAcceptsHashBareAndBracketForms() {
         XCTAssertEqual(CompactElementRef.parse("#3")?.token, "#3")
         XCTAssertEqual(CompactElementRef.parse("3")?.index, 3)

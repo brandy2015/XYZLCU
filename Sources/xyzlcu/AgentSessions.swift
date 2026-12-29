@@ -118,7 +118,8 @@ func enforceNamedSession(_ argv: [String], focus: LockInfo?) throws {
 /// A direct, verified write to the named field. No AX focus change, PID events,
 /// app activation or shared clipboard. Never retry with a different input path.
 func namedAXWrite(_ element: AXUIElement, text: String, replaceAll: Bool,
-                  target: BGTarget, session: LockInfo) throws -> [String: Any] {
+                  target: BGTarget, session: LockInfo, recheckBeforeSet: (() throws -> Void)? = nil,
+                  recordSetStatus: ((AXError) -> Void)? = nil) throws -> [String: Any] {
     func checkedValue(afterDispatch: Bool) throws -> String {
         try verifyFocusTarget(session)
         guard sameWindow(element, target),
@@ -155,6 +156,7 @@ func namedAXWrite(_ element: AXUIElement, text: String, replaceAll: Bool,
             try refuseFocusScope("Text selection changed or is not writable before insertion.")
         }
     }
+    try recheckBeforeSet?()
     if replaceAll, AXTextReadback.exact(original, expected) {
         return ["method": "ax-value", "route": "ax-direct-value", "verified": true,
                 "changed": false, "length": expected.count]
@@ -164,6 +166,7 @@ func namedAXWrite(_ element: AXUIElement, text: String, replaceAll: Bool,
         try refuseFocusScope("Named field changed immediately before dispatch.")
     }
     let status = try deadlineAXSet(element, kAXValueAttribute as CFString, expected as CFString)
+    recordSetStatus?(status)
     guard status == .success else { try fail("AXValue write returned \(status.rawValue); inspect before retrying.", code: 5) }
     var readback = AXTextReadback(expected: expected)
     for _ in 0..<20 {

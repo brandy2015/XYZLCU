@@ -6,6 +6,7 @@ public enum UpdateConstants {
     public static let defaultCheckIntervalSeconds: TimeInterval = 6 * 3600
     public static let defaultLaunchCheckDelaySeconds: TimeInterval = 15
     public static let cacheFileName = "update-status.json"
+    public static let maximumCacheBytes = 1_048_576
 
     public static func defaultCachePath(home: String = NSHomeDirectory()) -> String {
         return (home as NSString).appendingPathComponent(".xyzlcu/" + cacheFileName)
@@ -336,23 +337,52 @@ public struct UpdateStatusRecord: Codable, Equatable, Sendable {
     }
 
     public static func readCache(from path: String) -> UpdateStatusRecord? {
+        #if os(macOS)
+        guard let data = UpdateFileRead.cache(path: path, limit: UpdateConstants.maximumCacheBytes) else { return nil }
+        #else
         guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)) else { return nil }
+        #endif
         return try? JSONDecoder().decode(UpdateStatusRecord.self, from: data)
     }
 
+    public enum CacheFailure: Error { case tooLarge, unsafeDestination }
+    public enum CacheWrite: String, Sendable {
+        case notAttempted = "not_attempted"
+        case saved
+        case tooLarge = "too_large"
+        case failed
+    }
+
+    /// Cache I/O is advisory. Preserve the update result and report the
+    /// separate storage outcome without reflecting paths or system errors.
+    public func persistCache(to path: String) -> CacheWrite {
+        do {
+            try Self.writeCache(self, to: path)
+            return .saved
+        } catch CacheFailure.tooLarge { return .tooLarge }
+        catch { return .failed }
+    }
+
     public static func writeCache(_ record: UpdateStatusRecord, to path: String) throws {
-        let directory = (path as NSString).deletingLastPathComponent
+        guard !path.isEmpty, !path.hasSuffix("/"), !path.utf8.contains(0) else { throw CacheFailure.unsafeDestination }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        var data = try encoder.encode(record)
+        data.append(0x0A)
+        guard data.count <= UpdateConstants.maximumCacheBytes else { throw CacheFailure.tooLarge }
+        let parent = (path as NSString).deletingLastPathComponent
+        let directory = parent.isEmpty ? "." : parent
         try FileManager.default.createDirectory(
             atPath: directory,
             withIntermediateDirectories: true,
             attributes: [.posixPermissions: 0o700]
         )
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        var data = try encoder.encode(record)
-        data.append(0x0A)
+        #if os(macOS)
+        try UpdateCacheWriter.write(data, directory: directory, name: (path as NSString).lastPathComponent)
+        #else
         try data.write(to: URL(fileURLWithPath: path), options: .atomic)
-        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path)
+        #endif
     }
 }
 

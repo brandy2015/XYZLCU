@@ -71,10 +71,10 @@ responses = {r['id']: r['result'] for r in map(json.loads, reply.stdout.splitlin
 assert responses[1]['serverInfo']['version'] == version, responses[1]['serverInfo']
 assert 'allowGlobal' in responses[1]['instructions']
 tools = {t['name']: t for t in responses[2]['tools']}
-new = {'set_text', 'press', 'select_popup_item', 'scroll_to', 'wait_text', 'observe', 'act', 'dry_run', 'guide'}
+new = {'set_text', 'press', 'select_popup_item', 'scroll_to', 'wait_text', 'observe', 'act', 'verify_text', 'dry_run', 'guide'}
 legacy = {'check', 'screenshot', 'apps', 'windows', 'cursor', 'ax', 'find', 'click_element', 'click', 'type_text', 'key', 'activate', 'batch', 'xyzlcu', 'lock'}
 assert new | legacy <= tools.keys()
-read_only = {'check', 'focus_status', 'worker_status', 'screenshot', 'observe', 'apps', 'windows', 'cursor', 'ax', 'find', 'wait_text', 'dry_run', 'guide', 'ocr', 'locate', 'live_stream_status', 'live_latest_frame'}
+read_only = {'check', 'focus_status', 'worker_status', 'screenshot', 'observe', 'apps', 'windows', 'cursor', 'ax', 'find', 'wait_text', 'verify_text', 'dry_run', 'guide', 'ocr', 'locate', 'live_stream_status', 'live_latest_frame'}
 assert not responses[7]['isError'] and json.loads(responses[7]['content'][0]['text'])['active'] is False
 assert responses[8]['isError']
 assert {'app', 'pid', 'all'} <= tools['windows']['inputSchema']['properties'].keys()
@@ -101,7 +101,8 @@ scoped_schemas = {
     'web_choice': {'group', 'item', 'before_title', 'after_title'},
     'table_rows': {'table_id', 'row_offset', 'row_limit', 'select_index', 'expected_cell', 'scroll_fraction'},
     # Compact #N tools are bound to the focused session and take no pid selector.
-    'act': {'ref', 'action', 'text', 'expected_title', 'wait_for', 'timeout_ms', 'stable_ms', 'min_texts'},
+    'act': {'ref', 'action', 'text', 'observe', 'expected_title', 'wait_for', 'timeout_ms', 'stable_ms', 'min_texts'},
+    'verify_text': {'ref', 'expected'},
     'dry_run': {'ref', 'action', 'label'},
     'guide': {'ref', 'label', 'circle'},
 }
@@ -109,7 +110,7 @@ for name, expected in scoped_schemas.items():
     schema = tools[name]['inputSchema']
     assert set(schema['properties']) == expected, (name, schema)
     assert schema.get('additionalProperties') is False, (name, schema)
-for name in new - {'act', 'dry_run', 'guide'}:
+for name in new - {'act', 'verify_text', 'dry_run', 'guide'}:
     assert 'pid' in tools[name]['inputSchema']['properties'], name
 for name, expected in {'press': {'nth', 'list', 'async'}, 'screenshot': {'max_side'}, 'type_text': {'allow_global', 'allow_foreground', 'assert_no_contention', 'expect_front'}, 'lock': {'unsafe'}}.items():
     assert expected <= tools[name]['inputSchema']['properties'].keys()
@@ -445,3 +446,4 @@ with tempfile.TemporaryDirectory(prefix='xyzlcu-structured-regression-') as work
 print(f'PASS: {count} structured identity and consumer transport assertions.')
 PYCODE
 python3 -B scripts/mcp_doctor_test.py
+python3 -B scripts/mcp_read_contract_test.py "$CORE"

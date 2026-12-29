@@ -159,6 +159,10 @@
 "readiness.note.failed" = "등록 실패: %@";
 "readiness.error.read_config" = "~/.codex/config.toml을 읽을 수 없습니다";
 "readiness.error.backup_failed" = "백업 실패: %@";
+"readiness.error.write_config" = "설정을 안전하게 저장할 수 없습니다.";
+"readiness.error.changed_config" = "설정이 사용 중이거나 변경되었습니다. 등록 전에 확인하세요.";
+"readiness.error.manual_config" = "config.toml을 확인하고 이 서버를 직접 추가하세요.";
+"readiness.note.uncertain_config" = "저장 여부를 확인할 수 없습니다. 다시 시도하기 전에 config.toml과 백업을 확인하세요.";
 
 /* Software updates */
 "menu.section.updates" = "업데이트";
@@ -172,6 +176,16 @@
 "menu.updates.upgrade_now" = "지금 업그레이드";
 "menu.updates.release_notes" = "릴리스 노트";
 "menu.updates.error" = "업그레이드 실패: %@";
+"menu.updates.failure.missing" = "XYZLCU CLI를 찾을 수 없습니다";
+"menu.updates.failure.launch" = "설치 프로그램을 시작할 수 없습니다";
+"menu.updates.failure.output" = "비공개 업데이트 로그를 열 수 없습니다";
+"menu.updates.failure.active" = "다른 업데이트가 진행 중입니다";
+"menu.updates.failure.usage" = "CLI 버전을 확인하세요";
+"menu.updates.failure.network" = "네트워크 연결을 확인하세요";
+"menu.updates.failure.verification" = "업데이트 검증에 실패했습니다";
+"menu.updates.failure.installation" = "설치 상태를 확인하세요";
+"menu.updates.failure.status" = "설치 프로그램 종료 코드 %d";
+"menu.updates.failure.uncertain" = "다시 시도하기 전에 설치된 버전을 확인하세요";
 "readiness.update.title" = "소프트웨어 업데이트";
 "readiness.update.checking" = "GitHub Releases 확인 중…";
 "readiness.update.upgrading" = "다운로드, 서명 검증 및 설치 중…";

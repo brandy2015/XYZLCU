@@ -39,12 +39,13 @@ func executePreviewCommand(_ argv: [String], mode: AgentActionMode) throws {
             plan.action == .setText ? "AX text replacement would be sent" : "No input; highlight only"
         publishAgentStatus(session: commandFocusLock?.focusSession ?? "",
                            windowID: planned.windowID, app: "", action: mode.rawValue,
-                           result: "preview", ref: ref.token)
+                           result: "preview", ref: "#\(ref.index)")
         out(payload)
     }
 }
 
 func executeActCommand(_ argv: [String]) throws {
+    try guardUnlocked()
     var args = argv
     let webRead = try WebReadRuntime.parse(&args)
     func take(_ name: String) -> String? {
@@ -54,23 +55,16 @@ func executeActCommand(_ argv: [String]) throws {
         args.removeSubrange(index...index + 1)
         return value
     }
-    let action = take("--action") ?? "press"
     let expectedTitle = take("--expected-title")
-    let namedRef = take("--ref")
-    guard let refRaw = namedRef ?? args.first else { try fail("act requires --ref #N") }
-    if namedRef == nil { args.removeFirst() }
-    let text: String
-    if let dash = args.firstIndex(of: "--") {
-        guard dash == 0 else { try fail("Unexpected arguments before act text.") }
-        text = args[(dash + 1)...].joined(separator: " ")
-    } else {
-        text = take("--text") ?? ""
-        guard args.isEmpty else { try fail("Unexpected act arguments.") }
+    guard let request = CompactActionRequest(args) else {
+        try failPolicy("act requires one ref, one action and text only for set_text.", code: 4, policy: "ARGUMENT_ERROR")
     }
+    let action = request.action, refRaw = request.refRaw, text = request.text
     switch ActionPreviewPolicy.plan(mode: .live, actionRaw: action, refRaw: refRaw, label: nil, circle: false) {
     case .failure(let error):
         throw XErr(msg: "act refused: \(error.rawValue)", code: 4, policyCode: error.rawValue)
     case .success(let plan):
+        let observation = try ActionObservation(requested: request.observe, ref: plan.ref)
         let (ref, element, planned) = try resolveCheckedCompactRef(plan.ref.token, requireEnabled: true)
         let webFocus: LockInfo?
         if let webRead {
@@ -87,21 +81,24 @@ func executeActCommand(_ argv: [String]) throws {
             webFocus = focus
         } else { webFocus = nil }
         if let expectedTitle {
-            guard let node = observationNode(element), let label = node.texts[0] ?? node.texts[1] ?? node.texts[3],
+            guard let node = observationNode(element), let label = node.compactLabel,
                   !expectedTitle.isEmpty, label.utf8.elementsEqual(expectedTitle.utf8),
                   planned.title.utf8.elementsEqual(expectedTitle.utf8) else {
                 try failPolicy("The current label does not match the reviewed target.", code: 4, policy: "WEB_TARGET_CHANGED")
             }
         }
+        axRefGeneration?.postObservationRequested = request.observe
         var forwarded: [String]
         if plan.action == .setText {
             guard !text.isEmpty else { try fail("act --action set_text requires replacement text") }
-            forwarded = ["set-text", "pid:\(axRefsPid)", "--ref", String(ref.index), "--", text]
+            let route = ref.generation == nil ? [] : ["--via", "ax"]
+            forwarded = ["set-text", "pid:\(axRefsPid)", "--ref", ref.token] + route + ["--", text]
         } else {
-            forwarded = ["click-el", "--ref", String(ref.index)]
+            forwarded = ["click-el", "--ref", ref.token]
         }
         skipAgentAdmission = true
         let previousOut = outBuf
+        let previousResultEmitted = inputResultEmitted
         outBuf = ""
         defer { skipAgentAdmission = false }
         do {
@@ -126,27 +123,17 @@ func executeActCommand(_ argv: [String]) throws {
             }
         } catch {
             outBuf = previousOut
-            inputResultEmitted = false
+            inputResultEmitted = previousResultEmitted
             throw error
         }
         let nested = outBuf ?? ""
         outBuf = previousOut
-        let live = axRefs.indices.contains(ref.index - 1)
-            ? liveCompactSnapshot(axRefs[ref.index - 1], ref: ref, planned: planned)
-            : nil
-        var readback: [String: Any] = ["role": live?.role ?? "", "title": live?.title ?? ""]
-        if let frame = live?.frame { readback["frame"] = frame.object }
-        if let enabled = live?.enabled { readback["enabled"] = enabled }
-        var receipt = CompactElementContract.actionReceipt(ref: ref, action: plan.action.rawValue, planned: planned,
-                                                           recheck: nil, dispatched: true, readback: readback,
-                                                           verified: live != nil)
-        if !nested.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            receipt["dispatch"] = nested.trimmingCharacters(in: .whitespacesAndNewlines)
-        }
+        var receipt = actionReadback(plan: plan, planned: planned, nested: nested, observation: observation)
         receipt["businessVerified"] = false
         receipt["verification"] = "element-readback"
         if let webRead, let webFocus {
             receipt["verification"] = "new-stable-web-text"
+            receipt["verificationScope"] = "new_stable_web_text"
             do {
                 receipt["web"] = try WebReadRuntime.wait(webRead, focus: webFocus)
                 receipt["verified"] = true
@@ -161,13 +148,24 @@ func executeActCommand(_ argv: [String]) throws {
                 receipt["retrySafe"] = false
                 out(receipt)
                 publishAgentStatus(session: webFocus.focusSession ?? "", windowID: planned.windowID,
-                                   app: "", action: plan.action.rawValue, result: "uncertain", ref: ref.token)
+                                   app: "", action: plan.action.rawValue, result: "uncertain", ref: "#\(ref.index)")
                 throw XErr(msg: message, code: 75, policyCode: "WEB_RESULT_UNCERTAIN")
             }
         }
         publishAgentStatus(session: commandFocusLock?.focusSession ?? "", windowID: planned.windowID,
-                           app: "", action: plan.action.rawValue, result: receipt["verified"] as? Bool == true ? "readback" : "uncertain",
-                           ref: ref.token)
+                           app: "", action: plan.action.rawValue,
+                           result: receipt["verified"] as? Bool == true ? "readback" : "uncertain",
+                           ref: "#\(ref.index)")
+        do {
+            try checkCommandDeadline()
+        } catch let error as XErr {
+            if let observation { receipt["postObservation"] = observation.unavailable("COMMAND_DEADLINE_EXPIRED") }
+            receipt["ok"] = false
+            receipt["code"] = error.policyCode ?? "COMMAND_DEADLINE_EXPIRED"
+            receipt["error"] = error.msg
+            out(receipt)
+            throw error
+        }
         out(receipt)
     }
 }

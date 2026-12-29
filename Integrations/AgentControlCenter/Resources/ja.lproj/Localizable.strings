@@ -159,6 +159,10 @@
 "readiness.note.failed" = "登録に失敗しました: %@";
 "readiness.error.read_config" = "~/.codex/config.toml を読み込めません";
 "readiness.error.backup_failed" = "バックアップに失敗しました: %@";
+"readiness.error.write_config" = "設定を安全に保存できません。";
+"readiness.error.changed_config" = "設定が使用中か変更されています。登録前に確認してください。";
+"readiness.error.manual_config" = "config.toml を確認し、このサーバーを手動で追加してください。";
+"readiness.note.uncertain_config" = "保存を確認できません。再試行する前に config.toml とバックアップを確認してください。";
 
 /* Software updates */
 "menu.section.updates" = "アップデート";
@@ -172,6 +176,16 @@
 "menu.updates.upgrade_now" = "今すぐアップグレード";
 "menu.updates.release_notes" = "リリースノート";
 "menu.updates.error" = "アップグレード失敗: %@";
+"menu.updates.failure.missing" = "XYZLCU CLI が見つかりません";
+"menu.updates.failure.launch" = "インストーラを起動できません";
+"menu.updates.failure.output" = "非公開の更新ログを開けません";
+"menu.updates.failure.active" = "別の更新を実行中です";
+"menu.updates.failure.usage" = "CLI のバージョンを確認してください";
+"menu.updates.failure.network" = "ネットワーク接続を確認してください";
+"menu.updates.failure.verification" = "更新の検証に失敗しました";
+"menu.updates.failure.installation" = "インストール状況を確認してください";
+"menu.updates.failure.status" = "終了コード %d";
+"menu.updates.failure.uncertain" = "再試行の前に現在のバージョンを確認してください";
 "readiness.update.title" = "ソフトウェアアップデート";
 "readiness.update.checking" = "GitHub Releases を確認中…";
 "readiness.update.upgrading" = "ダウンロード・検証・インストール中…";

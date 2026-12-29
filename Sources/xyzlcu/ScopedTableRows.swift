@@ -1,6 +1,9 @@
 import AppKit
 import ApplicationServices
 import Foundation
+#if SWIFT_PACKAGE
+import IdentityProof
+#endif
 
 /// Native AXTable only. Use the provider's ordered AXRows array and an exact
 /// table identifier. No coordinate events, cross-window search, or row-label
@@ -13,7 +16,7 @@ private struct ScopedTableRows {
 
     static func resolve(target: BGTarget, session: LockInfo, identifier: String) throws -> Self {
         try verifyFocusTarget(session)
-        guard !identifier.isEmpty, identifier.utf8.count <= 256,
+        guard !identifier.isEmpty, identifier.utf8.count <= MCPInputContract.maximumTableIDBytes,
               let root = target.axWin, axWindowId(root) == session.windowId else {
             try refuseFocusScope("Expected an exact document and nonempty table AXIdentifier.")
         }
@@ -120,7 +123,9 @@ private struct ScopedTableRows {
 
     func inspect(offset: Int, limit: Int) throws -> [String: Any] {
         let total = try Self.count(table, "AXRows")
-        guard offset >= 0, offset <= total, (1...50).contains(limit) else { try fail("Invalid table page.", code: 4) }
+        guard offset >= 0, offset <= total, (1...MCPInputContract.maximumPageSize).contains(limit) else {
+            try fail("Invalid table page.", code: 4)
+        }
         let rows = try Self.slice(table, "AXRows", start: offset, count: min(limit, total - offset))
         let selectedRows = try selected()
         let visibleRows = try visible()
@@ -219,7 +224,9 @@ private struct ScopedTableRows {
     }
 
     func select(index: Int, expected: String) throws -> [String: Any] {
-        guard !expected.isEmpty, expected.utf8.count <= 1024 else { try fail("Expected exact first-cell text.", code: 4) }
+        guard !expected.isEmpty, expected.utf8.count <= MCPInputContract.maximumCellBytes else {
+            try fail("Expected exact first-cell text.", code: 4)
+        }
         let total = try Self.count(table, "AXRows")
         let original = try row(at: index, total: total)
         guard try firstCellText(original) == expected else {
