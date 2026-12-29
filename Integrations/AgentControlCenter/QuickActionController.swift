@@ -182,6 +182,8 @@ final class QuickActionController: NSObject, NSTextFieldDelegate, NSWindowDelega
     typealias Policy = QuickActionPolicy
     let view = QuickActionView(frame: NSRect(x: 0, y: 0, width: 588, height: 276))
     private let panel: QuickPanel
+    // One local collapse only. No content, task identity or action is restored.
+    private var localPlacement: (display: ObjectIdentifier, visible: NSRect, topLeft: NSPoint)?
     private(set) var compactPanel: QuickProgressPanel?
     private let core: String?
     private var rows: [QuickWindowRow] = []
@@ -281,6 +283,7 @@ final class QuickActionController: NSObject, NSTextFieldDelegate, NSWindowDelega
         panel.sharingType = .none
         panel.delegate = self
         panel.contentView = view
+        view.installDocking(panel.docking)
         panel.onEscape = { [weak self] in self?.escape() }
         panel.onEditingShortcut = { [weak self] in
             // Editing a phrase with a shortcut must not accidentally submit
@@ -346,13 +349,19 @@ final class QuickActionController: NSObject, NSTextFieldDelegate, NSWindowDelega
             self.showHint()
         }
         workspaceObserver = QuickWorkspaceObserver { [weak self] in self?.workspaceInterrupted() }
+        NotificationCenter.default.addObserver(self, selector: #selector(displayLayoutChanged(_:)),
+                                              name: NSApplication.didChangeScreenParametersNotification, object: nil)
     }
 
     deinit {
         if let compactPanel { Task { @MainActor in compactPanel.dismissProgress() } }
+        NotificationCenter.default.removeObserver(self, name: NSApplication.didChangeScreenParametersNotification, object: nil)
     }
 
     private func workspaceInterrupted() {
+        panel.docking.cancel()
+        compactPanel?.docking.cancel()
+        localPlacement = nil
         job?.hiddenProgress = nil
         job?.expandedPlacement = nil
         windowSearch?.cancelSearch()
@@ -458,6 +467,19 @@ final class QuickActionController: NSObject, NSTextFieldDelegate, NSWindowDelega
         return view.windows.titleOfSelectedItem == L10n.t(draftMode ? "codex.draft" : "quick.practice")
     }
 
+    @objc private func displayLayoutChanged(_ notification: Notification) {
+        localPlacement = nil
+        panel.docking.recoverLayout(using: QuickPanel.recoveryFrame)
+        compactPanel?.docking.recoverLayout(using: QuickProgressPanel.recoveryFrame)
+    }
+
+    private func keepPanelReachable() {
+        guard let visible = (panel.screen ?? NSScreen.main)?.visibleFrame,
+              let frame = QuickPanel.recoveryFrame(panel.frame, on: visible),
+              frame != panel.frame else { return }
+        panel.setFrame(frame, display: true)
+    }
+
     func show() {
         defer { updatePanelPhrase() }
         job?.hiddenProgress = nil
@@ -482,6 +504,7 @@ final class QuickActionController: NSObject, NSTextFieldDelegate, NSWindowDelega
                 unreadResult = false
                 onTaskChanged?(nil)
             }
+            if wasHidden || (panel.attachedSheet == nil && NSEvent.pressedMouseButtons == 0) { keepPanelReachable() }
             panel.makeKeyAndOrderFront(nil)
             if wasHidden, let entry = textEntry, entry.reviewingImage, entry.sheetParent == nil {
                 presentTextEntry(entry)
@@ -492,10 +515,16 @@ final class QuickActionController: NSObject, NSTextFieldDelegate, NSWindowDelega
             return
         }
         let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
-        if let visible = screen?.visibleFrame {
-            panel.setContentSize(.init(width: min(588, max(430, visible.width - 24)), height: baseHeight))
-            panel.setFrameTopLeftPoint(.init(x: visible.midX - panel.frame.width / 2, y: visible.maxY - 18))
+        if let screen {
+            let visible = screen.visibleFrame
+            panel.setContentSize(.init(width: QuickPanel.preferredWidth(on: visible), height: baseHeight))
+            var top = NSPoint(x: visible.midX - panel.frame.width / 2, y: visible.maxY - 18)
+            if !codexMode, let saved = localPlacement, saved.display == ObjectIdentifier(screen),
+               saved.visible == visible { top = saved.topLeft }
+            let desired = NSRect(x: top.x, y: top.y - panel.frame.height, width: panel.frame.width, height: panel.frame.height)
+            if let frame = QuickPanel.reachableFrame(desired, on: visible) { panel.setFrameOrigin(frame.origin) }
         }
+        localPlacement = nil
         panel.makeKeyAndOrderFront(nil)
         panel.makeFirstResponder(view.input)
         refresh()
@@ -515,7 +544,13 @@ final class QuickActionController: NSObject, NSTextFieldDelegate, NSWindowDelega
         if let windowSearch { windowSearch.cancelSearch(); return }
         view.textIntake.resetDrag()
         if let textPicker { textPicker.cancel(nil); return }
-        guard codexMode else { resetPanel(); return }
+        guard codexMode else {
+            if isVisible, let screen = panel.screen {
+                localPlacement = (ObjectIdentifier(screen), screen.visibleFrame, .init(x: panel.frame.minX, y: panel.frame.maxY))
+            }
+            resetPanel()
+            return
+        }
         if spokenSubmission { disarm(); showHint() }
         rememberProgress(panel)
         job?.expandedPlacement = nil
@@ -526,6 +561,7 @@ final class QuickActionController: NSObject, NSTextFieldDelegate, NSWindowDelega
     }
 
     @objc func hide() {
+        localPlacement = nil
         draftWorkspace = .init()
         resetPanel()
     }
@@ -947,11 +983,11 @@ final class QuickActionController: NSObject, NSTextFieldDelegate, NSWindowDelega
     private func resizeLivePanel(height: CGFloat) {
         guard panel.frame.height != height else { return }
         let top = NSPoint(x: panel.frame.minX, y: panel.frame.maxY)
+        let visible = panel.screen?.visibleFrame
         panel.setContentSize(.init(width: panel.frame.width, height: height))
-        panel.setFrameTopLeftPoint(top)
-        if let visible = panel.screen?.visibleFrame, panel.frame.minY < visible.minY {
-            panel.setFrameOrigin(.init(x: top.x, y: visible.minY))
-        }
+        let desired = NSRect(x: top.x, y: top.y - height, width: panel.frame.width, height: height)
+        let frame = visible.flatMap { QuickPanel.reachableFrame(desired, on: $0) } ?? desired
+        panel.setFrameOrigin(frame.origin)
     }
 
     @objc private func chooseMore(_ sender: NSPopUpButton) {

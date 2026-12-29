@@ -26,6 +26,7 @@
 "menu.control.takeover" = "人工接管";
 "menu.control.emergency_stop" = "紧急停止";
 "menu.control.resume" = "恢复派发";
+"menu.control.unconfirmed" = "控制状态未确认，请检查";
 "menu.readiness" = "就绪检查…";
 "menu.language" = "语言";
 "menu.language.system" = "跟随系统";
@@ -348,6 +349,10 @@
 "codex.hideCompact" = "隐藏进度，保留任务";
 "codex.compactPaused" = "已暂停";
 "codex.moveCompact" = "拖动进度窗";
+"quick.dockLeft" = "左上角";
+"quick.dockCenter" = "顶部居中";
+"quick.dockRight" = "右上角";
+"quick.dockHint" = "拖动可移动窗口，按住 ⌥ 可取消吸附。右键选择停靠位置。";
 "codex.compactReview" = "请展开核对计划";
 "codex.compactPlanning" = "正在规划";
 "codex.compactChecking" = "核对窗口和按钮";

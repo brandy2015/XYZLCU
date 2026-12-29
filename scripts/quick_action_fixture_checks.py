@@ -182,7 +182,8 @@ def exercise_panel(core, env, fixture, window, command):
     sample_plan = env.get("XYZLCU_TEST_SAMPLE_PLAN") == "1"
     paired = live_codex or sample_plan
     sources = [agent / f"{name}.swift" for name in (
-        "L10n", "QuickActionView", "QuickActionTaskView", "QuickActionCompact", "QuickActionWindowSearch", "QuickActionController", "QuickActionClient",
+        "L10n", "QuickActionDock", "QuickActionView", "QuickActionTaskView", "QuickActionCompact",
+        "QuickActionWindowSearch", "QuickActionController", "QuickActionClient",
         "QuickActionTextImport", "QuickActionTextEntry", "QuickActionWritingStyle", "QuickActionExcerptReview", "QuickActionCollection")]
     flags = []
     if live_codex:

@@ -4,6 +4,18 @@ import AppKit
 /// render input deliberately excludes the prompt, result and target.
 @MainActor
 final class QuickProgressPanel: NSPanel {
+    lazy var docking = QuickWindowDock(self)
+
+    override func sendEvent(_ event: NSEvent) {
+        docking.observe(event)
+        super.sendEvent(event)
+    }
+
+    override func orderOut(_ sender: Any?) {
+        docking.cancel()
+        super.orderOut(sender)
+    }
+
     let strip = QuickProgressView(frame: NSRect(x: 0, y: 0, width: 376, height: 64))
     var onExpand: (() -> Void)?
     var onPause: ((UUID) -> Void)?
@@ -29,6 +41,7 @@ final class QuickProgressPanel: NSPanel {
         collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .ignoresCycle]
         sharingType = .none
         contentView = strip
+        strip.installDocking(docking)
         for (button, action) in [(strip.expand, #selector(expandTask)), (strip.stop, #selector(stopTask)),
                                  (strip.hide, #selector(hideProgress))] {
             button.target = self
@@ -43,9 +56,29 @@ final class QuickProgressPanel: NSPanel {
                visible.width, visible.height].allSatisfy(\.isFinite),
               visible.width >= 340, visible.height >= 80 else { return nil }
         let width = min(376, visible.width - 16)
+        // Keep an explicitly docked corner when the full panel becomes a
+        // narrower strip. Free positions retain their previous midpoint.
+        for corner: QuickWindowDock.Position in [.left, .right] {
+            if parent.width > width, visible.width - parent.width > 34,
+               let pinned = QuickWindowDock.frame(corner, size: parent.size, on: visible),
+               abs(parent.minX - pinned.minX) < 1, abs(parent.maxY - pinned.maxY) < 1 {
+                return QuickWindowDock.frame(corner, size: .init(width: width, height: 64), on: visible)
+            }
+        }
         let x = min(max(visible.minX + 8, parent.midX - width / 2), visible.maxX - 8 - width)
         let top = min(max(visible.minY + 72, parent.maxY), visible.maxY - 8)
         return NSRect(x: x, y: top - 64, width: width, height: 64)
+    }
+
+    /// Never open a new strip on a tiny screen. For an already running
+    /// strip, keep the top edge and right-hand controls within reach.
+    static func recoveryFrame(_ frame: NSRect, on visible: NSRect) -> NSRect? {
+        guard !frame.isEmpty, frame.width.isFinite, frame.height.isFinite else { return nil }
+        if let normal = placement(near: frame, on: visible) { return normal }
+        let compact = NSRect(x: frame.maxX - 324, y: frame.maxY - 64, width: 324, height: 64)
+        guard var result = QuickPanel.reachableFrame(compact, on: visible) else { return nil }
+        if result.width > visible.width { result.origin.x = visible.maxX - result.width }
+        return result
     }
 
     /// A press tracked across a step boundary belongs to its original
@@ -89,6 +122,7 @@ final class QuickProgressPanel: NSPanel {
     }
 
     func dismissProgress() {
+        docking.cancel()
         onGuidance = nil
         updateGuidanceOffer(nil)
         onPause = nil
@@ -117,6 +151,7 @@ private final class QuickProgressButton: NSButton {
 @MainActor
 private final class QuickProgressHandle: NSImageView {
     override var mouseDownCanMoveWindow: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func resetCursorRects() {
         super.resetCursorRects()
         addCursorRect(bounds, cursor: .openHand)
@@ -134,6 +169,10 @@ final class QuickProgressView: NSVisualEffectView {
     let detail = NSTextField(labelWithString: "")
     let markers = QuickStepMarkers(frame: .zero)
     private let icon = QuickProgressHandle()
+
+    func installDocking(_ docking: QuickWindowDock) {
+        docking.attach(icon)
+    }
     private let rtl = L10n.resolvedLanguage.isRTL
     private var longDetail = ""
     private var shortDetail = ""

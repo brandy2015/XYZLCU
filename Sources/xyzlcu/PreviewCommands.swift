@@ -46,25 +46,53 @@ func executePreviewCommand(_ argv: [String], mode: AgentActionMode) throws {
 
 func executeActCommand(_ argv: [String]) throws {
     var args = argv
+    let webRead = try WebReadRuntime.parse(&args)
     func take(_ name: String) -> String? {
-        guard let index = args.firstIndex(of: name), index + 1 < args.count else { return nil }
+        let end = args.firstIndex(of: "--") ?? args.endIndex
+        guard let index = args[..<end].firstIndex(of: name), index + 1 < end else { return nil }
         let value = args[index + 1]
         args.removeSubrange(index...index + 1)
         return value
     }
-    guard let refRaw = take("--ref") ?? args.first else { try fail("act requires --ref #N") }
     let action = take("--action") ?? "press"
+    let expectedTitle = take("--expected-title")
+    let namedRef = take("--ref")
+    guard let refRaw = namedRef ?? args.first else { try fail("act requires --ref #N") }
+    if namedRef == nil { args.removeFirst() }
     let text: String
     if let dash = args.firstIndex(of: "--") {
+        guard dash == 0 else { try fail("Unexpected arguments before act text.") }
         text = args[(dash + 1)...].joined(separator: " ")
     } else {
         text = take("--text") ?? ""
+        guard args.isEmpty else { try fail("Unexpected act arguments.") }
     }
     switch ActionPreviewPolicy.plan(mode: .live, actionRaw: action, refRaw: refRaw, label: nil, circle: false) {
     case .failure(let error):
         throw XErr(msg: "act refused: \(error.rawValue)", code: 4, policyCode: error.rawValue)
     case .success(let plan):
-        let (ref, _, planned) = try resolveCheckedCompactRef(plan.ref.token, requireEnabled: true)
+        let (ref, element, planned) = try resolveCheckedCompactRef(plan.ref.token, requireEnabled: true)
+        let webFocus: LockInfo?
+        if let webRead {
+            guard plan.action == .press, let expectedTitle, !expectedTitle.isEmpty,
+                  expectedTitle == planned.title, !compactObservationIncomplete else {
+                try failPolicy("Use a complete observation and the exact --expected-title of a focused press.", code: 4, policy: "WEB_ACTION_TARGET_REQUIRED")
+            }
+            let focus = try WebReadRuntime.binding()
+            let limit = try taskClockMs() + Int64(webRead.timeout)
+            guard let baseline = try WebReadRuntime.collect(focus, end: limit, requiredElement: element),
+                  try taskClockMs() < limit, !webRead.matches(baseline) else {
+                try failPolicy("The marker already exists or the initial page cannot be checked. No press sent.", code: 4, policy: "WEB_BASELINE_UNAVAILABLE")
+            }
+            webFocus = focus
+        } else { webFocus = nil }
+        if let expectedTitle {
+            guard let node = observationNode(element), let label = node.texts[0] ?? node.texts[1] ?? node.texts[3],
+                  !expectedTitle.isEmpty, label.utf8.elementsEqual(expectedTitle.utf8),
+                  planned.title.utf8.elementsEqual(expectedTitle.utf8) else {
+                try failPolicy("The current label does not match the reviewed target.", code: 4, policy: "WEB_TARGET_CHANGED")
+            }
+        }
         var forwarded: [String]
         if plan.action == .setText {
             guard !text.isEmpty else { try fail("act --action set_text requires replacement text") }
@@ -98,6 +126,7 @@ func executeActCommand(_ argv: [String]) throws {
             }
         } catch {
             outBuf = previousOut
+            inputResultEmitted = false
             throw error
         }
         let nested = outBuf ?? ""
@@ -114,8 +143,30 @@ func executeActCommand(_ argv: [String]) throws {
         if !nested.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             receipt["dispatch"] = nested.trimmingCharacters(in: .whitespacesAndNewlines)
         }
+        receipt["businessVerified"] = false
+        receipt["verification"] = "element-readback"
+        if let webRead, let webFocus {
+            receipt["verification"] = "new-stable-web-text"
+            do {
+                receipt["web"] = try WebReadRuntime.wait(webRead, focus: webFocus)
+                receipt["verified"] = true
+            } catch {
+                let reason = (error as? XErr)?.policyCode ?? "WEB_READ_UNAVAILABLE"
+                let message = "Press dispatched, web result uncertain. Inspect the target. Do not replay."
+                receipt["ok"] = false
+                receipt["code"] = "WEB_RESULT_UNCERTAIN"
+                receipt["cause"] = reason
+                receipt["verified"] = false
+                receipt["error"] = message
+                receipt["retrySafe"] = false
+                out(receipt)
+                publishAgentStatus(session: webFocus.focusSession ?? "", windowID: planned.windowID,
+                                   app: "", action: plan.action.rawValue, result: "uncertain", ref: ref.token)
+                throw XErr(msg: message, code: 75, policyCode: "WEB_RESULT_UNCERTAIN")
+            }
+        }
         publishAgentStatus(session: commandFocusLock?.focusSession ?? "", windowID: planned.windowID,
-                           app: "", action: plan.action.rawValue, result: live == nil ? "uncertain" : "readback",
+                           app: "", action: plan.action.rawValue, result: receipt["verified"] as? Bool == true ? "readback" : "uncertain",
                            ref: ref.token)
         out(receipt)
     }

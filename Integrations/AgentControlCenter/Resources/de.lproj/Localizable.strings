@@ -26,6 +26,7 @@
 "menu.control.takeover" = "Manuelle Übernahme";
 "menu.control.emergency_stop" = "Not-Aus";
 "menu.control.resume" = "Ausführung fortsetzen";
+"menu.control.unconfirmed" = "Änderung unbestätigt. Status prüfen.";
 "menu.readiness" = "Bereitschaftsprüfung…";
 "menu.language" = "Sprache";
 "menu.language.system" = "Systemsprache";
@@ -348,6 +349,10 @@
 "codex.hideCompact" = "Fortschritt ausblenden und Aufgabe behalten";
 "codex.compactPaused" = "Pausiert";
 "codex.moveCompact" = "Zum Verschieben ziehen";
+"quick.dockLeft" = "Oben links";
+"quick.dockCenter" = "Oben mittig";
+"quick.dockRight" = "Oben rechts";
+"quick.dockHint" = "Zum Verschieben ziehen. Mit ⌥ frei bewegen. Rechtsklick zur Positionswahl.";
 "codex.compactReview" = "Plan prüfen";
 "codex.compactPlanning" = "Planung";
 "codex.compactChecking" = "Prüfe Elemente";

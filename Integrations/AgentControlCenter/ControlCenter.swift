@@ -42,6 +42,13 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
     private var restartDaemonItem = NSMenuItem()
     private var cacheCleanItem = NSMenuItem()
     private var cacheCleanBusy = false
+    /// UI decisions are ordered, but a slow settings helper must never delay Stop.
+    private let controlWrites = DispatchQueue(label: "com.xyztech.xyzlcu.menu.control", qos: .userInitiated)
+    private let settingsWrites = DispatchQueue(label: "com.xyztech.xyzlcu.menu.settings", qos: .utility)
+    private var pendingControlWrites = 0
+    private var controlWriteFailed = false
+    private var settingsBusy = false
+    private var settingsFailed = false
     /// Cleanable cache bytes measured when the menu opens (nil until first measured).
     private var cacheCleanableBytes: Int64? = nil
     private var latencyCacheKey: (mtime: Double, size: Int64)? = nil
@@ -304,7 +311,7 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
         guard quickActions?.canDiscardDraft() != false else { return .terminateCancel }
         QuickActionCodexRunner.beginShutdown()
         quickActions?.hide()
-        guard !QuickActionCodexRunner.drainedForShutdown else { return .terminateNow }
+        guard !QuickActionCodexRunner.drainedForShutdown || pendingControlWrites > 0 else { return .terminateNow }
 
         // AppKit runs a modal loop while a termination reply is outstanding.
         // Give only our disposable planner a chance to finish its own cleanup.
@@ -320,12 +327,12 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
 
     @objc private func checkPlannerShutdown() {
         guard let deadline = quitDeadline else { return }
-        let drained = QuickActionCodexRunner.drainedForShutdown
+        let drained = QuickActionCodexRunner.drainedForShutdown && pendingControlWrites == 0
         guard drained || ContinuousClock.now >= deadline else { return }
         quitTimer?.invalidate()
         quitTimer = nil
         quitDeadline = nil
-        if !drained { NSLog("XYZLCU quit before planner cleanup was confirmed.") }
+        if !drained { NSLog("XYZLCU quit before planner cleanup or a pending control change was confirmed.") }
         NSApp.reply(toApplicationShouldTerminate: true)
     }
 
@@ -397,26 +404,50 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
 
     /// Run the installed core with a bounded wait; returns exit status and stdout.
     nonisolated private static func runCore(_ core: String, _ args: [String], timeout: TimeInterval = 15) -> (Int32, String) {
+        guard !Thread.isMainThread, timeout.isFinite, timeout > 0, timeout <= 60 else { return (-1, "") }
+        let deadline = ContinuousClock.now + .seconds(timeout)
         let task = Process()
         task.executableURL = URL(fileURLWithPath: core)
         task.arguments = args
         let pipe = Pipe()
+        let fd = pipe.fileHandleForReading.fileDescriptor
+        let flags = fcntl(fd, F_GETFL)
+        guard flags >= 0, fcntl(fd, F_SETFL, flags | O_NONBLOCK) == 0 else { return (-1, "") }
+        defer { pipe.fileHandleForReading.closeFile() }
+        task.standardInput = FileHandle.nullDevice
         task.standardOutput = pipe
         task.standardError = FileHandle.nullDevice
         do { try task.run() } catch { return (-1, "") }
-        let deadline = DispatchWorkItem { if task.isRunning { task.terminate() } }
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + timeout, execute: deadline)
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        task.waitUntilExit()
-        deadline.cancel()
-        return (task.terminationStatus, String(decoding: data, as: UTF8.self))
+        // A descendant may inherit stdout, and a child may ignore termination.
+        // Do not depend on EOF, block AppKit or parse truncated output.
+        let limit = 1_048_576
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 8192)
+        while ContinuousClock.now < deadline {
+            let exited = !task.isRunning
+            let count = Darwin.read(fd, &buffer, buffer.count)
+            if count > 0 {
+                guard count <= limit - data.count else { break }
+                data.append(contentsOf: buffer.prefix(count))
+                continue
+            }
+            if count < 0 && errno == EINTR { continue }
+            if count < 0 && errno != EAGAIN { break }
+            if exited {
+                guard task.terminationReason == .exit else { return (-1, "") }
+                return (task.terminationStatus, String(decoding: data, as: UTF8.self))
+            }
+            Thread.sleep(forTimeInterval: 0.01)
+        }
+        if task.isRunning { task.terminate() }
+        return (-1, "")
     }
 
-    nonisolated private static func daemonStatus(_ core: String) -> Bool {
-        let (_, out) = runCore(core, ["serve", "--status"])
-        guard let data = out.data(using: .utf8),
-              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
-        return object["running"] as? Bool ?? false
+    nonisolated private static func daemonStatus(_ core: String) -> Bool? {
+        let (code, out) = runCore(core, ["serve", "--status"], timeout: 3)
+        guard code == 0, let data = out.data(using: .utf8),
+              let status = try? JSONValue.parse(data) else { return nil }
+        return status["running"]?.bool
     }
 
     private func checkDaemon(startIfMissing: Bool) {
@@ -425,7 +456,7 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
         DispatchQueue.global(qos: .utility).async {
             var running = Self.daemonStatus(core)
             let agentGranted = AXIsProcessTrusted() && CGPreflightScreenCaptureAccess()
-            if !running && startIfMissing && agentGranted {
+            if running == false && startIfMissing && agentGranted {
                 _ = Self.runCore(core, ["serve", "--background"])
                 running = Self.daemonStatus(core)
             }
@@ -447,16 +478,25 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
         daemonRestarting = true
         refresh()
         DispatchQueue.global(qos: .utility).async {
-            if Self.daemonStatus(core) {
-                _ = Self.runCore(core, ["serve", "--stop"])
-                for _ in 0..<30 where Self.daemonStatus(core) { Thread.sleep(forTimeInterval: 0.1) }
+            var running = Self.daemonStatus(core)
+            if running == true {
+                let (code, _) = Self.runCore(core, ["serve", "--stop"])
+                running = code == 0 ? Self.daemonStatus(core) : nil
+                let deadline = ContinuousClock.now + .seconds(3)
+                while running == true && ContinuousClock.now < deadline {
+                    Thread.sleep(forTimeInterval: 0.1)
+                    running = Self.daemonStatus(core)
+                }
             }
             let grantedBefore = AXIsProcessTrusted() && CGPreflightScreenCaptureAccess()
-            if grantedBefore { _ = Self.runCore(core, ["serve", "--background"]) }
-            var running = Self.daemonStatus(core)
-            for _ in 0..<20 where !running {
-                Thread.sleep(forTimeInterval: 0.1)
+            if grantedBefore && running == false {
+                _ = Self.runCore(core, ["serve", "--background"])
                 running = Self.daemonStatus(core)
+                let deadline = ContinuousClock.now + .seconds(2)
+                while running == false && ContinuousClock.now < deadline {
+                    Thread.sleep(forTimeInterval: 0.1)
+                    running = Self.daemonStatus(core)
+                }
             }
             let result = running
             let granted = AXIsProcessTrusted() && CGPreflightScreenCaptureAccess()
@@ -480,52 +520,51 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
     @objc private func resume() { send("resume") }
 
     @objc private func toggleGuideMode() {
-        let enabled = loadGuideModeEnabled()
+        guard let enabled = loadGuideModeEnabled() else { refresh(); return }
         runCoreCommand(["guide-mode", enabled ? "off" : "on"])
         refresh()
     }
 
     @objc private func toggleClipboardScope() {
-        let scope = loadScope()
+        guard let scope = loadScope() else { refresh(); return }
         runCoreCommand(["session-scope", "clipboard", (scope.clipboardRead && scope.clipboardWrite) ? "off" : "on"])
         refresh()
     }
 
     @objc private func resetTakeoverAndLoop() {
-        runCoreCommand(["loop-reset"])
-        try? FileManager.default.removeItem(atPath: xyzlcuDir() + "/action-loop.json")
-        try? FileManager.default.removeItem(atPath: xyzlcuDir() + "/user-takeover.json")
-        send("resume")
+        writeLocal("loop-reset")
     }
 
     private func runCoreCommand(_ arguments: [String]) {
-        guard let core = locateCore() else { return }
-        _ = Self.runCore(core, arguments)
+        guard !settingsBusy else { return }
+        guard let core = locateCore() else { settingsFailed = true; return }
+        settingsBusy = true
+        settingsWrites.async { [weak self] in
+            let (code, _) = Self.runCore(core, arguments, timeout: 3)
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.settingsBusy = false
+                self.settingsFailed = code != 0
+                self.refresh()
+            }
+        }
     }
 
     private func xyzlcuDir() -> String { NSHomeDirectory() + "/.xyzlcu" }
 
-    private func loadGuideModeEnabled() -> Bool {
-        if GuideSessionPolicy.isGuideMode(ProcessInfo.processInfo.environment["XYZLCU_MODE"]) { return true }
-        guard let data = try? Data(contentsOf: URL(fileURLWithPath: xyzlcuDir() + "/guide-mode.json")),
-              let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-              let record = GuideModeState.parse(obj) else { return false }
-        return record.enabled
+    // nil is a visible, disabled state. Missing files have valid defaults.
+    private func loadGuideModeEnabled() -> Bool? {
+        guard let enabled = try? AgentControlStorage.readGuideMode(at: xyzlcuDir() + "/" + GuideModeState.fileName)
+        else { return nil }
+        return GuideModeState.isEnabled(env: ProcessInfo.processInfo.environment["XYZLCU_MODE"], fileEnabled: enabled)
     }
 
-    private func loadScope() -> SessionScopePolicy.Scope {
-        guard let data = try? Data(contentsOf: URL(fileURLWithPath: xyzlcuDir() + "/session-scope.json")),
-              let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
-            return SessionScopePolicy.Scope()
-        }
-        switch SessionScopePolicy.parseRecord(obj) {
-        case .success(let scope): return scope
-        case .failure: return SessionScopePolicy.Scope()
-        }
+    private func loadScope() -> SessionScopePolicy.Scope? {
+        try? AgentControlStorage.readSessionScope(at: xyzlcuDir() + "/session-scope.json")
     }
 
     private func loopHistoryCount() -> Int {
-        guard let data = try? Data(contentsOf: URL(fileURLWithPath: xyzlcuDir() + "/action-loop.json")),
+        guard let data = try? AgentControlStorage.readData(at: xyzlcuDir() + "/action-loop.json", limit: 262_144),
               let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return 0 }
         let clicks = (obj["clicks"] as? [Any])?.count ?? 0
         let typed = (obj["typed"] as? [Any])?.count ?? 0
@@ -538,12 +577,18 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
 
     /// Reads at most the last 64 KB of latency.jsonl and drops a leading partial line.
     private func readLatencyTail(path: String, maxBytes: Int = 64 * 1024) -> String? {
-        guard let handle = FileHandle(forReadingAtPath: path) else { return nil }
+        guard (1...1_048_576).contains(maxBytes) else { return nil }
+        let fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
+        guard fd >= 0 else { return nil }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         defer { try? handle.close() }
-        let size = handle.seekToEndOfFile()
+        var info = stat()
+        guard fstat(fd, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG,
+              info.st_uid == getuid(), info.st_nlink == 1, info.st_size > 0 else { return nil }
+        let size = UInt64(info.st_size)
         let start: UInt64 = size > UInt64(maxBytes) ? size - UInt64(maxBytes) : 0
-        handle.seek(toFileOffset: start)
-        let data = handle.readDataToEndOfFile()
+        guard (try? handle.seek(toOffset: start)) != nil,
+              let data = try? handle.read(upToCount: maxBytes) else { return nil }
         let text = String(decoding: data, as: UTF8.self)
         return CacheCleanupPolicy.droppingPartialFirstLine(text, startedMidFile: start > 0)
     }
@@ -630,49 +675,15 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
     }
 
     private func applySpeed(_ profile: SpeedProfile) {
-        var delivered = false
-        if let core = locateCore() {
-            let task = Process()
-            task.executableURL = URL(fileURLWithPath: core)
-            task.arguments = ["agent-control", "speed", profile.rawValue]
-            do {
-                try task.run()
-                task.waitUntilExit()
-                delivered = task.terminationReason == .exit && task.terminationStatus == 0
-            } catch {
-                delivered = false
-            }
-        }
-        if !delivered { writeLocalSpeed(profile) }
-        refresh()
+        writeLocalSpeed(profile)
     }
 
     private func writeLocalSpeed(_ profile: SpeedProfile) {
-        let path = controlPath()
-        let directory = (path as NSString).deletingLastPathComponent
-        try? FileManager.default.createDirectory(atPath: directory,
-                                                 withIntermediateDirectories: true,
-                                                 attributes: [.posixPermissions: 0o700])
-        let lockFD = open(directory + "/agent-control.lock", O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
-        var locked = false
-        if lockFD >= 0 { locked = flock(lockFD, LOCK_EX) == 0 }
-        defer {
-            if lockFD >= 0 {
-                if locked { flock(lockFD, LOCK_UN) }
-                close(lockFD)
-            }
-        }
-        if FileManager.default.fileExists(atPath: path), readRecordIfValid() == nil { return }
-        let next = AgentControlCenterState.setSpeed(profile, in: readRecord(), now: Int(Date().timeIntervalSince1970))
-        guard let data = try? JSONSerialization.data(withJSONObject: next.object, options: [.sortedKeys]) else { return }
-        try? data.write(to: URL(fileURLWithPath: path), options: .atomic)
-        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path)
+        writeLocal(AgentControlCenterState.speedCommandPrefix + profile.rawValue)
     }
 
     private func readRecordIfValid() -> AgentControlRecord? {
-        guard let data = try? Data(contentsOf: URL(fileURLWithPath: controlPath())),
-              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
-        return AgentControlRecord.parse(object)
+        try? AgentControlStorage.read(at: controlPath()) ?? AgentControlRecord()
     }
 
     @objc private func showOnboarding() {
@@ -723,73 +734,70 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
     }
 
     private func send(_ command: String) {
-        var delivered = false
-        if let core = locateCore() {
-            let task = Process()
-            task.executableURL = URL(fileURLWithPath: core)
-            task.arguments = ["agent-control", command]
-            do {
-                try task.run()
-                task.waitUntilExit()
-                delivered = task.terminationReason == .exit && task.terminationStatus == 0
-            } catch {
-                delivered = false
-            }
-        }
-        if !delivered {
-            writeLocal(command)
-        }
-        refresh()
+        writeLocal(command)
     }
 
+    /// Use the same file and policy as the CLI without launching a second
+    /// process for each key event. Never replay an uncertain control change.
     private func writeLocal(_ command: String) {
         let path = controlPath()
-        let directory = (path as NSString).deletingLastPathComponent
-        try? FileManager.default.createDirectory(atPath: directory,
-                                                 withIntermediateDirectories: true,
-                                                 attributes: [.posixPermissions: 0o700])
-        let lockFD = open(directory + "/agent-control.lock", O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
-        var locked = false
-        if lockFD >= 0 {
-            locked = flock(lockFD, LOCK_EX) == 0
-        }
-        defer {
-            if lockFD >= 0 {
-                if locked { flock(lockFD, LOCK_UN) }
-                close(lockFD)
+        let directory = xyzlcuDir()
+        let end = ContinuousClock.now + .milliseconds(500)
+        pendingControlWrites += 1
+        controlWrites.async { [weak self] in
+            let delivered: Bool
+            do {
+                try AgentControlStorage.applyMenuCommand(command, at: path, until: end)
+                delivered = true
+            } catch {
+                delivered = false
+                if command == "emergency-stop" {
+                    do { try AgentControlStorage.latchStop(in: directory) }
+                    catch { NSLog("XYZLCU could not persist an emergency stop.") }
+                }
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.pendingControlWrites -= 1
+                self.controlWriteFailed = !delivered
+                self.refresh()
             }
         }
-        let current = readRecord()
-        guard let next = AgentControlCenterState.apply(command, to: current, now: Int(Date().timeIntervalSince1970)),
-              let data = try? JSONSerialization.data(withJSONObject: next.object, options: [.sortedKeys]) else { return }
-        try? data.write(to: URL(fileURLWithPath: path), options: .atomic)
-        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path)
     }
 
     private func refresh() {
-        let record = readRecord()
+        let stored = readRecordIfValid()
+        var record = stored ?? AgentControlRecord(mode: .stopped)
+        let pendingTakeover = takeoverPending()
+        let latched = AgentControlStorage.requiresReset(in: xyzlcuDir())
+        if latched { record.mode = .stopped; record.allowOnce = false }
+        let guideOn = loadGuideModeEnabled()
+        let scope = loadScope()
+        let failed = controlWriteFailed || settingsFailed || stored == nil || latched || guideOn == nil || scope == nil
         statusHeader.update(record: record, daemon: daemonDisplayState,
                             keepalive: daemonKeepalive, agentGranted: daemonAgentGranted)
         speedControl.update(speed: record.speed ?? .normal)
-        let guideOn = loadGuideModeEnabled()
-        let scope = loadScope()
         let loopCount = loopHistoryCount()
-        let pendingTakeover = takeoverPending()
         let takeover = LocalizedMenuPresentation.takeoverSummary(takeoverPending: pendingTakeover,
                                                                  loopHistory: loopCount,
                                                                  agentMode: record.mode)
-        let scopeText = LocalizedMenuPresentation.scopeSummary(allowedCount: scope.allowedBundleIds.count,
-                                                               clipboardRead: scope.clipboardRead,
-                                                               clipboardWrite: scope.clipboardWrite)
+        let guideText = guideOn.map { LocalizedMenuPresentation.guideLine(enabled: $0) }
+            ?? L10n.t("menu.safety.guide_mode")
+        let scopeText = scope.map {
+            LocalizedMenuPresentation.scopeSummary(allowedCount: $0.allowedBundleIds.count,
+                                                    clipboardRead: $0.clipboardRead, clipboardWrite: $0.clipboardWrite)
+        } ?? L10n.t("menu.safety.clipboard_guard")
         telemetryCard.update(
-            summaryText: LocalizedMenuPresentation.guideLine(enabled: guideOn) + " · " + scopeText,
-            dispatchText: takeover.text,
-            tone: takeover.tone,
+            summaryText: guideText + " · " + scopeText,
+            dispatchText: failed ? L10n.t("menu.control.unconfirmed") : takeover.text,
+            tone: failed ? .red : takeover.tone,
             latencyText: latencyLine())
         quickControl.update(mode: record.mode, takeoverPending: pendingTakeover,
                             loopTripped: loopCount >= ActionLoopBreaker.identicalClickLimit)
-        guideModeItem.state = guideOn ? .on : .off
-        clipboardItem.state = (scope.clipboardRead && scope.clipboardWrite) ? .on : .off
+        guideModeItem.state = guideOn.map { $0 ? .on : .off } ?? .mixed
+        guideModeItem.isEnabled = !settingsBusy && guideOn != nil
+        clipboardItem.isEnabled = !settingsBusy && scope != nil
+        clipboardItem.state = scope.map { ($0.clipboardRead && $0.clipboardWrite) ? .on : .off } ?? .mixed
         daemonKeepaliveItem.state = daemonKeepalive ? .on : .off
         restartDaemonItem.isEnabled = !daemonRestarting
         restartDaemonItem.title = daemonRestarting ? L10n.t("menu.daemon.restarting") : L10n.t("menu.daemon.restart")
@@ -821,15 +829,12 @@ final class ControlCenterDelegate: NSObject, NSApplicationDelegate, NSMenuDelega
             button?.toolTip = versionLabel
         }
         if let progress = quickTaskProgress { button?.toolTip = progress.title }
+        if failed { button?.toolTip = L10n.t("menu.control.unconfirmed") }
         if !previewOnly, statusItem != nil { monitor.start(accessibilityGranted: AXIsProcessTrusted()) }
     }
 
     private func readRecord() -> AgentControlRecord {
-        let path = controlPath()
-        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
-              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let record = AgentControlRecord.parse(object) else { return AgentControlRecord() }
-        return record
+        readRecordIfValid() ?? AgentControlRecord(mode: .stopped)
     }
 
     private func controlPath() -> String {

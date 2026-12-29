@@ -32,7 +32,7 @@ ENV = dict(os.environ, XYZLCU_DAEMON="0", XYZLCU_AUTO_RESTART="0", XYZLCU_PREWAR
            XYZLCU_STREAM="0", XYZLCU_BACKGROUND="0", XYZLCU_PROBE="0", XYZLCU_SOCKET=str(WORK / "isolated.sock"))
 for key in ("XYZLCU_TYPE_VIA", "XYZLCU_KEY_VIA", "XYZLCU_EVENTS_HEALTH", "XYZLCU_CORE"):
     ENV.pop(key, None)
-if sys.argv[2:3] == ["--quick-actions"]:
+if sys.argv[2:3] in (["--quick-actions"], ["--web-read"]):
     # The quick panel launches a standalone helper. Keep its preferences,
     # telemetry, session and transaction files inside this fixture directory.
     quick_home = WORK / "home"
@@ -41,6 +41,7 @@ if sys.argv[2:3] == ["--quick-actions"]:
     ENV["HOME"] = str(quick_home)
     ENV["XYZLCU_AUTOSTART"] = "0"
     ENV.pop("XYZLCU_SESSION", None)
+    ENV.pop("XYZLCU_LANE", None)
     ENV.pop("XYZLCU_QUICK_PIPE", None)
     ENV.pop("XYZLCU_QUICK_REVIEW_START", None)
 FIXTURE = FixtureProcess(APP, RUN)
@@ -230,6 +231,10 @@ try:
         from background_text_fixture_checks import check_background_text
         check_background_text(CORE, ENV, initial, fixture_command, state, row, wait_for,
                               direct_value=sys.argv[2:] == ["--background-ax-value"])
+        raise SystemExit(0)
+    if sys.argv[2:] == ["--web-read"]:
+        from web_read_fixture_checks import check_web_read
+        check_web_read(CORE, ENV, initial, fixture_command, state, row, wait_for)
         raise SystemExit(0)
     if sys.argv[2:] == ["--web-controls"]:
         from web_controls_fixture_checks import check_web_controls
@@ -431,7 +436,7 @@ finally:
               "notes": ["Injected stale expected timestamp is not observed OS PID reuse.", "Fixture generation protocol is isolated test evidence, not shipping content authority."]}
     suite = {"--quick-actions": "quick-actions", "--perf": "perf", "--capture-perf": "capture-perf", "--text-wait-perf": "text-wait-perf", "--focus": "focus",
              "--focus-reads": "focus-reads", "--diff-retry": "diff-retry", "--lock-capture": "lock-capture", "--agent-sessions": "agent-sessions", "--agent-stress": "agent-stress", "--scheduler": "scheduler", "--scheduler-mixed": "scheduler-mixed", "--scheduler-launchd-ax": "scheduler-launchd-ax", "--file-panel": "file-panel", "--table-rows": "table-rows", "--web-controls": "web-controls", "--background-text": "background-text", "--background-ax-value": "background-ax-value", "--named-ax-text": "named-ax-text", "--press-capability": "press-capability", "--range-controls": "range-controls", "--bounded-observe": "bounded-observe", "--bounded-async-path": "bounded-async-path", "--bounded-legacy-menu": "bounded-legacy-menu", "--isolated-wait-text": "isolated-wait-text", "--bounded-deep-search": "bounded-deep-search", "--command-deadline": "command-deadline", "--bounded-legacy-ax": "bounded-legacy-ax", "--bounded-scroll-search": "bounded-scroll-search", "--bounded-popup-search": "bounded-popup-search", "--popup-selection": "popup-selection", "--bounded-press-search": "bounded-press-search"}.get(
-        next(iter(sys.argv[2:]), None), "identity")
+        next(iter(sys.argv[2:]), None), "web-read" if sys.argv[2:] == ["--web-read"] else "identity")
     report_path = Path(os.environ.get("XYZLCU_INTEGRATION_REPORT", str(ROOT / f"build/{suite}-integration-results.json")))
     report_path.parent.mkdir(parents=True, exist_ok=True)
     report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")

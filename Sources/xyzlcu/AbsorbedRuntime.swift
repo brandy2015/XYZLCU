@@ -55,7 +55,11 @@ func stampPIDTarget(_ event: CGEvent?, pid: pid_t, windowId: CGWindowID?) {
 // MARK: - Takeover / loop state
 
 var commandPointerStart: CGPoint? = nil
+// Commands and MCP batches are serial on the main thread. Receipts belong
+// to one step. This anchor belongs to a single outer request, including
+// nested local plan actions and MCP steps captured in this process.
 var lastAgentPostedPointer: CGPoint? = nil
+var inMCPPointerSequence = false
 var agentMovedSharedPointer = false
 var daemonEscapeDetector = DoubleEscapeDetector()
 var daemonEscapeTap: CFMachPort? = nil
@@ -65,27 +69,74 @@ func loopBreakerPath() -> String { absorbedStateDir() + "/action-loop.json" }
 func telemetryPath() -> String { absorbedStateDir() + "/latency.jsonl" }
 func sessionScopePath() -> String { absorbedStateDir() + "/session-scope.json" }
 
+private var pendingDaemonEscape = false
+private var stopPublicationFailed = false
+
+func noteTakeoverReset() {
+    // A new pending double Esc still takes priority on the next checkpoint.
+    stopPublicationFailed = false
+}
+
 func writeTakeoverFlag(reason: String) {
-    let dir = absorbedStateDir()
-    try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true,
-                                             attributes: [.posixPermissions: 0o700])
     let payload: [String: Any] = [
         "schema": UserTakeoverPolicy.schema,
         "reason": reason,
         "at": Date().timeIntervalSince1970,
     ]
-    if let data = try? JSONSerialization.data(withJSONObject: payload) {
-        try? data.write(to: URL(fileURLWithPath: takeoverPath()), options: .atomic)
-        chmod(takeoverPath(), 0o600)
+    do {
+        try FileManager.default.createDirectory(atPath: absorbedStateDir(), withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        try publishPrivateRecord(JSONSerialization.data(withJSONObject: payload), to: takeoverPath())
+    } catch {
+        FileHandle.standardError.write(Data("Cannot publish the user takeover marker.\n".utf8))
     }
-    try? executeAgentControl(["emergency-stop"])
+    do {
+        // The user's stop is independent of the interrupted command's deadline.
+        _ = try updateAgentControl("emergency-stop", checkDeadline: false)
+        stopPublicationFailed = false
+    } catch {
+        // A busy or unwritable control path must never let this process
+        // dispatch further actions after consuming a single marker.
+        stopPublicationFailed = true
+        do { try AgentControlStorage.latchStop(in: absorbedStateDir()) }
+        catch { FileHandle.standardError.write(Data("Cannot persist a shared stop marker.\n".utf8)) }
+        FileHandle.standardError.write(Data("Cannot persist emergency stop. Local dispatch blocked.\n".utf8))
+    }
 }
 
-func consumeTakeoverFlag() -> String? {
-    guard let data = FileManager.default.contents(atPath: takeoverPath()),
-          let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-          let reason = obj["reason"] as? String else { return nil }
-    try? FileManager.default.removeItem(atPath: takeoverPath())
+private func publishPendingEscape() {
+    guard pendingDaemonEscape else { return }
+    pendingDaemonEscape = false
+    writeTakeoverFlag(reason: "double-escape")
+}
+
+func consumeTakeoverFlag() throws -> String? {
+    let path = takeoverPath()
+    let unreadable = XErr(msg: "Cannot validate the takeover marker. Inspect the stop state before resetting.",
+                          code: 6, policyCode: "USER_TAKEOVER_UNREADABLE")
+    let fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
+    guard fd >= 0 else {
+        if errno == ENOENT { return nil }
+        throw unreadable
+    }
+    let file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+    defer { file.closeFile() }
+    var info = stat()
+    guard fstat(fd, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG, info.st_uid == getuid(),
+          info.st_nlink == 1, info.st_size > 0, info.st_size <= 8_192,
+          let data = try? file.read(upToCount: 8_193), data.count == info.st_size,
+          let reason = try? AgentControlStorage.takeoverReason(data)
+    else { throw unreadable }
+    if reason == "emergency-stop" {
+        throw XErr(msg: "Emergency stop is latched. Use loop-reset after verifying the current state.",
+                   code: 6, policyCode: "AGENT_EMERGENCY_STOP")
+    }
+    // If another request observed the same marker, both must still stop.
+    // Do not intentionally consume a newer marker at the same path.
+    var current = stat()
+    if lstat(path, &current) == 0, current.st_ino == info.st_ino, current.st_dev == info.st_dev {
+        guard unlink(path) == 0 || errno == ENOENT else { throw unreadable }
+    }
     return reason
 }
 
@@ -121,21 +172,30 @@ func saveLoopBreaker(_ breaker: ActionLoopBreaker) {
     }
 }
 
-func loadSessionScope() -> SessionScopePolicy.Scope {
-    guard let data = FileManager.default.contents(atPath: sessionScopePath()),
-          let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
-        return SessionScopePolicy.Scope()
+func loadSessionScope() throws -> SessionScopePolicy.Scope {
+    do { return try AgentControlStorage.readSessionScope(at: sessionScopePath()) }
+    catch {
+        try failPolicy("Cannot verify the session scope. Inspect the configured applications and clipboard permissions.",
+                       policy: "SESSION_SCOPE_UNREADABLE")
     }
-    return (try? SessionScopePolicy.parseRecord(obj).get()) ?? SessionScopePolicy.Scope()
 }
 
-func saveSessionScope(_ scope: SessionScopePolicy.Scope) throws {
+func saveSessionScope(_ scope: SessionScopePolicy.Scope, clearingHistory: Bool = false) throws {
     try FileManager.default.createDirectory(atPath: absorbedStateDir(), withIntermediateDirectories: true,
                                             attributes: [.posixPermissions: 0o700])
     let data = try JSONSerialization.data(withJSONObject: SessionScopePolicy.jsonObject(scope),
                                           options: [.prettyPrinted, .sortedKeys])
-    try data.write(to: URL(fileURLWithPath: sessionScopePath()), options: .atomic)
-    chmod(sessionScopePath(), 0o600)
+    try AgentControlStorage.publishPrivateRecord(data, to: sessionScopePath()) {
+        try checkCommandDeadline()
+        guard clearingHistory else { return }
+        // Stage the new scope before touching the history. A failed cleanup
+        // must not relax the existing allowlist or remove a directory tree.
+        guard unlink(loopBreakerPath()) == 0 || errno == ENOENT else {
+            try failPolicy("Cannot clear loop history. Session scope unchanged.",
+                           policy: "SESSION_HISTORY_RESET_FAILED")
+        }
+        try checkCommandDeadline()
+    }
 }
 
 func currentPointerSample() -> UserTakeoverPolicy.Sample {
@@ -151,7 +211,10 @@ func noteAgentPointer(_ point: CGPoint) {
 func guardGuideSession(_ verb: String?, argv: [String] = []) throws {
     guard let verb else { return }
     let sub = argv.dropFirst().first { !$0.hasPrefix("-") }
-    if !GuideSessionPolicy.permits(command: verb, subcommand: sub, guideMode: currentGuideMode()) {
+    // Status, emergency stop and explicit repair must stay available even
+    // when the Guide file cannot be read. Check only restricted commands.
+    guard !GuideSessionPolicy.permits(command: verb, subcommand: sub, guideMode: true) else { return }
+    if try currentGuideMode() {
         throw XErr(msg: "Guide mode refuses mutating commands. Use xyzlcu guide --ref #N to point.",
                    code: 6, policyCode: "GUIDE_REFUSES_MUTATION")
     }
@@ -170,7 +233,10 @@ func commandIsReadOnly(_ argv: [String]) -> Bool {
 }
 
 func guardSessionScope(bundleId: String?) throws {
-    let scope = loadSessionScope()
+    try guardSessionScope(bundleId: bundleId, scope: loadSessionScope())
+}
+
+func guardSessionScope(bundleId: String?, scope: SessionScopePolicy.Scope) throws {
     if case .failure(let error) = SessionScopePolicy.admitTarget(bundleId: bundleId, scope: scope) {
         throw XErr(msg: "Session scope refused app \(bundleId ?? "(unknown)")",
                    code: 6, policyCode: error.rawValue)
@@ -181,23 +247,35 @@ func guardClipboardScope(write: Bool) throws {
     let strict = inputPolicy.strict && !inputPolicy.permitsGlobal
     if case .failure(let error) = SessionScopePolicy.admitClipboard(
         write: write, namedSession: namedAgentSession != nil, strictLock: strict,
-        allowGlobal: allowGlobalInput, scope: loadSessionScope()) {
+        allowGlobal: allowGlobalInput, scope: try loadSessionScope()) {
         throw XErr(msg: "Clipboard route refused by session/lock policy",
                    code: 6, policyCode: error.rawValue)
     }
 }
 
 func guardUserTakeover(mutating: Bool) throws {
-    if let reason = consumeTakeoverFlag() {
+    publishPendingEscape()
+    if stopPublicationFailed {
+        // Repeat only the stop publication, never the interrupted action.
+        do { _ = try updateAgentControl("emergency-stop", checkDeadline: false) }
+        catch { try failPolicy("Cannot persist emergency stop. Dispatch blocked.", policy: "AGENT_EMERGENCY_STOP") }
+        stopPublicationFailed = false
+        throw XErr(msg: agentAdmissionMessage("AGENT_EMERGENCY_STOP"), code: 6, policyCode: "AGENT_EMERGENCY_STOP")
+    }
+    if let reason = try consumeTakeoverFlag() {
         throw XErr(msg: "User takeover (\(reason)); later dispatch refused. Already sent actions are not undone.",
                    code: 6, policyCode: reason == "double-escape" ? "USER_DOUBLE_ESCAPE" : "USER_MOUSE_OVERRIDE")
     }
-    guard mutating, UserTakeoverPolicy.isEnabled(envv("XYZLCU_TAKEOVER_GUARD")) else { return }
-    guard let start = commandPointerStart else { return }
+    // A wait after a real shared move is part of the same gesture sequence.
+    // Ordinary pointer movement during a pure AX/PID task stays independent.
+    guard mutating || lastAgentPostedPointer != nil,
+          UserTakeoverPolicy.isEnabled(envv("XYZLCU_TAKEOVER_GUARD")),
+          let start = lastAgentPostedPointer ?? commandPointerStart else { return }
     let current = cursorPos()
     let threshold = UserTakeoverPolicy.mouseThreshold(envv("XYZLCU_TAKEOVER_PX"))
     let decision = UserTakeoverPolicy.evaluate(
-        enabled: true, background: bgMode, agentMovedPointer: agentMovedSharedPointer,
+        enabled: true, background: bgMode && lastAgentPostedPointer == nil,
+        agentMovedPointer: lastAgentPostedPointer != nil,
         start: .init(x: Double(start.x), y: Double(start.y)),
         current: .init(x: Double(current.x), y: Double(current.y)),
         lastAgent: lastAgentPostedPointer.map { .init(x: Double($0.x), y: Double($0.y)) },
@@ -362,36 +440,42 @@ func executeLatencyReplay(_ path: String?) throws {
 
 func executeSessionScope(_ argv: [String]) throws {
     let verb = argv.first ?? "status"
-    var scope = loadSessionScope()
-    switch verb {
-    case "status":
-        out(SessionScopePolicy.jsonObject(scope).merging(["ok": true]) { _, new in new })
-    case "allow":
-        let ids = Array(argv.dropFirst())
-        guard !ids.isEmpty else { try fail("session-scope allow BUNDLE_ID...") }
-        switch SessionScopePolicy.normalize(scope.allowedBundleIds + ids) {
-        case .failure(let error):
-            throw XErr(msg: "session-scope refused: \(error.rawValue)", code: 4, policyCode: error.rawValue)
-        case .success(let merged):
-            scope.allowedBundleIds = merged
-            try saveSessionScope(scope)
-            out(SessionScopePolicy.jsonObject(scope).merging(["ok": true]) { _, new in new })
-        }
-    case "clipboard":
-        guard argv.count >= 2, ["on", "off"].contains(argv[1]) else { try fail("session-scope clipboard on|off") }
-        let on = argv[1] == "on"
-        scope.clipboardRead = on
-        scope.clipboardWrite = on
-        try saveSessionScope(scope)
-        out(SessionScopePolicy.jsonObject(scope).merging(["ok": true]) { _, new in new })
-    case "clear":
-        scope = SessionScopePolicy.Scope()
-        try saveSessionScope(scope)
-        try? FileManager.default.removeItem(atPath: loopBreakerPath())
-        out(["ok": true, "cleared": true])
-    default:
-        try fail("session-scope status|allow|clipboard|clear")
+    if verb == "status" {
+        out(SessionScopePolicy.jsonObject(try loadSessionScope()).merging(["ok": true]) { _, new in new })
+        return
     }
+    let receipt: [String: Any] = try withAgentControlLock(at: globalAgentControlPath()) {
+        if verb == "clear" {
+            guard argv.count == 1 else { try fail("session-scope clear") }
+            try saveSessionScope(.init(), clearingHistory: true)
+            return ["ok": true, "cleared": true]
+        }
+        var scope = try loadSessionScope()
+        switch verb {
+        case "allow":
+            let ids = Array(argv.dropFirst())
+            guard !ids.isEmpty else { try fail("session-scope allow BUNDLE_ID...") }
+            guard ids.allSatisfy(SessionScopePolicy.looksLikeBundleId) else {
+                try failPolicy("Invalid application identifier.", code: 4,
+                               policy: SessionScopePolicy.Failure.invalidBundle.rawValue)
+            }
+            switch SessionScopePolicy.normalize(scope.allowedBundleIds + ids) {
+            case .failure(let error):
+                throw XErr(msg: "session-scope refused: \(error.rawValue)", code: 4, policyCode: error.rawValue)
+            case .success(let merged): scope.allowedBundleIds = merged
+            }
+        case "clipboard":
+            guard argv.count == 2, ["on", "off"].contains(argv[1]) else { try fail("session-scope clipboard on|off") }
+            let on = argv[1] == "on"
+            scope.clipboardRead = on
+            scope.clipboardWrite = on
+        default:
+            try fail("session-scope status|allow|clipboard|clear")
+        }
+        try saveSessionScope(scope)
+        return SessionScopePolicy.jsonObject(scope).merging(["ok": true]) { _, new in new }
+    }
+    out(receipt)
 }
 
 func startDaemonSafetyMonitors() {
@@ -399,6 +483,7 @@ func startDaemonSafetyMonitors() {
     let mask = CGEventMask(1 << CGEventType.keyDown.rawValue)
     let callback: CGEventTapCallBack = { _, type, event, _ in
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            daemonEscapeDetector.reset()
             if let tap = daemonEscapeTap { CGEvent.tapEnable(tap: tap, enable: true) }
             return Unmanaged.passUnretained(event)
         }
@@ -408,9 +493,14 @@ func startDaemonSafetyMonitors() {
         if event.getIntegerValueField(.keyboardEventAutorepeat) != 0 {
             return Unmanaged.passUnretained(event)
         }
-        let now = Int64(ProcessInfo.processInfo.systemUptime * 1000)
-        if daemonEscapeDetector.noteEscape(at: now) {
-            writeTakeoverFlag(reason: "double-escape")
+        // The main run loop may have been inside AX or a wait. Count when
+        // the key was pressed, not when the queued callbacks were drained.
+        let now = Int64(event.timestamp / 1_000_000)
+        if daemonEscapeDetector.noteEscape(at: now), !pendingDaemonEscape {
+            // The listen-only tap never waits on file IO or a process lock.
+            // A running command also drains the flag at its next checkpoint.
+            pendingDaemonEscape = true
+            DispatchQueue.main.async { publishPendingEscape() }
         }
         return Unmanaged.passUnretained(event)
     }

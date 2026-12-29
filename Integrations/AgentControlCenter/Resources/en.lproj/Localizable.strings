@@ -26,6 +26,7 @@
 "menu.control.takeover" = "Manual Takeover";
 "menu.control.emergency_stop" = "Emergency Stop";
 "menu.control.resume" = "Resume Dispatch";
+"menu.control.unconfirmed" = "Control change unconfirmed. Check status.";
 "menu.readiness" = "Readiness Check…";
 "menu.language" = "Language";
 "menu.language.system" = "Follow System";
@@ -348,6 +349,10 @@
 "codex.hideCompact" = "Hide progress and keep task";
 "codex.compactPaused" = "Paused";
 "codex.moveCompact" = "Drag to move progress";
+"quick.dockLeft" = "Top left";
+"quick.dockCenter" = "Top center";
+"quick.dockRight" = "Top right";
+"quick.dockHint" = "Drag to move. Hold ⌥ to skip snapping. Right-click for positions.";
 "codex.compactReview" = "Review the plan";
 "codex.compactPlanning" = "Planning";
 "codex.compactChecking" = "Checking controls";

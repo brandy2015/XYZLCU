@@ -12,10 +12,12 @@ import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parent.parent
-core = root / "build" / "xyzlcu-core"
-client = root / "build" / "xyzlcu"
+# Match scripts/selftest.sh even when a scratch or extracted pair is being
+# tested on a Mac that also has an unrelated build in the source tree.
+core = Path(os.environ.get("XYZLCU_IDENTITY_TEST_CORE") or root / "build" / "xyzlcu-core").absolute()
+client = core.with_name("xyzlcu")
 if not core.is_file() or not client.is_file():
-    raise SystemExit("mcp doctor test requires build/xyzlcu and build/xyzlcu-core; run ./build.sh on macOS")
+    raise SystemExit(f"mcp doctor test requires an adjacent pair: {client} and {core}")
 
 
 def run(binary, home, args, daemon="0"):

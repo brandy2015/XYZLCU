@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.0.0-rc.5 · local candidate, build 49, unpublished (2026-12-29)
+
+- Support scoped AX web reads, boolean AX text output, compact maximums and the dump alias.
+- Add stable text sampling and a single reviewed press with an explicit uncertain result on missed postconditions. Keep real application and session contention gates.
+- Separate screen capture preflight from an opt-in focused probe. [Validation](docs/validation/SAFARI_WEB_RC5_20261229.md)
+
+## 2.0.0-rc.4 · local candidate, build 48, unpublished (2026-12-29)
+
+- Dragging a window can interrupt an in-flight PID gesture. A shared move now carries its last dispatched coordinate across waits within the same CLI or MCP sequence. Clicks, typing and scrolling during explicit shared-pointer waits can also block later steps.
+- Recover panel and progress positions after a display change, including a change during a drag or while a sheet is open. Keep the current task and its confirmation deadline.
+- `movewin` checks the original window, reachable top edge and independently observed geometry. Restricted global mouse input checks the foreground app and the app under the pointer.
+- Check clipboard read and write scope before menu paste. Preserve a newer copy when clipboard ownership changes. Reject incomplete replay key pairs before posting. [Validation and limits](docs/validation/SKYDIVE_HANDOFF_RC4_20261229.md)
+
 ## 2.0.0-rc.3 — Launch at Login ([GitHub pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.3), build 47, 2026-12-28)
 
 - Choose **Launch at Login** in the XYZLCU menu. The checkmark follows macOS. Pending approvals and unavailable status offer System Settings. No login item is registered on startup.

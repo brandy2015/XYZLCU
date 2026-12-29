@@ -308,12 +308,32 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
             disabled.isEnabled = false
             windows[0].contentView?.addSubview(disabled)
             sliders.append(disabled)
-        case "populate-web":
+        case "populate-web", "populate-web-read":
             guard fixtureWeb == nil else { break }
             let web = WKWebView(frame: NSRect(x: 425, y: 0, width: 450, height: 320))
             fixtureWeb = web
             windows[0].setContentSize(NSSize(width: 890, height: 340))
             windows[0].contentView?.addSubview(web)
+            if command["operation"] == "populate-web-read" {
+                web.loadHTMLString("""
+                <!doctype html><html lang="en"><meta charset="utf-8">
+                <button id="load">Load totals</button><button id="slow">No report</button>
+                <p id="summary">Ready to test</p><p id="data"></p>
+                <p style="margin-top:500px">Below fold</p>
+                <textarea id="fixture-notes" hidden></textarea><textarea id="fixture-notes-decoy" hidden></textarea>
+                <script>
+                window.fixtureState = {selection: "Ready", count: 0, toggles: 0, decoy: 0, notesInput: 0};
+                document.querySelector('#load').onclick = function() {
+                    fixtureState.count++;
+                    document.querySelector('#summary').textContent = 'Monthly downloads';
+                    document.querySelector('#data').textContent = '0 pending';
+                    setTimeout(() => document.querySelector('#data').textContent = '42 downloads', 180);
+                };
+                document.querySelector('#slow').onclick = function() { fixtureState.toggles++; };
+                </script></html>
+                """, baseURL: nil)
+                break
+            }
             web.loadHTMLString("""
             <!doctype html><html lang="en"><meta charset="UTF-8">
             <body style="font:16px system-ui">

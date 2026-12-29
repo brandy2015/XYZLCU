@@ -98,10 +98,17 @@ public enum AgentControlCenterState {
     public static func apply(_ command: String, to record: AgentControlRecord, now: Int) -> AgentControlRecord? {
         var next = record
         next.updatedAt = now
+        // A request for confirmation or a denial cannot implicitly undo
+        // manual takeover or a stop. Only explicit recovery can do that.
+        if (record.mode == .stopped || record.mode == .takeover),
+           ["allow", "deny", "takeover", "confirm-on"].contains(command) {
+            next.allowOnce = false
+            return next
+        }
         switch command {
         case "allow":
-            next.mode = record.mode == .stopped || record.mode == .takeover ? record.mode : .confirm
-            next.allowOnce = record.mode != .stopped && record.mode != .takeover
+            next.mode = .confirm
+            next.allowOnce = true
             return next
         case "deny":
             next.mode = .denied

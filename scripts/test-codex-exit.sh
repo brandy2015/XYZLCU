@@ -49,15 +49,24 @@ def require(condition, message):
     if not condition:
         raise SystemExit(message)
 
-for mode in ('login-item', 'panel-position', 'full-phrase', 'menu-progress', 'menu-stop', 'idle', 'resolving', 'active', 'stopped', 'resistant', 'laggard'):
+for mode in ('menu-control', 'login-item', 'panel-position', 'full-phrase', 'menu-progress', 'menu-stop', 'idle', 'resolving', 'active', 'stopped', 'resistant', 'laggard'):
     home, scratch = root / mode / 'home', root / mode / 'tmp'
     for directory in (home, scratch):
         directory.mkdir(mode=0o700, parents=True)
     (scratch / 'quit-fixture-mode').write_text(mode)
     env = dict(HOME=str(home), CFFIXED_USER_HOME=str(home), TMPDIR=str(scratch) + '/',
                PATH='/usr/bin:/bin:/usr/sbin:/sbin', LANG='en_US.UTF-8', XYZLCU_AUTOSTART='0', XYZLCU_DAEMON='0')
+    if mode == 'menu-control':
+        env['XYZLCU_CORE'] = str(binary.with_name('OwnedStub'))
     result = subprocess.run([binary, mode], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                             text=True, timeout=15, check=True)
+    if mode == 'menu-control':
+        rows = result.stdout.splitlines()
+        require(len(rows) == 5 and all(row.startswith('CONTROL ') for row in rows)
+                and not (scratch / 'started').exists() and not any(scratch.glob('xyzlcu-task-*')),
+                'menu control, lock or main thread response failure')
+        print(result.stdout, end='')
+        continue
     if mode == 'login-item':
         rows = result.stdout.splitlines()
         require(len(rows) == 5 and all(row.startswith('LOGIN ') for row in rows)

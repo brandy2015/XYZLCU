@@ -34,10 +34,32 @@ public enum UserTakeoverPolicy {
         return distance(fromX: fromX, fromY: fromY, toX: toX, toY: toY) > threshold
     }
 
-    public struct Sample: Equatable, Sendable {
+    public struct Sample: Equatable, Sendable, Decodable {
         public var x: Double
         public var y: Double
         public init(x: Double, y: Double) { self.x = x; self.y = y }
+    }
+
+    /// Only XYZLCU's pointer command receipts can advance an MCP batch
+    /// anchor. A field containing JSON or a background observation cannot.
+    public static func postedPointer(verb: String, reply: String) -> Sample? {
+        pointerReceipt(verb: verb, reply: reply)?.position
+    }
+
+    public static func pointerReceipt(verb: String, reply: String) -> (position: Sample, plainMove: Bool)? {
+        struct Receipt: Decodable {
+            let route: String
+            let lastPostedPointer: Sample
+        }
+        guard ["move", "click", "click-el", "drag", "stroke"].contains(verb),
+              reply.utf8.count <= 65_536,
+              let receipt = try? JSONDecoder().decode(Receipt.self, from: Data(reply.utf8)),
+              ["events-hid", "events-hid-foreground", "click"].contains(receipt.route),
+              verb != "move" || receipt.route != "click" else { return nil }
+        let point = receipt.lastPostedPointer
+        guard point.x.isFinite, point.y.isFinite, abs(point.x) <= Double(Int32.max),
+              abs(point.y) <= Double(Int32.max) else { return nil }
+        return (point, verb == "move" && receipt.route == "events-hid")
     }
 
     public enum Decision: String, Equatable, Sendable {

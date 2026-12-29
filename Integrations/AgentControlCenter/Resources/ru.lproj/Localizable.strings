@@ -26,6 +26,7 @@
 "menu.control.takeover" = "Ручной перехват";
 "menu.control.emergency_stop" = "Экстренная остановка";
 "menu.control.resume" = "Возобновить работу";
+"menu.control.unconfirmed" = "Изменение не подтверждено. Проверьте статус.";
 "menu.readiness" = "Проверка готовности…";
 "menu.language" = "Язык";
 "menu.language.system" = "Как в системе";
@@ -348,6 +349,10 @@
 "codex.hideCompact" = "Скрыть окно и сохранить задачу";
 "codex.compactPaused" = "Приостановлено";
 "codex.moveCompact" = "Перетащите, чтобы переместить";
+"quick.dockLeft" = "Вверху слева";
+"quick.dockCenter" = "Вверху по центру";
+"quick.dockRight" = "Вверху справа";
+"quick.dockHint" = "Перетащите окно. Удерживайте ⌥ для перемещения без привязки. Щёлкните правой кнопкой для выбора позиции.";
 "codex.compactReview" = "Проверьте план";
 "codex.compactPlanning" = "Планирование";
 "codex.compactChecking" = "Проверка кнопок";

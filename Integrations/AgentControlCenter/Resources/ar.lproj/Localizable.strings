@@ -26,6 +26,7 @@
 "menu.control.takeover" = "استحواذ يدوي";
 "menu.control.emergency_stop" = "إيقاف طارئ";
 "menu.control.resume" = "استئناف التنفيذ";
+"menu.control.unconfirmed" = "لم يتأكد التغيير. تحقّق من الحالة.";
 "menu.readiness" = "فحص الجاهزية…";
 "menu.language" = "اللغة";
 "menu.language.system" = "اتباع لغة النظام";
@@ -348,6 +349,10 @@
 "codex.hideCompact" = "إخفاء التقدم والاحتفاظ بالمهمة";
 "codex.compactPaused" = "متوقفة مؤقتًا";
 "codex.moveCompact" = "اسحب لنقل النافذة";
+"quick.dockLeft" = "أعلى اليسار";
+"quick.dockCenter" = "أعلى الوسط";
+"quick.dockRight" = "أعلى اليمين";
+"quick.dockHint" = "اسحب للتحريك. اضغط باستمرار على ⌥ لتخطي المحاذاة. انقر بزر الفأرة الأيمن لاختيار الموضع.";
 "codex.compactReview" = "راجع الخطة";
 "codex.compactPlanning" = "جارٍ التخطيط";
 "codex.compactChecking" = "فحص عناصر التحكم";

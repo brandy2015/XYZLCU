@@ -34,7 +34,7 @@ func out(_ obj: Any) {
 struct XErr: Error { let msg: String; let code: Int32; var hint: String? = nil; var policyCode: String? = nil }
 /// 出错时抛出，由最外层决定退出码（守护进程里不能直接 exit）
 func fail(_ msg: String, code: Int32 = 1) throws -> Never { throw XErr(msg: msg, code: code) }
-func dbl(_ s: String) throws -> Double { guard let v = Double(s) else { try fail("不是数字: \(s)") }; return v }
+func dbl(_ s: String) throws -> Double { guard let v = Double(s), v.isFinite else { try fail("不是有限数字: \(s)") }; return v }
 
 var args = Array(CommandLine.arguments.dropFirst())
 /// Only parse options before --; text after the delimiter is always literal.
@@ -56,6 +56,7 @@ func validateOptionValues(_ argv: [String]) throws {
     let end = argv.firstIndex(of: "--") ?? argv.endIndex
     var i = 1
     while i < end {
+        if argv[i] == "--text", commandVerb(argv) == "ax" { i += 1; continue }
         if valued.contains(argv[i]) {
             guard i + 1 < end, !argv[i + 1].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                   CLIOptionValuePolicy.accepts(option: argv[i], value: argv[i + 1]) else {
@@ -124,6 +125,14 @@ func takeSpeedProfileOption(_ argv: [String]) throws -> SpeedProfile? {
     }
 }
 
+func validatedStepDelay(_ raw: String) throws -> Int {
+    guard let value = Double(raw), value.isFinite, (0...Double(SocketExchangeBudget.defaultTimeoutMs)).contains(value) else {
+        try failPolicy("--delay requires finite milliseconds from 0 to \(SocketExchangeBudget.defaultTimeoutMs)",
+                       code: 1, policy: "ARGUMENT_ERROR")
+    }
+    return Int(value)
+}
+
 func configureTiming(_ argv: [String]) throws {
     let cliProfile = try takeSpeedProfileOption(argv)
     // The control-center speed switch is only consulted when nothing above selected a profile.
@@ -140,20 +149,22 @@ func configureTiming(_ argv: [String]) throws {
     }
     let envHold = Int(envv("XYZLCU_CLICK_HOLD") ?? "")
     var explicitDelay: Int? = nil
-    if let d = option("--delay") { explicitDelay = Int(try dbl(d)) }
-    else if let d = batchStepDelay { explicitDelay = d }
-    else if let d = inheritedStepDelay { explicitDelay = d }
-    else if let d = Int(envv("XYZLCU_DELAY") ?? "") { explicitDelay = d }
+    if let d = option("--delay") { explicitDelay = try validatedStepDelay(d) }
+    else if let d = batchStepDelay ?? inheritedStepDelay { explicitDelay = try validatedStepDelay(String(d)) }
+    else if let d = envv("XYZLCU_DELAY"), !d.isEmpty { explicitDelay = try validatedStepDelay(d) }
     let t = SpeedProfile.timing(profile: profile, explicitDelay: explicitDelay, explicitEnvHold: envHold, explicitHold: explicitHold)
     stepDelay = t.stepDelayMs; clickHoldMs = t.clickHoldMs; keyHoldMs = t.keyHoldMs
     hoverDelayMs = t.hoverDelayMs; doubleClickGapMs = t.doubleClickGapMs
 }
-let eventSource = CGEventSource(stateID: .hidSystemState)
+let eventSource = localInputSource(.hidSystemState)
 
 // MARK: - 权限
 func axTrusted() -> Bool { AXIsProcessTrusted() }
 /// All capture admission is based on a fresh public Core Graphics preflight.
 private var capturePermissionEpoch = CapturePermissionEpoch()
+// Serialized on the same command thread as the permission epoch. A prior
+// denial is diagnostic only and never authorizes a subsequent capture.
+private var lastSCKDenied = false
 func observeScreenCapturePermission() -> UUID? {
     let observation = capturePermissionEpoch.observe(granted: CGPreflightScreenCaptureAccess())
     if observation == nil { invalidateScreenCaptureState() }
@@ -239,25 +250,72 @@ func mainDisplayHeight() -> CGFloat { CGDisplayBounds(CGMainDisplayID()).height 
 /// 键盘事件的目标：nil = 系统 HID 事件流（发给前台应用）；设了 pid 就直接投递给该进程（--app）
 var globalEventsCreated = 0, globalEventsPosted = 0
 var keyTargetPid: pid_t? = nil
-func post(_ e: CGEvent?, checkDeadline: Bool = true) throws { try guardUserTakeover(mutating: true); try guardGlobalInput(checkDeadline: checkDeadline); if e != nil { globalEventsPosted += 1 }; lastInputAt = Date(); e?.post(tap: .cghidEventTap) }
-func postKey(_ e: CGEvent?, checkDeadline: Bool = true) throws { try guardUserTakeover(mutating: true); if keyTargetPid == nil { try guardGlobalInput(checkDeadline: checkDeadline) }; lastInputAt = Date(); if let p = keyTargetPid { stampPIDTarget(e, pid: p, windowId: nil); e?.postToPid(p) } else { if e != nil { globalEventsPosted += 1 }; e?.post(tap: .cghidEventTap) } }
-func mouse(_ type: CGEventType, _ p: CGPoint, _ btn: CGMouseButton = .left, clicks: Int64 = 1) throws {
+/// A held button can belong to a window drag that began before this command.
+/// Only a shared HID sequence can own a button. Never filter the user's events.
+func guardPointerFree(excluding owned: Set<UInt32> = [], buttonDown: (CGEventSourceStateID, CGMouseButton) -> Bool = {
+    CGEventSource.buttonState($0, button: $1)
+}) throws {
+    for button: CGMouseButton in [.left, .right, .center] where !owned.contains(button.rawValue) {
+        if buttonDown(.hidSystemState, button) || buttonDown(.combinedSessionState, button) {
+            try failPolicy("A mouse button is in use. Further input refused. Inspect any earlier effects.",
+                           policy: "POINTER_IN_USE")
+        }
+    }
+}
+func post(_ e: CGEvent?, checkDeadline: Bool = true, ownedButtons: Set<UInt32> = []) throws {
+    guard let e, eventSource != nil else {
+        try failPolicy("Could not create input event.", code: 4, policy: "MOUSE_EVENT_CREATION_FAILED")
+    }
+    try guardOngoingAgentMutation()
+    try guardGuideSession("click")
+    try guardUnlocked()
+    let keyboard = e.type == .keyDown || e.type == .keyUp || e.type == .flagsChanged
+    try guardGlobalInput(checkDeadline: checkDeadline, pointer: keyboard ? nil : e.location)
+    try guardPointerFree(excluding: ownedButtons)
+    if checkDeadline { try checkCommandDeadline() }
+    globalEventsPosted += 1
+    lastInputAt = Date()
+    e.post(tap: .cghidEventTap)
+}
+func postKey(_ e: CGEvent?, checkDeadline: Bool = true, recipient: KeyboardRecipient? = nil) throws {
+    guard let e else { try failPolicy("Could not create keyboard event.", code: 4, policy: "KEY_EVENT_CREATION_FAILED") }
+    let destination = try recipient ?? KeyboardRecipient()
+    try destination.verify(checkDeadline: checkDeadline)
+    lastInputAt = Date()
+    if let pid = destination.pid {
+        stampPIDTarget(e, pid: pid, windowId: destination.background?.windowId)
+        e.postToPid(pid)
+    } else {
+        globalEventsPosted += 1
+        e.post(tap: .cghidEventTap)
+    }
+}
+func mouse(_ type: CGEventType, _ p: CGPoint, _ btn: CGMouseButton = .left, clicks: Int64 = 1,
+           ownedButtons: Set<UInt32> = []) throws {
     let release = [.leftMouseUp, .rightMouseUp, .otherMouseUp].contains(type)
     try guardUserTakeover(mutating: true)
     try guardGlobalInput(checkDeadline: !release)
+    let start = [.mouseMoved, .leftMouseDown, .rightMouseDown, .otherMouseDown].contains(type)
     globalEventsCreated += 1
-    let e = CGEvent(mouseEventSource: eventSource, mouseType: type, mouseCursorPosition: p, mouseButton: btn)
-    e?.setIntegerValueField(.mouseEventClickState, value: clicks)
-    try post(e, checkDeadline: !release)
+    guard let e = CGEvent(mouseEventSource: eventSource, mouseType: type, mouseCursorPosition: p, mouseButton: btn)
+    else { try failPolicy("Could not create mouse event.", code: 4, policy: "MOUSE_EVENT_CREATION_FAILED") }
+    e.setIntegerValueField(.mouseEventClickState, value: clicks)
+    try post(e, checkDeadline: !release, ownedButtons: start ? [] : ownedButtons.union([btn.rawValue]))
     noteAgentPointer(p)
 }
 func click(_ p: CGPoint, right: Bool, double: Bool,
            clone: CursorHighlightPolicy.CloneIdentity = .default) throws {
+    _ = try pointerPosition(x: p.x, y: p.y)
     let highlightFrom = cursorPos()
     let (down, up, btn): (CGEventType, CGEventType, CGMouseButton) = right ? (.rightMouseDown, .rightMouseUp, .right) : (.leftMouseDown, .leftMouseUp, .left)
-    try mouse(.mouseMoved, p); sleepMs(max(stepDelay, hoverDelayMs))
-    try mouse(down, p, btn, clicks: 1); sleepMs(clickHoldMs); try mouse(up, p, btn, clicks: 1)
-    if double { sleepMs(max(stepDelay, doubleClickGapMs)); try mouse(down, p, btn, clicks: 2); sleepMs(clickHoldMs); try mouse(up, p, btn, clicks: 2) }
+    try mouse(.mouseMoved, p)
+    try waitForPointer(max(stepDelay, hoverDelayMs))
+    for count: Int64 in 1...(double ? 2 : 1) {
+        if count == 2 { try waitForPointer(max(stepDelay, doubleClickGapMs)) }
+        try holdPointer(wait: { try waitForPointer($0, ownedButtons: [btn.rawValue]) },
+                        press: { try mouse(down, p, btn, clicks: count) },
+                        release: { try mouse(up, p, btn, clicks: count) })
+    }
     showCursorHighlight(.click, from: highlightFrom, to: p, ripple: true,
                         button: CursorHighlightPolicy.button(right: right),
                         clicks: CursorHighlightPolicy.clickCount(double: double),
@@ -306,36 +364,11 @@ func parseCombo(_ combo: String) throws -> (CGKeyCode, CGEventFlags, String) {
     return (k, flags, name)
 }
 func postCombo(_ k: CGKeyCode, _ flags: CGEventFlags) throws {
-    try checkCommandDeadline()
-    if keyTargetPid == nil { try guardGlobalInput() }
-    if keyTargetPid == nil { globalEventsCreated += 1 }
-    let d = CGEvent(keyboardEventSource: eventSource, virtualKey: k, keyDown: true); d?.flags = flags; try postKey(d)
-    sleepMs(keyHoldMs)
-    if keyTargetPid == nil { try guardGlobalInput(checkDeadline: false) }
-    if keyTargetPid == nil { globalEventsCreated += 1 }
-    let u = CGEvent(keyboardEventSource: eventSource, virtualKey: k, keyDown: false); u?.flags = flags; try postKey(u, checkDeadline: false)
+    try KeyboardRecipient().pair(k, flags: flags)
 }
 func pressCombo(_ combo: String) throws { let (k, f, _) = try parseCombo(combo); try postCombo(k, f) }
 func typeText(_ text: String) throws {
-    let src = eventSource
-    let units = Array(text.utf16)
-    var i = 0
-    while i < units.count {
-        try checkCommandDeadline()
-        var end = min(i + activeSpeedProfile.typeChunkUTF16, units.count)
-        if end < units.count, UTF16.isLeadSurrogate(units[end - 1]) { end -= 1 } // 不拆开代理对
-        var chunk = Array(units[i..<end])
-        for down in [true, false] {
-            if keyTargetPid == nil { try guardGlobalInput(checkDeadline: down) }
-            if keyTargetPid == nil { globalEventsCreated += 1 }
-            let e = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: down)
-            e?.flags = []
-            e?.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: &chunk)
-            try postKey(e, checkDeadline: down)
-            if down { sleepMs(keyHoldMs) }
-        }
-        i = end; if i < units.count { sleepMs(stepDelay) }
-    }
+    try KeyboardRecipient().type(text)
 }
 
 // MARK: - 应用 / 窗口
@@ -425,6 +458,17 @@ private func axValues(_ element: AXUIElement, _ names: CFArray) -> [AnyObject]? 
     var raw: CFArray?
     guard AXUIElementCopyMultipleAttributeValues(element, names, AXCopyMultipleAttributeOptions(rawValue: 0), &raw) == .success,
           let values = raw as? [AnyObject], values.count == CFArrayGetCount(names) else { return nil }
+    return values
+}
+
+/// One bounded metadata IPC per visited node. A partial AX reply must not
+/// be interpreted as "gone" or used to select a supposedly unique match.
+func checkedAXValues(_ element: AXUIElement, names: CFArray) throws -> [AnyObject] {
+    try checkCommandDeadline()
+    guard let values = axValues(element, names), legacyAXReadComplete(values) else {
+        try failPolicy("Target metadata is incomplete. Inspect the window before continuing.",
+                       code: 5, policy: "AX_OBSERVATION_INCOMPLETE")
+    }
     return values
 }
 private func axFrame(_ position: AnyObject?, _ size: AnyObject?) -> [String: Int]? {
@@ -567,6 +611,13 @@ private func observationChildren(_ el: AXUIElement, remaining: Int) -> (nodes: [
     guard AXUIElementCopyAttributeValues(el, kAXChildrenAttribute as CFString, 0, take, &raw) == .success,
           let nodes = raw as? [AXUIElement], nodes.count == take else { return ([], true) }
     return (nodes, count > take)
+}
+func webChildren(_ node: AXUIElement, remaining: Int) throws -> [AXUIElement] {
+    let slice = observationChildren(node, remaining: remaining)
+    guard !slice.partial else {
+        try failPolicy("Web child array incomplete or too wide.", code: 5, policy: "WEB_READ_INCOMPLETE")
+    }
+    return slice.nodes
 }
 func contentRoots(_ win: AXUIElement, webOnly: Bool = false) -> (roots: [AXUIElement], partial: Bool) {
     var budget = ObservationNodeBudget<AXUIElement>(limit: 2500)
@@ -718,6 +769,10 @@ func contentionEvidence(_ object: [String: Any]) -> [String: Any] {
     result["frontmostBefore"] = before; result["frontmostAfter"] = after
     result["pointerBefore"] = ["x": pointer.x, "y": pointer.y]
     result["pointerAfter"] = ["x": current.x, "y": current.y]
+    if agentMovedSharedPointer, let posted = lastAgentPostedPointer {
+        // Distinguish our own final dispatch from a later user movement.
+        result["lastPostedPointer"] = ["x": posted.x, "y": posted.y]
+    }
     result["contention"] = observedContention
     result["contentionKind"] = ContentionClassifier.classify(sample).rawValue
     if bgMode, let target = bgCache {
@@ -787,7 +842,25 @@ func globalInputRefusal(background: Bool, allow: Bool, target: pid_t?, front: pi
     if let p = expected, p != front { return "Global HID input refused: --expect-front pid \(p) differs from frontmost pid \(front)." }
     return nil
 }
-func guardGlobalInput(targetPid: pid_t? = nil, checkDeadline: Bool = true) throws {
+func guardGlobalInput(targetPid: pid_t? = nil, checkDeadline: Bool = true, pointer: CGPoint? = nil) throws {
+    let bundle = try validateGlobalRoute(targetPid: targetPid, checkDeadline: checkDeadline)
+    let scope = try loadSessionScope()
+    try guardSessionScope(bundleId: bundle, scope: scope)
+    if let pointer, !scope.allowedBundleIds.isEmpty {
+        try guardPointerScope(pointer, scope: scope)
+        // Hit testing is synchronous IPC. Recheck the foreground contract
+        // and reject a scope change while waiting for the provider.
+        let current = try validateGlobalRoute(targetPid: targetPid, checkDeadline: checkDeadline)
+        guard current == bundle, try loadSessionScope() == scope else {
+            try failPolicy("Pointer target or scope changed during hit testing.", policy: "POINTER_OWNER_CHANGED")
+        }
+        try guardOngoingAgentMutation()
+    }
+}
+
+/// Check the foreground contract separately from the app allowlist. HID
+/// targets the sampled front app. Activation targets the app being opened.
+private func validateGlobalRoute(targetPid: pid_t? = nil, checkDeadline: Bool = true) throws -> String? {
     if commandFocusLock != nil || readLock()?.focusSession != nil {
         try refuseFocusScope("专注期间禁止全局键鼠输入")
     }
@@ -820,12 +893,15 @@ func guardGlobalInput(targetPid: pid_t? = nil, checkDeadline: Bool = true) throw
                                        front: frontProcess, expected: expected) { try deny(reason, front: front) }
     if let p = targetPid, p != frontProcess { try deny("frontmost differs from event target pid \(p)", front: front) }
     if let p = target { verifiedGlobalTarget = p }
+    return front["bundleId"] as? String
 }
 
 /// Activation can change focus with explicit opt-in; otherwise its actual destination
 /// must be the already-frontmost named target (an unrelated --app cannot authorize it).
 func guardActivation(_ app: NSRunningApplication?) throws {
-    try guardGlobalInput()
+    _ = try validateGlobalRoute()
+    try guardSessionScope(bundleId: app?.bundleIdentifier)
+    try guardPointerFree()
     if allowGlobalInput || (commandHasLock && inputPolicy.permitsForeground) { return }
     guard let app = app else {
         let front = frontmostInfo()
@@ -1001,7 +1077,7 @@ func windowTitle(of el: AXUIElement) -> String? {
 var envOverlay: [String: String] = [:]
 func envv(_ k: String) -> String? { daemonMode ? envOverlay[k] : ProcessInfo.processInfo.environment[k] }
 // 改这个列表时同时改 Sources/client/xyzlcu.c 里的 FORWARDED_ENV
-let forwardedEnv = ["XYZLCU_EVENTS_HEALTH", "XYZLCU_TAP_THRESHOLD_MS", "XYZLCU_TYPE_VIA", "XYZLCU_KEY_VIA", "XYZLCU_PROBE", "XYZLCU_PNG", "XYZLCU_PNG_LEVEL", "XYZLCU_BACKGROUND", "XYZLCU_CLICK_HOLD", "XYZLCU_BATCH_TIMEOUT_MS", "XYZLCU_COMMAND_TIMEOUT_MS", "XYZLCU_READ_ISOLATION_MS", "XYZLCU_CURSOR_HIGHLIGHT", "XYZLCU_KEYBOARD_HIGHLIGHT", "XYZLCU_SPEED", "XYZLCU_OVERLAY_IN_CAPTURE", "XYZLCU_TAKEOVER_GUARD", "XYZLCU_TAKEOVER_PX", "XYZLCU_LOOP_BREAKER", "XYZLCU_MODE"]
+let forwardedEnv = ["XYZLCU_EVENTS_HEALTH", "XYZLCU_TAP_THRESHOLD_MS", "XYZLCU_TYPE_VIA", "XYZLCU_KEY_VIA", "XYZLCU_PROBE", "XYZLCU_PNG", "XYZLCU_PNG_LEVEL", "XYZLCU_BACKGROUND", "XYZLCU_CLICK_HOLD", "XYZLCU_DELAY", "XYZLCU_BATCH_TIMEOUT_MS", "XYZLCU_COMMAND_TIMEOUT_MS", "XYZLCU_READ_ISOLATION_MS", "XYZLCU_CURSOR_HIGHLIGHT", "XYZLCU_KEYBOARD_HIGHLIGHT", "XYZLCU_SPEED", "XYZLCU_OVERLAY_IN_CAPTURE", "XYZLCU_TAKEOVER_GUARD", "XYZLCU_TAKEOVER_PX", "XYZLCU_LOOP_BREAKER", "XYZLCU_MODE"]
 
 struct TapInfo { let pid: pid_t; let process: String; let enabled: Bool; let listenOnly: Bool; let mask: UInt64; let avgMs: Double; let maxMs: Double }
 func eventTaps() -> [TapInfo] {
@@ -1086,21 +1162,24 @@ func inputTarget(_ appName: String?, role: String?, subrole: String?, title: Str
     return (el, app)
 }
 
-/// 剪贴板快照：保存所有条目的所有类型，事后原样恢复
-func snapshotPasteboard() -> [[NSPasteboard.PasteboardType: Data]] {
-    (NSPasteboard.general.pasteboardItems ?? []).map { item in
-        var d: [NSPasteboard.PasteboardType: Data] = [:]
-        for t in item.types { if let v = item.data(forType: t) { d[t] = v } }
-        return d
-    }
+/// A menu paste both reads and writes the shared board. Check both permissions
+/// before accessing it, including when paste is the final automatic route.
+func guardPasteScope() throws {
+    try guardClipboardScope(write: false)
+    try guardClipboardScope(write: true)
+    try guardPointerFree()
+    try guardOngoingAgentMutation()
+    try checkCommandDeadline()
 }
-func restorePasteboard(_ snap: [[NSPasteboard.PasteboardType: Data]]) {
-    let pb = NSPasteboard.general
-    pb.clearContents()
-    let items = snap.map { d -> NSPasteboardItem in
-        let it = NSPasteboardItem(); for (t, v) in d { it.setData(v, forType: t) }; return it
-    }
-    if !items.isEmpty { pb.writeObjects(items) }
+
+func snapshotPasteboard() throws -> PasteboardTransaction {
+    try guardPasteScope()
+    return try PasteboardTransaction(.general, checkpoint: checkCommandDeadline)
+}
+
+func restorePasteboard(_ snap: PasteboardTransaction) throws {
+    try guardClipboardScope(write: true)
+    try snap.restore()
 }
 
 /// 菜单路径匹配：每一级可写「编辑|Edit」多个候选；比较时忽略大小写和结尾的 … / ...
@@ -1110,9 +1189,10 @@ func menuNorm(_ s: String) -> String {
     return t.trimmingCharacters(in: .whitespaces)
 }
 var lastMenuWasDisabled = false
-func pressMenu(_ appName: String?, _ path: [[String]]) throws -> [String] {
+func pressMenu(_ appName: String?, _ path: [[String]], beforeDispatch: () throws -> Void = {}) throws -> [String] {
     guard LegacyAXBudget.validMenuPath(path) else { try fail("AX menu path budget exceeded; no menu press sent.", code: 4) }
     let (root, app) = try axRoot(appName)
+    try guardSessionScope(bundleId: app.bundleIdentifier)
     guard let bar = try boundedLegacyOptionalElement(root, kAXMenuBarAttribute, operation: "AX menu") else { try fail("这个应用没有菜单栏") }
     var remaining = LegacyAXBudget.menuNodes
     func readChildren(_ el: AXUIElement) throws -> [AXUIElement] {
@@ -1147,6 +1227,8 @@ func pressMenu(_ appName: String?, _ path: [[String]]) throws -> [String] {
                 let hint = app.isActive ? "" : "; the app is inactive, so NSMenu validation may disable this item only in the background. Use a scoped AX operation (for Select All, AXSelectedTextRange) instead"
                 try fail("Scoped background menu item is disabled; no action sent" + hint, code: 4)
             }
+            try guardSessionScope(bundleId: app.bundleIdentifier)
+            try beforeDispatch()
             let r = try deadlineAXPerform(hit, kAXPressAction as CFString)
             guard r == .success else { try fail("按下菜单项失败: AXError \(r.rawValue); inspect before retrying.", code: 5) }
         } else {
@@ -1256,9 +1338,20 @@ func pasteWrite(_ appName: String?, _ el: AXUIElement?, _ text: String, replaceA
     // The system pasteboard is shared global state even when AX invokes Paste.
     // Refuse before reading, snapshotting, clearing, or restoring it.
     if inputPolicy.strict && !inputPolicy.permitsGlobal { try refuseGlobal("Shared pasteboard requires --allow-global in locked mode") }
-    let snap = snapshotPasteboard()
-    var restore = true
-    defer { if restore { restorePasteboard(snap) } }
+    try guardPasteScope()
+    let (_, destination) = try axRoot(appName)
+    try guardSessionScope(bundleId: destination.bundleIdentifier)
+    do {
+        return try pasteWrite("pid:\(destination.processIdentifier)", el, text, replaceAll: replaceAll,
+                              snap: snapshotPasteboard())
+    } catch let error as PasteboardTransaction.Failure {
+        try failPolicy("Clipboard operation stopped (\(error.rawValue)). Inspect the target and clipboard before continuing.",
+                       policy: error.rawValue)
+    }
+}
+
+private func pasteWrite(_ appName: String, _ el: AXUIElement?, _ text: String, replaceAll: Bool,
+                        snap: PasteboardTransaction) throws -> [String: Any] {
     var scoped: BGTarget? = nil
     if bgMode {
         let t = try bgTarget(appHint: appName)
@@ -1276,15 +1369,33 @@ func pasteWrite(_ appName: String?, _ el: AXUIElement?, _ text: String, replaceA
         }
         if let t = scoped { try bgEnsureKeyWindow(t); if !sameWindow(focused, t) { try fail("Paste focus left the locked window", code: 4) } }
     }
-    if let el = el { _ = try focusTextElement(el) }
+    if let el = el { _ = try focusTextElement(el, beforeDispatch: guardPasteScope) }
     try verifyFocus()
     let before = el.flatMap(axStringValue)
-    if replaceAll { _ = try pressMenu(appName, menuSelectAll); sleepMs(50) }
-    try guardClipboardScope(write: true)
-    let pb = NSPasteboard.general
-    pb.clearContents(); pb.setString(text, forType: .string)
+    if replaceAll {
+        _ = try pressMenu(appName, menuSelectAll) {
+            try verifyFocus()
+            try guardPasteScope()
+        }
+        try waitForTask(50)
+    }
     try verifyFocus()
-    _ = try pressMenu(appName, menuPaste)
+    try guardPasteScope()
+    try snap.stage(text)
+    var attempted = false
+    do {
+        _ = try pressMenu(appName, menuPaste) {
+            try verifyFocus()
+            try guardPasteScope()
+            try snap.checkOwnership()
+            attempted = true
+        }
+    } catch {
+        // A provider can report an error after accepting Paste. Never
+        // substitute an old clipboard for a potentially pending action.
+        if !attempted { try restorePasteboard(snap) }
+        throw error
+    }
     // 等应用真正读走剪贴板再恢复，否则会粘贴成旧内容
     var verified = false
     if let el = el {
@@ -1295,7 +1406,9 @@ func pasteWrite(_ appName: String?, _ el: AXUIElement?, _ text: String, replaceA
         }
     } else { sleepMs(300) }
     // 没核对上时，菜单动作可能排队到以后才执行；这时不恢复剪贴板，免得以后粘贴出旧内容
-    restore = verified || el == nil
+    let restore = verified || el == nil
+    if restore { try restorePasteboard(snap) }
+    else { try snap.checkOwnership() }
     var o: [String: Any] = ["method": "paste-menu", "route": "paste-menu", "verified": verified, "length": (el.flatMap(axStringValue) ?? "").count, "clipboardRestored": restore]
     if !restore { o["note"] = "粘贴没有立即生效，可能会在事件流恢复后才执行；剪贴板里保留了要输入的文字" }
     return o
@@ -1326,7 +1439,7 @@ func writeText(_ appName: String?, _ el: AXUIElement?, _ text: String, replaceAl
             selection = full
         }
         let expected = replaceAll ? text : before.flatMap { value in selection.flatMap { insertedTextValue(value, text, location: $0.location, length: $0.length) } }
-        try typeTextBG(text, target: t)
+        try typeTextBG(text, target: t, field: el)
         var verified = false
         for _ in 0..<60 {
             if let expected = expected, axStringValue(el) == expected { verified = true; break }
@@ -1359,12 +1472,15 @@ func jsonText(_ o: Any) -> String {
 func typeChain(_ appOpt: String?, _ text: String, via: String, window: String? = nil) throws -> [String: Any] {
     let via = via == "hid" ? "events" : via
     guard ["auto", "ax", "events", "pid", "paste"].contains(via) else { try fail("--via 只能是 auto、ax、events、pid、paste") }
+    if via == "paste" { try guardPasteScope() }
     let h = inputHealth()
     let (root, app) = try axRoot(appOpt)
+    try guardSessionScope(bundleId: app.bundleIdentifier)
     // 打开 / 存储面板由另一个进程托管：焦点元素和按键都要发给面板进程，不是应用本身
     let panel = appOpt != nil ? remotePanel(for: app) : nil
     var el = axElement(attr(root, kAXFocusedUIElementAttribute))
     if let pn = panel {
+        try guardSessionScope(bundleId: NSRunningApplication(processIdentifier: pn.pid)?.bundleIdentifier)
         let pax = AXUIElementCreateApplication(pn.pid); AXUIElementSetMessagingTimeout(pax, 3)
         el = axElement(attr(pax, kAXFocusedUIElementAttribute))
     }
@@ -1508,11 +1624,13 @@ func keyChain(_ appOpt: String?, _ combos: [String], via: String) throws -> [Str
     let app: NSRunningApplication
     if let a = appOpt { guard let x = findApp(a) else { try fail("找不到应用: \(a)") }; app = x }
     else { guard let x = NSWorkspace.shared.frontmostApplication else { try fail("没有前台应用") }; app = x }
+    try guardSessionScope(bundleId: app.bundleIdentifier)
     let panel = appOpt != nil ? remotePanel(for: app) : nil
     let order: [String] = via == "auto" ? (h.keyboardOK ? ["events"] : (panel != nil ? ["pid"] : ["menu", "pid"])) : [via]
     var results: [[String: Any]] = []
     for (i, c) in combos.enumerated() {
-        if i > 0 { sleepMs(stepDelay) }
+        if i > 0 { try waitForTask(stepDelay) }
+        try guardOngoingAgentMutation()
         let (k, f, name) = try parseCombo(c)
         var tried: [[String: Any]] = []
         var done: [String: Any]? = nil
@@ -1527,6 +1645,7 @@ func keyChain(_ appOpt: String?, _ combos: [String], via: String) throws -> [Str
             case "menu":
                 let ax = AXUIElementCreateApplication(app.processIdentifier); AXUIElementSetMessagingTimeout(ax, 3)
                 if let (el, path, enabled) = try menuItemForShortcut(ax, keyName: name, keycode: k, flags: f) {
+                    try guardSessionScope(bundleId: app.bundleIdentifier)
                     let r = try deadlineAXPerform(el, kAXPressAction as CFString)
                     if r == .success { done = ["key": c, "path": "menu", "menuItem": path, "enabledBefore": enabled] }
                     else if r == .actionUnsupported || r == .notImplemented {
@@ -1674,52 +1793,80 @@ func recordSession(outPath: String, duration: Double, moves: Bool) throws {
 func numv(_ o: [String: Any], _ k: String) -> Double? { (o[k] as? NSNumber)?.doubleValue }
 func replaySession(path: String, speed: Double, force: Bool, noKeys: Bool) throws {
     guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { try fail("读不到录制文件: \(path)") }
-    let evs = text.split(separator: "\n").compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
-        .filter { $0["kind"] == nil && $0["type"] is String }
-    let keyTypes: Set<String> = ["keyDown", "keyUp", "flagsChanged"]
-    let hasKeys = !noKeys && evs.contains { keyTypes.contains($0["type"] as! String) }
-    let hasMouse = evs.contains { !keyTypes.contains($0["type"] as! String) }
+    let evs: [ReplayInputPolicy.Event]
+    do {
+        evs = try ReplayInputPolicy.plan(text, speed: speed, noKeys: noKeys, check: checkCommandDeadline)
+    } catch let failure as ReplayInputPolicy.Failure {
+        try failPolicy("Invalid recording or playback speed (\(failure)). No input sent.",
+                       code: 4, policy: "REPLAY_INVALID_INPUT")
+    }
+    let hasKeys = evs.contains { $0.action == .key }
+    let hasMouse = evs.contains { $0.action != .key }
+    if !evs.isEmpty { try guardPointerFree() }
+    if hasMouse {
+        let displays = activeDisplays().map(CGDisplayBounds)
+        for ev in evs where ev.action != .key {
+            try checkCommandDeadline()
+            guard ev.action == .scroll || CGMouseButton(rawValue: ev.button) != nil else {
+                try failPolicy("Unsupported mouse button. No input sent.", code: 4, policy: "REPLAY_INVALID_INPUT")
+            }
+            _ = try pointerPosition(x: ev.x, y: ev.y, displays: displays)
+        }
+    }
     let h = inputHealth()
     if !force {
         // 事件流卡住时回放的事件会排队，以后才一股脑执行，所以默认拒绝
         if hasKeys && !h.keyboardOK { try fail("键盘事件流卡住（\(h.blockerNames.joined(separator: ", "))），回放的按键会排队到以后才执行，已拒绝。加 --force 强制", code: 4) }
         if hasMouse && !h.mouseOK { try fail("鼠标事件流卡住，已拒绝回放。加 --force 强制", code: 4) }
     }
-    let sp = speed > 0 ? speed : 1
-    let t0 = CFAbsoluteTimeGetCurrent(); var n = 0
-    for ev in evs {
-        let name = ev["type"] as! String
-        if noKeys && keyTypes.contains(name) { continue }
-        guard let type = recNames.first(where: { $0.0 == name })?.1 else { continue }
-        let due = (numv(ev, "t") ?? 0) / 1000 / sp
-        let wait = due - (CFAbsoluteTimeGetCurrent() - t0)
-        if wait > 0 { usleep(useconds_t(wait * 1_000_000)) }
+    let t0 = try pointerClockMs()
+    var n = 0
+    try ReplayInputPolicy.dispatch(evs, waitWhileHolding: { due, held in
+        let elapsed = try pointerClockMs() - t0
+        try waitForPointer(Int(max(0, Int64(due) - elapsed)), ownedButtons: held)
+    }, send: { ev, held in
         if screenLocked() { try fail("屏幕被锁定，回放已停止（已回放 \(n) / \(evs.count) 个事件）", code: 3) }
-        let p = CGPoint(x: numv(ev, "x") ?? 0, y: numv(ev, "y") ?? 0)
-        try guardGlobalInput()
+        guard let type = recNames.first(where: { $0.0 == ev.name })?.1 else {
+            try failPolicy("Unknown event type.", code: 4, policy: "REPLAY_INVALID_INPUT")
+        }
+        let p = CGPoint(x: ev.x, y: ev.y)
+        try guardGlobalInput(checkDeadline: !ev.isRelease)
         globalEventsCreated += 1
         var e: CGEvent?
         switch type {
         case .keyDown, .keyUp:
-            e = CGEvent(keyboardEventSource: eventSource, virtualKey: CGKeyCode(numv(ev, "keycode") ?? 0), keyDown: type == .keyDown)
+            e = CGEvent(keyboardEventSource: eventSource, virtualKey: ev.keycode, keyDown: type == .keyDown)
+            if ev.isRepeat { e?.setIntegerValueField(.keyboardEventAutorepeat, value: 1) }
             // 录到的字符（含程序以 Unicode 字符串发出的输入）原样带回去
-            if let c = ev["chars"] as? String, !c.isEmpty {
+            if let c = ev.chars, !c.isEmpty {
                 let u = Array(c.utf16); e?.keyboardSetUnicodeString(stringLength: u.count, unicodeString: u)
             }
         case .flagsChanged:
-            e = CGEvent(keyboardEventSource: eventSource, virtualKey: CGKeyCode(numv(ev, "keycode") ?? 0), keyDown: true); e?.type = .flagsChanged
+            e = CGEvent(keyboardEventSource: eventSource, virtualKey: ev.keycode, keyDown: true)
+            e?.type = .flagsChanged
         case .scrollWheel:
-            e = CGEvent(scrollWheelEvent2Source: eventSource, units: .pixel, wheelCount: 2, wheel1: Int32(numv(ev, "dy") ?? 0), wheel2: Int32(numv(ev, "dx") ?? 0), wheel3: 0)
+            e = CGEvent(scrollWheelEvent2Source: eventSource, units: .pixel, wheelCount: 2, wheel1: ev.dy, wheel2: ev.dx, wheel3: 0)
             e?.location = p
         default:
-            let btn = CGMouseButton(rawValue: UInt32(numv(ev, "button") ?? 0)) ?? .left
+            guard let btn = CGMouseButton(rawValue: ev.button) else {
+                try failPolicy("Unsupported mouse button.", code: 4, policy: "REPLAY_INVALID_INPUT")
+            }
             e = CGEvent(mouseEventSource: eventSource, mouseType: type, mouseCursorPosition: p, mouseButton: btn)
-            e?.setIntegerValueField(.mouseEventClickState, value: Int64(numv(ev, "clicks") ?? 1))
+            e?.setIntegerValueField(.mouseEventClickState, value: ev.clicks)
         }
-        if let f = ev["flags"] as? NSNumber { e?.flags = CGEventFlags(rawValue: f.uint64Value) }
-        try post(e); n += 1
-    }
-    out(["path": path, "events": n, "ms": Int((CFAbsoluteTimeGetCurrent() - t0) * 1000), "speed": sp, "keysSkipped": noKeys])
+        if let flags = ev.flags { e?.flags = CGEventFlags(rawValue: flags) }
+        try post(e, checkDeadline: !ev.isRelease, ownedButtons: ev.action == .up ? held.union([ev.button]) : held)
+        if ev.action != .key && ev.action != .scroll { noteAgentPointer(p) }
+        n += 1
+    }, mayReleaseAfter: mayReleasePointer, releaseHeld: { button, last, held in
+        guard !screenLocked(), let btn = CGMouseButton(rawValue: button) else {
+            try fail("Cannot safely release the playback pointer.", code: 4)
+        }
+        let up: CGEventType = button == 0 ? .leftMouseUp : button == 1 ? .rightMouseUp : .otherMouseUp
+        try mouse(up, CGPoint(x: last.x, y: last.y), btn, clicks: last.clicks, ownedButtons: held)
+    })
+    try checkCommandDeadline()
+    out(["path": path, "events": n, "ms": try pointerClockMs() - t0, "speed": speed, "keysSkipped": noKeys])
 }
 
 // MARK: - 截图
@@ -1937,6 +2084,7 @@ func waitSignal(_ sem: DispatchSemaphore, timeout: Double) -> Bool {
 /// publish to their own invocation's result slot but never to request or daemon state.
 final class SCKCaptureRequest {
     private(set) var timedOut = false
+    private(set) var denied = false
     var errorMessage: String?
     let timeout: Double
     private var permission = CapturePermissionRequest()
@@ -1944,13 +2092,24 @@ final class SCKCaptureRequest {
     init(timeout: Double = daemonMode ? 5 : 1.5) { self.timeout = timeout }
 
     func checkPermission() -> Bool {
+        if denied { return false }
         let allowed = permission.validate(observeScreenCapturePermission())
         if !allowed { errorMessage = "Screen Recording permission unavailable or changed" }
         return allowed
     }
 
     func requireCapturePermission() throws {
+        if denied { throw windowCaptureDenial() }
         guard checkPermission() else { throw screenCapturePermissionFailure() }
+    }
+
+    func recordFailure(_ error: Error?) {
+        errorMessage = error?.localizedDescription
+        guard let error, isWindowCaptureDenial(error) else { return }
+        denied = true
+        lastSCKDenied = true
+        _ = capturePermissionEpoch.observe(granted: false)
+        invalidateScreenCaptureState()
     }
 
     func recordTimeout(_ message: String) {
@@ -1960,7 +2119,7 @@ final class SCKCaptureRequest {
 
     func receive<Value>(_ timeoutMessage: String,
                         start: (@escaping (Value?, Error?) -> Void) -> Void) -> Value? {
-        guard !timedOut else { return nil }
+        guard !timedOut, !denied else { return nil }
         let signal = DispatchSemaphore(value: 0)
         var result: Value?
         var failure: Error?
@@ -1973,7 +2132,8 @@ final class SCKCaptureRequest {
             recordTimeout(timeoutMessage)
             return nil
         }
-        errorMessage = failure?.localizedDescription
+        recordFailure(failure)
+        if failure != nil { return nil }
         return result
     }
 }
@@ -2003,16 +2163,20 @@ final class WindowCaptureFrame: NSObject, SCStreamOutput, SCStreamDelegate {
     private var finished = false
     private var image: CGImage?
     private var failure: String?
-    func finish(_ result: CGImage?, _ error: String?) {
+    private var frameworkError: Error?
+    func finish(_ result: CGImage?, _ error: String?, underlying: Error? = nil) {
         stateLock.lock()
         guard !finished else { stateLock.unlock(); return }
-        finished = true; image = result; failure = error
+        finished = true; image = result; failure = error; frameworkError = underlying
         stateLock.unlock(); signal.signal()
     }
     func result() -> (CGImage?, String?) {
         stateLock.lock(); defer { stateLock.unlock() }; return (image, failure)
     }
-    func stream(_ stream: SCStream, didStopWithError error: Error) { finish(nil, error.localizedDescription) }
+    func failureCause() -> Error? {
+        stateLock.lock(); defer { stateLock.unlock() }; return frameworkError
+    }
+    func stream(_ stream: SCStream, didStopWithError error: Error) { finish(nil, error.localizedDescription, underlying: error) }
     func stream(_ stream: SCStream, didOutputSampleBuffer sample: CMSampleBuffer, of type: SCStreamOutputType) {
         guard type == .screen,
               let attachments = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
@@ -2063,15 +2227,16 @@ func captureWindowStream(_ target: Target, scale: Double, request: SCKCaptureReq
     let receiver = WindowCaptureFrame()
     let stream = SCStream(filter: SCContentFilter(desktopIndependentWindow: window), configuration: config, delegate: receiver)
     do { try stream.addStreamOutput(receiver, type: .screen, sampleHandlerQueue: DispatchQueue(label: "xyzlcu.window-once")) }
-    catch { request.errorMessage = error.localizedDescription; return nil }
+    catch { request.recordFailure(error); return nil }
     guard request.checkPermission() else { return nil }
-    stream.startCapture { error in if let error = error { receiver.finish(nil, error.localizedDescription) } }
+    stream.startCapture { error in if let error = error { receiver.finish(nil, error.localizedDescription, underlying: error) } }
     defer { stream.stopCapture { _ in } }
     guard waitSignal(receiver.signal, timeout: request.timeout) else {
         request.recordTimeout("ScreenCaptureKit window stream timed out"); return nil
     }
     guard request.checkPermission() else { return nil }
     let (image, error) = receiver.result()
+    if let failure = receiver.failureCause() { request.recordFailure(failure); return nil }
     guard let image = image else { request.errorMessage = error ?? "No complete window frame received"; return nil }
     lastCaptureMethod = "screencapturekit-window-stream-once"
     return (image, rect)
@@ -2221,21 +2386,21 @@ func liveKeyOf(_ target: Target) -> (String, CGRect) {
     }
 }
 /// ScreenCaptureKit：14+ 使用 screenshot API / 常驻流，13 的窗口目标使用单帧窗口流。
-func captureSCK(_ target: Target, scale: Double, request: SCKCaptureRequest, startOnly: Bool = false) -> (CGImage, CGRect)? {
+func captureSCK(_ target: Target, scale: Double, request: SCKCaptureRequest, startOnly: Bool = false, freshProbe: Bool = false) -> (CGImage, CGRect)? {
     guard request.checkPermission() else { return nil }
     guard #available(macOS 14.0, *) else { return startOnly ? nil : captureWindowStream(target, scale: scale, request: request) }
     let (baseKey, liveRect) = liveKeyOf(target)
     let native = abs(scale - 1) < 0.001
     let liveKey = native ? baseKey : baseKey + "@\(scale)"
     // 有这个缩放的常驻流就直接取最新一帧
-    if !ocrForceFreshCapture, let img = liveFrame(liveKey, rect: liveRect) {
+    if !freshProbe, !ocrForceFreshCapture, let img = liveFrame(liveKey, rect: liveRect) {
         guard request.checkPermission() else { return nil }
         lastCaptureMethod = "screencapturekit-stream"
         return (img, liveRect)
     }
     // 没有，但有原始分辨率的流：先从它缩，同时开这个缩放的流（下次就直接取）
     var bridge: CGImage? = nil
-    if !ocrForceFreshCapture, !native, let img = liveFrame(baseKey, rect: liveRect, scale: scale) { bridge = img }
+    if !freshProbe, !ocrForceFreshCapture, !native, let img = liveFrame(baseKey, rect: liveRect, scale: scale) { bridge = img }
     func config(_ w: Double, _ h: Double) -> SCStreamConfiguration {
         let c = SCStreamConfiguration()
         c.showsCursor = false; c.captureResolution = .best
@@ -2249,7 +2414,7 @@ func captureSCK(_ target: Target, scale: Double, request: SCKCaptureRequest, sta
         let focusedFirstPass = commandFocusLock != nil && attempt == 0
         let maxAge: Double = commandFocusLock == nil && attempt == 0 ? 30 : 0
         guard let content = shareableContent(maxAge: maxAge, onScreenWindowsOnly: focusedFirstPass, request: request) else {
-            if focusedFirstPass && !request.timedOut { continue }
+            if focusedFirstPass && !request.timedOut && !request.denied { continue }
             return nil
         }
         let filter: SCContentFilter, cfg: SCStreamConfiguration, rect: CGRect
@@ -2289,7 +2454,7 @@ func captureSCK(_ target: Target, scale: Double, request: SCKCaptureRequest, sta
         }
         guard request.checkPermission() else { return nil }
         if let img = image {
-            startLiveStream(liveKey, rect: liveRect, filter, cfg, request: request)
+            if !freshProbe { startLiveStream(liveKey, rect: liveRect, filter, cfg, request: request) }
             guard request.checkPermission() else { return nil }
             return (img, rect)
         }
@@ -2422,6 +2587,7 @@ func screenshot(path: String?, scale: Double?, display: Int, region: CGRect?, wi
     try request.requireCapturePermission()
     if !forceCLI, let (i, currentRect) = captureSCK(target, scale: s, request: request) { img = i; rect = currentRect; method = lastCaptureMethod ?? method }
     try request.requireCapturePermission()
+    if windowOnly && img != nil { lastSCKDenied = false }
     if img == nil && windowOnly {
         try fail("Window-only ScreenCaptureKit capture failed: \(request.errorMessage ?? "target window unavailable"). No display crop or CLI fallback was used; minimized windows and other Spaces depend on macOS availability.", code: 2)
     }
@@ -2683,8 +2849,8 @@ func refuseFocusScope(_ message: String) throws -> Never {
     throw XErr(msg: message, code: 6, policyCode: "FOCUS_SCOPE_REFUSED")
 }
 
-func verifyFocusTarget(_ expected: LockInfo) throws {
-    try checkCommandDeadline()
+func verifyFocusTarget(_ expected: LockInfo, checkDeadline: Bool = true) throws {
+    if checkDeadline { try checkCommandDeadline() }
     try verifyNamedMutationForeground()
     guard let session = expected.focusSession, let current = readLock(),
           current.focusSession == session, current.windowId == expected.windowId,
@@ -2834,7 +3000,7 @@ func bgTarget(appHint: String? = nil, titleHint: String? = nil, windowIdHint: In
 func frontPid() -> pid_t { drainRunLoop(); return NSWorkspace.shared.frontmostApplication?.processIdentifier ?? -1 }
 func cursorPos() -> CGPoint { let p = NSEvent.mouseLocation; return CGPoint(x: p.x, y: mainDisplayHeight() - p.y) }
 /// 后台事件用私有事件源，不和真实键鼠的 HID 状态（按住的修饰键等）混在一起
-let bgSource = CGEventSource(stateID: .privateState)
+let bgSource = localInputSource(.privateState)
 /// 锁定模式的结果都带上：route、窗口、坐标系、真实鼠标有没有动、前台应用有没有变
 func bgResult(_ t: BGTarget, route: String, front0: pid_t, cur0: CGPoint, t0: Date, _ extra: [String: Any] = [:]) -> [String: Any] {
     let cur1 = cursorPos(), f1 = frontPid()
@@ -2858,7 +3024,9 @@ func bgLiveFrame(_ t: BGTarget) -> CGRect {
 }
 /// 窗口内相对坐标 → 全局点坐标，越界报错
 func bgGlobal(_ t: BGTarget, _ x: Double, _ y: Double) throws -> CGPoint {
-    let frame = bgLiveFrame(t)
+    try bgGlobal(in: bgLiveFrame(t), x, y)
+}
+func bgGlobal(in frame: CGRect, _ x: Double, _ y: Double) throws -> CGPoint {
     guard x >= 0, y >= 0, x < frame.width, y < frame.height else {
         try fail("坐标 (\(x), \(y)) 不在窗口里（锁定模式下坐标相对窗口左上角，窗口大小 \(Int(frame.width))x\(Int(frame.height))）", code: 4)
     }
@@ -2962,24 +3130,20 @@ func pidMouse(_ t: BGTarget, _ g: CGPoint, right: Bool, double: Bool,
               beforeDispatch: () throws -> Void = {}) throws {
     if commandFocusLock != nil { try refuseFocusScope("该控件需要模拟鼠标事件。专注模式仅支持窗口内的辅助功能点击。") }
     let (down, up, btn): (CGEventType, CGEventType, CGMouseButton) = right ? (.rightMouseDown, .rightMouseUp, .right) : (.leftMouseDown, .leftMouseUp, .left)
-    func ev(_ type: CGEventType, _ clicks: Int64) {
-        guard let e = CGEvent(mouseEventSource: bgSource, mouseType: type, mouseCursorPosition: g, mouseButton: btn) else { return }
-        e.setIntegerValueField(.mouseEventClickState, value: clicks)
-        stampPIDTarget(e, pid: t.pid, windowId: t.windowId)
-        lastInputAt = Date(); e.postToPid(t.pid)
+    let pointer = try PIDPointerTarget(t)
+    guard pointer.frame.contains(g) else { try groundingChanged() }
+    try pointer.prepare(beforeDispatch: beforeDispatch)
+    func ev(_ type: CGEventType, _ clicks: Int64) throws {
+        if type != up { try beforeDispatch() }
+        let e = CGEvent(mouseEventSource: bgSource, mouseType: type, mouseCursorPosition: g, mouseButton: btn)
+        e?.setIntegerValueField(.mouseEventClickState, value: clicks)
+        try pointer.send(e, release: type == up)
     }
-    try guardUserTakeover(mutating: true)
-    try beforeDispatch()
-    try checkCommandDeadline()
-    ev(.mouseMoved, 0); sleepMs(max(stepDelay, hoverDelayMs))
-    try beforeDispatch()
-    try checkCommandDeadline()
-    ev(down, 1); sleepMs(clickHoldMs); ev(up, 1)
-    if double {
-        sleepMs(max(stepDelay, doubleClickGapMs))
-        try beforeDispatch()
-        try checkCommandDeadline()
-        ev(down, 2); sleepMs(clickHoldMs); ev(up, 2)
+    try ev(.mouseMoved, 0)
+    try pointer.wait(max(stepDelay, hoverDelayMs))
+    for count: Int64 in 1...(double ? 2 : 1) {
+        if count == 2 { try pointer.wait(max(stepDelay, doubleClickGapMs)) }
+        try holdPointer(wait: pointer.wait, press: { try ev(down, count) }, release: { try ev(up, count) })
     }
 }
 let pressableRoles: Set<String> = ["AXButton", "AXLink", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXMenuButton", "AXMenuItem", "AXTab",
@@ -3145,7 +3309,6 @@ func bgClick(_ t: BGTarget, _ g: CGPoint, right: Bool, double: Bool, via: String
         if via == "ax" { try fail("AX 点不了这个位置：\(jsonText(tried))。可用 --via pid", code: 4) }
     }
     if via == "auto" || via == "pid" {
-        try bgEnsureKeyWindow(t, beforeDispatch: beforeDispatch)
         try pidMouse(t, g, right: right, double: double, beforeDispatch: beforeDispatch)
         info["tried"] = tried
         info.merge(bgAXVerification(t, before: before)) { _, b in b }
@@ -3240,7 +3403,7 @@ func bgType(_ t: BGTarget, _ text0: String, via: String, role: String? = nil, su
     guard ["auto", "ax", "pid", "paste", "events", "hid"].contains(via) else { try fail("后台模式下 --via 只能是 auto、ax、pid、paste、events、hid") }
     // Refuse forbidden routes before changing AX focus or reading the pasteboard.
     if via == "events" || via == "hid" { try guardGlobalInput(targetPid: t.pid) }
-    if via == "paste" { try guardClipboardScope(write: true) }
+    if via == "paste" { try guardPasteScope() }
     if via == "paste" && inputPolicy.strict && !inputPolicy.permitsGlobal { try refuseGlobal("Shared pasteboard requires --allow-global in locked mode") }
     try bgEnsureKeyWindow(t)
     let (el, targetSource) = try bgTypeTargetElement(t, role: role, subrole: subrole, title: title, ref: ref, index: index, contains: contains)
@@ -3270,36 +3433,21 @@ func bgType(_ t: BGTarget, _ text0: String, via: String, role: String? = nil, su
 
 /// Unicode typing only uses the public process-local CGEvent API. No HID fallback,
 /// no shared pasteboard, and no private SLEvent / legacy Carbon PSN route.
-func typeTextBG(_ text: String, target: BGTarget) throws {
-    let units = Array(text.utf16)
-    var i = 0
-    while i < units.count {
-        if commandFocusLock != nil { try bgEnsureKeyWindow(target) }
-        try checkCommandDeadline()
-        var end = min(i + activeSpeedProfile.typeChunkUTF16, units.count)
-        if end < units.count, UTF16.isLeadSurrogate(units[end - 1]) { end -= 1 }
-        var chunk = Array(units[i..<end])
-        for down in [true, false] {
-            let e = CGEvent(keyboardEventSource: bgSource, virtualKey: 0, keyDown: down)
-            e?.flags = []
-            e?.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: &chunk)
-            stampPIDTarget(e, pid: target.pid, windowId: target.windowId)
-            lastInputAt = Date(); e?.postToPid(target.pid)
-            if down { sleepMs(keyHoldMs) }
-        }
-        i = end; if i < units.count { sleepMs(stepDelay) }
-    }
+func typeTextBG(_ text: String, target: BGTarget, field: AXUIElement? = nil) throws {
+    try KeyboardRecipient(background: target, field: field).type(text)
 }
 func bgKeys(_ t: BGTarget, _ combos: [String], via: String) throws -> (String, [[String: Any]]) {
     guard ["auto", "pid", "menu"].contains(via) else { try fail("后台模式下 --via 只能是 auto、pid、menu") }
     // Preflight the entire sequence so a later unsafe combo cannot partially apply it.
     for c in combos { let (_, flags, key) = try parseCombo(c); try guardScopedKey(key: key, flags: flags) }
-    try bgEnsureKeyWindow(t)
+    let recipient = try KeyboardRecipient(background: t)
+    try bgEnsureKeyWindow(t, beforeDispatch: guardOngoingAgentMutation)
     var res: [[String: Any]] = []
     var route = via == "menu" ? "ax-menu" : "pid-keys"
     for (i, c) in combos.enumerated() {
-        if i > 0 { sleepMs(stepDelay) }
-        try bgEnsureKeyWindow(t)
+        if i > 0 { try waitForTask(stepDelay) }
+        try guardOngoingAgentMutation()
+        try bgEnsureKeyWindow(t, beforeDispatch: guardOngoingAgentMutation)
         if let focused = axElement(attr(t.axApp, kAXFocusedUIElementAttribute)), !sameWindow(focused, t) {
             try fail("Focused element is outside the locked window; refusing PID keys", code: 4)
         }
@@ -3325,16 +3473,8 @@ func bgKeys(_ t: BGTarget, _ combos: [String], via: String) throws -> (String, [
             guard r == .success else { try fail("按菜单项「\(path)」失败: AXError \(r.rawValue); inspect before retrying.", code: 5) }
             res.append(["key": c, "route": "ax-menu", "menuItem": path, "enabledBefore": enabled])
         } else {
-            // Fingerprinting and menu inspection can take time. Recheck the
-            // actual key window immediately before sending this key pair.
-            if commandFocusLock != nil { try bgEnsureKeyWindow(t) }
-            try checkCommandDeadline()
-            for down in [true, false] {
-                let e = CGEvent(keyboardEventSource: bgSource, virtualKey: k, keyDown: down); e?.flags = f
-                stampPIDTarget(e, pid: t.pid, windowId: t.windowId)
-                lastInputAt = Date(); e?.postToPid(t.pid)
-                if down { sleepMs(keyHoldMs) }
-            }
+            // Recheck the pinned window after potentially slow menu inspection.
+            try recipient.pair(k, flags: f)
             res.append(["key": c, "route": "pid-keys"])
         }
         res[res.count - 1].merge(bgAXVerification(t, before: before)) { _, b in b }
@@ -3497,6 +3637,73 @@ func runSelftest() throws {
         acceptedBatches += 1
     }
     try check(acceptedBatches == 2, "focus change stops sequence before next batch")
+    let allowedPointerScope = SessionScopePolicy.Scope(allowedBundleIds: ["example.permitted"])
+    var ownerLookups = 0
+    try guardPointerScope(.zero, scope: .init()) { _ in ownerLookups += 1; return nil }
+    try check(ownerLookups == 0, "unrestricted pointer creates no AX owner request")
+    try guardPointerScope(.zero, scope: allowedPointerScope) { _ in "example.permitted" }
+    for owner in [nil, "", "example.covering"] as [String?] {
+        var blocked = false
+        do { try guardPointerScope(.zero, scope: allowedPointerScope) { _ in owner } }
+        catch let error as XErr {
+            let expected = owner == "example.covering" ? "SESSION_SCOPE_APP_DENIED" : "POINTER_OWNER_UNVERIFIED"
+            blocked = error.code == 6 && error.policyCode == expected
+        }
+        try check(blocked, "cannot hit a covering app or unknown owner under a restricted scope")
+    }
+    try guardPointerFree { _, _ in false }
+    for state: CGEventSourceStateID in [.hidSystemState, .combinedSessionState] {
+        for button: CGMouseButton in [.left, .right, .center] {
+            var refused = false
+            do { try guardPointerFree { $0 == state && $1 == button } }
+            catch let e as XErr where e.policyCode == "POINTER_IN_USE" { refused = true }
+            try check(refused, "held button prevents shared pointer takeover")
+        }
+    }
+    try guardPointerFree(excluding: [CGMouseButton.left.rawValue]) { _, button in button == .left }
+    var samples = 0
+    let inactive = SharedWaitActivity(active: false) { _ in samples += 1; return 0 }
+    try check(inactive == nil && samples == 0, "no input sampling without a shared move")
+    let waiting = SharedWaitActivity(active: true) { _ in UInt32.max }
+    try waiting?.check { _ in UInt32.max }
+    for event: CGEventType in [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel] {
+        var refused = false
+        do { try waiting?.check { $0 == event ? 0 : UInt32.max } }
+        catch let e as XErr where e.policyCode == "INPUT_DURING_WAIT" && e.code == 6 { refused = true }
+        try check(refused, "changed input count stops a shared wait, including counter wrap")
+    }
+    var otherButtonRefused = false
+    do { try guardPointerFree(excluding: [CGMouseButton.left.rawValue]) { _, button in button == .right } }
+    catch let e as XErr where e.policyCode == "POINTER_IN_USE" { otherButtonRefused = true }
+    try check(otherButtonRefused, "a replay-owned left press does not authorize a held right button")
+    var checkedEventSources = [String](), unavailableEventSources = [String]()
+    for (name, candidate) in [("hid", eventSource), ("private", bgSource)] {
+        guard let source = candidate else {
+            unavailableEventSources.append(name)
+            continue
+        }
+        let required: CGEventFilterMask = [.permitLocalMouseEvents, .permitLocalKeyboardEvents, .permitSystemDefinedEvents]
+        try check(source.localEventsSuppressionInterval == 0 &&
+                  source.getLocalEventsFilterDuringSuppressionState(.eventSuppressionStateSuppressionInterval).isSuperset(of: required) &&
+                  source.getLocalEventsFilterDuringSuppressionState(.eventSuppressionStateRemoteMouseDrag).isSuperset(of: required),
+                  "event source permits hardware input")
+        checkedEventSources.append(name)
+    }
+    let displays = [CGRect(x: -300, y: -100, width: 300, height: 100), CGRect(x: 0, y: 0, width: 300, height: 300)]
+    let negative = try pointerPosition(x: -30, y: -12, displays: displays)
+    try check(negative == CGPoint(x: -30, y: -12), "negative display coordinates")
+    for point in [CGPoint(x: 0, y: -10), CGPoint(x: 300, y: 0), CGPoint(x: CGFloat.infinity, y: 0)] {
+        var refused = false
+        do { _ = try pointerPosition(x: point.x, y: point.y, displays: displays) }
+        catch let e as XErr where e.policyCode == "POINTER_OUT_OF_BOUNDS" { refused = true }
+        try check(refused, "display gaps, edges and invalid positions refused")
+    }
+    for raw in ["nan", "inf", "-1", "120001", "1e90"] {
+        var refused = false
+        do { _ = try validatedStepDelay(raw) }
+        catch let e as XErr where e.policyCode == "ARGUMENT_ERROR" { refused = true }
+        try check(refused, "unsafe event delay refused")
+    }
     try check(insertedTextValue("A😀B", "文", location: 1, length: 2) == "A文B", "UTF16 selection replacement")
     try check(insertedTextValue("abc", "X", location: 1, length: 0) == "aXbc", "insertion preserves surrounding text")
     try check(insertedTextValue("abc", "X", location: 8, length: 0) == nil, "invalid selection denied")
@@ -3506,6 +3713,18 @@ func runSelftest() throws {
     do { try execute(["check", "--probe", "--selftest-invalid-option"]) } catch { probeArgumentRejected = true }
     try check(probeArgumentRejected && !forceProbe, "failed check cannot leak HID probe state")
     let beforeScreenshotChecks = checks
+    let denial = NSError(domain: SCStreamErrorDomain, code: SCStreamError.Code.userDeclined.rawValue)
+    let wrapper = NSError(domain: "test", code: 1, userInfo: [NSUnderlyingErrorKey: denial])
+    try check(isWindowCaptureDenial(denial) && isWindowCaptureDenial(wrapper), "typed direct and wrapped SCK denial")
+    try check(!isWindowCaptureDenial(NSError(domain: "test", code: denial.code)) &&
+              !isWindowCaptureDenial(NSError(domain: SCStreamErrorDomain, code: 1)), "other capture failures are not denial")
+    let untested = try windowCaptureReport(preflight: true, probe: false, previousDenial: false)
+    let blocked = try windowCaptureReport(preflight: true, probe: false, previousDenial: true)
+    let unavailable = try windowCaptureReport(preflight: false, probe: false, previousDenial: false)
+    try check(untested["verified"] as? Bool == false && untested["status"] as? String == "notTested", "preflight is not a frame")
+    try check(blocked["status"] as? String == "previouslyDenied" && blocked["attempted"] as? Bool == false,
+              "previous capture denial survives positive preflight")
+    try check(unavailable["status"] as? String == "preflightDenied", "preflight refusal is distinct")
     let stalled = SCKCaptureRequest(timeout: 0)
     var lateCallback: ((Int?, Error?) -> Void)?
     let missing: Int? = stalled.receive("test timeout") { lateCallback = $0 }
@@ -3585,7 +3804,7 @@ func runSelftest() throws {
         "range_control": ["range_id", "expected_value", "set_value"],
         "web_choice": ["group", "item", "before_title", "after_title"],
         "table_rows": ["table_id", "row_offset", "row_limit", "select_index", "expected_cell", "scroll_fraction"],
-        "act": ["ref", "action", "text"],
+        "act": ["ref", "action", "text", "expected_title", "wait_for", "timeout_ms", "stable_ms", "min_texts"],
         "dry_run": ["ref", "action", "label"],
         "guide": ["ref", "label", "circle"]
     ]
@@ -3608,7 +3827,9 @@ func runSelftest() throws {
         }
     }
 
-    out(["ok": true, "checks": checks, "version": version, "guiRequired": false, "screenshotRegressionChecks": screenshotChecks])
+    out(["ok": true, "checks": checks, "version": version, "guiRequired": false,
+         "checkedEventSources": checkedEventSources, "unavailableEventSources": unavailableEventSources,
+         "screenshotRegressionChecks": screenshotChecks])
 }
 
 // MARK: - 主命令
@@ -3983,6 +4204,10 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
   screenshot --assurance practical --request-fd N --output-dir DIR --json
   普通操作遵循 0.7.1 兼容策略，不提供 identity-proof 或受保护应用策略的保证。
   check [--probe | --permission accessibility|screen-recording|input-monitoring]
+  check --permission screen-recording --probe-window  仅在已专注窗口内存中实测截图，不返回画面
+  ax [App] [--focus web|content|window] [--text] [--max 250] [--depth 32]  dump 是 ax 的别名
+  observe --wait-for TEXT [--min-texts 1] [--stable-ms 400] [--timeout-ms 5000]  等待专注网页文字稳定
+  act --ref '#N' --action press --expected-title TITLE --wait-for TEXT  仅按一次，核对新增的稳定网页文字
   request (只查看授权状态) | request --permission accessibility|screen-recording|input-monitoring [--open] | whoami
   set-text "App" [--role R] [--title T] [--contains] [--index N | --ref N] "text"  （settext 的别名；AX 聚焦后写值并核对）
   press "App" ["title substring"] [--role R] [--nth N] [--list] [--async] [--ax-timeout-ms N]  （超时仅限显式异步专注操作）
@@ -4105,7 +4330,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
             XYZLCU_PNG=imageio 用系统 PNG 编码器；XYZLCU_PNG_LEVEL 压缩级别 1–9（默认 1）
             XYZLCU_CONNECT_WAIT_MS 守护进程正在启动时最多等多久（默认 3000）；XYZLCU_CORE 客户端调用的主程序路径
 """
-let version = "2.0.0-rc.3"
+let version = "2.0.0-rc.5"
 var inBatch = false
 let startedAt = Date()
 
@@ -4121,6 +4346,7 @@ func publishFocusedRead(_ focus: LockInfo, _ read: () throws -> Void) throws {
     let previouslyEmitted = inputResultEmitted
     let previousRefs = axRefs, previousPID = axRefsPid
     let savedSnapshots = axRefSnapshots
+    let savedIncomplete = compactObservationIncomplete
     outBuf = ""
     do {
         try read()
@@ -4131,35 +4357,46 @@ func publishFocusedRead(_ focus: LockInfo, _ read: () throws -> Void) throws {
         axRefs = previousRefs
         axRefsPid = previousPID
         axRefSnapshots = savedSnapshots
+        compactObservationIncomplete = savedIncomplete
         throw error
     }
     let verified = outBuf ?? ""
     outBuf = previous
     if outBuf != nil { outBuf! += verified } else { print(verified, terminator: "") }
 }
+/// A refused queue step can fail before execute() sees its arguments.
+/// Never attach another request's foreground snapshot or input counts.
+private func resetCommandReceipt() {
+    globalEventsCreated = 0; globalEventsPosted = 0
+    latestDispatchedAXTask = nil
+    inputFrontmostBefore = nil; inputPointerBefore = nil; inputResultEmitted = false
+    observedContention = false; contentionAssertFailed = false; assertNoContention = false; actionProducesVerification = false
+}
+
 func execute(_ argv: [String]) throws {
+    resetCommandReceipt()
     let previousDeadline = activeCommandDeadline
     activeCommandDeadline = try beginCommandDeadline()
     defer { activeCommandDeadline = previousDeadline }
     let previousLane = activeLane
     defer { activeLane = previousLane }
-    let argv = try applyLane(from: argv)
+    var argv = try applyLane(from: argv)
+    // The alias must follow the exact same focus, guide and read policies.
+    if argv.first == "dump" { argv[0] = "ax" }
     defer { keyTargetPid = nil; verifiedGlobalTarget = nil }
-    globalEventsCreated = 0; globalEventsPosted = 0
-    latestDispatchedAXTask = nil
-    inputFrontmostBefore = nil; inputPointerBefore = nil; inputResultEmitted = false
-    observedContention = false; contentionAssertFailed = false; assertNoContention = false; actionProducesVerification = false
     try checkCommandDeadline()
     let verb = commandVerb(argv)
     commandPointerStart = cursorPos()
     pendingLoopAction = nil
-    lastAgentPostedPointer = nil
     agentMovedSharedPointer = false
     try guardGuideSession(verb, argv: argv)
-    if let verb, !commandIsReadOnly(argv),
+    // Explicit reset must remain reachable after a stop. Queued operations
+    // are checked separately before entry and may not clear a stop.
+    if let verb, !commandIsReadOnly(argv), argv != ["loop-reset"],
        !["dry-run", "guide", "agent-control", "emergency-stop", "help", "bench", "session-scope", "guide-mode", "ocr"].contains(verb) {
-        try guardAgentMutationAdmission()
+        drainRunLoop()
         try guardUserTakeover(mutating: true)
+        try guardAgentMutationAdmission()
         try guardActionLoop(verb: verb, argv: argv)
     }
     if let verb, ReadIsolationPolicy.commands.contains(verb), envv("XYZLCU_READ_ISOLATION_MS") != nil {
@@ -4241,7 +4478,12 @@ func execute(_ argv: [String]) throws {
     do {
         if let focus = commandFocusLock, let verb,
            ["ax", "observe", "find", "value", "wait", "wait-text", "locate"].contains(verb) {
-            try publishFocusedRead(focus) { try executeCommand(argv, initialLock: initialLock, pendingBaseline: &pendingBaseline) }
+            do {
+                try publishFocusedRead(focus) { try executeCommand(argv, initialLock: initialLock, pendingBaseline: &pendingBaseline) }
+            } catch {
+                if verb == "observe", options.contains("--wait-for") { resetCompactRefs(pid: 0) }
+                throw error
+            }
         } else {
             try executeCommand(argv, initialLock: initialLock, pendingBaseline: &pendingBaseline)
         }
@@ -4416,7 +4658,14 @@ let globalCommand = ["move", "activate", "open", "movewin"].contains(cmd)
     || (cmd == "click" && !bgMode)
     || (cmd == "scroll" && !bgMode && !hasNamedTarget && argumentOptionIndex("--ax") == nil)
     || (["type", "key"].contains(cmd) && !bgMode && !hasNamedTarget && (["hid", "events"].contains(rawVia) || (cmd == "key" && rawVia == "auto")))
-if globalCommand { try guardGlobalInput() }
+if globalCommand {
+    if ["activate", "open", "movewin", "request", "menu"].contains(cmd) {
+        // The destination is resolved below, before any window mutation.
+        _ = try validateGlobalRoute()
+    } else {
+        try guardGlobalInput()
+    }
+}
 // These commands accept a named safety target in addition to their positional arguments.
 if ["move", "drag", "activate", "open", "movewin", "replay"].contains(cmd) && !bgMode {
     _ = option("--app")
@@ -4438,6 +4687,7 @@ if bgMode && ["activate", "hide", "movewin"].contains(cmd) {
 switch cmd {
 case "selftest": try runSelftest()
 case "observe":
+    let webRead = try WebReadRuntime.parse(&args)
     let prior = option("--since")
     let snapshot = flag("--snapshot") || prior != nil
     if let prior, prior.utf8.count != 64 || !prior.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) {
@@ -4448,17 +4698,20 @@ case "observe":
     var appHint = args.first, bgT: BGTarget? = nil
     if bgMode { let t = try bgTarget(appHint: appHint); bgT = t; appHint = "pid:\(t.pid)"; coordOrigin = t.frame.origin }
     let (root, app) = try axRoot(appHint)
+    let webResult = try webRead.map { try WebReadRuntime.wait($0, focus: WebReadRuntime.binding()) }
     let birth = snapshot ? try? NativeProcessIdentity.start(app.processIdentifier) : nil
     let win = bgT?.axWin ?? axElement(attr(root, kAXFocusedWindowAttribute)) ?? axElement(attr(root, kAXMainWindowAttribute))
     if bgT != nil && bgT?.axWin == nil { try fail("Cannot resolve the locked AX window", code: 4) }
     resetCompactRefs(pid: app.processIdentifier)
     let windowID = win.flatMap(axWindowId).map(Int.init)
     let summary = compactDump([win ?? root], maxDepth: 30, maxItems: limit, withText: true, windowID: windowID)
+    compactObservationIncomplete = summary.partial || summary.truncated
     let title = win.flatMap { str($0, kAXTitleAttribute) } ?? ""
     let contents = summary.lines.joined(separator: "\n")
     var observation: [String: Any] = ["frontmost": frontmostInfo(), "app": app.xName ?? "", "pid": Int(app.processIdentifier),
         "window": title, "summary": contents,  "visited": summary.visited, "truncated": summary.truncated, "resourcePartial": summary.partial, "route": "ax-observe"]
     observation.merge(compactElementsPayload(window: title, windowID: windowID, resourcePartial: summary.partial, truncated: summary.truncated)) { _, new in new }
+    if let webResult { observation["web"] = webResult }
     if snapshot {
         observation["unchanged"] = false
         if !summary.partial, let birth, let id = win.flatMap(axWindowId),
@@ -4467,7 +4720,8 @@ case "observe":
             // Keep no AX trees, tokens or window contents between calls.
             let fields = ["observe-v1", String(app.processIdentifier), String(birth.0), String(birth.1), String(id),
                           commandFocusLock?.focusSession ?? "", String(limit), String(summary.visited), title, contents]
-            let digest = SHA256.hash(data: try JSONEncoder().encode(fields))
+            let webFields = (webResult?["texts"] as? [String]).map { ["web-v1"] + $0 } ?? []
+            let digest = SHA256.hash(data: try JSONEncoder().encode(fields + webFields))
             let token = Data(digest).map { String(format: "%02x", $0) }.joined()
             observation["windowId"] = Int(id)
             observation["snapshot"] = token
@@ -4527,9 +4781,13 @@ case "unlock":
 case "help", "-h", "--help": emit(usage)
 case "version", "--version", "-v": emit("xyzlcu \(version)")
 case "check":
+    let probeWindow = flag("--probe-window")
     forceProbe = flag("--probe")
     defer { forceProbe = false }
     let permission = try permissionOption()
+    guard !probeWindow || permission == .screenRecording else {
+        try fail("Use check --permission screen-recording --probe-window on a focused window.")
+    }
     try rejectUnknownOptions("check")
     guard args.isEmpty else { try fail("check 只接受 --probe 或 --permission。") }
     guard permission == nil || !forceProbe else { try fail("check 请分别使用 --permission 和 --probe。") }
@@ -4539,6 +4797,20 @@ case "check":
     o["responsibleProcessInfo"] = host
     o["responsibleProcess"] = responsiblePid(getpid()).map { pathOf($0) } ?? "unknown"
     o["binary"] = selfExecutablePath(); o["version"] = version; o["daemon"] = daemonMode
+    if let preflight = o["screenRecording"] as? Bool {
+        o["screenRecordingPreflight"] = preflight
+        let result = try windowCaptureReport(preflight: preflight, probe: probeWindow, previousDenial: lastSCKDenied)
+        if result["verified"] as? Bool == true { lastSCKDenied = false }
+        o["windowCapture"] = result
+        if result["status"] as? String == "denied" || result["status"] as? String == "previouslyDenied" {
+            o["screenRecording"] = false
+            o["permissionDiagnostic"] = windowCaptureDenial().msg
+            o["screenCapturePermissionFailure"] = windowCaptureDenial().msg
+        } else if result["status"] as? String == "permissionChanged" {
+            o["screenRecording"] = false
+            o["screenCapturePermissionFailure"] = "Permission changed during the probe. Check again before capture."
+        }
+    }
     if let commands = o["requestCommands"] as? [String: String], !commands.isEmpty {
         o["permissionDiagnostic"] = "Authorization host: \(host["name"] ?? "unknown"). Choose the command under requestCommands for the feature you need."
     } else if o["settingsGuidance"] != nil {
@@ -4722,6 +4994,7 @@ case "click":
         try rejectUnknownOptions("click")
         try need(2, "click x y [--right] [--double] [--via auto|ax|pid|hid]   （锁定模式：x y 相对窗口左上角）")
         let clickX = try dbl(args[0]), clickY = try dbl(args[1])
+        if ["pid", "hid", "events"].contains(via) { try guardPointerFree() }
         var g = CGPoint.zero
         let restored = try withBackgroundWindowRestore(t) { () -> (String, [String: Any]) in
             g = try bgGlobal(t, clickX, clickY)
@@ -4759,14 +5032,32 @@ case "move":
     try rejectUnknownOptions("move")
     try need(2, "move x y")
     var p = CGPoint(x: try dbl(args[0]), y: try dbl(args[1]))
+    try guardPointerFree()
     if let t = bgT { p = try bgGlobal(t, p.x, p.y); try bgForeground(t) }
-    try guardGlobalInput(targetPid: bgT?.pid)
+    _ = try pointerPosition(x: p.x, y: p.y)
+    try guardOngoingAgentMutation()
+    try guardGlobalInput(targetPid: bgT?.pid, pointer: p)
     let highlightFrom = cursorPos()
-    CGWarpMouseCursorPosition(p); CGAssociateMouseAndMouseCursorPosition(1)
+    try guardPointerFree()
+    guard eventSource != nil else {
+        try failPolicy("No shared pointer event source. Pointer not moved.", code: 4, policy: "MOUSE_EVENT_CREATION_FAILED")
+    }
+    try checkCommandDeadline()
+    guard CGWarpMouseCursorPosition(p) == .success else { try fail("Could not move pointer.", code: 4) }
+    // The warp itself moved the shared pointer. The following event must
+    // compare against this position, even in a series of distant moves.
+    noteAgentPointer(p)
+    guard CGAssociateMouseAndMouseCursorPosition(1) == .success else { try fail("Could not restore pointer association.", code: 4) }
     try mouse(.mouseMoved, p)
     showCursorHighlight(.move, from: highlightFrom, to: p,
                         clone: bgT.map(cursorClone(for:)) ?? cursorCloneForCommandTarget())
-    if let t = bgT { bgOut(t, "events-hid-foreground") } else { emit("ok") }
+    if let t = bgT {
+        bgOut(t, "events-hid-foreground")
+    } else if daemonMode && envOverlay["XYZLCU_MCP_MOVE_RECEIPT"] == "1" {
+        // The shared cursor may already be elsewhere by the time the MCP
+        // client receives this response. Send the actual warp coordinate.
+        out(["ok": true, "route": "events-hid", "lastPostedPointer": ["x": p.x, "y": p.y]])
+    } else { emit("ok") }
 case "drag":
     try executeStrokeCommand(dragShorthand: true)
 case "stroke":
@@ -4867,6 +5158,7 @@ case "scroll":
         let at = option("--at")
         let via = option("--via") ?? "auto"
         guard ["auto", "ax", "pid"].contains(via) else { try fail("--via 只能是 auto / ax / pid") }
+        if via == "pid" { try guardPointerFree() }
         try rejectUnknownOptions("scroll")
         try need(2, "scroll dx dy [--at x,y] [--via auto|ax|pid]  （锁定模式：--at 相对窗口，默认窗口中心；auto 先设 AX 滚动条，再投递滚轮）")
         let scrollRestore: BackgroundControlPolicy.RestorePlan
@@ -4916,12 +5208,11 @@ case "scroll":
             if via == "ax" && commandFocusLock == nil { try fail("这个位置下面没有可设置的 AX 滚动条（试 --via pid）", code: 5) }
         }
         if commandFocusLock != nil { try refuseFocusScope("该窗口未提供可写的辅助功能滚动条。专注模式不发送滚轮事件。") }
-        try bgEnsureKeyWindow(t)
-        let e = CGEvent(scrollWheelEvent2Source: bgSource, units: .line, wheelCount: 2, wheel1: Int32(try dbl(args[1])), wheel2: Int32(try dbl(args[0])), wheel3: 0)
+        let pointer = try PIDPointerTarget(t)
+        try pointer.prepare()
+        let e = CGEvent(scrollWheelEvent2Source: bgSource, units: .line, wheelCount: 2, wheel1: Int32(sdy), wheel2: Int32(sdx), wheel3: 0)
         e?.location = g
-        stampPIDTarget(e, pid: t.pid, windowId: t.windowId)
-        try checkCommandDeadline()
-        lastInputAt = Date(); e?.postToPid(t.pid)
+        try pointer.send(e)
         showScrollHighlight(at: g, dx: sdx, dy: sdy, clone: cursorClone(for: t))
         bgOut(t, "pid-scroll", ["at": ["x": Int(lx), "y": Int(ly)], "verified": false, "reason": "Event/action dispatched; no target state change was verified"]); break
     }
@@ -4930,7 +5221,10 @@ case "scroll":
     try guardGlobalInput()
     globalEventsCreated += 1
     let fdx = try dbl(args[0]), fdy = try dbl(args[1])
-    try post(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 2, wheel1: Int32(fdy), wheel2: Int32(fdx), wheel3: 0))
+    guard fdx >= Double(Int32.min), fdx <= Double(Int32.max), fdy >= Double(Int32.min), fdy <= Double(Int32.max)
+    else { try fail("Scroll deltas must be finite 32-bit values") }
+    try post(CGEvent(scrollWheelEvent2Source: eventSource, units: .line, wheelCount: 2,
+                     wheel1: Int32(fdy), wheel2: Int32(fdx), wheel3: 0))
     showScrollHighlight(at: cursorPos(), dx: fdx, dy: fdy, clone: cursorCloneForCommandTarget())
     emit("ok")
 case "type", "key":
@@ -5015,7 +5309,7 @@ case "insert", "settext", "set-text":
     if via == "ax-selection", namedAgentSession == nil || commandFocusLock == nil || !replaceAll {
         try refuseFocusScope("ax-selection requires a named background session and whole-field replacement.")
     }
-    if via == "paste" { try guardClipboardScope(write: true) }
+    if via == "paste" { try guardPasteScope() }
     if via == "paste" && inputPolicy.strict && !inputPolicy.permitsGlobal { try refuseGlobal("Shared pasteboard requires --allow-global in locked mode") }
     let role = option("--role"), subrole = option("--subrole"), title = option("--title") ?? option("--id"), win = option("--window")
     let idx = try legacyAXPositiveInt(option("--index") ?? "1", maximum: LegacyAXBudget.findNodes)
@@ -5026,6 +5320,7 @@ case "insert", "settext", "set-text":
     let t0 = Date()
     let appName = args[0], text = args.dropFirst().joined(separator: " ")
     let (el, app) = try inputTarget(appName, role: role, subrole: subrole, title: title, window: win, index: idx, contains: contains, ref: ref)
+    try guardSessionScope(bundleId: app.bundleIdentifier)
     var r: [String: Any]
     if namedAgentSession != nil, let session = commandFocusLock {
         if via == "ax-selection" {
@@ -5117,6 +5412,7 @@ case "wait":
     guard timeout.isFinite && timeout >= 0 else { try fail("--timeout must be finite and nonnegative") }
     let q = try parseQuery()
     try rejectUnknownOptions("wait")
+    let activity = SharedWaitActivity()
     let target = bgMode ? try bgTarget(appHint: args.first, titleHint: q.windowTitle) : nil
     coordOrigin = target?.frame.origin
     guard let name = target.map({ "pid:\($0.pid)" }) ?? args.first else { try fail("wait requires an app, --pid, or a lock") }
@@ -5126,6 +5422,7 @@ case "wait":
         if let focus = commandFocusLock { try verifyFocusTarget(focus) }
         if let app = findApp(name) {
             let r = try axFind(name, q, in: target)
+            try activity?.check()
             if gone ? r.matches.isEmpty : !r.matches.isEmpty {
                 if gone { out(["gone": true, "pid": Int(app.processIdentifier), "waitedMs": Int(Date().timeIntervalSince(t0) * 1000)]) }
                 else { findOutput(r, all: q.all, t0: t0, extra: ["waitedMs": Int(Date().timeIntervalSince(t0) * 1000)]) }
@@ -5135,10 +5432,11 @@ case "wait":
             if ProcessInfo.processInfo.environment["XYZLCU_READ_WORKER_SESSION"] != nil {
                 try fail("Isolated AX wait target unavailable; absence unproven.", code: 5)
             }
+            try activity?.check()
             out(["gone": true, "waitedMs": Int(Date().timeIntervalSince(t0) * 1000)]); break
         }
         if Date().timeIntervalSince(t0) >= timeout { try fail("等待超时（\(timeout) 秒）", code: 4) }
-        if daemonMode { RunLoop.current.run(mode: .default, before: Date(timeIntervalSinceNow: interval)) } else { usleep(useconds_t(interval * 1_000_000)) }
+        try waitForTask(Int(interval * 1_000), activity: activity)
         interval = min(interval * 1.5, 0.25)
     }
 case "find":
@@ -5190,7 +5488,7 @@ case "click-el":
         } else if try forceClick || right || double || !performOptionalAXAction(kAXPressAction, on: el) {
             guard let f = n.frame else { try fail("元素没有位置信息，无法点击") }
             let c = CGPoint(x: f["x"]! + f["w"]! / 2, y: f["y"]! + f["h"]! / 2)
-            if bgMode { let t = try bgTarget(); try bgEnsureKeyWindow(t); try pidMouse(t, c, right: right, double: double); how = "pid-mouse" }
+            if bgMode { let t = try bgTarget(); try pidMouse(t, c, right: right, double: double); how = "pid-mouse" }
             else { try guardGlobalInput(targetPid: axRefsPid); try click(c, right: right, double: double, clone: cursorClone(forPid: axRefsPid)); how = "click"; refClickedViaMouse = true }
         }
         if !refClickedViaMouse, let f = n.frame {
@@ -5230,7 +5528,7 @@ case "click-el":
         how = try focusClickElement(el, target: target, session: session, right: right, double: double, mouseRequired: forceClick)
     } else if try forceClick || right || double || !performOptionalAXAction(kAXPressAction, on: el) {
         guard let c = r.matches[0]["center"] as? [String: Int] else { try fail("元素没有位置信息，无法点击") }
-        if let t = bgT { try bgEnsureKeyWindow(t); try pidMouse(t, CGPoint(x: c["x"]!, y: c["y"]!), right: right, double: double); how = "pid-mouse" }
+        if let t = bgT { try pidMouse(t, CGPoint(x: c["x"]!, y: c["y"]!), right: right, double: double); how = "pid-mouse" }
         else { try guardGlobalInput(targetPid: r.app.processIdentifier); try click(CGPoint(x: c["x"]!, y: c["y"]!), right: right, double: double, clone: cursorClone(for: r.app)); how = "click"; elClickedViaMouse = true }
     }
     if !elClickedViaMouse, let c = r.matches[0]["center"] as? [String: Int] {
@@ -5269,6 +5567,10 @@ case "activate":
 case "hide":
     try need(1, "hide \"App\"")
     guard let a = findApp(args[0]) else { try fail("没在运行: \(args[0])") }
+    try guardOngoingAgentMutation()
+    try guardSessionScope(bundleId: a.bundleIdentifier)
+    try guardPointerFree()
+    try checkCommandDeadline()
     a.hide(); out(["ok": true, "route": "hide-app"])
 case "displays":
     out(activeDisplays().enumerated().map { (i, d) -> [String: Any] in
@@ -5279,29 +5581,12 @@ case "displays":
 case "movewin":
     let wOpt = try option("--w").map(dbl), hOpt = try option("--h").map(dbl), titleOpt = option("--title")
     try need(3, "movewin \"App\" x y [--w W --h H] [--title 窗口标题]")
-    let (root, app) = try axRoot(args[0])
-    var win: AXUIElement? = nil
-    if let t = titleOpt {
-        win = ((attr(root, kAXWindowsAttribute) as? [AXUIElement]) ?? []).first { (str($0, kAXTitleAttribute) ?? "").localizedCaseInsensitiveContains(t) }
-    } else {
-        win = (attr(root, kAXFocusedWindowAttribute) as! AXUIElement?) ?? (attr(root, kAXMainWindowAttribute) as! AXUIElement?)
-            ?? ((attr(root, kAXWindowsAttribute) as? [AXUIElement]) ?? []).first
+    try rejectUnknownOptions("movewin")
+    guard args.count == 3, !args[0].isEmpty,
+          titleOpt?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != true else {
+        try failPolicy("Invalid movewin arguments or ambiguous title.", code: 1, policy: "ARGUMENT_ERROR")
     }
-    guard let w = win else { try fail("找不到 \(app.xName ?? args[0]) 的窗口") }
-    var pt = CGPoint(x: try dbl(args[1]), y: try dbl(args[2]))
-    if let v = AXValueCreate(.cgPoint, &pt) { _ = try optionalDeadlineAXSet(w, kAXPositionAttribute as CFString, v) }
-    if wOpt != nil || hOpt != nil {
-        let cur = frame(w) ?? ["w": 800, "h": 600]
-        var sz = CGSize(width: wOpt ?? Double(cur["w"]!), height: hOpt ?? Double(cur["h"]!))
-        if let v = AXValueCreate(.cgSize, &sz) { _ = try optionalDeadlineAXSet(w, kAXSizeAttribute as CFString, v) }
-    }
-    try guardActivation(app)
-    _ = try performOptionalAXAction(kAXRaiseAction, on: w)
-    try guardActivation(app)
-    app.activate(options: [])
-    var res: [String: Any] = ["app": app.xName ?? "", "title": str(w, kAXTitleAttribute) ?? ""]
-    if let f = frame(w) { res["frame"] = f }
-    out(res)
+    try moveWindow(args[0], x: dbl(args[1]), y: dbl(args[2]), width: wOpt, height: hOpt, title: titleOpt)
 case "windows":
     let all = flag("--all")
     _ = flag("--json")  // Ordinary window lists are always JSON.
@@ -5323,7 +5608,14 @@ case "windows":
     }
     out(rows)
 case "ax":
-    let compact = flag("--compact") || flag("-c"), withMenu = flag("--menu")
+    let withText = flag("--text"), withMenu = flag("--menu")
+    let explicitCompact = flag("--compact") || flag("-c")
+    let rawMax = option("--max")
+    let compact = explicitCompact || withText || rawMax != nil
+    let maxItems = try rawMax.map { raw -> Int in
+        guard let value = Int(raw), (1...5000).contains(value) else { try fail("AX max must be 1...5000.", code: 4) }
+        return value
+    } ?? 300
     let rawDepth = option("--depth")
     let depth = try rawDepth.map { raw -> Int in
         guard let depth = Int(raw), (0...LegacyAXBudget.dumpDepth).contains(depth) else {
@@ -5333,6 +5625,8 @@ case "ax":
     } ?? (compact ? 30 : 12)
     let focus = (option("--focus") ?? "content").lowercased()
     guard ["content", "window", "web"].contains(focus) else { try fail("--focus 只能是 content（默认：网页 / 内容区先列）、window（按窗口原顺序）、web（只列网页）") }
+    try rejectUnknownOptions("ax")
+    guard args.count <= 1, !(focus == "web" && withMenu) else { try fail("ax expects one app and a single scope.", code: 4) }
     var appArg = args.first
     var bgT: BGTarget? = nil
     if bgMode { let t = try bgTarget(appHint: args.first); bgT = t; appArg = "pid:\(t.pid)"; coordOrigin = t.frame.origin }
@@ -5345,7 +5639,6 @@ case "ax":
     if compact {
         // 只列可操作的控件：[编号] 角色 "标题" ="值" @中心x,y（全局点坐标；锁定模式下相对窗口）
         resetCompactRefs(pid: app.processIdentifier)
-        let maxItems = Int(option("--max") ?? "") ?? 300
         let w0 = win ?? root
         let discovery: (roots: [AXUIElement], partial: Bool) = (focus == "window" || win == nil)
             ? ([], false) : contentRoots(w0, webOnly: focus == "web")
@@ -5355,7 +5648,8 @@ case "ax":
         }
         var roots = content + (focus == "web" ? [] : [w0])
         if withMenu && bgT == nil, let mb = axElement(attr(root, kAXMenuBarAttribute)) { roots.append(mb) }
-        let r = compactDump(roots, maxDepth: depth, maxItems: maxItems, withText: flag("--text"), skip: content, windowID: win.flatMap(axWindowId).map(Int.init))
+        let r = compactDump(roots, maxDepth: depth, maxItems: maxItems, withText: withText, skip: content, windowID: win.flatMap(axWindowId).map(Int.init))
+        compactObservationIncomplete = discovery.partial || r.partial || r.truncated
         let wt = win.flatMap { str($0, kAXTitleAttribute) } ?? ""
         let cdesc = content.isEmpty ? "" : " content-first=\(content.compactMap { str($0, kAXRoleAttribute) }.joined(separator: ","))"
         let bdesc = bgT.map { " route=ax background coords=window origin=\(Int($0.frame.minX)),\(Int($0.frame.minY))" } ?? ""
@@ -5367,6 +5661,14 @@ case "ax":
         break
     }
     emit("# \(app.xName ?? "?") pid=\(app.processIdentifier)")
+    if focus == "web" {
+        let discovery = contentRoots(win ?? root, webOnly: true)
+        guard !discovery.partial, !discovery.roots.isEmpty else {
+            try failPolicy("No complete web root available.", code: 4, policy: "WEB_ROOT_UNAVAILABLE")
+        }
+        dump(discovery.roots.map { ($0, depth) })
+        break
+    }
     var roots = [(win ?? root, depth)]
     if withMenu && bgT == nil, let mb = axElement(attr(root, kAXMenuBarAttribute)) { roots.append((mb, 3)) }
     dump(roots)
@@ -5720,6 +6022,7 @@ case "wait-text":
     try need(bgMode ? 1 : 2, "wait-text \"App\" \"substring\" [--timeout seconds] [--gone]")
     let appName = args.count > 1 ? args[0] : nil
     let text = args.count > 1 ? args[1] : args[0], start = Date()
+    let activity = SharedWaitActivity()
     let targetName: String
     if let name = appName { targetName = name }
     else { targetName = "pid:\(try bgTarget().pid)" }
@@ -5730,16 +6033,18 @@ case "wait-text":
             let context = try deepAXContext(targetName, window: window)
             let found = try deepAXHasText(context, query)
             try checkCommandDeadline()
+            try activity?.check()
             if gone != found {
                 out(["app": context.app.xName ?? "", "pid": Int(context.app.processIdentifier), "text": text, "gone": gone,
                      "found": found, "route": "ax-text", "waitedMs": Int(Date().timeIntervalSince(start) * 1000)]); break
             }
         } else if gone {
             if bgMode { try fail("Bound target unavailable; text absence is unproven.", code: 5) }
+            try activity?.check()
             out(["text": text, "gone": true, "found": false, "waitedMs": Int(Date().timeIntervalSince(start) * 1000)]); break
         }
         if Date().timeIntervalSince(start) >= timeout { try fail("Timed out waiting for text \(gone ? "to disappear" : "to appear"): \(text)", code: 4) }
-        sleepMs(100)
+        try waitForTask(100, activity: activity)
     }
 case "taps":
     // 诊断：列出系统里的事件监听（event tap）。主动拦截型（listenOnly=false）且延迟很高的 tap 会让键盘/鼠标输入卡住或丢失
@@ -5760,6 +6065,7 @@ case "record":
     let outPath = try pathOption("--out", "-o") ?? args.first ?? (NSHomeDirectory() + "/.xyzlcu/recordings/rec-\(Int(Date().timeIntervalSince1970)).jsonl")
     if outPath.hasPrefix("-") { try fail("record: 未知选项 \(outPath)（输出路径用 --out / -o）") }
     try rejectUnknownOptions("record")
+    guard Int(exactly: dur.rounded(.towardZero)) != nil else { try fail("Invalid recording duration.", code: 4) }
     try recordSession(outPath: outPath, duration: max(0.5, dur), moves: moves)
 case "replay":
     try guardUnlocked()
@@ -5772,6 +6078,8 @@ case "replay":
     let speed = try option("--speed").map(dbl) ?? 1
     let force = flag("--force"), noKeys = flag("--no-keys")
     try need(1, "replay 录制文件.jsonl [--speed 2] [--no-keys] [--force]  |  replay --timing [latency.jsonl]")
+    try rejectUnknownOptions("replay")
+    guard args.count == 1 else { try fail("replay requires exactly one recording file.", code: 4) }
     try replaySession(path: args[0], speed: speed, force: force, noKeys: noKeys)
 case "__status":
     out(["running": daemonMode, "pid": Int(getpid()), "version": version, "uptimeSec": Int(Date().timeIntervalSince(startedAt)),
@@ -5865,7 +6173,7 @@ func batchOptions(_ rest: [String], allowInline: Bool = false) throws -> (rest: 
         guard i + 1 < r.count, !r[i + 1].isEmpty, !r[i + 1].hasPrefix("--") else {
             throw XErr(msg: "argument error: --delay requires a non-empty value", code: 1, policyCode: "ARGUMENT_ERROR")
         }
-        d = Int(try dbl(r[i + 1])); r.removeSubrange(i...i+1)
+        d = try validatedStepDelay(r[i + 1]); r.removeSubrange(i...i+1)
     }
     return (r, d, coe, inline)
 }
@@ -5877,7 +6185,19 @@ let readOnlyCommands: Set<String> = ["help", "-h", "--help", "version", "--versi
                                      "dry-run", "guide", "agent-control", "emergency-stop", "bench", "session-scope", "ocr", "guide-mode",
                                      "locate", "status"]
 func markIfMutating(_ argv: [String]) { if !commandIsReadOnly(argv), argv != ["request"], argv != ["focus", "status"] { lastInputAt = Date() } }
-func runMain(_ top: [String], stdinText: () -> String, err: (String) -> Void) -> Int32 {
+/// Keep diagnostics useful without echoing typed documents, clipboard
+/// arguments or later commands from a multi-command script.
+private func batchStepName(_ argv: [String]) -> String {
+    guard let name = commandVerb(argv), readOnlyCommands.contains(name) || LocalPlanPolicy.actionOps.contains(name)
+        || ["agent-control", "emergency-stop", "plan", "loop-reset"].contains(name) else { return "step" }
+    return name
+}
+
+func runMain(_ top: [String], stdinText: () -> String, err: (String) -> Void,
+             previousSharedPointer: CGPoint? = nil) -> Int32 {
+    if !inMCPPointerSequence { lastAgentPostedPointer = previousSharedPointer }
+    defer { if !inMCPPointerSequence { lastAgentPostedPointer = nil } }
+    resetCommandReceipt()
     func inputError(_ message: String, _ code: Int32, hint: String? = nil, policyCode: String? = nil) {
         if !inputResultEmitted {
             var result: [String: Any] = ["ok": false, "error": message, "code": policyCode.map { $0 as Any } ?? Int(code),
@@ -5902,15 +6222,19 @@ func runMain(_ top: [String], stdinText: () -> String, err: (String) -> Void) ->
             let batchStart = ProcessInfo.processInfo.systemUptime
             let budgetSeconds = Double(SocketExchangeBudget.timeoutMs(envv("XYZLCU_BATCH_TIMEOUT_MS"))) / 1_000
             for (n, c) in parseScript(text).enumerated() {
+                resetCommandReceipt()
                 if ProcessInfo.processInfo.systemUptime - batchStart >= budgetSeconds {
                     err("error: BATCH_DEADLINE_EXPIRED; no next step sent. Earlier steps may have executed.")
                     return 75
                 }
                 defer { markIfMutating(c) }
-                do { try guardUserTakeover(mutating: true); try execute(c) } catch let e as XErr {
-                    err("error: 第 \(n + 1) 步（\(c.joined(separator: " "))）: \(e.msg)")
+                do {
+                    try guardTaskControl(checkPointer: false)
+                    try execute(c)
+                } catch let e as XErr {
+                    err("error: 第 \(n + 1) 步（\(batchStepName(c))）: \(e.msg)")
                     inputError(e.msg, e.code, hint: e.hint, policyCode: e.policyCode)
-                    if !coe || e.code == 5 || e.code == 75 { return e.code }
+                    if !EmergencyStopPolicy.canContinue(after: e.code, continueOnError: coe) { return e.code }
                     worst = e.code
                 }
             }
@@ -6009,9 +6333,15 @@ func daemonRequest(_ argv: [String], stdin: String? = nil, wait: Bool = true) ->
     guard let fd = wait ? connectDaemonWaiting(socketPath()) : connectDaemon(socketPath()) else { return nil }
     defer { close(fd) }
     var req: [String: Any] = ["v": version, "proto": 2, "argv": argv, "cwd": FileManager.default.currentDirectoryPath]
+    // The daemon has no batch ownership across connections. This optional
+    // coordinate may only stop a subsequent step, never authorize input.
+    if inMCPPointerSequence, let point = lastAgentPostedPointer {
+        req["previousSharedPointer"] = [point.x, point.y]
+    }
     if let d = ProcessInfo.processInfo.environment["XYZLCU_DELAY"], let n = Int(d) { req["delay"] = n }
     var env: [String: String] = [:]
     for k in forwardedEnv { if let v = ProcessInfo.processInfo.environment[k] { env[k] = v } }
+    if inMCPPointerSequence, commandVerb(argv) == "move" { env["XYZLCU_MCP_MOVE_RECEIPT"] = "1" }
     req["env"] = env
     if let s = stdin { req["stdin"] = s }
     let timeout = SocketExchangeBudget.timeoutMs(ProcessInfo.processInfo.environment["XYZLCU_SOCKET_TIMEOUT_MS"])
@@ -6093,10 +6423,11 @@ func forward(_ top: [String]) -> Int32? {
     return r.code
 }
 /// 在本进程里执行并收集输出（守护进程处理请求、MCP 自己执行时用）
-func runCaptured(_ argv: [String], stdin: String = "") -> RunResult {
+func runCaptured(_ argv: [String], stdin: String = "", previousSharedPointer: CGPoint? = nil) -> RunResult {
     let savedOut = outBuf
     outBuf = ""; var errText = ""; binOut = nil; binMeta = nil
-    let code = runMain(argv, stdinText: { stdin }, err: { errText += $0 + "\n" })
+    let code = runMain(argv, stdinText: { stdin }, err: { errText += $0 + "\n" },
+                       previousSharedPointer: previousSharedPointer)
     if code != 0, let before = inputFrontmostBefore {
         errText += jsonText(contentionEvidence(["frontmostBefore": before])) + "\n"
     }
@@ -6133,6 +6464,16 @@ func handle(_ data: Data) -> (Data, Bool) {
         let r = RunResult(code: 0, out: "ok\n", err: "", bin: nil)
         return (proto >= 2 ? encodeFrame(r) : json(["code": 0, "out": "ok\n", "err": ""]), true)
     }
+    var previousSharedPointer: CGPoint?
+    if let raw = req["previousSharedPointer"] {
+        guard proto == 2, wireDeadline != nil, let pair = raw as? [NSNumber], pair.count == 2,
+              pair.allSatisfy({ CFGetTypeID($0) != CFBooleanGetTypeID() && $0.doubleValue.isFinite &&
+                               abs($0.doubleValue) <= Double(Int32.max) }) else {
+            let r = RunResult(code: 6, out: "", err: "INVALID_POINTER_CHECKPOINT; request refused.\n", bin: nil)
+            return (proto >= 2 ? encodeFrame(r) : json(["code": 6, "out": "", "err": r.err]), false)
+        }
+        previousSharedPointer = CGPoint(x: pair[0].doubleValue, y: pair[1].doubleValue)
+    }
     let previousDeadline = inheritedCommandDeadlineMs
     let previousEnvironment = envOverlay
     let previousDirectory = FileManager.default.currentDirectoryPath
@@ -6151,7 +6492,7 @@ func handle(_ data: Data) -> (Data, Bool) {
     if commandVerb(argv).map(ReadIsolationPolicy.commands.contains) == true, let raw = envOverlay["XYZLCU_READ_ISOLATION_MS"] {
         r = isolatedWaitText(argv, timeoutRaw: raw)
     } else {
-        r = runCaptured(argv, stdin: req["stdin"] as? String ?? "")
+        r = runCaptured(argv, stdin: req["stdin"] as? String ?? "", previousSharedPointer: previousSharedPointer)
     }
     inheritedStepDelay = savedInheritedDelay
     if proto >= 2 { return (encodeFrame(r), false) }
@@ -6312,7 +6653,20 @@ func mcpRunSelf(_ argv: [String]) -> RunResult {
     if namedAgentSession == nil, mcpUseDaemon, ProcessInfo.processInfo.environment["XYZLCU_DAEMON"] != "0",
        !argv.contains(where: { identityOptions.contains($0) }),
        !(argv.first.map { identityCommands.contains($0) } ?? false),
-       let r = requestRestartingStale(argv, stdin: nil) { return r }
+       var r = requestRestartingStale(argv, stdin: nil) {
+        if inMCPPointerSequence, r.code == 0, let verb = commandVerb(argv) {
+            // A daemon runs individual MCP steps in distinct requests.
+            // Keep the anchor only in this MCP client and only until this
+            // batch returns. Never derive it from an arbitrary field value.
+            if let receipt = UserTakeoverPolicy.pointerReceipt(verb: verb, reply: r.out) {
+                lastAgentPostedPointer = CGPoint(x: receipt.position.x, y: receipt.position.y)
+                if receipt.plainMove { r.out = "ok\n" }
+            } else if verb == "move" {
+                return RunResult(code: 75, out: "", err: "POINTER_RECEIPT_UNCERTAIN; move may have executed. Inspect before continuing.\n", bin: nil)
+            }
+        }
+        return r
+    }
     return runCaptured(argv)
 }
 
@@ -6351,15 +6705,16 @@ func mcpTools() -> [[String: Any]] {
             "app": s, "pid": integer, "window_id": integer, "no_border": b, "lane": s
          ]], "annotations": ["readOnlyHint": false, "destructiveHint": true]],
         t("lock", "Lock one window for background AX actions. unlock releases; status inspects.", ["window_title": s, "window_id": integer, "unsafe": b, "unlock": b, "status": b]),
-        t("check", "Read one permission and its responsible host. Omit permission for all permissions and input diagnostics.",
-          ["permission": ["type": "string", "enum": MacPermission.allCases.map(\.rawValue)]], readOnly: true),
+        t("check", "Read permissions and host. Screen preflight alone does not verify capture. With screen-recording, probe_window explicitly tests the focused window in memory and returns no image.",
+          ["permission": ["type": "string", "enum": MacPermission.allCases.map(\.rawValue)], "probe_window": b], readOnly: true),
         t("screenshot", "Capture JPEG at half scale by default. max_side caps pixels. Metadata maps pixels to points. Prefer the AX text tree (ax with compact, observe) first; take a screenshot only when pixels are needed, and use max_side=1280 for a compact image.",
           ["window": s, "title": s, "window_id": integer, "region": s, "display": integer, "scale": n, "quality": n, "max_side": integer, "diff": b], readOnly: true),
-        t("observe", "Preferred before screenshots: read text instead of pixels. Read the live AX summary and numbered #N elements. Use snapshot=true initially and since=<snapshot> on repeat reads to omit identical text.", ["max": integer, "snapshot": b, "since": s], readOnly: true),
+        t("observe", "Read AX summary and numbered #N elements. For dynamic pages use wait_for with a literal result marker and optional min_texts on a focused window. Returns web.texts after three stable samples. Use snapshot and since for repeat reads.", ["max": integer, "snapshot": b, "since": s, "wait_for": s, "stable_ms": integer, "timeout_ms": integer, "min_texts": integer], readOnly: true),
         ["name": "act",
-         "description": "Re-check compact #N identity, dispatch one scoped action, then read back role/title/frame. Does not replay uncertain results.",
+         "description": "Re-check #N and act once. For a focused press supply expected_title and wait_for to verify a new stable AX web marker in the same call. Never replay an uncertain outcome.",
          "inputSchema": ["type": "object", "additionalProperties": false, "required": ["ref"],
-            "properties": ["ref": s, "action": ["type": "string", "enum": ["press", "set_text"]], "text": s]],
+            "properties": ["ref": s, "action": ["type": "string", "enum": ["press", "set_text"]], "text": s,
+                           "expected_title": s, "wait_for": s, "stable_ms": integer, "timeout_ms": integer, "min_texts": integer]],
          "annotations": ["readOnlyHint": false, "destructiveHint": true]],
         ["name": "dry_run",
          "description": "Resolve compact #N, re-check identity, highlight the target, and return the planned action without mutating the app.",
@@ -6374,7 +6729,7 @@ func mcpTools() -> [[String: Any]] {
         t("apps", "List GUI apps and the frontmost pid.", readOnly: true),
         t("windows", "List on-screen windows. Filter by pid or exact app name or bundle ID. Set all to include other window layers.", ["app": s, "pid": integer, "all": b], readOnly: true),
         t("cursor", "Read pointer position in global points.", readOnly: true),
-        t("ax", "Read AX tree (text; prefer this over screenshots). compact yields numbered controls with enabled/focused states.",
+        t("ax", "Read AX tree. focus=web limits full and compact trees to web areas. text or max implies compact. text includes visible static text.",
           ["depth": integer, "compact": b, "menu": b, "text": b, "max": integer, "focus": ["type": "string", "enum": ["content", "window", "web"]]], readOnly: true),
         t("find", "Find by role/title. Returns frame, enabled and focused.", selectors.filter { $0.key != "ref" }, readOnly: true),
         t("click_element", "AXPress a control by ref or selector; fallback click stays in target process when locked.", selectors),
@@ -6458,6 +6813,9 @@ func mcpImageContent(_ r: RunResult) -> [[String: Any]] {
 }
 /// MCP batch：一次调用执行多条命令（比如 截图 + 点击 + 验证），省掉每一步一个来回
 func mcpBatch(_ steps: [String], continueOnError: Bool, allowGlobal: Bool = false) -> [String: Any] {
+    inMCPPointerSequence = true
+    lastAgentPostedPointer = nil
+    defer { inMCPPointerSequence = false; lastAgentPostedPointer = nil }
     let t0 = Date()
     let batchStart = ProcessInfo.processInfo.systemUptime
     let budgetSeconds = Double(SocketExchangeBudget.timeoutMs(ProcessInfo.processInfo.environment["XYZLCU_BATCH_TIMEOUT_MS"])) / 1_000
@@ -6470,9 +6828,18 @@ func mcpBatch(_ steps: [String], continueOnError: Bool, allowGlobal: Bool = fals
                 content.append(["type": "text", "text": "BATCH_DEADLINE_EXPIRED; no next step sent. Earlier steps may have executed."])
                 failed = true; break outer
             }
+            do {
+                try guardTaskControl(checkPointer: false)
+            } catch {
+                let refusal = error as? XErr
+                let reason = refusal?.policyCode ?? "TASK_CONTROL_UNAVAILABLE"
+                content.append(["type": "text", "text": "\(reason); no next step sent."])
+                failed = true
+                break outer
+            }
             n += 1
             if f.hasPrefix("__") || ["mcp", "serve", "record", "replay", "batch", "run"].contains(f) {
-                content.append(["type": "text", "text": "[\(n)] \(step)\n`\(f)` 不能放进 batch / not allowed in batch"]); failed = true
+                content.append(["type": "text", "text": "[\(n)] 不能放进 batch / not allowed in batch"]); failed = true
                 if continueOnError { continue } else { break outer }
             }
             let isShot = f == "screenshot" && !argv.contains("--base64") && !argv.contains("--out")
@@ -6488,17 +6855,17 @@ func mcpBatch(_ steps: [String], continueOnError: Bool, allowGlobal: Bool = fals
             let ms = Int(Date().timeIntervalSince(ts) * 1000)
             if isShot && r.code == 0 {
                 var c = mcpImageContent(r)
-                if var last = c.popLast() { last["text"] = "[\(n)] \(step) (\(ms) ms)\n" + (last["text"] as? String ?? ""); c.append(last) }
+                if var last = c.popLast() { last["text"] = "[\(n)] \(batchStepName(argv)) (\(ms) ms)\n" + (last["text"] as? String ?? ""); c.append(last) }
                 content += c
             } else {
                 var s = r.out
                 if !r.err.isEmpty { s += (s.isEmpty ? "" : "\n") + r.err }
                 if r.code != 0 { s += "\nexit code \(r.code)" }
-                content.append(["type": "text", "text": "[\(n)] \(argv.joined(separator: " ")) (\(ms) ms)\n" + (s.isEmpty ? "ok" : s)])
+                content.append(["type": "text", "text": "[\(n)] \(batchStepName(argv)) (\(ms) ms)\n" + (s.isEmpty ? "ok" : s)])
             }
             if r.code != 0 {
                 failed = true
-                if !continueOnError || r.code == 5 || r.code == 75 { break outer }
+                if !EmergencyStopPolicy.canContinue(after: r.code, continueOnError: continueOnError) { break outer }
             }
         }
     }
@@ -6557,9 +6924,35 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
         }
     }
     var argv: [String] = []
+    var webOptions: [String] = []
+    if name == "act" || name == "observe" {
+        for field in WebReadRuntime.fields + ["expected_title"] where a[field] != nil {
+            let option = "--" + field.replacingOccurrences(of: "_", with: "-")
+            if field == "wait_for" || field == "expected_title" {
+                guard let value = a[field] as? String, !value.isEmpty, !value.hasPrefix("-"),
+                      value.utf8.count <= 512, !value.utf8.contains(0), field != "expected_title" || name == "act"
+                else { return text("Invalid \(field).", true) }
+                webOptions += [option, value]
+            } else {
+                guard let n = a[field] as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID(), Int(n.stringValue) != nil
+                else { return text("Invalid \(field).", true) }
+                webOptions += [option, n.stringValue]
+            }
+        }
+    }
     switch name {
     case "check":
         argv = ["check"]
+        if let probe = a["probe_window"] {
+            guard CFGetTypeID(probe as CFTypeRef) == CFBooleanGetTypeID() else { return text("probe_window must be boolean", true) }
+            if on("probe_window") {
+                guard a["permission"] as? String == "screen-recording",
+                      Set(a.keys).isSubset(of: ["permission", "probe_window", "lane", "assert_no_contention"]) else {
+                    return text("probe_window requires screen-recording and uses only the current focus binding.", true)
+                }
+                argv.append("--probe-window")
+            }
+        }
         if let permission = a["permission"] {
             guard let value = permission as? String, MacPermission(rawValue: value) != nil else {
                 return text("permission must be accessibility, screen-recording or input-monitoring.", true)
@@ -6637,7 +7030,7 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
         if on("diff") { argv.append("--diff") }
         argv += target(positional: false)
     case "observe":
-        argv = ["observe"] + target()
+        argv = ["observe"] + target() + webOptions
         if let m = str("max") { argv += ["--max", m] }
         if let since = a["since"] {
             guard let token = since as? String else { return text("observe since must be a snapshot token.", true) }
@@ -6645,8 +7038,12 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
         }
         if on("snapshot") { argv.append("--snapshot") }
     case "act":
-        guard let ref = str("ref") else { return text("act requires compact ref #N.", true) }
-        argv = ["act", "--ref", ref, "--action", str("action") ?? "press"]
+        guard Set(a.keys).isSubset(of: Set(WebReadRuntime.fields + ["ref", "action", "text", "expected_title"])),
+              let ref = a["ref"] as? String, CompactElementRef.parse(ref) != nil,
+              a["action"] == nil || a["action"] is String,
+              a["text"] == nil || (a["text"] is String && str("action") == "set_text")
+        else { return text("Invalid act fields or compact ref #N.", true) }
+        argv = ["act", "--ref", ref, "--action", str("action") ?? "press"] + webOptions
         if let value = str("text") { argv += ["--", value] }
     case "dry_run":
         guard let ref = str("ref") else { return text("dry_run requires compact ref #N.", true) }

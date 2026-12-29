@@ -36,12 +36,18 @@ func executeStrokeCommand(dragShorthand: Bool) throws {
         if pointsRaw == nil, !args.isEmpty { args.removeFirst() }
     }
     try rejectUnknownOptions(dragShorthand ? "drag" : "stroke")
+    guard args.isEmpty else {
+        try failPolicy("Unexpected stroke coordinates or arguments.", code: 1, policy: "ARGUMENT_ERROR")
+    }
     switch StrokePathPolicy.plan(points: waypoints, steps: steps, durationMs: duration) {
     case .failure(let error):
         try failPolicy("stroke refused: \(error.rawValue)", code: 4, policy: error.rawValue)
     case .success(let plan):
         if bgMode {
+            try guardUnlocked()
+            try guardPointerFree()
             let t = try bgTarget(appHint: appHint, titleHint: windowTitle)
+            try guardPointerFree()
             try withBackgroundWindowRestore(t) {
                 try postBackgroundStroke(t, plan)
             }
@@ -50,7 +56,8 @@ func executeStrokeCommand(dragShorthand: Bool) throws {
                 "samples": plan.samples.count,
                 "steps": plan.steps,
                 "durationMs": plan.durationMs,
-                "cursorMoved": false,
+                "verified": false,
+                "reason": "PID event posting has no application acknowledgement",
                 "lane": activeLane,
             ])
             return
@@ -58,54 +65,71 @@ func executeStrokeCommand(dragShorthand: Bool) throws {
         try guardUnlocked()
         try guardGlobalInput()
         try postForegroundStroke(plan)
-        out(["ok": true, "route": "events-hid", "samples": plan.samples.count, "steps": plan.steps])
+        out(["ok": true, "route": "events-hid", "samples": plan.samples.count, "steps": plan.steps,
+             "verified": false, "reason": "HID event posting has no application acknowledgement"])
     }
+}
+
+/// Explicit duration is measured from the press. Schedule each sample against
+/// the same clock so target validation time does not accumulate per step.
+private func dispatchStroke(_ plan: StrokePathPolicy.Plan, fallbackMs: Int,
+                            wait: (Int) throws -> Void = waitForPointer,
+                            resolve: (StrokePathPolicy.Point) throws -> CGPoint,
+                            press: (CGPoint) throws -> Void,
+                            drag: (CGPoint) throws -> Void,
+                            release: (CGPoint) throws -> Void) throws {
+    var pressedAt: Int64?
+    try plan.dispatch(resolve: resolve, press: { point in
+        try press(point)
+        pressedAt = SocketExchangeBudget.monotonicMilliseconds()
+    }, beforeDrag: { step in
+        if let offset = plan.dragOffsetMs(at: step) {
+            guard let pressedAt else {
+                try failPolicy("Monotonic clock unavailable.", code: 75, policy: "POINTER_CLOCK_UNAVAILABLE")
+            }
+            let elapsed = try pointerClockMs() - pressedAt
+            try wait(Int(max(0, Int64(offset) - elapsed)))
+        } else {
+            try wait(fallbackMs)
+        }
+    }, drag: drag, mayReleaseAfter: mayReleasePointer, release: release)
+    try checkCommandDeadline()
 }
 
 func postBackgroundStroke(_ t: BGTarget, _ plan: StrokePathPolicy.Plan) throws {
-    if namedAgentSession != nil || commandFocusLock != nil {
-        try failPolicy("Named/focus sessions refuse PID stroke fallback", code: 4,
-                       policy: BackgroundControlPolicy.Failure.namedAXOnly.rawValue)
+    let pointer = try PIDPointerTarget(t)
+    func ev(_ type: CGEventType, _ g: CGPoint) throws {
+        let e = CGEvent(mouseEventSource: bgSource, mouseType: type, mouseCursorPosition: g, mouseButton: .left)
+        try pointer.send(e, release: type == .leftMouseUp)
     }
-    try bgEnsureKeyWindow(t)
-    let delay = plan.durationMs > 0 ? max(1, plan.durationMs / max(plan.samples.count, 1)) : max(stepDelay, 1)
-    func point(_ sample: StrokePathPolicy.Point) throws -> CGPoint {
-        try bgGlobal(t, sample.x, sample.y)
-    }
-    func ev(_ type: CGEventType, _ g: CGPoint) {
-        guard let e = CGEvent(mouseEventSource: bgSource, mouseType: type, mouseCursorPosition: g, mouseButton: .left) else { return }
-        stampPIDTarget(e, pid: t.pid, windowId: t.windowId)
-        lastInputAt = Date()
-        e.postToPid(t.pid)
-    }
-    try guardUserTakeover(mutating: true)
-    let start = try point(plan.samples[0])
-    ev(.mouseMoved, start)
-    ev(.leftMouseDown, start)
-    for sample in plan.samples.dropFirst() {
+    try dispatchStroke(plan, fallbackMs: max(stepDelay, 1), wait: pointer.wait, resolve: { sample in
         try checkCommandDeadline()
-        ev(.leftMouseDragged, try point(sample))
-        sleepMs(delay)
-    }
-    ev(.leftMouseUp, try point(plan.samples.last!))
+        return try bgGlobal(in: pointer.frame, sample.x, sample.y)
+    }, press: { start in
+        try pointer.prepare()
+        try ev(.mouseMoved, start)
+        try ev(.leftMouseDown, start)
+    }, drag: { next in
+        try ev(.leftMouseDragged, next)
+    }, release: { last in
+        try ev(.leftMouseUp, last)
+    })
 }
 
 func postForegroundStroke(_ plan: StrokePathPolicy.Plan) throws {
-    let delay = plan.durationMs > 0 ? max(1, plan.durationMs / max(plan.samples.count, 1)) : SpeedProfile.dragStepDelay(profile: activeSpeedProfile, stepDelay: stepDelay)
-    let start = CGPoint(x: plan.samples[0].x, y: plan.samples[0].y)
-    try mouse(.mouseMoved, start)
-    try mouse(.leftMouseDown, start)
-    var last = start
-    do {
-        for sample in plan.samples.dropFirst() {
-            let next = CGPoint(x: sample.x, y: sample.y)
-            try mouse(.leftMouseDragged, next)
-            last = next
-            sleepMs(delay)
-        }
-    } catch let error as XErr where error.policyCode == "COMMAND_DEADLINE_EXPIRED" {
+    let delay = SpeedProfile.dragStepDelay(profile: activeSpeedProfile, stepDelay: stepDelay)
+    let displays = activeDisplays().map(CGDisplayBounds)
+    try dispatchStroke(plan, fallbackMs: delay, wait: {
+        try waitForPointer($0, ownedButtons: [CGMouseButton.left.rawValue])
+    }, resolve: { sample in
+        try checkCommandDeadline()
+        return try pointerPosition(x: sample.x, y: sample.y, displays: displays)
+    }, press: { start in
+        try mouse(.mouseMoved, start)
+        try mouse(.leftMouseDown, start)
+    }, drag: { next in
+        try mouse(.leftMouseDragged, next)
+    }, release: { last in
         try mouse(.leftMouseUp, last)
-        throw error
-    }
-    try mouse(.leftMouseUp, CGPoint(x: plan.samples.last!.x, y: plan.samples.last!.y))
+    })
 }

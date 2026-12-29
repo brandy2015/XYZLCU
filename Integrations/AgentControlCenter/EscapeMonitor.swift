@@ -47,7 +47,7 @@ final class EscapeMonitor {
         // Holding Esc generates auto-repeat keyDowns; they must not count as a
         // second deliberate press.
         guard !event.isARepeat else { return }
-        let now = Int64(event.timestamp * 1000)
+        guard let now = Int64(exactly: (event.timestamp * 1_000).rounded(.down)) else { return }
         if detector.noteEscape(at: now) {
             onEmergencyStop?()
         }

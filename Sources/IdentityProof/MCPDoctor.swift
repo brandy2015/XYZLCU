@@ -281,37 +281,37 @@ public enum MCPDoctor {
         struct Match { var name: String; var enabled: Bool?; var explicit: Bool }
         var matches: [Match] = []
         var nodes = 0
-        var overflow = false
         func add(_ name: String, _ dict: [String: Any]?) {
             let field = dict.map(enabledField) ?? (nil, false)
             matches.append(Match(name: name, enabled: field.0, explicit: field.1))
         }
-        func walk(_ value: Any, depth: Int) {
-            if overflow { return }
+        func walk(_ value: Any, depth: Int) -> Bool {
+            guard nodes < 10_000, depth <= 12 else { return false }
             nodes += 1
-            if nodes > 10_000 || depth > 12 {
-                overflow = true
-                return
-            }
             if let array = value as? [Any] {
-                for item in array { walk(item, depth: depth + 1) }
-                return
+                guard array.count <= 10_000 - nodes else { return false }
+                for item in array {
+                    guard walk(item, depth: depth + 1) else { return false }
+                }
+                return true
             }
-            guard let dict = value as? [String: Any] else { return }
+            guard let dict = value as? [String: Any] else { return true }
+            guard dict.count <= 10_000 - nodes else { return false }
             for field in ["name", "id", "identifier", "plugin", "server"] {
                 if let raw = dict[field] as? String, namesXYZLCU(raw) { add(raw, dict) }
             }
             for (key, child) in dict {
                 if ["mcpServers", "mcp_servers", "servers", "plugins"].contains(key), let table = child as? [String: Any] {
+                    guard table.count < 10_000 - nodes else { return false }
                     for (name, entry) in table where namesXYZLCU(name) {
                         add(name, entry as? [String: Any])
                     }
                 }
-                walk(child, depth: depth + 1)
+                guard walk(child, depth: depth + 1) else { return false }
             }
+            return true
         }
-        walk(value, depth: 0)
-        if overflow {
+        guard walk(value, depth: 0) else {
             return MCPDoctorJSONMatch(registered: false, enabledState: "false", matchedName: nil, error: "JSON exceeds the doctor scan budget")
         }
         let reduced = reduceMatches(matches.map { (name: $0.name, enabled: $0.enabled, explicit: $0.explicit) })
