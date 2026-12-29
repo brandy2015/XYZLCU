@@ -159,6 +159,10 @@
 "readiness.note.failed" = "Error de registro: %@";
 "readiness.error.read_config" = "No se puede leer ~/.codex/config.toml";
 "readiness.error.backup_failed" = "Error al crear la copia: %@";
+"readiness.error.write_config" = "No se pudo guardar la configuración de forma segura.";
+"readiness.error.changed_config" = "La configuración está en uso o ha cambiado. Revísala antes del registro.";
+"readiness.error.manual_config" = "Revisa config.toml y añade este servidor manualmente.";
+"readiness.note.uncertain_config" = "No se pudo confirmar el guardado. Revisa config.toml y las copias de seguridad antes de reintentar.";
 
 /* Software updates */
 "menu.section.updates" = "Actualizaciones";
@@ -172,6 +176,16 @@
 "menu.updates.upgrade_now" = "Actualizar ahora";
 "menu.updates.release_notes" = "Notas de versión";
 "menu.updates.error" = "Error al actualizar: %@";
+"menu.updates.failure.missing" = "No se encontró la CLI de XYZLCU";
+"menu.updates.failure.launch" = "No se pudo iniciar el instalador";
+"menu.updates.failure.output" = "Registro privado de actualización inaccesible";
+"menu.updates.failure.active" = "Hay otra actualización en curso";
+"menu.updates.failure.usage" = "Comprueba la versión de la CLI";
+"menu.updates.failure.network" = "Comprueba la conexión de red";
+"menu.updates.failure.verification" = "Falló la verificación de la actualización";
+"menu.updates.failure.installation" = "Comprueba la instalación";
+"menu.updates.failure.status" = "Código de salida %d";
+"menu.updates.failure.uncertain" = "Revisa la versión instalada antes de reintentar";
 "readiness.update.title" = "Actualización de software";
 "readiness.update.checking" = "Comprobando GitHub Releases…";
 "readiness.update.upgrading" = "Descargando, verificando e instalando…";

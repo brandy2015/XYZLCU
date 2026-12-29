@@ -293,6 +293,7 @@ def check_focus(core, host, fixture, parsed, fixture_command, state, row, env):
 
 def check_focus_reads(core, host, fixture, parsed, fixture_command, state, row, env, wait_for):
     """A resident MCP reader and a separate CLI share the same focus binding."""
+    from concurrent.futures import ThreadPoolExecutor
     from focus_perf import Client
     first, second = fixture["windowIDs"]
     pid = str(fixture["pid"])
@@ -345,6 +346,23 @@ def check_focus_reads(core, host, fixture, parsed, fixture_command, state, row, 
         row("pending wait discards a match added to its old window after switching",
             "PASS" if refused else "FAIL", "" if refused else output[:170])
         assert cli("focus", "status")["windowId"] == second
+        switch(first)
+        options = dict(delta=True, guard_refs=True)
+        baseline = client.call("observe", options)[0]
+        assert baseline["windowId"] == first and baseline["refsAvailable"]
+        watched = fixture_command("watch-first-read")["cardReadCount"]
+        args = dict(options, since=baseline["snapshot"], wait_change_ms=2_000)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            pending = pool.submit(client.rpc, "tools/call", {"name": "observe", "arguments": args})
+            wait_for(lambda: state().get("cardReadCount", 0) > watched, "delta wait did not read the first window")
+            assert switch(second)["windowId"] == second
+            reply = pending.result(timeout=8)[0]
+        text = reply["content"][0]["text"]
+        assert reply["isError"] and "FOCUS_TARGET_UNAVAILABLE" in text, text[:130]
+        assert all(s not in text for s in [fixture["runID"], "Owned fixture text", baseline["snapshot"],
+                                            baseline["elements"][0]["ref"], '"elements"', '"summary"'])
+        assert cli("focus", "status")["windowId"] == second
+        row("MCP delta wait suppressed all intermediate views when another client switched the binding")
         for args in [("observe",), ("ax", "--depth", "12")]:
             switch(first)
             watched = fixture_command("pause-first-read")["cardReadCount"]

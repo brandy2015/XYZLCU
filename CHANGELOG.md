@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.0-dev.2026122901 · build 50, unreleased
+
+- Integrate the RC5 window and Safari work with guarded observation, menu checks, bounded daemon reads and isolated OCR. Canonicalize the worker executable path before exact comparison. [Validation](docs/validation/MAIN_MERGE_20261229.md)
+
 ## 2.0.0-rc.5 · local candidate, build 49, unpublished (2026-12-29)
 
 - Support scoped AX web reads, boolean AX text output, compact maximums and the dump alias.
@@ -12,6 +16,26 @@
 - Recover panel and progress positions after a display change, including a change during a drag or while a sheet is open. Keep the current task and its confirmation deadline.
 - `movewin` checks the original window, reachable top edge and independently observed geometry. Restricted global mouse input checks the foreground app and the app under the pointer.
 - Check clipboard read and write scope before menu paste. Preserve a newer copy when clipboard ownership changes. Reject incomplete replay key pairs before posting. [Validation and limits](docs/validation/SKYDIVE_HANDOFF_RC4_20261229.md)
+
+## Unreleased · GitHub follow-up
+
+- [Guarded observation refs](docs/validation/PEER_UPDATES_20261229.md#guarded) reject stale numbering, relabelled controls and cross-window reuse. Strict action parsing rejects malformed presses. Compact traversal checks the caller’s deadline.
+- [Focused AX deltas](docs/validation/PEER_UPDATES_20261229.md#delta) send bounded edits to summary lines and controls, with full fallback for a missing base or an expensive patch. Includes an offline Python consumer.
+- [Controls-only reads and label hints](docs/validation/PEER_UPDATES_20261229.md#labels) skip value acquisition or annotate ambiguous labels on request. Both choices are part of the comparison scope.
+- [Action receipts and opt-in post-action observations](docs/validation/PEER_UPDATES_20261229.md#after) distinguish provider replies, target identity, stable exact text and verified no-ops. Preserve dispatch evidence on command expiry. Guarded actions require direct AXPress or whole-field AXValue.
+- [Read-only `verify_text`](docs/validation/PEER_UPDATES_20261229.md#check) checks three exact UTF-16 samples, with separate missing and unstable results. Comparison output omits both strings and their lengths. Guarded batch headings omit argument text.
+- [Application menu inspection and literal titles](docs/validation/PEER_UPDATES_20261229.md#menu) check the selected owner, role and title, refuse disabled or unconfirmed items, and distinguish a stable mark change from provider acceptance. Empty path components and empty aliases now fail.
+- [Menu shortcut preflight](docs/validation/PEER_UPDATES_20261229.md#shortcut) reads a single keyboard equivalent. The menu route scans the bounded tree, rechecks the key and enabled state, and stops on duplicates, incomplete metadata or a failed press.
+- [Bounded upgrade diagnostics](docs/validation/PEER_UPDATES_20261229.md#upgrade) add localized failure categories, private output and a separate `cacheWrite` result. A late cache read cannot replace a newer status.
+- [Bounded wait for a delta](docs/validation/PEER_UPDATES_20261229.md#wait) adds `wait_change_ms` to `observe`. It samples the same window, checks the command deadline and discards intermediate output if the binding changes.
+- [Read-only OCR phrase queries](docs/validation/PEER_UPDATES_20261229.md#ocr) keep duplicate hits, report source indices and check the capture process. Fast mode checks every requested language against the local Vision request. Separate persistent capture processes can still contend.
+- [MCP structured read results](docs/validation/PEER_UPDATES_20261229.md#mcp) add checked objects beside existing text for `focus_status` and `verify_text` after `2025-06-18` negotiation. Malformed argument containers are refused before dispatch.
+- [Development identity](docs/validation/PEER_UPDATES_20261229.md#build) aligns client, core and menu at `2.0.0-dev.20261229` (build 48). Preserve a mismatched running daemon during development. Keep `v1.1.7` as stable and `v2.0.0-rc.3` as the last published candidate at the time of this review.
+- [Codex registration](docs/validation/PEER_UPDATES_20261229.md#registration) distinguishes comments from existing tables, gates concurrent app writers and checks the backup and saved file after a confirmed append.
+- [MCP daemon selection](docs/validation/PEER_UPDATES_20261229.md#strict) now enforces the requested shared route and keeps malformed or contradictory version replies uncertain in both clients.
+- [Compact AX labels](docs/validation/PEER_UPDATES_20261229.md#quoted) use nonblank titles, descriptions or identifiers and quote control text. Controls-only views still skip value reads.
+- [MCP field constraints](docs/validation/PEER_UPDATES_20261229.md#schema) allow the first table row and describe bounded fields. Invalid page, selection and scroll combinations are refused before forwarding.
+- [Local service I/O](docs/validation/PEER_UPDATES_20261229.md#peers) accepts four peers and holds two reply permits. Execution is serial. Explicit stop waits for replies already being sent.
 
 ## 2.0.0-rc.3 — Launch at Login ([GitHub pre-release](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.3), build 47, 2026-12-28)
 

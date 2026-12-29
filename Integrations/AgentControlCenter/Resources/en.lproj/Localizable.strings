@@ -159,6 +159,10 @@
 "readiness.note.failed" = "Registration failed: %@";
 "readiness.error.read_config" = "Unable to read ~/.codex/config.toml";
 "readiness.error.backup_failed" = "Backup failed: %@";
+"readiness.error.write_config" = "Could not save the config safely.";
+"readiness.error.changed_config" = "The config is busy or changed. Review it before registering.";
+"readiness.error.manual_config" = "Check config.toml and add this server manually.";
+"readiness.note.uncertain_config" = "Save unconfirmed. Check config.toml and any backups before trying again.";
 
 /* Software updates */
 "menu.section.updates" = "Updates";
@@ -172,6 +176,16 @@
 "menu.updates.upgrade_now" = "Upgrade Now";
 "menu.updates.release_notes" = "Release Notes";
 "menu.updates.error" = "Upgrade failed: %@";
+"menu.updates.failure.missing" = "XYZLCU CLI not found";
+"menu.updates.failure.launch" = "Could not start the installer";
+"menu.updates.failure.output" = "Cannot open the private upgrade log";
+"menu.updates.failure.active" = "Another upgrade is in progress";
+"menu.updates.failure.usage" = "Check the CLI version";
+"menu.updates.failure.network" = "Check the network connection";
+"menu.updates.failure.verification" = "Update verification failed";
+"menu.updates.failure.installation" = "Check the installation";
+"menu.updates.failure.status" = "Installer exited with code %d";
+"menu.updates.failure.uncertain" = "Check the installed version before retrying";
 "readiness.update.title" = "Software Update";
 "readiness.update.checking" = "Checking GitHub Releases…";
 "readiness.update.upgrading" = "Downloading, verifying and installing update…";

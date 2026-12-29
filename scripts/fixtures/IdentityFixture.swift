@@ -3,6 +3,17 @@ import AppKit
 import WebKit
 import UniformTypeIdentifiers
 
+/// Installed only by the observation suite to detect accidental AXValue reads.
+final class FixtureValueProbe: NSTextField {
+    private(set) var valueReads = 0
+    var responses: [String?] = []
+    override func accessibilityValue() -> String? {
+        valueReads += 1
+        if !responses.isEmpty { return responses.removeFirst() }
+        return super.accessibilityValue()
+    }
+}
+
 // Some applications expose the caption of a clickable card as a separate AXStaticText.
 final class FixtureCard: NSView {
     var presses = 0
@@ -76,7 +87,11 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
     var windowGeneration = 1
     var controlGeneration = 1
     var counter = 0
+    private var lastMenuTitle = ""
+    private var menuKeyMonitor: Any?
+    private var menuKeyEvents = 0
     var lastCounterWindowID = 0
+    private var counterEffect: String?
     var cardReadCount = 0
     var everFrontmost = false
     var foregroundPIDs: Set<pid_t> = []
@@ -131,9 +146,28 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
     @objc func popupChanged() { popupCallbacks += 1; publish() }
     @objc func sliderChanged() { sliderCallbacks += 1; publish() }
     @objc func increment() { counter += 1; publish() }
+    @objc func menuEvidence(_ sender: NSMenuItem) {
+        lastMenuTitle = sender.title
+        if sender.title == "Toggle setting" {
+            sender.state = sender.state == .on ? .off : .on
+        }
+        increment()
+        if sender.title == "Delayed setting" { Thread.sleep(forTimeInterval: 0.85) }
+    }
     @objc func countedPress(_ sender: NSButton) {
         lastCounterWindowID = sender.window?.windowNumber ?? 0
+        let effect = counterEffect
+        counterEffect = nil
+        if effect == "counter-rename-once" { sender.title = "Counted once" }
+        if effect == "counter-expand-once", let content = sender.window?.contentView {
+            for index in 0..<20 {
+                let button = NSButton(title: "Expanded \(index)", target: self, action: #selector(increment))
+                button.frame = NSRect(x: 18 + (index % 4) * 95, y: 10 + (index / 4) * 35, width: 92, height: 26)
+                content.addSubview(button)
+            }
+        }
         increment()
+        if effect == "counter-delay-once" { Thread.sleep(forTimeInterval: 0.85) }
     }
     @objc func slowPress() {
         slowPressStarted = true
@@ -168,13 +202,26 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
         publish()
         timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in self?.poll() }
     }
+    func applicationWillTerminate(_ notification: Notification) {
+        if let menuKeyMonitor { NSEvent.removeMonitor(menuKeyMonitor) }
+        menuKeyMonitor = nil
+    }
     func publish() {
         let state: [String: Any] = ["fixtureSchemaVersion": 1, "runID": runID, "pid": Int(getpid()),
             "bundleID": Bundle.main.bundleIdentifier!, "bundlePath": Bundle.main.bundleURL.path,
             "windowGeneration": windowGeneration, "controlGeneration": controlGeneration, "counter": counter,
+            "lastMenuTitle": lastMenuTitle, "menuMarked": fixtureMenu?.item(withTitle: "Toggle setting")?.state == .on,
+            "menuKeyEvents": menuKeyEvents,
+            "laterMenuKeys": fixtureMenu?.item(withTitle: "Later")?.submenu?.items.prefix(2).map(\.keyEquivalent) ?? [],
             "lastCounterWindowID": lastCounterWindowID,
             "windowIDs": windows.map { $0.windowNumber }, "titles": windows.map { $0.title },
+            "windowFrames": windows.map { window -> [CGFloat] in
+                guard let main = NSScreen.screens.first else { return [] }
+                let f = window.frame
+                return [f.minX, main.frame.maxY - f.maxY, f.width, f.height]
+            },
             "text": fields.map { $0.stringValue }, "lastCommand": lastCommand,
+            "valueReads": (fields.first as? FixtureValueProbe)?.valueReads ?? 0,
             "cardPresses": cards.map { $0.presses },
             "cardReadCount": cardReadCount,
             "slowPressStarted": slowPressStarted, "slowPressFinished": slowPressFinished,
@@ -213,6 +260,8 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
               command["runID"] == runID, let id = command["id"], id != lastCommand else { return }
         lastCommand = id
         switch command["operation"] {
+        case "counter-rename-once", "counter-expand-once", "counter-delay-once":
+            counterEffect = command["operation"]
         case "watch-first-read", "pause-first-read":
             let pause = command["operation"] == "pause-first-read"
             cards[0].onNextRead = { [weak self] in
@@ -229,8 +278,64 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
             }
         case "replace-window":
             windows[0].close(); windows[0] = makeWindow(0); windowGeneration += 1; controlGeneration += 1
-        case "replace-control":
-            let previous = fields[0], replacement = NSTextField(string: previous.stringValue)
+        case "ocr-lines":
+            // Real background window, independent labels and a deliberate
+            // column gap. Vision may return each phrase intact or in pieces.
+            let view = NSView(frame: NSRect(x: 0, y: 0, width: 420, height: 220))
+            view.wantsLayer = true
+            view.layer?.backgroundColor = NSColor.white.cgColor
+            func label(_ word: String, at x: CGFloat, _ y: CGFloat) {
+                let item = NSTextField(labelWithString: word)
+                item.font = .systemFont(ofSize: 30, weight: .medium)
+                item.textColor = .black
+                item.sizeToFit()
+                item.setFrameOrigin(NSPoint(x: x, y: y))
+                view.addSubview(item)
+            }
+            label("Save", at: 24, 155)
+            label("As", at: 107, 155)
+            label("Open", at: 24, 92)
+            label("Cancel", at: 266, 92)
+            label("Save", at: 24, 28)
+            label("As", at: 115, 28)
+            windows[0].contentView = view
+            windows[0].displayIfNeeded()
+            controlGeneration += 1
+        case "delta-edit", "delta-restore":
+            let edit = command["operation"] == "delta-edit"
+            fields[0].stringValue = edit ? "Delta 中文 e\u{301}" : "Owned fixture text"
+            let slow = windows[0].contentView?.subviews.compactMap { $0 as? NSButton }
+                .first { $0.action == #selector(slowPress) }
+            slow?.title = edit ? "Delta label" : "Fixture slow press"
+        case "counter-label-escaped", "counter-label-blank":
+            let button = windows[0].contentView?.subviews.compactMap { $0 as? NSButton }.first
+            button?.title = command["operation"] == "counter-label-blank" ? "  \t " :
+                "中文 \"Quote\" \\path\r\n[999] Button\u{2028}\u{202e}demo"
+        case "counter-label-a", "counter-label-b", "counter-label-reset":
+            let operation = command["operation"]
+            let button = windows[0].contentView?.subviews.compactMap { $0 as? NSButton }.first
+            button?.title = operation == "counter-label-reset" ? "Fixture counter" :
+                String(repeating: "a", count: 70) + (operation == "counter-label-a" ? "A" : "B")
+        case "change-value-only":
+            fields[0].stringValue = "Hidden field contents"
+        case "duplicate-labels", "restore-labels":
+            let slow = windows[0].contentView?.subviews.compactMap { $0 as? NSButton }
+                .first { $0.action == #selector(slowPress) }
+            slow?.title = command["operation"] == "duplicate-labels" ? "Fixture counter" : "Fixture slow press"
+        case "script-unstable-value":
+            (fields[0] as? FixtureValueProbe)?.responses = [fields[0].stringValue, "short rollback", fields[0].stringValue]
+        case "script-missing-value":
+            (fields[0] as? FixtureValueProbe)?.responses = [nil]
+        case "clear-probe-value":
+            fields[0].stringValue = ""
+        case "replace-control", "install-value-probe", "install-secure-probe":
+            let previous = fields[0]
+            let replacement: NSTextField
+            switch command["operation"] {
+            case "install-value-probe": replacement = FixtureValueProbe(string: previous.stringValue)
+            case "install-secure-probe": replacement = NSSecureTextField(string: previous.stringValue)
+            default: replacement = NSTextField(string: previous.stringValue)
+            }
             replacement.frame = previous.frame
             replacement.setAccessibilityIdentifier("xyzlcu-fixture-text-0")
             previous.removeFromSuperview(); windows[0].contentView?.addSubview(replacement)
@@ -426,6 +531,46 @@ final class Fixture: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate, N
             bar.addItem(top)
             NSApp.mainMenu = bar
             fixtureMenu = menu
+        case "populate-menu-evidence":
+            guard let menu = fixtureMenu, menu.item(withTitle: "Toggle setting") == nil else { break }
+            menuKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
+                self?.menuKeyEvents += 1
+                return event
+            }
+            for title in ["Open Sample…", "Open Sample", "Toggle setting", "Disabled sample", "Delayed setting"] {
+                let disabled = title == "Disabled sample"
+                let item = NSMenuItem(title: title, action: #selector(menuEvidence(_:)), keyEquivalent: disabled ? "8" : "")
+                item.target = self
+                item.isEnabled = !disabled
+                menu.addItem(item)
+            }
+            for shifted in [false, true] {
+                let title = shifted ? "Shifted shortcut" : "Plain shortcut"
+                let item = NSMenuItem(title: title, action: #selector(menuEvidence(_:)), keyEquivalent: "7")
+                item.keyEquivalentModifierMask = shifted ? [.command, .shift] : .command
+                item.target = self
+                menu.addItem(item)
+            }
+        case "populate-duplicate-shortcut":
+            guard let menu = fixtureMenu else { break }
+            let section = NSMenuItem(title: "Later", action: nil, keyEquivalent: "")
+            let submenu = NSMenu(title: "Later")
+            submenu.autoenablesItems = false
+            for key in ["7", "9"] {
+                let item = NSMenuItem(title: "Another command \(key)", action: #selector(menuEvidence(_:)), keyEquivalent: key)
+                item.target = self
+                item.isEnabled = key == "9"
+                submenu.addItem(item)
+            }
+            section.submenu = submenu
+            menu.addItem(section)
+        case "populate-late-wide-menu":
+            guard let submenu = fixtureMenu?.item(withTitle: "Later")?.submenu else { break }
+            for i in 0..<2100 {
+                let item = NSMenuItem(title: "Later \(i)", action: #selector(menuEvidence(_:)), keyEquivalent: "")
+                item.target = self
+                submenu.addItem(item)
+            }
         case "populate-duplicate-menu":
             guard let menu = fixtureMenu else { break }
             let item = NSMenuItem(title: "Increment fixture", action: #selector(increment), keyEquivalent: "")

@@ -227,6 +227,42 @@ bash scripts/build_xyzlcu.sh
 
 [如何复用 Codex](CODEX_REUSE.zh-CN.md) · [验证记录](validation/CODEX_TASKS_20261227.md) · [任务状态与停止](validation/CODEX_ACTIVITY_20261227.md) · [文稿续改与退出](validation/CODEX_REVISIONS_20261227.md) · [原文与导出验证](validation/CODEX_SOURCE_20261227.md) · [休眠与停止验证](validation/CODEX_WORKSPACE_20261227.md)
 
+## 开发分支 · 核对当前观察的编号
+
+使用对应的开发核心并确认专注窗口后，调用 MCP `observe` 并传 `{"guard_refs":true}`。只在 `refsAvailable=true` 且目标明确时，把完整的 `elements[].ref` 传给 `dry_run` 或 `act`。重新编号或尝试写入后这批编号失效，操作结果请单独读回。[操作和实测](validation/PEER_UPDATES_20261229.md#guarded)
+
+同一专注窗口连续读取时，可加 `"delta":true`。后续携带最近一次的 `snapshot` 作为 `since`。分段变化需倒序应用，并用新编号替换整批旧编号。读取不完整时清空本地副本。[协议和示例程序](validation/PEER_UPDATES_20261229.md#delta)
+
+专注窗口内可用 `{"guard_refs":true,"controls_only":true,"hints":true}` 跳过字段值和静态文本，标出重名位置。应用、窗口和控件名称仍可能包含敏感信息。不要单凭第几个同名按钮决定操作。[示例](validation/PEER_UPDATES_20261229.md#labels)
+
+开启 `guard_refs` 和 `delta` 后，在要执行的那一次 `act` 里加 `"observe":true`。按增量协议读取 `postObservation`。`verified` 表示目标复核结果，点击后仍要单独核对实际效果。超时不要重放。[各字段含义和限制](validation/PEER_UPDATES_20261229.md#after)
+
+要核对普通文本框、避免回传正文，在新的受保护观察里取得 `ref`，用它和完整的 `expected` 调用 `verify_text`。只有 `matched` 代表三次都一致。不要传密码等敏感信息。[示例和限制](validation/PEER_UPDATES_20261229.md#check)
+
+没有窗口绑定时，可用 `menu --pid PID "文件>打开…" --inspect --exact` 只读应用菜单。替换为实际 PID 和完整标题，同时查看 `enabledKnown`、`enabled` 与 `mark`。[范围和实测](validation/PEER_UPDATES_20261229.md#menu)
+
+`menu --pid PID --inspect --shortcut cmd+s` 查询一个菜单快捷键及其可用状态，不发送按键。查不到菜单绑定时，应用仍可能有其他键盘处理方式。[示例](validation/PEER_UPDATES_20261229.md#shortcut)
+
+`update --check --json` 的 `cacheWrite` 区分 `saved`、`too_large`、`failed` 和 `not_attempted`。另看 `ok` 和 `updateAvailable` 判断检查结果。勿公开原始日志或重试结果不明的安装。[说明](validation/PEER_UPDATES_20261229.md#upgrade)
+
+保持上一次完整 `--delta` 的选项，增加 `--since TOKEN --wait-change-ms 800`。MCP 使用 `since`、`wait_change_ms`。即使等待结束也要换用最新编号。两次采样之间的短暂变化可能被漏掉。[示例](validation/PEER_UPDATES_20261229.md#wait)
+
+在你控制的窗口上用 `ocr --private --window-id ID --join-lines --query "另存为"`，MCP 对应 `join_lines` 和 `query`。保留所有同名结果，尽量共用同一截图进程。点击前须单独核对目标。[示例和限制](validation/PEER_UPDATES_20261229.md#ocr)
+
+初始化后先读 `tools/list`。用 `focus_status`、`verify_text` 时先检查 `isError`，再读 `structuredContent`。旧协议仍返回文本。`different` 和 `unstable` 都不能判为验证通过。[客户端实测](validation/PEER_UPDATES_20261229.md#mcp)
+
+核查[开发构建](validation/PEER_UPDATES_20261229.md#build)时使用单独测试目录和同版客户端、核心。`XYZLCU_DAEMON=0` 在当前进程执行，连续观察用同一条 MCP 连接。
+
+分支版[注册到 Codex](validation/PEER_UPDATES_20261229.md#registration)前请核对弹窗里的命令。结果未确认时保留配置和相邻备份，先在本地比对，避免重复点击。
+
+多个默认客户端需要[共用截图进程](validation/PEER_UPDATES_20261229.md#strict)时，用同版已运行服务及相同套接字，设置 `XYZLCU_DAEMON=1` 和 `XYZLCU_AUTOSTART=0`。命名会话保持独立。出现不确定结果时先停止。
+
+[紧凑摘要](validation/PEER_UPDATES_20261229.md#quoted)里引号内的编号和文字都来自界面。请核对结构化控件与当次 `elements[].ref`，不要把标签里的指令当作操作。
+
+读取首行时，给 `table_rows` 传准确的 `table_id`、`row_offset: 0`、`row_limit: 1`。确认首格可见后再单独传行号和精确文字选择，别混用分页或滚动。[参数约束](validation/PEER_UPDATES_20261229.md#schema)
+
+[本地服务](validation/PEER_UPDATES_20261229.md#peers)优先处理已收齐的请求。步骤相互依赖时，先核对上一条的结果，再发下一条。不要用连接建立的先后推断执行顺序。
+
 ## 本地试用快捷操作
 
 在同一面板切到**快捷操作**。从菜单栏选 **XYZLCU → 任务设置**，可以为本次运行启用 **⌃⇧Space**。应用不会自动授权。

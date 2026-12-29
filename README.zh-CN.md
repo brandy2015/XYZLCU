@@ -21,6 +21,8 @@
 
 **XYZLCU** 让终端或支持 Model Context Protocol（MCP）的客户端（如 **Codex**、**Claude**、**Cursor**）在后台读取并操作指定的 macOS 窗口，同时你可以在其他应用里继续自由使用鼠标和键盘。支持 **macOS 13+**（Universal 通用架构 `arm64` + `x86_64`）。
 
+> **12 月 29 日开发分支** · [查看新增功能、复测方法和已知限制](docs/validation/PEER_UPDATES_20261229.md)。下方安装链接仍指向已发布版本。
+
 ## 在 XYZLCU 中使用 Codex
 
 **RC3 预发布版** · 从菜单栏选择 **XYZLCU → 登录时自动启动**。如菜单提示「系统设置」，在「登录时打开」中用 + 添加 XYZLCU，用 − 移除。识别到登录启动时只显示菜单栏图标，手动打开仍显示任务面板。[验证范围与使用说明](docs/validation/LOGIN_ITEM_20261228.md)
@@ -87,7 +89,7 @@
 2. **换成自己的窗口**　从顶部「练习区」菜单选一个可见窗口。留空按回车查看按钮，或键入「点击导出」「保存在哪里」等短句。可使用已启用的 [Mac 系统听写](https://support.apple.com/zh-cn/guide/mac-help/mh40584/27/mac/27)。默认通过辅助功能查找，按需勾选 OCR 仅用于定位。
 3. **核对再操作**　选按钮会先高亮。每次点击都需在 20 秒内确认，窗口或目标变化时重新查找。**Esc** 停止后续步骤，已发出的点击无法撤回。请到目标窗口核对结果。
 
-在开发源码根目录运行以下命令构建尚未发布的 RC5。第二条只生成 `build/XYZLCU-2.0.0-rc.5/XYZLCU-2.0.0-rc.5.zip`，再次构建时可传入新的绝对输出目录。压缩包内的主程序自带任务核心，使用 ad-hoc 签名、未公证。构建过程不会安装应用。详见[入门指南](docs/AGENT_QUICKSTART.zh-CN.md)和[本机操作验证](docs/validation/QUICK_ACTIONS_20261226.md)。
+在开发源码根目录运行以下命令构建尚未发布的 2.0.0-dev.2026122901。第二条只生成 `build/XYZLCU-2.0.0-dev.2026122901/XYZLCU-2.0.0-dev.2026122901.zip`，再次构建时可传入新的绝对输出目录。压缩包内的主程序自带任务核心，使用 ad-hoc 签名、未公证。构建过程不会安装应用。详见[入门指南](docs/AGENT_QUICKSTART.zh-CN.md)和[本机操作验证](docs/validation/QUICK_ACTIONS_20261226.md)。
 
 ```sh
 XYZLCU_ADHOC=1 XYZLCU_SIGN_IDENTITY=- bash build.sh
@@ -119,12 +121,30 @@ bash scripts/build_xyzlcu.sh
 
 | 模块 | 特性亮点 |
 | --- | --- |
+| **main · 2.0.0-dev.2026122901** | 开发构建 50，未发布。合并 RC5、受保护的控件编号、增量观察与单次 OCR。[合并验证](docs/validation/MAIN_MERGE_20261229.md) |
 | **Safari · RC5** | 本地 RC5（49，未发布）支持在已绑定窗口按网页正文等待，核对按钮标题后只点击一次。截图预检和实际窗口验证分开报告。 [验证与限制](docs/validation/SAFARI_WEB_RC5_20261229.md) |
 | **用户接管 · 本地 RC4，未发布** | 后台拖动过程中开始拖窗，工具会让出操作权。任务移动过共享指针后，在显式等待时点击、打字或滚动也可中止后续步骤。拖动中遇到屏幕布局变化，松手后会重新安放面板。粘贴恢复前会检查是否有新复制的内容。[复现、验证与限制](docs/validation/SKYDIVE_HANDOFF_RC4_20261229.md) |
 | **窗口拖动 · 本地开发** | 拖住顶部短横条或应用图标移动任务面板，拖住进度图标移动小窗。本地模式折叠后，在同一屏幕重开一次可保留位置。按住鼠标时，新发起的模拟鼠标操作和鼠标回放会让出指针。[起拖对照](docs/validation/WINDOW_DRAG_20261228.md) · [并发拖动、超时和限制](docs/validation/WINDOW_DRAG_20261229.md) |
 | **停靠与接管 · 本地开发** | 拖到屏幕顶部左侧、居中或右侧附近松手即可停靠。按住 ⌥ 自由移动，也可右键拖动区直接选位置。Codex 模式下，X 收起面板，停止按钮结束当前任务。监听生效时，1 秒内分两次按下 Esc 可请求紧急停止。即使开了 `--continue-on-error`，队列也会在下一个检查点停止。[验证、限制与恢复](docs/validation/SKYDIVE_TAKEOVER_20261229.md) |
 | **窗口听写 · 本地开发** | [授权预检与实测记录](docs/validation/VOICE_CHROME_20261228.md)。外部窗口在开启一句话提交和提交前核对辅助功能权限。[编号操作修复](docs/validation/VOICE_CHROME_20261228.md#chrome)已在独立 Chrome 页面实测。[安装版 RC3](docs/validation/VOICE_CHROME_20261228.md#rc3-live) 已用测试文字完成规划、确认与 Chrome 点击。真人听写待接入麦克风。 |
 | **登录时自动启动 · RC3 预发布版** | [菜单栏自选开关](docs/validation/LOGIN_ITEM_20261228.md)读取系统状态，不自动注册或执行 Codex 任务。实测临时签名包无法读取状态时提供系统设置入口。 |
+| **防止误用旧编号 · 开发分支** | 专注窗口内使用 `observe --guard-refs` 或 MCP `guard_refs=true`。再次编号或尝试写入后原编号失效，控件换名也会拒绝。[用法和双窗口实测](docs/validation/PEER_UPDATES_20261229.md#guarded) |
+| **增量读取 · 开发分支** | 专注窗口先用 `observe --delta`，再加 `--since TOKEN`，只传有变化的行和控件。读取不完整会废止比较基准。[用法和实测](docs/validation/PEER_UPDATES_20261229.md#delta) |
+| **只看控件 · 开发分支** | `observe --controls-only --hints` 跳过字段值和静态文本，为同名或空名控件标明位置。仍显示应用、窗口和控件名称。[读取计数实测](docs/validation/PEER_UPDATES_20261229.md#labels) |
+| **操作后回读 · 开发分支** | `observe --guard-refs --delta` 之后，`act --observe` 可带回同一窗口的变化，单列控件身份、接口返回值和字段匹配结果。[回执和实测](docs/validation/PEER_UPDATES_20261229.md#after) |
+| **只读核对文字 · 开发分支** | MCP `verify_text` 或 `value --ref REF --equals -- TEXT` 连读三次，返回匹配、不同或读取中变化，不回传双方文本。[用法和实测](docs/validation/PEER_UPDATES_20261229.md#check) |
+| **应用菜单 · 开发分支** | `menu --inspect` 只读目标菜单项，`--exact` 区分“打开”和“打开…”。禁用或可用状态不明时拒绝按下。[标记回读和实测](docs/validation/PEER_UPDATES_20261229.md#menu) |
+| **菜单快捷键预检 · 开发分支** | `menu --inspect --shortcut cmd+s` 查询唯一绑定及禁用状态。后续发现重复或遍历不完整就拒绝按下。[用法和实测](docs/validation/PEER_UPDATES_20261229.md#shortcut) |
+| **升级诊断 · 开发分支** | 菜单用本地化分类或退出码说明失败。`update --check --json` 单独报告缓存写入结果 `cacheWrite`。[离线实测](docs/validation/PEER_UPDATES_20261229.md#upgrade) |
+| **等待专注窗口变化 · 开发分支** | `observe --delta --since TOKEN --wait-change-ms 800` 等待同一观察范围变化。MCP 使用 `wait_change_ms`。[示例及边界](docs/validation/PEER_UPDATES_20261229.md#wait) |
+| **窗口内的短语识别 · 开发分支** | `ocr --join-lines` 合并同排近邻文字供只读查询。`--fast --lang en-US` 选用本机支持的快速识别。[验收与进程限制](docs/validation/PEER_UPDATES_20261229.md#ocr) |
+| **MCP 结构化读取 · 开发分支** | 协商为 `2025-06-18` 后，`focus_status`、`verify_text` 同时返回校验过的 JSON 对象和原有文本。[客户端测试](docs/validation/PEER_UPDATES_20261229.md#mcp) |
+| **历史分支构建** | `2.0.0-dev.20261229` · 构建号 48。开发客户端遇到其他版本时保留原有守护进程。[构建检查](docs/validation/PEER_UPDATES_20261229.md#build) |
+| **分支开发 · Codex 注册** | 确认命令后追加配置，保留已有项。并发保存会被拦截，写入后核对配置与备份。[52 个隔离用例](docs/validation/PEER_UPDATES_20261229.md#registration) |
+| **分支开发 · 多客户端共用截图进程** | 选用 `XYZLCU_DAEMON=1` 后，MCP 工具要求同版服务可用。异常版本回包不会触发本地重放。[路由验证与跨进程超时限制](docs/validation/PEER_UPDATES_20261229.md#strict) |
+| **分支开发 · 控件标签** | 空白标题改用描述或标识。转义换行和方向控制符，每个控件保留一行。[原生与多语言测试](docs/validation/PEER_UPDATES_20261229.md#quoted) |
+| **分支开发 · MCP 参数** | 首行索引为 `0`。工具声明补全分页、滚动、带代次引用和观察令牌限制。[两代 SDK 验证](docs/validation/PEER_UPDATES_20261229.md#schema) |
+| **分支开发 · 本地服务** | 最多接纳 4 个连接，同时发送 2 份回复。慢连接让出命令队列，窗口操作仍串行执行。[慢连接验证](docs/validation/PEER_UPDATES_20261229.md#peers) |
 | **常驻守护与批处理** | 常驻守护进程（`xyzlcu serve`）、`batch` 与本机 `plan`（MCP `run_plan`，含等待与断言），以及五档速度预设（`normal` / `fast` / `turbo` / `instant` / `hyper`）。 |
 | **真正后台操控** | 基于辅助功能 API 的无前景 `type` / `key` / 选择器或坐标 `click` / `scroll` / `drag` / `stroke --background`，可选 `--unminimize-restore` 自动恢复最小化窗口并还原。 |
 | **XYZLCU.app · RC2 预发布版** | [主应用整合](docs/validation/XYZLCU_UNIFIED_20261227.md)包括操作中心、Codex 写作、后台进度和停止。[通用 ZIP](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.2)含内置核心与命令行工具。 |

@@ -16,8 +16,10 @@ import time
 import uuid
 from fixture_process import FixtureProcess
 
-if sys.argv[2:3] == ["--quick-actions"] and not __debug__:
-    raise SystemExit("Quick Actions acceptance requires Python assertions. Remove -O and PYTHONOPTIMIZE.")
+OCR_SUITES = ("--ocr-lines", "--ocr-lines-shared", "--ocr-lines-contention", "--ocr-lines-one-shot")
+is_ocr_suite = len(sys.argv) == 3 and sys.argv[2] in OCR_SUITES
+if (is_ocr_suite or sys.argv[2:3] in (["--web-read"], ["--mcp-sdk"], ["--quick-actions"], ["--observation"], ["--focus-reads"], ["--bounded-legacy-menu"])) and not __debug__:
+    raise SystemExit("This acceptance suite requires Python assertions. Remove -O and PYTHONOPTIMIZE.")
 
 ROOT = Path(__file__).resolve().parent.parent
 CORE = Path(sys.argv[1]).resolve()
@@ -32,7 +34,7 @@ ENV = dict(os.environ, XYZLCU_DAEMON="0", XYZLCU_AUTO_RESTART="0", XYZLCU_PREWAR
            XYZLCU_STREAM="0", XYZLCU_BACKGROUND="0", XYZLCU_PROBE="0", XYZLCU_SOCKET=str(WORK / "isolated.sock"))
 for key in ("XYZLCU_TYPE_VIA", "XYZLCU_KEY_VIA", "XYZLCU_EVENTS_HEALTH", "XYZLCU_CORE"):
     ENV.pop(key, None)
-if sys.argv[2:3] in (["--quick-actions"], ["--web-read"]):
+if is_ocr_suite or sys.argv[2:3] in (["--web-read"], ["--mcp-sdk"], ["--quick-actions"], ["--observation"], ["--bounded-legacy-menu"]):
     # The quick panel launches a standalone helper. Keep its preferences,
     # telemetry, session and transaction files inside this fixture directory.
     quick_home = WORK / "home"
@@ -111,6 +113,21 @@ def daemon_request(argv):
     return response, json.loads(response["out"]) if response.get("out", "").strip().startswith("{") else response.get("out")
 
 
+def start_fixture_daemon():
+    global DAEMON
+    require(DAEMON is None and not Path(ENV["XYZLCU_SOCKET"]).exists(), "unexpected isolated daemon")
+    with open(WORK / "daemon.log", "x") as log:
+        DAEMON = subprocess.Popen([str(CORE), "serve"], env=ENV, stdin=subprocess.DEVNULL,
+                                  stdout=log, stderr=log)
+    wait_for(lambda: Path(ENV["XYZLCU_SOCKET"]).exists() or DAEMON.poll() is not None,
+             "isolated daemon startup timed out")
+    require(DAEMON.poll() is None, "isolated daemon exited")
+    transport, caps = daemon_request(["capabilities", "--json"])
+    require(transport["code"] == 0 and caps["executor"]["execution_mode"] == "daemon"
+            and caps["executor"]["pid"] == DAEMON.pid, "wrong isolated daemon identity")
+    return caps
+
+
 def stop_daemon():
     if DAEMON is not None and DAEMON.poll() is None:
         try:
@@ -162,6 +179,38 @@ try:
     pointer_still = before["pointerX"] == after["pointerX"] and before["pointerY"] == after["pointerY"]
     row("pointer position unchanged across launch", "PASS" if pointer_still else "SKIP", "" if pointer_still else "external pointer contention; fixture sends no pointer events")
 
+    if sys.argv[2:] == ["--mcp-sdk"]:
+        project = Path(ENV["XYZLCU_MCP_SDK_TEST_ROOT"]).resolve(strict=True)
+        require((project / "node_modules").is_dir(), "expected an explicit disposable SDK test project")
+        if not parsed([CORE, "check", "--permission", "accessibility"])[1]["accessibility"]:
+            row("two-client SDK acceptance", "SKIP", "requires an already authorized host")
+            raise SystemExit(0)
+        safe = {k: ENV[k] for k in ("PATH", "HOME", "CFFIXED_USER_HOME")}
+        result = run(["node", ROOT / "scripts/mcp_sdk_fixture_checks.mjs", CORE, RUN, project], env=safe, timeout=75)
+        require(result.returncode == 0, result.stderr[:700])
+        reports = json.loads(result.stdout)
+        require([(r["generation"], r["named"]) for r in reports] == [(1, False), (1, True), (2, False), (2, True)],
+                "incomplete SDK run")
+        for report in reports:
+            row("MCP SDK validated the catalog, receipts and refusal path", reason=json.dumps(report))
+        state_after = fixture_command("refresh")
+        assert state_after["counter"] == 0 and state_after["text"] == initial["text"] and not state_after["everFrontmost"]
+        row("SDK clients preserved both fixture fields and left the fixture in the background")
+        raise SystemExit(0)
+    if is_ocr_suite:
+        from ocr_line_fixture_checks import check_ocr_lines
+        daemon_pid = None
+        if sys.argv[2] == "--ocr-lines-shared":
+            daemon_pid = start_fixture_daemon()["executor"]["pid"]
+            ENV["XYZLCU_DAEMON"] = "1"
+        check_ocr_lines(CORE, ENV, initial, fixture_command, row, parsed, HOST, run,
+                        daemon_pid=daemon_pid, contention=sys.argv[2] == "--ocr-lines-contention",
+                        one_shot=sys.argv[2] == "--ocr-lines-one-shot")
+        raise SystemExit(0)
+    if sys.argv[2:] == ["--observation"]:
+        from observation_fixture_checks import check_observation
+        check_observation(CORE, ENV, initial, fixture_command, row, parsed, HOST, start_fixture_daemon, run)
+        raise SystemExit(0)
     if sys.argv[2:3] == ["--quick-actions"]:
         from quick_action_fixture_checks import check_quick_actions
         require(len(sys.argv) in (3, 4), "usage: CORE --quick-actions [BASELINE_CORE]")
@@ -176,7 +225,7 @@ try:
         raise SystemExit(0)
     if sys.argv[2:] == ["--bounded-legacy-menu"]:
         from bounded_legacy_menu_fixture_checks import check_bounded_legacy_menu
-        check_bounded_legacy_menu(CORE, initial, fixture_command, row, parsed)
+        check_bounded_legacy_menu(CORE, initial, fixture_command, row, parsed, ENV, run)
         raise SystemExit(0)
     if sys.argv[2:] == ["--isolated-wait-text"]:
         from isolated_wait_text_fixture_checks import check_isolated_wait_text
@@ -339,14 +388,8 @@ try:
 
     # A separate daemon is our own child with a private socket. Legacy protocol 1/2
     # can execute ordinary operations, but cannot carry consumer secrets or descriptors.
-    daemon_log = open(WORK / "daemon.log", "w")
-    DAEMON = subprocess.Popen([str(CORE), "serve"], env=ENV, stdin=subprocess.DEVNULL,
-                              stdout=daemon_log, stderr=daemon_log)
-    wait_for(lambda: Path(ENV["XYZLCU_SOCKET"]).exists() or DAEMON.poll() is not None, "isolated daemon startup timed out")
-    require(DAEMON.poll() is None, "isolated daemon exited")
-    transport, daemon_caps = daemon_request(["capabilities", "--json"])
-    require(transport["code"] == 0 and daemon_caps["executor"]["execution_mode"] == "daemon", "daemon executor provenance mismatch")
-    require(daemon_caps["executor"]["pid"] == DAEMON.pid and daemon_caps["consumer_available"] is False, "wrong daemon identity/capability")
+    daemon_caps = start_fixture_daemon()
+    require(daemon_caps["consumer_available"] is False, "wrong daemon capability")
     row("isolated actual-daemon capabilities and executor PID")
     transport, daemon_observation = daemon_request(["identity-observe", "--pid", str(initial["pid"]), "--nonce", nonce, "--json"])
     require(transport["code"] == 0 and daemon_observation["nonce"] == nonce and daemon_observation["observed_post"] == process, "daemon process diagnostic mismatch")
@@ -359,7 +402,6 @@ try:
     row("isolated daemon contains no prewarm, live capture or diff buffers")
     daemon_request(["__stop"])
     DAEMON.wait(timeout=5)
-    daemon_log.close()
     row("isolated daemon stops cleanly through owned socket")
 
     replaced_control = fixture_command("replace-control")
@@ -434,7 +476,7 @@ finally:
               "tcc": globals().get("capabilities", {}).get("tcc", {}),
               "executor": globals().get("capabilities", {}).get("executor", {}),
               "notes": ["Injected stale expected timestamp is not observed OS PID reuse.", "Fixture generation protocol is isolated test evidence, not shipping content authority."]}
-    suite = {"--quick-actions": "quick-actions", "--perf": "perf", "--capture-perf": "capture-perf", "--text-wait-perf": "text-wait-perf", "--focus": "focus",
+    suite = {**{flag: flag[2:] for flag in OCR_SUITES}, "--mcp-sdk": "mcp-sdk", "--observation": "observation", "--quick-actions": "quick-actions", "--perf": "perf", "--capture-perf": "capture-perf", "--text-wait-perf": "text-wait-perf", "--focus": "focus",
              "--focus-reads": "focus-reads", "--diff-retry": "diff-retry", "--lock-capture": "lock-capture", "--agent-sessions": "agent-sessions", "--agent-stress": "agent-stress", "--scheduler": "scheduler", "--scheduler-mixed": "scheduler-mixed", "--scheduler-launchd-ax": "scheduler-launchd-ax", "--file-panel": "file-panel", "--table-rows": "table-rows", "--web-controls": "web-controls", "--background-text": "background-text", "--background-ax-value": "background-ax-value", "--named-ax-text": "named-ax-text", "--press-capability": "press-capability", "--range-controls": "range-controls", "--bounded-observe": "bounded-observe", "--bounded-async-path": "bounded-async-path", "--bounded-legacy-menu": "bounded-legacy-menu", "--isolated-wait-text": "isolated-wait-text", "--bounded-deep-search": "bounded-deep-search", "--command-deadline": "command-deadline", "--bounded-legacy-ax": "bounded-legacy-ax", "--bounded-scroll-search": "bounded-scroll-search", "--bounded-popup-search": "bounded-popup-search", "--popup-selection": "popup-selection", "--bounded-press-search": "bounded-press-search"}.get(
         next(iter(sys.argv[2:]), None), "web-read" if sys.argv[2:] == ["--web-read"] else "identity")
     report_path = Path(os.environ.get("XYZLCU_INTEGRATION_REPORT", str(ROOT / f"build/{suite}-integration-results.json")))

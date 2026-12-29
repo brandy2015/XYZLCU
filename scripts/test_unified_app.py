@@ -3,10 +3,25 @@
 import argparse
 from pathlib import Path, PurePosixPath
 import plistlib
+import re
 import stat
 import zipfile
 
-from verify_release_archive import APP, APP_FILES, APP_HELPER, APP_ID, LIMIT, ROOT, checked_bundle_info
+from verify_release_archive import APP, APP_FILES, APP_HELPER, APP_ID, LIMIT, ROOT, _UniquePlist, checked_bundle_info
+
+
+def checked_local_bundle_info(data, version):
+    """Accept exact development metadata only in this local checkout test."""
+    match = re.fullmatch(r"([0-9]+\.[0-9]+\.[0-9]+)-dev\.[1-9][0-9]*", version)
+    if not match:
+        return checked_bundle_info(data, version)
+    info = plistlib.loads(data, dict_type=_UniquePlist)
+    if (not isinstance(info, dict) or info.get("CFBundleShortVersionString") != match[1]
+            or info.get("XYZLCUDevelopmentVersion") != version
+            or not isinstance(info.get("CFBundleVersion"), str)
+            or not re.fullmatch(r"[1-9][0-9]*", info["CFBundleVersion"])):
+        raise ValueError("Mismatched local development bundle metadata")
+    return info
 
 
 def check_app(path, core):
@@ -39,7 +54,7 @@ def check_app(path, core):
         if archive.testzip() is not None:
             raise ValueError("Unreadable application archive")
         raw = archive.read(f"{APP}/Contents/Info.plist")
-        info = checked_bundle_info(raw, version)
+        info = checked_local_bundle_info(raw, version)
         if (info["CFBundleIdentifier"] != APP_ID or info["CFBundleName"] != "XYZLCU"
                 or info["CFBundleDisplayName"] != "XYZLCU" or info["CFBundleExecutable"] != "XYZLCUAgent"
                 or raw != plist):

@@ -159,6 +159,10 @@
 "readiness.note.failed" = "Échec de l'enregistrement : %@";
 "readiness.error.read_config" = "Impossible de lire ~/.codex/config.toml";
 "readiness.error.backup_failed" = "Échec de la sauvegarde : %@";
+"readiness.error.write_config" = "Impossible d’enregistrer la configuration en toute sécurité.";
+"readiness.error.changed_config" = "La configuration est utilisée ou a changé. Vérifiez-la avant l’inscription.";
+"readiness.error.manual_config" = "Vérifiez config.toml et ajoutez ce serveur manuellement.";
+"readiness.note.uncertain_config" = "Enregistrement non confirmé. Vérifiez config.toml et les sauvegardes avant de réessayer.";
 
 /* Software updates */
 "menu.section.updates" = "Mises à jour";
@@ -172,6 +176,16 @@
 "menu.updates.upgrade_now" = "Mettre à jour";
 "menu.updates.release_notes" = "Notes de version";
 "menu.updates.error" = "Échec de la mise à jour : %@";
+"menu.updates.failure.missing" = "CLI XYZLCU introuvable";
+"menu.updates.failure.launch" = "Impossible de lancer l’installation";
+"menu.updates.failure.output" = "Journal privé de mise à jour inaccessible";
+"menu.updates.failure.active" = "Une autre mise à jour est en cours";
+"menu.updates.failure.usage" = "Vérifiez la version de la CLI";
+"menu.updates.failure.network" = "Vérifiez la connexion réseau";
+"menu.updates.failure.verification" = "Échec de la vérification";
+"menu.updates.failure.installation" = "Vérifiez l’installation";
+"menu.updates.failure.status" = "Code de sortie %d";
+"menu.updates.failure.uncertain" = "Vérifiez la version installée avant de réessayer";
 "readiness.update.title" = "Mise à jour logicielle";
 "readiness.update.checking" = "Vérification de GitHub Releases…";
 "readiness.update.upgrading" = "Téléchargement, vérification et installation…";

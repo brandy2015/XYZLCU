@@ -2,6 +2,27 @@
 
 本页面向复现问题的用户和维护者。想完成安装、授权或第一次后台编辑，请先看[中文操作指南](USER_GUIDE.zh-CN.md)。下表保留历史可复现检查；最新整合版本及后续验收以本页顶部清单为准。[版本更新](../CHANGELOG.md)
 
+## GitHub 同类项目跟进 · 开发分支 2026-12-29
+
+- [x] [带观察批次的控件编号](validation/PEER_UPDATES_20261229.md#guarded)已在两个自建 AppKit 窗口验收。稳定版与已发布预览包均未更新。
+- [x] [局部变化还原](validation/PEER_UPDATES_20261229.md#delta)覆盖两个 MCP 进程、C 客户端和独立守护进程。超额和截断的观察不参与下轮比较。
+- [x] [只看控件和同名提示](validation/PEER_UPDATES_20261229.md#labels)通过自建输入框计数和同名按钮变化检查。
+- [x] [操作后回读和派发凭据](validation/PEER_UPDATES_20261229.md#after)覆盖改名、原值不重写、实际派发后超时、界面扩展超额和不重试。
+- [x] [预期文本核对](validation/PEER_UPDATES_20261229.md#check)覆盖中英文、空字符串、组合字符、读回回退、不可读值、普通及命名会话和自建安全控件。
+- [x] [应用菜单精确匹配](validation/PEER_UPDATES_20261229.md#menu)覆盖省略号、空路径、重复标题、禁用项、只读查询、双向勾选回读和派发后超时。
+- [x] [快捷键预检](validation/PEER_UPDATES_20261229.md#shortcut)区分缺失与零修饰键、普通与 Shift 组合、后一子菜单重复绑定，以及命中后才遇到预算不足。
+- [x] [升级结果与缓存](validation/PEER_UPDATES_20261229.md#upgrade)覆盖本地模拟发布、旧缓存保护、重复启动、日志被替换和 12 种语言。未执行真实安装。
+- [x] [等待差量变化](validation/PEER_UPDATES_20261229.md#wait)覆盖异步改字、采样上限、隐藏字段、读取不全、切窗和短命令截止时间。
+- [x] [窗口 OCR 短语查询](validation/PEER_UPDATES_20261229.md#ocr)覆盖同名结果、低置信度隔断、快速语言检查和共享进程。保留独立进程争用失败记录。
+- [x] [MCP 结构化结果](validation/PEER_UPDATES_20261229.md#mcp)覆盖三版协议、无初始化兼容、旧式版本协商、两代官方客户端和单独命名的专注会话。
+- [x] [开发构建标识](validation/PEER_UPDATES_20261229.md#build)区分开发包与已发布的 RC3，核对本地包及不同版本的守护进程。
+- [x] [Codex 注册](validation/PEER_UPDATES_20261229.md#registration)覆盖已禁用条目、保留注释、并发写入和保存回读，临时用户目录验证，不写真实配置。
+- [x] [MCP 强制共享](validation/PEER_UPDATES_20261229.md#strict)验证服务缺失、错版、拒绝重放和批量中止。不同进程混用截图的超时仍有独立复现。
+- [x] [紧凑摘要标签](validation/PEER_UPDATES_20261229.md#quoted)覆盖空白标签、控制符、多语言与同一控件的增量重建。
+- [x] [MCP 参数范围](validation/PEER_UPDATES_20261229.md#schema)同步零基行号、分页和滚动上限，两代客户端验证声明，原生表格验证拒绝时选择不变。
+- [x] [本地慢连接隔离](validation/PEER_UPDATES_20261229.md#peers)验证接收、回复、命令串行、过期请求和停止前的回复完整性。
+- [ ] Intel 硬件和最低系统另行验证。
+
 ## 当前最新正式版（2026-12-24 · `v1.1.0`）
 
 - **`v1.1.0`**（最新稳定版）：第 5 档速度 `hyper`（超瞬，12 语菜单栏）、常驻实时帧流 `xyzlcu stream`、AX 校验点击 `checked-click`、`xyzlcu live` 实时桥接、`plan` / `--lane` / `locate` / 后台 `drag`·`stroke`，MCP 工具增至 44 个，并修复 12 份 README 语言栏。

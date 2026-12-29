@@ -30,13 +30,13 @@ class Client:
             self.proc.wait()
         self.proc.stdout.close()
 
-    def rpc(self, method, params):
+    def rpc(self, method, params, *, timeout=20):
         self.seq += 1
         message = {"jsonrpc": "2.0", "id": self.seq, "method": method, "params": params}
         start = time.perf_counter_ns()
         self.proc.stdin.write(json.dumps(message).encode() + b"\n")
         self.proc.stdin.flush()
-        if not select.select([self.proc.stdout], [], [], 20)[0]:
+        if not select.select([self.proc.stdout], [], [], timeout)[0]:
             raise TimeoutError(method)
         line = self.proc.stdout.readline()
         elapsed = (time.perf_counter_ns() - start) / 1e6

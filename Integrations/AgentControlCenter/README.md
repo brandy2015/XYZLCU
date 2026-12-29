@@ -4,6 +4,10 @@ Menu-bar control center and Readiness Check app for **XYZLCU** (`com.xyztech.xyz
 
 ## Open Codex tasks in XYZLCU
 
+Current main uses `2.0.0-dev.2026122901`, build 50. [Merge checks](../../docs/validation/MAIN_MERGE_20261229.md).
+
+The earlier [review branch](../../docs/validation/PEER_UPDATES_20261229.md#build) identifies its app as `2.0.0-dev.20261229`, build 48, with a helper of the same version. Review testing leaves login settings unchanged. Use the links below only for the published candidate.
+
 [Pre-release v2.0.0-rc.3](https://github.com/brandy2015/XYZLCU/releases/tag/v2.0.0-rc.3) combines the task panel and the control center under the same app name and identifier. Open **XYZLCU.app** to write with Codex. Choose **Codex Tasks** in its menu to return, or **One phrase with floating progress** for a single eligible blank task. The task summary and **Stop current task** appear in the main menu. Open **Task Settings** for opt-in shortcuts, automatic progress, longer button previews and permission status.
 
 The [universal archive](https://github.com/brandy2015/XYZLCU/releases/download/v2.0.0-rc.3/xyzlcu-v2.0.0-rc.3-macos-universal.zip) contains a single **XYZLCU.app** with a task helper matching the included `xyzlcu-core`. Install the CLI and MCP pair only if needed. For local builds, [scripts/build_xyzlcu.sh](../../scripts/build_xyzlcu.sh) outputs an app-only ZIP. Both routes sign the same bundle identity. [Validation](../../docs/validation/XYZLCU_UNIFIED_20261227.md) · [Migration](../../docs/release-notes/v2.0.0-rc.3.md).
@@ -18,6 +22,7 @@ The [universal archive](https://github.com/brandy2015/XYZLCU/releases/download/v
   - Automatic 1.5 s permission polling while waiting for grants, plus a one-click relaunch button after granting Screen Recording.
   - Inline **Resume** action when `focus_status` is in emergency-stop state.
   - One-click **Codex MCP registration** (with automatic config backup) and one-click JSON config copy.
+  - The [development branch](../../docs/validation/PEER_UPDATES_20261229.md#registration) checks the displayed command, serializes confirmed app writes and verifies config and backup bytes. Keep any uncertain result for local review. Use `python3 -B scripts/test_codex_registration.py --core build/xyzlcu-core` from the repository root to test with disposable homes.
 - **12-Language Native Localization + RTL**: `en`, `zh-Hans`, `zh-Hant`, `ja`, `ko`, `de`, `fr`, `es`, `pt-BR`, `it`, `ru`, and `ar` (full right-to-left layout mirroring). Switch languages live from the menu bar (**Follow System** + all 12 native language names) with instant UI refresh and zero restart.
 
 ## Build the menu app with the installed command pair

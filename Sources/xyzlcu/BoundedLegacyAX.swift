@@ -15,11 +15,11 @@ func legacyAXPositiveInt(_ raw: String, maximum: Int) throws -> Int {
 // Read exactly the declared array count; never use an incomplete prefix
 // to decide absence, ordinal selection, or a shortcut fallback.
 func boundedLegacyAttribute(_ element: AXUIElement, _ attribute: String, remaining: Int,
-                            width: Int, operation: String) throws -> [AXUIElement] {
+                            width: Int, operation: String, requireCount: Bool = false) throws -> [AXUIElement] {
     try checkCommandDeadline()
     var count: CFIndex = 0
     let status = AXUIElementGetAttributeValueCount(element, attribute as CFString, &count)
-    if status == .attributeUnsupported || status == .noValue { return [] }
+    if !requireCount && (status == .attributeUnsupported || status == .noValue) { return [] }
     guard status == .success, count >= 0 else {
         try fail("\(operation) array count unavailable; search incomplete.", code: 5)
     }

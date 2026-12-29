@@ -52,7 +52,7 @@ func option(_ name: String) -> String? {
 }
 /// Validate before consuming any options: an absent/empty value must never eat the next flag.
 func validateOptionValues(_ argv: [String]) throws {
-    let valued: Set<String> = Set(["--app", "--at", "--delay", "--depth", "--display", "--duration", "--expect-front", "--focus", "--format", "--h", "--hold", "--id", "--index", "--item", "--label", "--limit", "--max", "--max-nodes", "--max-side", "--nth", "--path", "--permission", "--pid", "--popup", "--quality", "--ref", "--region", "--role", "--scale", "--since", "--speed", "--subrole", "--timeout", "--title", "--via", "--w", "--window", "--window-id", "--window-title", "--worker-window-id", "--location", "--filename", "--select-path", "--row-select-path", "--open-path", "--expand-path", "--confirm-path", "--ax-timeout-ms", "--range-id", "--expected-value", "--set-value", "--web-group", "--before-title", "--after-title", "--table-id", "--row-offset", "--row-limit", "--select-index", "--expected-cell", "--scroll-fraction", "--out", "-o", "--action", "--hint", "--hold-ms", "--text", "--lane", "--points", "--steps", "--duration-ms", "--json", "--timeout-ms", "--poll-ms", "--regex", "--expect-match"]).union(CLIOptionValuePolicy.breakthroughValuedOptions)
+    let valued: Set<String> = Set(["--app", "--at", "--delay", "--depth", "--display", "--duration", "--expect-front", "--focus", "--format", "--h", "--hold", "--id", "--index", "--item", "--label", "--limit", "--max", "--max-nodes", "--max-side", "--nth", "--path", "--permission", "--pid", "--popup", "--quality", "--ref", "--region", "--role", "--scale", "--since", "--wait-change-ms", "--speed", "--subrole", "--timeout", "--title", "--via", "--w", "--window", "--window-id", "--window-title", "--worker-window-id", "--location", "--filename", "--select-path", "--row-select-path", "--open-path", "--expand-path", "--confirm-path", "--ax-timeout-ms", "--range-id", "--expected-value", "--set-value", "--web-group", "--before-title", "--after-title", "--table-id", "--row-offset", "--row-limit", "--select-index", "--expected-cell", "--scroll-fraction", "--out", "-o", "--action", "--hint", "--hold-ms", "--text", "--lane", "--points", "--steps", "--duration-ms", "--json", "--timeout-ms", "--poll-ms", "--regex", "--expect-match"]).union(CLIOptionValuePolicy.breakthroughValuedOptions)
     let end = argv.firstIndex(of: "--") ?? argv.endIndex
     var i = 1
     while i < end {
@@ -573,14 +573,22 @@ func relFrame(_ f: [String: Int]) -> [String: Int] {
 // projection for mutation identity or exhaustive uniqueness checks.
 private let observationChildLimit = 256
 private let observationAttrs = (Array(nodeAttributeNames.prefix(8)) + [kAXEnabledAttribute, kAXFocusedAttribute]) as CFArray
+private let controlObservationAttrs = (Array(nodeAttributeNames.prefix(8)).filter { $0 != kAXValueAttribute }
+                                       + [kAXEnabledAttribute, kAXFocusedAttribute]) as CFArray
 private let layoutAttrs = [kAXRoleAttribute, kAXPositionAttribute, kAXSizeAttribute] as CFArray
 
-func observationNode(_ el: AXUIElement) -> AXNode? {
-    guard let v = axValues(el, observationAttrs) else { return nil }
-    return AXNode(role: axs(clean(v[0])) ?? "?", sub: axs(clean(v[1])),
-                  texts: [v[2], v[3], v[4], v[5]].map { axs(clean($0)) },
-                  frame: axFrame(v[6], v[7]), kids: [],
-                  enabled: v[8] as? Bool, focused: v[9] as? Bool)
+func observationNode(_ el: AXUIElement, includeValue: Bool = true) -> AXNode? {
+    let attributes = includeValue ? observationAttrs : controlObservationAttrs
+    guard let v = axValues(el, attributes), legacyAXReadComplete(v),
+          let role = axs(clean(v[0])) else { return nil }
+    let sub = axs(clean(v[1]))
+    let secure = role == "AXSecureTextField" || sub == "AXSecureTextField"
+    let identifier = includeValue ? 5 : 4
+    return AXNode(role: role, sub: sub,
+                  texts: [axs(clean(v[2])), axs(clean(v[3])),
+                          includeValue && !secure ? axs(clean(v[4])) : nil, axs(clean(v[identifier]))],
+                  frame: axFrame(v[identifier + 1], v[identifier + 2]), kids: [],
+                  enabled: v[identifier + 3] as? Bool, focused: v[identifier + 4] as? Bool)
 }
 
 /// One metadata round trip per node, with per-attribute transport checks.
@@ -653,7 +661,7 @@ func contentRoots(_ win: AXUIElement, webOnly: Bool = false) -> (roots: [AXUIEle
     if let big = scrolls.max(by: { $0.1 < $1.1 }), windowArea > 0, big.1 >= 0.3 * windowArea { return ([big.0], partial) }
     return ([], partial)
 }
-func compactDump(_ roots: [AXUIElement], maxDepth: Int, maxItems: Int, withText: Bool = false, skip: [AXUIElement] = [], windowID: Int? = nil) -> (lines: [String], visited: Int, partial: Bool, truncated: Bool) {
+func compactDump(_ roots: [AXUIElement], maxDepth: Int, maxItems: Int, withText: Bool = false, skip: [AXUIElement] = [], windowID: Int? = nil, strictDepth: Bool = false, controlsOnly: Bool = false) throws -> (lines: [String], visited: Int, partial: Bool, truncated: Bool) {
     var lines: [String] = [], visited = 0
     var partial = false
     var budget = ObservationNodeBudget<AXUIElement>(limit: 5000)
@@ -669,10 +677,11 @@ func compactDump(_ roots: [AXUIElement], maxDepth: Int, maxItems: Int, withText:
     stack.reverse()
     let skipCount = skip.count
     while lines.count < maxItems, let (el, d, clip0) = stack.popLast() {
+        try checkCommandDeadline()
         visited += 1
         // 已经先列过的内容区，第二遍（整个窗口）时跳过整棵子树
         if skipCount > 0 && d > 0 && skip.contains(where: { CFEqual($0, el) }) { continue }
-        guard let n = observationNode(el) else { partial = true; continue }
+        guard let n = observationNode(el, includeValue: !controlsOnly) else { partial = true; continue }
         // 隐藏 / 零尺寸的控件不列（看不见也点不到）
         let fr = n.frame.map { CGRect(x: $0["x"]!, y: $0["y"]!, width: $0["w"]!, height: $0["h"]!) }
         var clip = clip0
@@ -682,19 +691,26 @@ func compactDump(_ roots: [AXUIElement], maxDepth: Int, maxItems: Int, withText:
         let hasText = n.texts.contains { $0 != nil }
         if visible && interactiveRoles.contains(n.role) && (n.role != "AXRow" || hasText) {
             axRefs.append(el)
-            rememberCompactSnapshot(role: n.role, title: (n.texts[0] ?? n.texts[1] ?? n.texts[3]).map { short($0, 60) } ?? "",
-                                    enabled: n.enabled, focused: n.focused, frame: n.frame, pid: axRefsPid, windowID: windowID)
+            let digest = axRefGeneration == nil ? nil : n.compactLabelDigest
+            if axRefGeneration != nil && digest == nil { partial = true }
+            rememberCompactSnapshot(role: n.role, title: n.compactTitle,
+                                    enabled: n.enabled, focused: n.focused, frame: n.frame, pid: axRefsPid,
+                                    windowID: windowID, labelDigest: digest)
             var line = "[\(axRefs.count)] \(n.role.dropFirst(2))"
-            if let sub = n.sub, sub != "AXStandardWindow" { line += "(\(sub.dropFirst(2)))" }
-            let label = n.texts[0] ?? n.texts[1] ?? n.texts[3]
-            if let l = label { line += " \"\(short(l, 60))\"" }
-            if let v = n.texts[2], v != label { line += " =\"\(short(v, 40))\"" }
+            if let sub = n.sub, sub != "AXStandardWindow" { line += "(\(ObservationText.subrole(sub)))" }
+            let label = n.compactLabel
+            if let l = label { line += " " + ObservationText.quoted(l, limit: 60) }
+            if let v = n.texts[2], v != label { line += " =" + ObservationText.quoted(v, limit: 40) }
             if let f = n.frame { let (cx, cy) = relPoint(f["x"]! + f["w"]! / 2, f["y"]! + f["h"]! / 2); line += " @\(cx),\(cy)" }
             line += " enabled=\(n.enabled.map(String.init) ?? "unknown")"
             line += " focused=\(n.focused.map(String.init) ?? "unknown")"
             lines.append(line)
-        } else if withText && visible && n.role == "AXStaticText", let t = n.texts[2] ?? n.texts[0] {
-            lines.append("  \"\(short(t, 80))\"")
+        } else if withText && !controlsOnly && visible && n.role == "AXStaticText",
+                  let t = ObservationText.label(n.texts[2], n.texts[0], nil) {
+            lines.append("  " + ObservationText.quoted(t, limit: 80))
+        }
+        if d == maxDepth && strictDepth && observationChildren(el, remaining: 0).partial {
+            partial = true
         }
         if d < maxDepth && !(n.role == "AXMenuBarItem" || n.role == "AXMenuItem") {
             let children = observationChildren(el, remaining: budget.remaining)
@@ -710,6 +726,7 @@ func compactDump(_ roots: [AXUIElement], maxDepth: Int, maxItems: Int, withText:
             for child in admitted.reversed() { stack.append((child, d + 1, clip)) }
         }
     }
+    try checkCommandDeadline()
     return (lines, visited, partial, partial || !stack.isEmpty || lines.count >= maxItems)
 }
 func axRoot(_ appName: String?) throws -> (AXUIElement, NSRunningApplication) {
@@ -1184,57 +1201,75 @@ func restorePasteboard(_ snap: PasteboardTransaction) throws {
 
 /// 菜单路径匹配：每一级可写「编辑|Edit」多个候选；比较时忽略大小写和结尾的 … / ...
 func menuNorm(_ s: String) -> String {
-    var t = s.trimmingCharacters(in: .whitespaces).lowercased()
-    for suf in ["…", "..."] where t.hasSuffix(suf) { t = String(t.dropLast(suf.count)) }
-    return t.trimmingCharacters(in: .whitespaces)
+    MenuTitlePolicy.normalized(s)
 }
 var lastMenuWasDisabled = false
 func pressMenu(_ appName: String?, _ path: [[String]], beforeDispatch: () throws -> Void = {}) throws -> [String] {
+    let resolved = try resolveAXMenu(appName, path)
+    _ = try resolved.press(observe: false, beforePress: beforeDispatch)
+    return resolved.picked
+}
+func resolveAXMenu(_ appName: String?, _ path: [[String]], exact: Bool = false,
+                   expected: AXMenuOwner? = nil, suggestTitles: Bool = true) throws -> ResolvedAXMenuItem {
     guard LegacyAXBudget.validMenuPath(path) else { try fail("AX menu path budget exceeded; no menu press sent.", code: 4) }
-    let (root, app) = try axRoot(appName)
-    try guardSessionScope(bundleId: app.bundleIdentifier)
+    let root: AXUIElement, owner: AXMenuOwner
+    if let expected {
+        try requirePermission(.accessibility)
+        owner = expected
+        root = AXUIElementCreateApplication(owner.pid)
+        AXUIElementSetMessagingTimeout(root, 3)
+    } else {
+        let resolved = try axRoot(appName)
+        owner = try AXMenuOwner(app: resolved.1)
+        root = resolved.0
+    }
+    let app = owner.app
+    try owner.check()
     guard let bar = try boundedLegacyOptionalElement(root, kAXMenuBarAttribute, operation: "AX menu") else { try fail("这个应用没有菜单栏") }
+    try owner.checkBar(bar)
     var remaining = LegacyAXBudget.menuNodes
     func readChildren(_ el: AXUIElement) throws -> [AXUIElement] {
         let items = try boundedLegacyAttribute(el, kAXChildrenAttribute, remaining: remaining,
-                                               width: LegacyAXBudget.children, operation: "AX menu")
+                                               width: LegacyAXBudget.children, operation: "AX menu", requireCount: true)
         remaining -= items.count
         return items
     }
     var level = try readChildren(bar)
-    var picked: [String] = []
+    var picked: [ResolvedAXMenuItem.Component] = []
     var ancestors = Set<AXUIElement>([bar])
     for (i, cands) in path.enumerated() {
-        let want = Set(cands.map(menuNorm))
-        var matches: [(AXUIElement, String)] = [], have: [String] = []
+        let want = MenuTitlePolicy.Matcher(cands, exact: exact)
+        var matches: [ResolvedAXMenuItem.Component] = [], have: [String] = []
         for el in level {
+            try checkCommandDeadline()
             let node = try legacyAXMenuMetadata(el, pid: app.processIdentifier)
-            if !node.title.isEmpty { have.append(short(node.title)) }
-            if want.contains(menuNorm(node.title)), !matches.contains(where: { CFEqual($0.0, el) }) {
-                matches.append((el, node.title))
+            guard node.title.utf8.count <= LegacyAXBudget.menuPathBytes else { try fail("Menu title budget exceeded.", code: 5) }
+            if suggestTitles && !exact && !node.title.isEmpty && have.count < 30 { have.append(short(node.title)) }
+            if want.matches(node.title), !matches.contains(where: { CFEqual($0.element, el) }) {
+                guard matches.isEmpty else { try fail("AX menu path is ambiguous; no menu press sent.", code: 4) }
+                matches.append(.init(element: el, role: node.role, title: node.title))
             }
         }
-        guard matches.count <= 1 else { try fail("AX menu path is ambiguous; no menu press sent.", code: 4) }
-        guard let (hit, title) = matches.first else {
+        guard let component = matches.first else {
+            if exact || !suggestTitles {
+                try failPolicy("No matching menu title at level \(i + 1). No menu press sent.",
+                               code: 4, policy: "MENU_TITLE_NOT_FOUND")
+            }
             try fail("菜单里找不到「\(cands.joined(separator: "|"))」。这一级有：\(have.prefix(30).joined(separator: "、"))", code: 4)
         }
+        let hit = component.element
+        guard component.role == kAXMenuItemRole || (i == 0 && component.role == kAXMenuBarItemRole) else {
+            try fail("Unexpected menu role. No menu press sent.", code: 5)
+        }
         guard ancestors.insert(hit).inserted else { try fail("AX menu cycle; no menu press sent.", code: 5) }
-        picked.append(title)
+        picked.append(component)
         if i == path.count - 1 {
-            // AXEnabled 可能是上次打开菜单时的旧状态（应用不在前台时尤其如此），所以只记录、仍然尝试按下
-            if let en = attr(hit, kAXEnabledAttribute) as? Bool, !en { lastMenuWasDisabled = true } else { lastMenuWasDisabled = false }
-            if inputPolicy.strict && lastMenuWasDisabled {
-                let hint = app.isActive ? "" : "; the app is inactive, so NSMenu validation may disable this item only in the background. Use a scoped AX operation (for Select All, AXSelectedTextRange) instead"
-                try fail("Scoped background menu item is disabled; no action sent" + hint, code: 4)
-            }
-            try guardSessionScope(bundleId: app.bundleIdentifier)
-            try beforeDispatch()
-            let r = try deadlineAXPerform(hit, kAXPressAction as CFString)
-            guard r == .success else { try fail("按下菜单项失败: AXError \(r.rawValue); inspect before retrying.", code: 5) }
+            return ResolvedAXMenuItem(owner: owner, components: picked, item: hit, exact: exact)
         } else {
             // 菜单栏项 / 子菜单项的唯一子元素是 AXMenu，里面才是菜单项
             level = []
             for child in try readChildren(hit) {
+                try checkCommandDeadline()
                 let node = try legacyAXMenuMetadata(child, pid: app.processIdentifier)
                 if node.role == kAXMenuRole {
                     guard ancestors.insert(child).inserted else { try fail("AX menu cycle; no menu press sent.", code: 5) }
@@ -1243,11 +1278,10 @@ func pressMenu(_ appName: String?, _ path: [[String]], beforeDispatch: () throws
             }
         }
     }
-    return picked
+    try fail("Missing menu target.", code: 4)
 }
-func parseMenuPath(_ s: String) -> [[String]] {
-    s.components(separatedBy: ">").map { $0.components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }
-        .filter { !$0.isEmpty }
+func parseMenuPath(_ s: String, exact: Bool = false) -> [[String]] {
+    MenuTitlePolicy.parse(s, exact: exact) ?? []
 }
 let menuPaste: [[String]] = [["编辑", "Edit"], ["粘贴", "Paste"]]
 let menuSelectAll: [[String]] = [["编辑", "Edit"], ["全选", "Select All"]]
@@ -1550,63 +1584,29 @@ func typeChain(_ appOpt: String?, _ text: String, via: String, window: String? =
 let menuGlyphs: [String: Int] = ["tab": 2, "enter": 4, "kpenter": 4, "space": 9, "forwarddelete": 10, "return": 11, "delete": 23, "backspace": 23,
     "esc": 27, "escape": 27, "pageup": 98, "left": 100, "right": 101, "home": 102, "up": 104, "end": 105, "down": 106, "pagedown": 107,
     "f1": 111, "f2": 112, "f3": 113, "f4": 114, "f5": 115, "f6": 116, "f7": 117, "f8": 118, "f9": 119, "f10": 120, "f11": 121, "f12": 122]
-let menuScanAttrs = [kAXRoleAttribute, kAXTitleAttribute, "AXMenuItemCmdChar", "AXMenuItemCmdVirtualKey", "AXMenuItemCmdModifiers",
-                     kAXEnabledAttribute, "AXMenuItemCmdGlyph"] as CFArray
-/// 在应用菜单栏里找快捷键等于 combo 的菜单项（按 pid 读取，不激活应用）。优先返回可用的菜单项
-func menuItemForShortcut(_ root: AXUIElement, keyName: String, keycode: CGKeyCode, flags: CGEventFlags) throws -> (AXUIElement, String, Bool)? {
-    guard let bar = try boundedLegacyOptionalElement(root, kAXMenuBarAttribute, operation: "AX shortcut menu") else { return nil }
-    let want = (flags.contains(.maskCommand), flags.contains(.maskShift), flags.contains(.maskAlternate), flags.contains(.maskControl))
+let menuScanAttrs = [kAXRoleAttribute, kAXTitleAttribute, kAXMenuItemCmdCharAttribute, kAXMenuItemCmdVirtualKeyAttribute,
+                     kAXMenuItemCmdModifiersAttribute, kAXEnabledAttribute, kAXMenuItemCmdGlyphAttribute] as CFArray
+/// 检查完整菜单树，只有唯一匹配且明确可用的快捷键才能派发。
+func menuItemForShortcut(_ root: AXUIElement, keyName: String, keycode: CGKeyCode, flags: CGEventFlags,
+                         app: NSRunningApplication?, inspect: Bool = false) throws -> ResolvedAXShortcut? {
     var ownerPID: pid_t = 0
-    guard AXUIElementGetPid(root, &ownerPID) == .success else { try fail("AX shortcut menu owner unavailable.", code: 5) }
-    let initial = try boundedLegacyAttribute(bar, kAXChildrenAttribute, remaining: LegacyAXBudget.menuNodes,
-                                             width: LegacyAXBudget.children, operation: "AX shortcut menu")
-    var queue: [(AXUIElement, String)] = [], seen = Set<AXUIElement>([bar])
-    for child in initial where seen.insert(child).inserted { queue.append((child, "")) }
-    var head = 0
-    var fallback: (AXUIElement, String, Bool)? = nil
-    while head < queue.count {
-        try checkCommandDeadline()
-        let (el, prefix) = queue[head]; head += 1
-        var pid: pid_t = 0
-        guard AXUIElementGetPid(el, &pid) == .success, pid == ownerPID else {
-            try fail("AX shortcut menu element belongs to an unproven process.", code: 5)
-        }
-        var raw: CFArray?
-        guard AXUIElementCopyMultipleAttributeValues(el, menuScanAttrs, AXCopyMultipleAttributeOptions(rawValue: 0), &raw) == .success,
-              let v = raw as? [AnyObject], v.count == 7,
-              let role = axs(clean(v[0])) else {
-            try fail("AX shortcut menu metadata unavailable; search incomplete.", code: 5)
-        }
-        guard legacyAXReadComplete(role == "AXMenuItem" ? Array(v[1...6]) : [v[1]]) else {
-            try fail("AX shortcut menu attribute unavailable; search incomplete.", code: 5)
-        }
-        let title = axs(clean(v[1])) ?? ""
-        let path = title.isEmpty ? prefix : (prefix.isEmpty ? title : prefix + ">" + title)
-        guard path.utf8.count <= LegacyAXBudget.menuPathBytes else {
-            try fail("AX shortcut menu path budget exhausted; search incomplete.", code: 5)
-        }
-        if role == "AXMenuItem" {
-            let ch = axs(clean(v[2])) ?? ""
-            let vk = (clean(v[3]) as? NSNumber)?.intValue
-            let mods = (clean(v[4]) as? NSNumber)?.intValue ?? 0
-            let glyph = (clean(v[6]) as? NSNumber)?.intValue
-            var keyOK = false
-            if !ch.isEmpty && keyName.count == 1 { keyOK = ch.uppercased() == keyName.uppercased() }
-            if !keyOK, let g = glyph, g != 0, let wg = menuGlyphs[keyName] { keyOK = g == wg }
-            if !keyOK, ch.isEmpty, let vk = vk, vk != 0 { keyOK = vk == Int(keycode) }
-            // kAXMenuItemModifier：Shift=1、Option=2、Control=4、NoCommand=8（不带 8 表示含 Command）
-            let have = (mods & 8 == 0, mods & 1 != 0, mods & 2 != 0, mods & 4 != 0)
-            if keyOK && have == want && (!ch.isEmpty || glyph != nil || vk != nil) {
-                let enabled = (clean(v[5]) as? Bool) ?? true
-                if enabled { return (el, path, true) }
-                if fallback == nil { fallback = (el, path, false) }
-            }
-        }
-        let kids = try boundedLegacyAttribute(el, kAXChildrenAttribute, remaining: LegacyAXBudget.menuNodes - queue.count,
-                                              width: LegacyAXBudget.children, operation: "AX shortcut menu")
-        for child in kids where seen.insert(child).inserted { queue.append((child, path)) }
+    guard AXUIElementGetPid(root, &ownerPID) == .success, ownerPID > 0,
+          let app, app.processIdentifier == ownerPID else {
+        try fail("AX shortcut menu owner unavailable.", code: 5)
     }
-    return fallback
+    let owner = try AXMenuOwner(app: app)
+    guard !flags.contains(.maskSecondaryFn) else {
+        try failPolicy("Menu metadata cannot prove the Fn modifier.", code: 4, policy: "MENU_KEY_UNAVAILABLE")
+    }
+    guard let bar = try boundedLegacyOptionalElement(root, kAXMenuBarAttribute, operation: "AX shortcut menu") else {
+        try owner.check()
+        return nil
+    }
+    try owner.checkBar(bar)
+    let query = MenuShortcutPolicy(name: keyName, virtualKey: Int(keycode), glyph: menuGlyphs[keyName],
+                                   command: flags.contains(.maskCommand), shift: flags.contains(.maskShift),
+                                   option: flags.contains(.maskAlternate), control: flags.contains(.maskControl))
+    return try uniqueMenuShortcut(bar, owner: owner, query: query, inspect: inspect)
 }
 /// --app 的事件路线：普通窗口直接投递给应用进程；应用开着别的进程托管的面板时，
 /// 应用在前台就走系统事件流（会进当前的关键窗口 = 面板），不在前台就投递给面板进程
@@ -1627,6 +1627,7 @@ func keyChain(_ appOpt: String?, _ combos: [String], via: String) throws -> [Str
     try guardSessionScope(bundleId: app.bundleIdentifier)
     let panel = appOpt != nil ? remotePanel(for: app) : nil
     let order: [String] = via == "auto" ? (h.keyboardOK ? ["events"] : (panel != nil ? ["pid"] : ["menu", "pid"])) : [via]
+    if order.contains("menu") { try combos.forEach(validateMenuCombination) }
     var results: [[String: Any]] = []
     for (i, c) in combos.enumerated() {
         if i > 0 { try waitForTask(stepDelay) }
@@ -1644,15 +1645,11 @@ func keyChain(_ appOpt: String?, _ combos: [String], via: String) throws -> [Str
                 done = ["key": c, "path": pname]
             case "menu":
                 let ax = AXUIElementCreateApplication(app.processIdentifier); AXUIElementSetMessagingTimeout(ax, 3)
-                if let (el, path, enabled) = try menuItemForShortcut(ax, keyName: name, keycode: k, flags: f) {
-                    try guardSessionScope(bundleId: app.bundleIdentifier)
-                    let r = try deadlineAXPerform(el, kAXPressAction as CFString)
-                    if r == .success { done = ["key": c, "path": "menu", "menuItem": path, "enabledBefore": enabled] }
-                    else if r == .actionUnsupported || r == .notImplemented {
-                        tried.append(["path": "menu", "menuItem": path, "result": "AXPress unsupported: AXError \(r.rawValue)"])
-                    } else {
-                        try fail("AX shortcut menu press returned \(r.rawValue); outcome uncertain. Inspect before retrying.", code: 5)
-                    }
+                if let shortcut = try menuItemForShortcut(ax, keyName: name, keycode: k, flags: f, app: app) {
+                    var result = try shortcut.press()
+                    result["key"] = c
+                    result["path"] = "menu"
+                    done = result
                 } else { tried.append(["path": "menu", "result": "\(app.xName ?? "应用") 的菜单栏里没有快捷键为 \(c) 的菜单项"]) }
             case "pid":
                 keyTargetPid = panel?.pid ?? app.processIdentifier
@@ -2083,13 +2080,29 @@ func waitSignal(_ sem: DispatchSemaphore, timeout: Double) -> Bool {
 /// A timeout stops work for this screenshot only. Late framework callbacks may
 /// publish to their own invocation's result slot but never to request or daemon state.
 final class SCKCaptureRequest {
+    enum Phase: String { case enumeration, capture, stream }
     private(set) var timedOut = false
     private(set) var denied = false
+    private(set) var timeoutPhase: Phase?
+    private(set) var providerCode: Int?
+    let expectedWindowPID: pid_t?
     var errorMessage: String?
     let timeout: Double
     private var permission = CapturePermissionRequest()
 
-    init(timeout: Double = daemonMode ? 5 : 1.5) { self.timeout = timeout }
+    init(timeout: Double = daemonMode ? 5 : 1.5, expectedWindowPID: pid_t? = nil) {
+        self.timeout = timeout
+        self.expectedWindowPID = expectedWindowPID
+    }
+
+    func accepts(_ window: SCWindow, frame: CGRect) -> Bool {
+        guard let expectedWindowPID else { return true }
+        guard window.owningApplication?.processID == expectedWindowPID, window.frame == frame else {
+            errorMessage = "Window ownership or geometry changed"
+            return false
+        }
+        return true
+    }
 
     func checkPermission() -> Bool {
         if denied { return false }
@@ -2112,12 +2125,13 @@ final class SCKCaptureRequest {
         invalidateScreenCaptureState()
     }
 
-    func recordTimeout(_ message: String) {
+    func recordTimeout(_ message: String, phase: Phase = .capture) {
         timedOut = true
+        timeoutPhase = phase
         errorMessage = message
     }
 
-    func receive<Value>(_ timeoutMessage: String,
+    func receive<Value>(_ timeoutMessage: String, phase: Phase = .capture,
                         start: (@escaping (Value?, Error?) -> Void) -> Void) -> Value? {
         guard !timedOut, !denied else { return nil }
         let signal = DispatchSemaphore(value: 0)
@@ -2129,9 +2143,10 @@ final class SCKCaptureRequest {
             signal.signal()
         }
         guard waitSignal(signal, timeout: timeout) else {
-            recordTimeout(timeoutMessage)
+            recordTimeout(timeoutMessage, phase: phase)
             return nil
         }
+        providerCode = failure.map { ($0 as NSError).code }
         recordFailure(failure)
         if failure != nil { return nil }
         return result
@@ -2143,14 +2158,16 @@ var cachedAt = Date.distantPast
 @available(macOS 13.0, *)
 func shareableContent(maxAge: Double, onScreenWindowsOnly: Bool = false, request: SCKCaptureRequest) -> SCShareableContent? {
     guard request.checkPermission() else { return nil }
-    if !onScreenWindowsOnly, maxAge > 0, daemonMode, let c = cachedContent as? SCShareableContent, Date().timeIntervalSince(cachedAt) < maxAge { return c }
-    let result: SCShareableContent? = request.receive("ScreenCaptureKit enumeration timed out") { completion in
+    // A pinned OCR sample uses fresh metadata without publishing a new cache.
+    let mayCache = !onScreenWindowsOnly && request.expectedWindowPID == nil
+    if mayCache, maxAge > 0, daemonMode, let c = cachedContent as? SCShareableContent, Date().timeIntervalSince(cachedAt) < maxAge { return c }
+    let result: SCShareableContent? = request.receive("ScreenCaptureKit enumeration timed out", phase: .enumeration) { completion in
         SCShareableContent.getExcludingDesktopWindows(onScreenWindowsOnly, onScreenWindowsOnly: onScreenWindowsOnly, completionHandler: completion)
     }
     guard request.checkPermission() else { return nil }
     // A focused query omits desktop and off-screen windows. Only a full result
     // may seed the cache used by explicit window IDs on other Spaces.
-    if !onScreenWindowsOnly, let r = result { cachedContent = r; cachedAt = Date() }
+    if mayCache, let r = result { cachedContent = r; cachedAt = Date() }
     return result
 }
 enum Target { case display(CGDirectDisplayID), region(CGDirectDisplayID, CGRect), window(CGWindowID, CGRect) }
@@ -2210,11 +2227,12 @@ final class WindowCaptureFrame: NSObject, SCStreamOutput, SCStreamDelegate {
 }
 @available(macOS 13.0, *)
 func captureWindowStream(_ target: Target, scale: Double, request: SCKCaptureRequest) -> (CGImage, CGRect)? {
-    guard case .window(let wid, _) = target else { return nil }
+    guard case .window(let wid, let want) = target else { return nil }
     guard !request.timedOut, let content = shareableContent(maxAge: 0, request: request),
           let window = content.windows.first(where: { $0.windowID == wid }) else {
         if request.errorMessage == nil { request.errorMessage = "Target window is not available to ScreenCaptureKit" }; return nil
     }
+    guard request.accepts(window, frame: want) else { return nil }
     let rect = window.frame
     if let expected = commandFocusLock, window.owningApplication?.processID != expected.pid { return nil }
     let display = activeDisplays().first { CGDisplayBounds($0).contains(CGPoint(x: rect.midX, y: rect.midY)) } ?? CGMainDisplayID()
@@ -2232,7 +2250,7 @@ func captureWindowStream(_ target: Target, scale: Double, request: SCKCaptureReq
     stream.startCapture { error in if let error = error { receiver.finish(nil, error.localizedDescription, underlying: error) } }
     defer { stream.stopCapture { _ in } }
     guard waitSignal(receiver.signal, timeout: request.timeout) else {
-        request.recordTimeout("ScreenCaptureKit window stream timed out"); return nil
+        request.recordTimeout("ScreenCaptureKit window stream timed out", phase: .stream); return nil
     }
     guard request.checkPermission() else { return nil }
     let (image, error) = receiver.result()
@@ -2407,7 +2425,9 @@ func captureSCK(_ target: Target, scale: Double, request: SCKCaptureRequest, sta
         c.width = max(1, Int(w * scale)); c.height = max(1, Int(h * scale))
         return c
     }
-    for attempt in 0..<2 {
+    // One fresh window lookup and one capture at most for pinned OCR.
+    let attempts = request.expectedWindowPID == nil ? 2 : 1
+    for attempt in 0..<attempts {
         if request.timedOut || !request.checkPermission() { return nil }
         // Focus requires a visible, layer-zero window. Resolve it afresh from
         // that smaller set first. The second pass uses the complete SCK list.
@@ -2428,13 +2448,16 @@ func captureSCK(_ target: Target, scale: Double, request: SCKCaptureRequest, sta
             filter = displayCaptureFilter(display: d, content: content)
         case .window(let wid, let want):
             guard let w = content.windows.first(where: { $0.windowID == wid }) else { request.errorMessage = "Target window is not available to ScreenCaptureKit"; continue }
+            guard request.accepts(w, frame: want) else { return nil }
             if let expected = commandFocusLock, w.owningApplication?.processID != expected.pid { return nil }
             let f = w.frame
             if attempt == 0, abs(f.minX - want.minX) > 0.5 || abs(f.minY - want.minY) > 0.5 || abs(f.width - want.width) > 0.5 || abs(f.height - want.height) > 0.5 { continue }
             filter = SCContentFilter(desktopIndependentWindow: w)
             let pps = Double(filter.pointPixelScale)
             cfg = config(w.frame.width * pps, w.frame.height * pps)
-            if #available(macOS 14.2, *), commandFocusLock != nil { cfg.includeChildWindows = false }
+            if #available(macOS 14.2, *), commandFocusLock != nil || request.expectedWindowPID != nil {
+                cfg.includeChildWindows = false
+            }
             // SCStream.h: single-window framing includes shadows unless ignored;
             // disable it so image (0,0) maps to the window frame, not its shadow.
             cfg.ignoreShadowsSingleWindow = true
@@ -3438,6 +3461,9 @@ func typeTextBG(_ text: String, target: BGTarget, field: AXUIElement? = nil) thr
 }
 func bgKeys(_ t: BGTarget, _ combos: [String], via: String) throws -> (String, [[String: Any]]) {
     guard ["auto", "pid", "menu"].contains(via) else { try fail("后台模式下 --via 只能是 auto、pid、menu") }
+    for c in combos where via == "menu" || ((inputPolicy.strict || via == "auto") && menuCommandModifier(c)) {
+        try validateMenuCombination(c)
+    }
     // Preflight the entire sequence so a later unsafe combo cannot partially apply it.
     for c in combos { let (_, flags, key) = try parseCombo(c); try guardScopedKey(key: key, flags: flags) }
     let recipient = try KeyboardRecipient(background: t)
@@ -3453,25 +3479,22 @@ func bgKeys(_ t: BGTarget, _ combos: [String], via: String) throws -> (String, [
         }
         let (k, f, name) = try parseCombo(c)
         let before = bgAXFingerprint(t)
-        if inputPolicy.strict, f.contains(.maskCommand),
-           let (_, path, _) = try menuItemForShortcut(t.axApp, keyName: name, keycode: k, flags: f), !scopedShortcutMenuAllowed(path) {
+        let autoMenu = commandFocusLock == nil && via == "auto" && f.contains(.maskCommand)
+        let shouldResolve = via == "menu" || autoMenu || (inputPolicy.strict && f.contains(.maskCommand))
+        let shortcut = shouldResolve ? try menuItemForShortcut(t.axApp, keyName: name, keycode: k, flags: f, app: t.app) : nil
+        if let shortcut, !scopedShortcutMenuAllowed(shortcut.path) {
             try fail("refused: resolved shortcut menu is not confined to the target document", code: 6)
         }
-        if commandFocusLock == nil, via == "auto", f.contains(.maskCommand), let (el, path, enabled) = try menuItemForShortcut(t.axApp, keyName: name, keycode: k, flags: f), enabled,
-           scopedShortcutMenuAllowed(path), try performOptionalAXAction(kAXPressAction, on: el) {
-            res.append(["key": c, "route": "ax-menu", "menuItem": path])
+        if let shortcut, autoMenu || via == "menu" {
+            var result = try shortcut.press(background: t)
+            result["key"] = c
+            result["route"] = "ax-menu"
+            res.append(result)
         } else if via == "auto", let (btn, which) = dialogButtonFor(t, name: name, flags: f), sameWindow(btn, t), case let bl = label(btn),
                   try performOptionalAXAction(kAXPressAction, on: btn) {
             res.append(["key": c, "route": "ax-press-\(which)", "button": bl])
         } else if via == "menu" {
-            guard let (el, path, enabled) = try menuItemForShortcut(t.axApp, keyName: name, keycode: k, flags: f) else {
-                try fail("\(t.appName) 的菜单里没有快捷键为 \(c) 的菜单项（可用 --via pid）", code: 4)
-            }
-            guard scopedShortcutMenuAllowed(path) else { try fail("Menu shortcut is not confined to the locked document", code: 6) }
-            guard enabled else { try fail("Menu shortcut \(path) is disabled", code: 4) }
-            let r = try deadlineAXPerform(el, kAXPressAction as CFString)
-            guard r == .success else { try fail("按菜单项「\(path)」失败: AXError \(r.rawValue); inspect before retrying.", code: 5) }
-            res.append(["key": c, "route": "ax-menu", "menuItem": path, "enabledBefore": enabled])
+            try fail("\(t.appName) 的菜单里没有快捷键为 \(c) 的菜单项", code: 4)
         } else {
             // Recheck the pinned window after potentially slow menu inspection.
             try recipient.pair(k, flags: f)
@@ -3804,7 +3827,8 @@ func runSelftest() throws {
         "range_control": ["range_id", "expected_value", "set_value"],
         "web_choice": ["group", "item", "before_title", "after_title"],
         "table_rows": ["table_id", "row_offset", "row_limit", "select_index", "expected_cell", "scroll_fraction"],
-        "act": ["ref", "action", "text", "expected_title", "wait_for", "timeout_ms", "stable_ms", "min_texts"],
+        "act": ["ref", "action", "text", "observe", "expected_title", "wait_for", "timeout_ms", "stable_ms", "min_texts"],
+        "verify_text": ["ref", "expected"],
         "dry_run": ["ref", "action", "label"],
         "guide": ["ref", "label", "circle"]
     ]
@@ -3815,7 +3839,7 @@ func runSelftest() throws {
         let props = schema["properties"] as? [String: Any] ?? [:]
         if let expected = scopedSchemas[name] {
             let annotations = tool["annotations"] as? [String: Bool] ?? [:]
-            let readOnly = name == "focus_status" || name == "worker_status" || name == "dry_run" || name == "guide"
+            let readOnly = ["focus_status", "worker_status", "dry_run", "guide", "verify_text"].contains(name)
             try check(Set(props.keys) == expected &&
                       schema["additionalProperties"] as? Bool == false &&
                       annotations["readOnlyHint"] == readOnly &&
@@ -3827,6 +3851,19 @@ func runSelftest() throws {
         }
     }
 
+    let ownApp = NSRunningApplication.current
+    var listReads = 0
+    func listedApps() -> [NSRunningApplication] { listReads += 1; return [ownApp] }
+    try check(observationApplication(ownApp, pid: getpid(), bundleID: "", listed: listedApps()) === ownApp
+              && listReads == 0, "focused read uses direct PID sample")
+    try check(observationApplication(nil, pid: getpid(), bundleID: "", listed: listedApps()) === ownApp
+              && listReads == 1, "focused read cross-checks missing PID in one listing")
+    try check(observationApplication(nil, pid: getpid(), bundleID: "", listed: [ownApp, ownApp]) == nil
+              && observationApplication(nil, pid: getpid(), bundleID: "", listed: []) == nil,
+              "no duplicate or absent application accepted")
+    try check(observationApplication(ownApp, pid: getpid(), bundleID: "invalid.fixture.bundle", listed: listedApps()) == nil
+              && observationApplication(ownApp, pid: -1, bundleID: "", listed: listedApps()) == nil
+              && listReads == 1, "conflicting application never triggers another lookup")
     out(["ok": true, "checks": checks, "version": version, "guiRequired": false,
          "checkedEventSources": checkedEventSources, "unavailableEventSources": unavailableEventSources,
          "screenshotRegressionChecks": screenshotChecks])
@@ -4214,7 +4251,11 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
   select "App" --popup "title" --item "menu text" [--nth N] [--timeout 5]
   scroll-to "App" --role R --title T [--contains] | scroll dx dy --ax [--app App] [--role R] [--title T]
   wait-text "App" "substring" [--timeout 5] [--gone]
-  observe ["App"] [--max 80] [--snapshot | --since TOKEN]  读取当前窗口控件摘要，可省略与上一次完全相同的摘要
+  observe ["App"] [--max 80] [--snapshot | --since TOKEN] [--guard-refs] [--delta]  读取当前窗口控件摘要，可省略与上一次完全相同的摘要
+    专注窗口可加 --controls-only 跳过字段值和静态文本，--hints 提示同名和空名控件的位置
+             --delta  先在专注窗口读一次完整摘要，再用 --delta --since TOKEN 读取变化片段
+             --wait-change-ms 1..2000  和 --delta --since 一起用，按原选项等待变化，读取 wait.status 区分结果
+             --guard-refs  专注窗口中返回一次写入有效的 #N@UUID，须使用同一 MCP 或守护进程，重新观察后失效
   selftest  无 GUI / 权限的纯逻辑自测
   AX 目标可用 --pid N 替代应用名；输入结果带 frontmostBefore / frontmostAfter
   输入安全: 无锁全局输入须 --allow-global 或 --app/--pid 已在前台；每次事件前复核，失败 lock 后须 unlock/重新 lock
@@ -4246,14 +4287,18 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
   live [--provider openai|gemini] [--fps 5] [--quality 0.6] [--max-duration 120] [--window-id N] [--audio] [--yes]
   plan [--json JSON | FILE] [--continue-on-error]         local wait/assert/action steps, no extra LLM round-trip
   --lane NAME                                            isolate focus/lock/clone state; default lane matches previous behaviour
-  ocr [--app App | --pid N | --window-id N] [--private] [--region x,y,w,h] [--lang zh-Hans,en-US] [--query TEXT] [--contains]
+  ocr [--app App | --pid N | --window-id N] [--private] [--region x,y,w,h] [--lang zh-Hans,en-US] [--query TEXT] [--contains] [--join-lines]
+             --join-lines  只读合并同排相邻文字，保留来源编号，--min-confidence 为 0 到 1。合并框不能直接用于点击
+             --fast        选用 Vision 快速模式，须用 --lang 指定本机支持的语言，例如 en-US
   dom status|query|text|click|type|eval [--cdp-port N] [--selector CSS] [--text TEXT] [--safari] [--allow-eval]
   mobile devices|screenshot|tap|swipe|type|key|open-url|launch --platform ios|android [--device ID]
   guide-mode status|on|off     菜单栏 / 文件级 Guide 只读开关（也可用 XYZLCU_MODE=guide）
   loop-reset                 清除循环熔断与接管标记并恢复派发
   insert "App" "文字" | settext "App" [--role R] [--title T|--id I] [--window 窗口] "文字" | value "App" [...]
                         （辅助功能直接写值，不经过键盘事件；--via paste = 剪贴板 + 菜单「粘贴」，会恢复剪贴板）
-  menu "App" "文件>存储" [--window 标题] [--activate]   按菜单项（AXPress，按 pid，默认不激活应用；每级可写 文件|File）
+  menu "App" "文件>存储" [--exact] [--window 标题] [--activate]   按可用菜单项（每级可写 文件|File，--exact 区分大小写及省略号）
+  menu --pid PID "文件>存储" --inspect [--exact]   只读应用菜单的可用状态与标记，不激活、不切窗、不按下
+  menu --pid PID --inspect --shortcut cmd+s   只读查找唯一的原生菜单快捷键，禁用项也可查询
   record [--out f.jsonl] [--duration 60] [--no-moves]   只监听地录制键鼠（不拦截输入，Ctrl-C 结束）
   replay f.jsonl [--speed 2] [--no-keys] [--force]       回放录制（事件流卡住时默认拒绝）
   apps | open "App" | activate "App" | hide "App" | windows [--app "App" | --pid PID] [--all]
@@ -4264,6 +4309,8 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
   click-el "App" --role AXButton --title 保存 [--click] [--right] [--double]
   click-el --ref N ["App"]   按上一次 observe / ax --compact 的编号点（需要守护进程或 MCP；支持 #N）
   observe 会发布结构化 elements[#N]；act --ref #N --action press|set_text 会在动作前复核角色/范围/进程
+    从 observe --guard-refs --delta 取得完整编号后，act 可加 --observe 读取同一窗口的新变化
+  value --ref REF --equals -- "预期值"  用受保护编号只读核对普通文本框，不输出实际内容
   dry-run --ref #N [--action press|set_text]  解析目标并高亮，不派发
   guide --ref #N [--label TEXT] [--circle]    只指向/圈出目标，不执行输入
   agent-control status|allow|deny|takeover|stop|resume|confirm-on
@@ -4322,6 +4369,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
   doctor --mcp               检查 MCP 四层就绪：二进制与签名、stdio 握手、只读 focus_status、Codex 或插件注册。二进制或握手失败时退出码为 1；未注册或被停用只警告，退出码仍为 0
   通用选项: --delay N  事件间隔毫秒（默认 2，也可用环境变量 XYZLCU_DELAY）；--speed normal|fast|turbo|instant|hyper  速度档位（默认 normal，也可用 XYZLCU_SPEED）
   环境变量: XYZLCU_DAEMON=0 不用守护进程；=1 必须用守护进程
+            MCP 设为 1 时只向已运行的同版守护进程发工具请求。独立会话和仅限本地的工具使用 0。
             XYZLCU_EVENTS_HEALTH=bad 模拟事件流卡住（测试备用路径）；XYZLCU_TAP_THRESHOLD_MS 卡住阈值（默认 1000）
             XYZLCU_PREWARM=1 守护进程启动时预开主屏截图流（默认关闭）；XYZLCU_PREWARM_SCALES 预开哪些缩放（默认 1,0.5）
             XYZLCU_PREWARM_IDLE 预开的流闲置多少秒关闭（默认 600）
@@ -4330,7 +4378,7 @@ xyzlcu — XYZ Local Computer Use：macOS 图形界面控制
             XYZLCU_PNG=imageio 用系统 PNG 编码器；XYZLCU_PNG_LEVEL 压缩级别 1–9（默认 1）
             XYZLCU_CONNECT_WAIT_MS 守护进程正在启动时最多等多久（默认 3000）；XYZLCU_CORE 客户端调用的主程序路径
 """
-let version = "2.0.0-rc.5"
+let version = "2.0.0-dev.2026122901"
 var inBatch = false
 let startedAt = Date()
 
@@ -4347,6 +4395,8 @@ func publishFocusedRead(_ focus: LockInfo, _ read: () throws -> Void) throws {
     let previousRefs = axRefs, previousPID = axRefsPid
     let savedSnapshots = axRefSnapshots
     let savedIncomplete = compactObservationIncomplete
+    let savedGeneration = axRefGeneration
+    let savedBaseline = lastObservationBaseline
     outBuf = ""
     do {
         try read()
@@ -4358,6 +4408,8 @@ func publishFocusedRead(_ focus: LockInfo, _ read: () throws -> Void) throws {
         axRefsPid = previousPID
         axRefSnapshots = savedSnapshots
         compactObservationIncomplete = savedIncomplete
+        axRefGeneration = savedGeneration
+        lastObservationBaseline = savedBaseline
         throw error
     }
     let verified = outBuf ?? ""
@@ -4469,10 +4521,14 @@ func execute(_ argv: [String]) throws {
     }
     // executeCommand verifies the captured binding after route-specific refusals.
     if axRefsFocusSession != commandFocusLock?.focusSession {
-        axRefs.removeAll()
-        axRefSnapshots.removeAll()
-        axRefsPid = 0
+        resetCompactRefs(pid: 0)
+        lastObservationBaseline = nil
         axRefsFocusSession = commandFocusLock?.focusSession
+    }
+    // A preview is reusable. A guarded mutation may have reached the app even
+    // when a provider or post-dispatch check failed. Never re-arm it on error.
+    defer {
+        if axRefGeneration?.usedForMutation == true { resetCompactRefs(pid: 0) }
     }
     let commandStarted = ProcessInfo.processInfo.systemUptime
     do {
@@ -4500,6 +4556,7 @@ func execute(_ argv: [String]) throws {
     }
     catch {
         pendingLoopAction = nil
+        reportGuardedFailure(error)
         if changesLock && verb == "lock" && readLock()?.focusSession == nil && !focusFailed() {
             do { try writeLockFailure() }
             catch { try fail("Lock failed and tombstone could not be persisted: \(error)", code: 6) }
@@ -4550,6 +4607,16 @@ if argv.first == "agent-control" { try executeAgentControl(Array(argv.dropFirst(
 if argv.first == "emergency-stop" { try executeAgentControl(["emergency-stop"]); return }
 if argv.first == "bench" { try executeBenchCommand(Array(argv.dropFirst())); return }
 if argv.first == "session-scope" { try executeSessionScope(Array(argv.dropFirst())); return }
+if let first = argv.first, ["act", "dry-run", "guide"].contains(first) {
+    // These routes run before the normal CLI argument setup. Do not inherit
+    // the previous request's cached target, PID, lock override or --force.
+    args = []
+    commandTargetPid = nil
+    bgCache = nil
+    noLock = false
+    bgMode = initialLock != nil
+    coordOrigin = nil
+}
 if argv.first == "dry-run" { try executePreviewCommand(Array(argv.dropFirst()), mode: .dryRun); return }
 if argv.first == "guide" { try executePreviewCommand(Array(argv.dropFirst()), mode: .guide); return }
 if argv.first == "act" { try executeActCommand(Array(argv.dropFirst())); return }
@@ -4581,6 +4648,7 @@ if let i = argumentOptionIndex("--app") { explicitGlobalApp = args[i + 1] }
 try configureTiming(argv)
 guard !args.isEmpty else { return }
 let cmd = args.removeFirst()
+try checkGuardedRefRoute(cmd, options: args.prefix { $0 != "--" })
 commandTargetPid = nil; keyTargetPid = nil
 if argumentOptionIndex("--pid") != nil {
     guard let raw = option("--pid"), let p = Int32(raw), p > 0 else { try fail("--pid requires a positive integer") }
@@ -4689,49 +4757,37 @@ case "selftest": try runSelftest()
 case "observe":
     let webRead = try WebReadRuntime.parse(&args)
     let prior = option("--since")
+    let waitChange = option("--wait-change-ms")
+    let guarded = flag("--guard-refs")
+    let delta = flag("--delta")
+    let profile = ObservationProfile(controlsOnly: flag("--controls-only"), hints: flag("--hints"))
     let snapshot = flag("--snapshot") || prior != nil
-    if let prior, prior.utf8.count != 64 || !prior.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) {
+    if let prior, !ObservationDelta.validSnapshotToken(prior) {
         try fail("observe --since requires the snapshot token from an earlier observation", code: 4)
     }
-    let limit = min(300, max(1, Int(option("--max") ?? "80") ?? 80))
-    try rejectUnknownOptions("observe")
-    var appHint = args.first, bgT: BGTarget? = nil
-    if bgMode { let t = try bgTarget(appHint: appHint); bgT = t; appHint = "pid:\(t.pid)"; coordOrigin = t.frame.origin }
-    let (root, app) = try axRoot(appHint)
-    let webResult = try webRead.map { try WebReadRuntime.wait($0, focus: WebReadRuntime.binding()) }
-    let birth = snapshot ? try? NativeProcessIdentity.start(app.processIdentifier) : nil
-    let win = bgT?.axWin ?? axElement(attr(root, kAXFocusedWindowAttribute)) ?? axElement(attr(root, kAXMainWindowAttribute))
-    if bgT != nil && bgT?.axWin == nil { try fail("Cannot resolve the locked AX window", code: 4) }
-    resetCompactRefs(pid: app.processIdentifier)
-    let windowID = win.flatMap(axWindowId).map(Int.init)
-    let summary = compactDump([win ?? root], maxDepth: 30, maxItems: limit, withText: true, windowID: windowID)
-    compactObservationIncomplete = summary.partial || summary.truncated
-    let title = win.flatMap { str($0, kAXTitleAttribute) } ?? ""
-    let contents = summary.lines.joined(separator: "\n")
-    var observation: [String: Any] = ["frontmost": frontmostInfo(), "app": app.xName ?? "", "pid": Int(app.processIdentifier),
-        "window": title, "summary": contents,  "visited": summary.visited, "truncated": summary.truncated, "resourcePartial": summary.partial, "route": "ax-observe"]
-    observation.merge(compactElementsPayload(window: title, windowID: windowID, resourcePartial: summary.partial, truncated: summary.truncated)) { _, new in new }
-    if let webResult { observation["web"] = webResult }
-    if snapshot {
-        observation["unchanged"] = false
-        if !summary.partial, let birth, let id = win.flatMap(axWindowId),
-           let now = try? NativeProcessIdentity.start(app.processIdentifier), now == birth {
-            // Scope the digest to the observed projection and current window.
-            // Keep no AX trees, tokens or window contents between calls.
-            let fields = ["observe-v1", String(app.processIdentifier), String(birth.0), String(birth.1), String(id),
-                          commandFocusLock?.focusSession ?? "", String(limit), String(summary.visited), title, contents]
-            let webFields = (webResult?["texts"] as? [String]).map { ["web-v1"] + $0 } ?? []
-            let digest = SHA256.hash(data: try JSONEncoder().encode(fields + webFields))
-            let token = Data(digest).map { String(format: "%02x", $0) }.joined()
-            observation["windowId"] = Int(id)
-            observation["snapshot"] = token
-            if prior == token {
-                observation["unchanged"] = true
-                observation.removeValue(forKey: "summary")
-            }
+    let rawLimit = option("--max")
+    if let rawLimit, guarded || delta || profile.custom {
+        guard let value = Int(rawLimit), (1...ObservationDelta.maximumRows).contains(value) else {
+            try fail("observe --max must be an integer in 1...300 for this output.", code: 4)
         }
     }
-    out(observation)
+    let limit = min(ObservationDelta.maximumRows, max(1, Int(rawLimit ?? "80") ?? 80))
+    try rejectUnknownOptions("observe")
+    guard args.count <= 1 else { try fail("observe takes at most one target app.", code: 4) }
+    if webRead != nil && (delta || profile.controlsOnly || waitChange != nil) {
+        try fail("Web text sampling cannot be combined with delta, wait-change or controls-only.", code: 4)
+    }
+    if let waitChange {
+        guard delta, let prior, waitChange.utf8.allSatisfy({ (48...57).contains($0) }),
+              let ms = Int(waitChange), (1...ObservationChangeWait.maximumMilliseconds).contains(ms) else {
+            try fail("observe --wait-change-ms requires 1...2000, --delta and --since TOKEN.", code: 4)
+        }
+        out(try waitForObservationChange(appName: args.first, limit: limit, prior: prior,
+                                         guarded: guarded, profile: profile, milliseconds: ms))
+    } else {
+        out(try observeWindow(appName: args.first, limit: limit, snapshot: snapshot, prior: prior,
+                              guarded: guarded, delta: delta, profile: profile, webRead: webRead))
+    }
 case "lock":
     // xyzlcu lock --app Safari [--window-title 标题 | --window-id N]   |   lock --status   |   unlock
     if flag("--status") {
@@ -5322,7 +5378,12 @@ case "insert", "settext", "set-text":
     let (el, app) = try inputTarget(appName, role: role, subrole: subrole, title: title, window: win, index: idx, contains: contains, ref: ref)
     try guardSessionScope(bundleId: app.bundleIdentifier)
     var r: [String: Any]
-    if namedAgentSession != nil, let session = commandFocusLock {
+    if let ref, let reference = CompactElementRef.parse(ref), reference.generation != nil {
+        guard let session = commandFocusLock, replaceAll, via == "auto" || via == "ax" else {
+            try refuseFocusScope("Guarded text requires a focused AX replacement.")
+        }
+        r = try replaceGuardedText(reference, element: el, text: text, target: bgTarget(appHint: appName), session: session)
+    } else if namedAgentSession != nil, let session = commandFocusLock {
         if via == "ax-selection" {
             guard title != nil || ref != nil else {
                 try refuseFocusScope("ax-selection requires an explicit field selector.")
@@ -5331,12 +5392,22 @@ case "insert", "settext", "set-text":
         } else {
             r = try namedAXWrite(el, text: text, replaceAll: replaceAll, target: bgTarget(appHint: appName), session: session)
         }
-    } else { r = try writeText("pid:\(app.processIdentifier)", el, text, replaceAll: replaceAll, via: via) }
+    } else {
+        r = try writeText("pid:\(app.processIdentifier)", el, text, replaceAll: replaceAll, via: via)
+    }
     r["pid"] = Int(app.processIdentifier); r["app"] = app.xName ?? ""; r["role"] = str(el, kAXRoleAttribute) ?? ""; r["window"] = windowTitle(of: el) ?? ""
     r["ms"] = Int(Date().timeIntervalSince(t0) * 1000)
     out(r)
     if (r["verified"] as? Bool) != true { try fail("写入后读回的内容和预期不一致（verified=false），请用 xyzlcu value 检查", code: 1) }
 case "value":
+    if argumentOptionIndex("--equals") != nil {
+        out(try compareGuardedText(args))
+        break
+    }
+    if args.contains("--"), let i = argumentOptionIndex("--ref"), i + 1 < args.count,
+       args[i + 1].contains("@") {
+        try failPolicy("Guarded value literals require --equals.", code: 4, policy: "GUARDED_COMPARISON_ARGUMENT")
+    }
     // 读回元素的值（默认焦点元素），用来核对 insert / settext / type 的结果
     let role = option("--role"), subrole = option("--subrole"), title = option("--title") ?? option("--id"), win = option("--window")
     let idx = try legacyAXPositiveInt(option("--index") ?? "1", maximum: LegacyAXBudget.findNodes)
@@ -5345,6 +5416,13 @@ case "value":
     try rejectUnknownOptions("value")
     try need(1, "value \"App\" [--role R] [--title T|--id I] [--window 窗口标题]")
     let (el, app) = try inputTarget(args[0], role: role, subrole: subrole, title: title, window: win, index: idx, contains: contains, ref: ref)
+    if let ref, CompactElementRef.parse(ref)?.generation != nil {
+        guard let node = observationNode(el, includeValue: false),
+              node.role != "AXSecureTextField", node.sub != "AXSecureTextField" else {
+            try failPolicy("Guarded value read cannot inspect a secure or unknown field.",
+                           code: 4, policy: "GUARDED_FIELD_REQUIRED")
+        }
+    }
     var o: [String: Any] = ["pid": Int(app.processIdentifier), "app": app.xName ?? "", "role": str(el, kAXRoleAttribute) ?? "", "window": windowTitle(of: el) ?? ""]
     if ProcessInfo.processInfo.environment["XYZLCU_READ_WORKER_SESSION"] != nil {
         try checkCommandDeadline()
@@ -5359,24 +5437,69 @@ case "value":
     out(o)
 case "menu":
     // 按菜单路径按下菜单项（AXPress），代替 cmd+s / cmd+w 等快捷键；每级可写多个候选：编辑|Edit>粘贴|Paste
+    let inspect = flag("--inspect"), exact = flag("--exact"), shortcut = flag("--shortcut")
+    if shortcut && (!inspect || exact) {
+        try failPolicy("Use --shortcut only with --inspect and one key combination.", code: 4, policy: "MENU_KEY_INVALID")
+    }
+    if inspect && (bgMode || noLock || unminimizeRestoreFlag || allowForeground || allowGlobalInput ||
+                   argumentOptionIndex("--force") != nil) {
+        try failPolicy("Menu inspection requires an explicit app outside any lock, background or override mode.",
+                       code: 4, policy: "MENU_INSPECTION_SCOPE")
+    }
     try guardUnlocked()
     let winOpt = option("--window")
     let doActivate = flag("--activate")
     if bgMode && doActivate { try bgRefuse("menu --activate") }
     try rejectUnknownOptions("menu")
     if bgMode && args.count == 1 { let t = try bgTarget(); args.insert("pid:\(t.pid)", at: 0) }
-    try need(2, "menu \"App\" \"文件>存储\" [--window 窗口标题] [--activate]   （每级可写 文件|File）")
-    let path = parseMenuPath(args.dropFirst().joined(separator: " "))
-    guard LegacyAXBudget.validMenuPath(path) else { try fail("AX menu path budget exceeded; no menu press sent.", code: 4) }
+    try need(2, "menu \"App\" \"文件>存储\" [--exact] [--inspect | --window 窗口标题 --activate]")
+    if shortcut {
+        guard args.count == 2, !doActivate, winOpt == nil else {
+            try failPolicy("Shortcut inspection cannot activate, switch windows or take extra keys.", code: 4,
+                           policy: "MENU_INSPECTION_SCOPE")
+        }
+        try validateMenuCombination(args[1])
+        let (keycode, flags, name) = try parseCombo(args[1])
+        let owner = try AXMenuOwner(name: args[0], exact: true)
+        let root = AXUIElementCreateApplication(owner.pid)
+        AXUIElementSetMessagingTimeout(root, 3)
+        actionProducesVerification = false
+        guard let resolved = try menuItemForShortcut(root, keyName: name, keycode: keycode, flags: flags,
+                                                     app: owner.app, inspect: true) else {
+            try failPolicy("No matching menu shortcut.", code: 4, policy: "MENU_KEY_NOT_FOUND")
+        }
+        let result = try resolved.inspection(args[1])
+        try owner.check()
+        out(result)
+        break
+    }
+    let path = parseMenuPath(args.dropFirst().joined(separator: " "), exact: exact)
+    guard LegacyAXBudget.validMenuPath(path) else { try fail("AX menu path invalid or budget exceeded; no menu press sent.", code: 4) }
+    if inspect {
+        guard !doActivate, winOpt == nil else {
+            try failPolicy("Menu inspection cannot activate or change windows.", code: 4, policy: "MENU_INSPECTION_SCOPE")
+        }
+        let owner = try AXMenuOwner(name: args[0], exact: true)
+        actionProducesVerification = false
+        let menu = try resolveAXMenu("pid:\(owner.pid)", path, exact: exact, expected: owner, suggestTitles: false)
+        out(try menu.inspection())
+        break
+    }
+    let requested = exact ? try AXMenuOwner(name: args[0], exact: true) : nil
     if bgMode {
         let t = try bgTarget(appHint: args.first, titleHint: winOpt)
+        if let requested, requested.pid != t.pid { try fail("Menu target conflicts with window.", code: 4) }
         try bgEnsureKeyWindow(t)
         args[0] = "pid:\(t.pid)"
     }
+    let owner = try requested ?? AXMenuOwner(name: args[0], exact: false)
+    try owner.check()
+    args[0] = "pid:\(owner.pid)"
     let t0 = Date()
-    let wasActive = findApp(args[0])?.isActive ?? false
+    let wasActive = owner.app.isActive
     var activated = false
-    if doActivate && !wasActive, let a = findApp(args[0]) {
+    if doActivate && !wasActive {
+        let a = owner.app
         try guardActivation(a)
         a.activate()
         // isActive 靠 KVO 更新，需要跑 run loop 才会刷新；以前台应用的 pid 为准
@@ -5386,19 +5509,21 @@ case "menu":
         activated = NSWorkspace.shared.frontmostApplication?.processIdentifier == a.processIdentifier
     }
     var mainWin: String? = nil
+    try owner.check()
     if let w = winOpt, !bgMode { mainWin = try setMainWindow(args[0], w) }
     try guardScopedMenu(path)
     let scopedMenuTarget = bgMode ? try bgTarget(appHint: args[0]) : nil
     let menuBefore = scopedMenuTarget.flatMap(bgAXFingerprint)
-    let picked = try pressMenu(args[0], path)
-    var o: [String: Any] = ["app": findApp(args[0])?.xName ?? args[0], "pressed": picked.joined(separator: ">"), "ms": Int(Date().timeIntervalSince(t0) * 1000),
-                            "path": "ax-menu", "route": "ax-menu", "pid": Int(findApp(args[0])?.processIdentifier ?? -1), "activated": activated, "appWasActive": wasActive]
-    if let t = scopedMenuTarget { o.merge(bgAXVerification(t, before: menuBefore)) { _, new in new } }
-    if let w = mainWin { o["window"] = w }
-    if lastMenuWasDisabled {
-        o["note"] = (wasActive || activated) ? "按下前该菜单项显示为不可用（可能是旧状态），请确认效果"
-            : "按下前该菜单项显示为不可用：应用在后台时，作用于文稿/输入焦点的菜单项（全选、粗体等）通常不会生效，应用级菜单项（新建、打开等）照常可用；需要时加 --activate"
+    let menu = try resolveAXMenu(args[0], path, exact: exact, expected: owner)
+    var o = try menu.press(observe: true)
+    o.merge(["pressed": menu.picked.joined(separator: ">"), "ms": Int(Date().timeIntervalSince(t0) * 1000),
+             "path": "ax-menu", "route": "ax-menu", "activated": activated, "appWasActive": wasActive]) { _, new in new }
+    if let t = scopedMenuTarget {
+        let windowEvidence = bgAXVerification(t, before: menuBefore)
+        o["windowObservation"] = windowEvidence
+        if let verification = windowEvidence["verification"] { o["verification"] = verification }
     }
+    if let w = mainWin { o["window"] = w }
     let h = inputHealth()
     if !h.keyboardOK { o["warning"] = "检测到卡住的事件监听（\(h.blockerNames.joined(separator: ", "))），请确认菜单动作的效果" }
     out(o)
@@ -5479,10 +5604,15 @@ case "click-el":
             let t = try bgTarget(appHint: args.first)
             guard axRefsPid == t.pid, sameWindow(el, t) else { try fail("AX reference is outside the locked window; refresh ax --compact", code: 4) }
         }
-        guard let n = observationNode(el), n.role != "?" else { try fail("编号 \(ref) 的控件已经不在了，重新 ax --compact", code: 4) }
+        guard let n = observationNode(el, includeValue: checked.0.generation == nil), n.role != "?" else { try fail("编号 \(ref) 的控件已经不在了，重新 ax --compact", code: 4) }
         var how = "AXPress"
         var refClickedViaMouse = false
-        if let session = commandFocusLock {
+        if checked.0.generation != nil {
+            guard let session = commandFocusLock, !right, !double, !forceClick else {
+                try refuseFocusScope("Guarded press requires the original focused AX control.")
+            }
+            how = try pressGuardedReference(checked.0, element: el, target: bgTarget(appHint: args.first), session: session)
+        } else if let session = commandFocusLock {
             how = try focusClickElement(el, target: bgTarget(appHint: args.first), session: session,
                                        right: right, double: double, mouseRequired: forceClick)
         } else if try forceClick || right || double || !performOptionalAXAction(kAXPressAction, on: el) {
@@ -5639,6 +5769,7 @@ case "ax":
     if compact {
         // 只列可操作的控件：[编号] 角色 "标题" ="值" @中心x,y（全局点坐标；锁定模式下相对窗口）
         resetCompactRefs(pid: app.processIdentifier)
+        lastObservationBaseline = nil
         let w0 = win ?? root
         let discovery: (roots: [AXUIElement], partial: Bool) = (focus == "window" || win == nil)
             ? ([], false) : contentRoots(w0, webOnly: focus == "web")
@@ -5648,12 +5779,15 @@ case "ax":
         }
         var roots = content + (focus == "web" ? [] : [w0])
         if withMenu && bgT == nil, let mb = axElement(attr(root, kAXMenuBarAttribute)) { roots.append(mb) }
-        let r = compactDump(roots, maxDepth: depth, maxItems: maxItems, withText: withText, skip: content, windowID: win.flatMap(axWindowId).map(Int.init))
+        let r = try compactDump(roots, maxDepth: depth, maxItems: maxItems, withText: withText, skip: content, windowID: win.flatMap(axWindowId).map(Int.init))
         compactObservationIncomplete = discovery.partial || r.partial || r.truncated
         let wt = win.flatMap { str($0, kAXTitleAttribute) } ?? ""
         let cdesc = content.isEmpty ? "" : " content-first=\(content.compactMap { str($0, kAXRoleAttribute) }.joined(separator: ","))"
         let bdesc = bgT.map { " route=ax background coords=window origin=\(Int($0.frame.minX)),\(Int($0.frame.minY))" } ?? ""
-        emit("# \(app.xName ?? "?") pid=\(app.processIdentifier) window=\"\(wt)\" \(r.lines.count) controls (click-el --ref N)\(cdesc)\(bdesc)")
+        let appName = app.xName ?? "?"
+        let quotedName = ObservationText.quoted(appName, limit: 120)
+        let displayName = quotedName.dropFirst().dropLast() == appName && !appName.contains(" pid=") ? appName : quotedName
+        emit("# \(displayName) pid=\(app.processIdentifier) window=\(ObservationText.quoted(wt, limit: 256)) \(r.lines.count) controls (click-el --ref N)\(cdesc)\(bdesc)")
         r.lines.forEach { emit($0) }
         if discovery.partial || r.partial { emit("# AX observation resourcePartial=true; bounded or unavailable children; not exhaustive") }
         if r.lines.count >= maxItems { emit("# 只列了前 \(maxItems) 个（--max 调整）") }
@@ -5839,7 +5973,7 @@ case "table-rows":
     let rawIndex = option("--select-index"), expected = option("--expected-cell")
     let rawFraction = option("--scroll-fraction")
     guard let offset = Int(rawOffset ?? "0"), let limit = Int(rawLimit ?? "20"),
-          offset >= 0, (1...50).contains(limit),
+          offset >= 0, (1...MCPInputContract.maximumPageSize).contains(limit),
           (rawIndex == nil) == (expected == nil),
           rawIndex == nil || Int(rawIndex ?? "").map({ $0 >= 0 }) == true,
           rawFraction == nil || Double(rawFraction ?? "").map({ $0.isFinite && (0...1).contains($0) }) == true,
@@ -6188,6 +6322,7 @@ func markIfMutating(_ argv: [String]) { if !commandIsReadOnly(argv), argv != ["r
 /// Keep diagnostics useful without echoing typed documents, clipboard
 /// arguments or later commands from a multi-command script.
 private func batchStepName(_ argv: [String]) -> String {
+    if let label = privateAXStepLabel(argv) { return label }
     guard let name = commandVerb(argv), readOnlyCommands.contains(name) || LocalPlanPolicy.actionOps.contains(name)
         || ["agent-control", "emergency-stop", "plan", "loop-reset"].contains(name) else { return "step" }
     return name
@@ -6363,8 +6498,18 @@ func daemonRequest(_ argv: [String], stdin: String? = nil, wait: Bool = true) ->
     // JSON 回复：版本不一致（98）或者旧版本守护进程
     if let j = try? JSONSerialization.jsonObject(with: resp) as? [String: Any], let code = j["code"] as? Int {
         if code == 98 {
-            guard j["err"] as? String == "version mismatch", let old = j["version"] as? String, !old.isEmpty,
-                  Set(j.keys).isSubset(of: ["code", "err", "version"]) else { return uncertain() }
+            // This is the only wire reply that can authorize a different
+            // executor. Match the C client and reject ambiguous JSON first.
+            guard resp.count <= 4096, !resp.contains(0x5c),
+                  let number = j["code"] as? NSNumber, !CFNumberIsFloatType(number),
+                  let old = j["version"] as? String, old != version, (1...128).contains(old.utf8.count),
+                  old.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) ||
+                      (97...122).contains($0) || [43, 45, 46].contains($0) }) else { return uncertain() }
+            do {
+                let strict = try JSONValue.parse(resp, maximumBytes: 4096, maximumDepth: 1)
+                guard strict == .object(["code": .number(98), "err": .string("version mismatch"),
+                                         "version": .string(old)]) else { return uncertain() }
+            } catch { return uncertain() }
             daemonVersionSeen = old; return nil
         }
         guard let resultCode = Int32(exactly: code), let output = j["out"] as? String, let error = j["err"] as? String else { return uncertain() }
@@ -6388,13 +6533,16 @@ func versionLess(_ a: String, _ b: String) -> Bool {
 func requestRestartingStale(_ argv: [String], stdin: String?) -> RunResult? {
     daemonVersionSeen = nil
     if let r = daemonRequest(argv, stdin: stdin) { return r }
-    guard let old = daemonVersionSeen, versionLess(old, version), ProcessInfo.processInfo.environment["XYZLCU_AUTO_RESTART"] != "0" else { return nil }
+    // A development build and an installed release must never replace one
+    // another automatically. Preserve the regular pre-dispatch mismatch path.
+    guard let old = daemonVersionSeen, !version.contains("-dev."), !old.contains("-dev."),
+          versionLess(old, version), ProcessInfo.processInfo.environment["XYZLCU_AUTO_RESTART"] != "0" else { return nil }
     let lfd = open(socketPath() + ".restart", O_CREAT | O_RDWR, 0o600)
     if lfd >= 0 { flock(lfd, LOCK_EX) }
     defer { if lfd >= 0 { flock(lfd, LOCK_UN); close(lfd) } }
     daemonVersionSeen = nil
     if let r = daemonRequest(argv, stdin: stdin) { return r }
-    guard let again = daemonVersionSeen, versionLess(again, version) else { return nil }
+    guard let again = daemonVersionSeen, !again.contains("-dev."), versionLess(again, version) else { return nil }
     // 新守护进程的权限跟着启动它的进程走：自己没有辅助功能 + 录屏权限就不重启，免得把守护进程的权限降下来
     guard AXIsProcessTrusted(), CGPreflightScreenCaptureAccess() else {
         FileHandle.standardError.write("xyzlcu: 保留旧守护进程 \(again) 的现有授权，当前命令直接在新版本中执行。\n".data(using: .utf8)!)
@@ -6415,7 +6563,13 @@ func forward(_ top: [String]) -> Int32? {
         consumedStdin = stdin
     }
     let isolated = commandVerb(top).map(ReadIsolationPolicy.commands.contains) == true && ProcessInfo.processInfo.environment["XYZLCU_READ_ISOLATION_MS"] != nil
-    let response = isolated ? daemonRequest(top, stdin: stdin) : requestRestartingStale(top, stdin: stdin)
+    let required = ProcessInfo.processInfo.environment["XYZLCU_DAEMON"] == "1"
+    if required { daemonVersionSeen = nil }
+    let response = isolated || required ? daemonRequest(top, stdin: stdin) : requestRestartingStale(top, stdin: stdin)
+    if required, !isolated, response == nil, daemonVersionSeen != nil {
+        errOut("error: DAEMON_VERSION_MISMATCH. A matching daemon is required. No local fallback.")
+        return 5
+    }
     guard let r = response else { return nil }
     if !r.out.isEmpty { FileHandle.standardOutput.write(Data(r.out.utf8)) }
     if let b = r.bin { FileHandle.standardOutput.write(b) }
@@ -6507,7 +6661,7 @@ func serve() throws -> Never {
     try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     chmod(dir, 0o700)
     // 启动锁：同一时间只有一个守护进程；拿不到锁说明已经有一个在运行或正在启动，等它好了直接返回（幂等）
-    lockFd = open(path + ".lock", O_CREAT | O_RDWR, 0o600)
+    lockFd = open(path + ".lock", O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
     guard lockFd >= 0 else { try fail("打不开锁文件: \(path).lock") }
     var fl = flock(); fl.l_type = Int16(F_WRLCK); fl.l_whence = Int16(SEEK_SET)
     if fcntl(lockFd, F_SETLK, &fl) != 0 {
@@ -6522,7 +6676,10 @@ func serve() throws -> Never {
     }
     unlink(path)   // 没有活着的守护进程，留下的 socket 文件是旧的
     let fd = socket(AF_UNIX, SOCK_STREAM, 0)
-    guard fd >= 0, var a = makeAddr(path) else { try fail("无法创建 socket: \(path)") }
+    guard fd >= 0, fcntl(fd, F_SETFD, FD_CLOEXEC) == 0, var a = makeAddr(path) else {
+        if fd >= 0 { close(fd) }
+        try fail("无法创建 socket: \(path)")
+    }
     let old = umask(0o077)
     let r = withUnsafePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) } }
     umask(old)
@@ -6544,25 +6701,7 @@ func serve() throws -> Never {
     let me = getuid()
     FileHandle.standardError.write("xyzlcu \(version) 守护进程已启动 pid=\(getpid()) socket=\(path)\n".data(using: .utf8)!)
     Thread {
-        while true {
-            let c = accept(fd, nil, nil); if c < 0 { continue }
-            var one: Int32 = 1; setsockopt(c, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
-            var uid: uid_t = 0, gid: gid_t = 0
-            // 只接受同一用户的连接
-            if getpeereid(c, &uid, &gid) != 0 || uid != me { close(c); continue }
-            guard SocketExchangeBudget.nonblocking(c),
-                  let body = SocketExchangeBudget(milliseconds: 5_000).read(c, maximum: SocketExchangeBudget.requestBytes) else {
-                close(c); continue
-            }
-            if body.isEmpty { close(c); continue }   // 只是连上看看守护进程在不在
-            var reply = Data(); var stop = false
-            DispatchQueue.main.sync { (reply, stop) = handle(body) }
-            if reply.count <= SocketExchangeBudget.replyBytes {
-                _ = SocketExchangeBudget(milliseconds: 10_000).write(c, reply)
-            }
-            close(c)
-            if stop { unlink(path); exit(0) }
-        }
+        DaemonSocketServer().run(listener: fd, path: path, owner: me)
     }.start()
     // Prewarming is opt-in; ordinary daemon startup does not acquire screen content.
     DispatchQueue.main.async {
@@ -6640,20 +6779,25 @@ func stopDaemon(quiet: Bool = false) -> Int32 {
 }
 
 // MARK: - MCP 服务器（stdio，给只支持 MCP 的客户端用；工具调用直接发给守护进程，没有守护进程就在本进程里执行，不起子进程）
-/// 执行一条 xyzlcu 命令并拿回输出：守护进程在就直接发给它（不起新进程），不在就在本进程里执行
+/// 默认可在本进程中执行。明确要求共享守护进程时，工具调用不能切换执行者。
 var mcpUseDaemon = true
 func mcpRunSelf(_ argv: [String]) -> RunResult {
-    if commandVerb(argv).map(ReadIsolationPolicy.commands.contains) == true, ProcessInfo.processInfo.environment["XYZLCU_READ_ISOLATION_MS"] != nil {
-        if namedAgentSession == nil, mcpUseDaemon, ProcessInfo.processInfo.environment["XYZLCU_DAEMON"] != "0",
+    let environment = ProcessInfo.processInfo.environment
+    let setting = environment["XYZLCU_DAEMON"]
+    let canShare = namedAgentSession == nil && mcpUseDaemon && setting != "0"
+    let identityOptions: Set<String> = ["--assurance", "--consumer", "--request-fd", "--proof-protocol", "--hmac-key-fd", "--thumbnails", "--show-all"]
+    let identityCommands: Set<String> = ["capabilities", "identity-observe", "identity-check", "open-app", "bind-window", "mcp-config"]
+    let localOnly = argv.contains(where: identityOptions.contains) || commandVerb(argv).map(identityCommands.contains) == true
+    if setting == "1" && (!canShare || localOnly) {
+        return readIsolationError("MCP_DAEMON_ROUTE_CONFLICT", "This tool or named session requires local execution. No command sent.", code: 5)
+    }
+    if commandVerb(argv).map(ReadIsolationPolicy.commands.contains) == true, environment["XYZLCU_READ_ISOLATION_MS"] != nil {
+        if canShare,
            let result = daemonRequest(argv) { return result }
         return readIsolationError("READ_ISOLATION_UNAVAILABLE", "Explicit isolation requires a current daemon; no local fallback.", code: 6)
     }
-    let identityOptions: Set<String> = ["--assurance", "--consumer", "--request-fd", "--proof-protocol", "--hmac-key-fd", "--thumbnails", "--show-all"]
-    let identityCommands: Set<String> = ["capabilities", "identity-observe", "identity-check", "open-app", "bind-window", "mcp-config"]
-    if namedAgentSession == nil, mcpUseDaemon, ProcessInfo.processInfo.environment["XYZLCU_DAEMON"] != "0",
-       !argv.contains(where: { identityOptions.contains($0) }),
-       !(argv.first.map { identityCommands.contains($0) } ?? false),
-       var r = requestRestartingStale(argv, stdin: nil) {
+    func checkedDaemonResult(_ result: RunResult) -> RunResult {
+        var r = result
         if inMCPPointerSequence, r.code == 0, let verb = commandVerb(argv) {
             // A daemon runs individual MCP steps in distinct requests.
             // Keep the anchor only in this MCP client and only until this
@@ -6667,6 +6811,15 @@ func mcpRunSelf(_ argv: [String]) -> RunResult {
         }
         return r
     }
+    if setting == "1" {
+        // A successful connection followed by a broken reply returns 75
+        // unchanged. Only an unavailable connection or explicit mismatch is nil.
+        guard let result = daemonRequest(argv) else {
+            return readIsolationError("MCP_DAEMON_REQUIRED", "A running daemon with the same version is required. No local fallback.", code: 5)
+        }
+        return checkedDaemonResult(result)
+    }
+    if canShare, !localOnly, let r = requestRestartingStale(argv, stdin: nil) { return checkedDaemonResult(r) }
     return runCaptured(argv)
 }
 
@@ -6689,12 +6842,17 @@ func mcpTools() -> [[String: Any]] {
             schema["additionalProperties"] = false
             schema["properties"] = p
         }
-        if name == "windows" { schema["additionalProperties"] = false }
+        if name == "observe" || name == "ocr" {
+            p["pid"] = ["type": "integer", "minimum": 1, "maximum": Int32.max]
+            p["app"] = ["type": "string", "minLength": 1, "description": "App name or bundle ID. Omit pid."]
+            schema["properties"] = p
+        }
+        if ["windows", "ocr", "observe"].contains(name) { schema["additionalProperties"] = false }
         if !req.isEmpty { schema["required"] = req }
         return ["name": name, "description": desc, "inputSchema": schema,
                 "annotations": ["readOnlyHint": readOnly, "destructiveHint": !readOnly]]
     }
-    let selectors: [String: Any] = ["role": s, "title": s, "contains": b, "index": integer, "window": s, "ref": integer]
+    let selectors: [String: Any] = ["role": s, "title": s, "contains": b, "index": integer, "window": s, "ref": ["oneOf": [integer, s]]]
     return [
         ["name": "focus_status", "description": "Read the selected window and border status.",
          "inputSchema": ["type": "object", "properties": [:] as [String: Any], "additionalProperties": false],
@@ -6709,13 +6867,16 @@ func mcpTools() -> [[String: Any]] {
           ["permission": ["type": "string", "enum": MacPermission.allCases.map(\.rawValue)], "probe_window": b], readOnly: true),
         t("screenshot", "Capture JPEG at half scale by default. max_side caps pixels. Metadata maps pixels to points. Prefer the AX text tree (ax with compact, observe) first; take a screenshot only when pixels are needed, and use max_side=1280 for a compact image.",
           ["window": s, "title": s, "window_id": integer, "region": s, "display": integer, "scale": n, "quality": n, "max_side": integer, "diff": b], readOnly: true),
-        t("observe", "Read AX summary and numbered #N elements. For dynamic pages use wait_for with a literal result marker and optional min_texts on a focused window. Returns web.texts after three stable samples. Use snapshot and since for repeat reads.", ["max": integer, "snapshot": b, "since": s, "wait_for": s, "stable_ms": integer, "timeout_ms": integer, "min_texts": integer], readOnly: true),
+        t("observe", "On a focused web page wait_for returns web.texts after stable samples. Read AX text and numbered elements. In focus, guard_refs=true returns #N@UUID for one attempted write in this process. Copy the entire ref. Renumbering invalidates it. No guarded refs on incomplete output. For focused deltas, start with delta=true, then pass delta=true and since=<snapshot>. Apply patches in reverse and refresh refs. With delta and the latest matching since, wait_change_ms polls once per 80 ms for up to 2000 ms. Inspect wait.status. Elapsed does not prove continuous stability. In focus, controls_only skips AXValue and static text. Labels may still disclose content. Hints flag duplicated or empty titles within the projection.", MCPInputContract.observationFields.merging(["wait_for": s, "stable_ms": integer, "timeout_ms": integer, "min_texts": integer]) { _, value in value }, readOnly: true),
         ["name": "act",
-         "description": "Re-check #N and act once. For a focused press supply expected_title and wait_for to verify a new stable AX web marker in the same call. Never replay an uncertain outcome.",
+         "description": "For a focused press use expected_title and wait_for for a new stable web marker. Re-check the compact ref, perform one scoped action and read back the target. verified concerns that target only. Optional observe=true requires a fresh ref from observe with guard_refs and delta. It returns postObservation with the same output settings. Check the actual effect independently. Never replay uncertain work.",
          "inputSchema": ["type": "object", "additionalProperties": false, "required": ["ref"],
-            "properties": ["ref": s, "action": ["type": "string", "enum": ["press", "set_text"]], "text": s,
-                           "expected_title": s, "wait_for": s, "stable_ms": integer, "timeout_ms": integer, "min_texts": integer]],
+            "properties": ["ref": s, "action": ["type": "string", "enum": ["press", "set_text"]], "text": s, "observe": b, "expected_title": s, "wait_for": s, "stable_ms": integer, "timeout_ms": integer, "min_texts": integer]],
          "annotations": ["readOnlyHint": false, "destructiveHint": true]],
+        ["name": "verify_text",
+         "description": "Read-only comparison of an ordinary text field. Use a fresh ref from focused observe with guard_refs=true and the complete expected string (empty allowed, up to 65536 UTF-16 units). Reports matched, different or unstable across three samples. Does not return either value. Never use for credentials or as permission to replay.",
+         "inputSchema": MCPInputContract.verifyText,
+         "annotations": ["readOnlyHint": true, "destructiveHint": false]],
         ["name": "dry_run",
          "description": "Resolve compact #N, re-check identity, highlight the target, and return the planned action without mutating the app.",
          "inputSchema": ["type": "object", "additionalProperties": false, "required": ["ref"],
@@ -6759,10 +6920,8 @@ func mcpTools() -> [[String: Any]] {
          "annotations": ["readOnlyHint": false, "destructiveHint": true]],
         ["name": "table_rows",
          "description": "Inspect a bounded native AXTable row page by exact AXIdentifier; or select one visible row by zero-based index and exact first-cell text; or set that table's vertical scroll fraction. Actions are mutually exclusive.",
-         "inputSchema": ["type": "object", "additionalProperties": false, "required": ["table_id"], "properties": [
-            "table_id": s, "row_offset": integer, "row_limit": integer, "select_index": integer,
-            "expected_cell": s, "scroll_fraction": n
-         ]], "annotations": ["readOnlyHint": false, "destructiveHint": true]],
+         "inputSchema": MCPInputContract.tableRows,
+         "annotations": ["readOnlyHint": false, "destructiveHint": true]],
         t("scroll_to", "Reveal a matching control using AX scrolling and bounded traversal.", ["role": s, "title": s, "contains": b, "window": s, "index": integer]),
         t("wait_text", "Poll AX text/value until substring appears, or disappears with gone.", ["text": s, "timeout": n, "gone": b], ["text"], readOnly: true),
         t("click", "Click x,y or a background selector (--role/--title/--id/--ref). Locked coordinates are window-relative; AX/pid routes preserve pointer.", ["x": n, "y": n, "right": b, "double": b, "hold": n, "via": s, "speed": s, "role": s, "title": s, "id": s, "ref": s, "contains": b]),
@@ -6780,8 +6939,11 @@ func mcpTools() -> [[String: Any]] {
           ["x": n, "y": n, "x2": n, "y2": n, "points": s, "steps": integer, "duration_ms": integer]),
         t("stroke", "Multi-point background or foreground stroke. --points accepts x,y;x,y or JSON waypoints.",
           ["points": s, "steps": integer, "duration_ms": integer], ["points"]),
-        t("ocr", "On-device Apple Vision OCR for a target window. Returns text blocks with confidence and window/global boxes. Does not send screenshots to an LLM.",
-          ["window_id": integer, "region": s, "lang": s, "query": s, "contains": b, "private": b], readOnly: true),
+        t("ocr", "On-device Apple Vision OCR for a target window. Returns text blocks with confidence and window/global boxes. Optional fast requires explicit supported lang tags. Set join_lines to look up a phrase across nearby blocks on one row. Inferred lines are read-only, never click targets. Returned text can contain sensitive data.",
+          ["window_id": ["type": "integer", "minimum": 1, "maximum": UInt32.max],
+           "region": s, "lang": s, "query": s, "contains": b, "private": b,
+           "join_lines": b, "fast": b, "min_confidence": ["type": "number", "minimum": 0, "maximum": 1],
+           "one_shot": ["type": "boolean", "description": "Optional fresh capture process. Requires XYZLCU_DAEMON=0, no binding, exact pid and window_id, private=true and join_lines=true. No fallback."]], readOnly: true),
         t("dom", "Optional loopback Chrome/Electron CDP or explicit Safari JavaScript bridge. Guide mode allows status/query/text only.",
           ["subcommand": s, "selector": s, "text": s, "cdp_port": integer, "safari": b, "allow_eval": b, "eval_js": s]),
         t("mobile", "Unified iOS Simulator (simctl) and Android (adb) control. devices/screenshot are read-only.",
@@ -6822,7 +6984,8 @@ func mcpBatch(_ steps: [String], continueOnError: Bool, allowGlobal: Bool = fals
     var content: [[String: Any]] = []
     var failed = false, n = 0
     outer: for step in steps {
-        for var argv in parseScript(step) {
+        let parsed = parseScript(step)
+        for var argv in parsed {
             guard let f = argv.first else { continue }
             if ProcessInfo.processInfo.systemUptime - batchStart >= budgetSeconds {
                 content.append(["type": "text", "text": "BATCH_DEADLINE_EXPIRED; no next step sent. Earlier steps may have executed."])
@@ -7030,21 +7193,84 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
         if on("diff") { argv.append("--diff") }
         argv += target(positional: false)
     case "observe":
-        argv = ["observe"] + target() + webOptions
-        if let m = str("max") { argv += ["--max", m] }
+        argv = ["observe"] + webOptions
+        guard Set(a.keys).isSubset(of: Set(WebReadRuntime.fields + ["app", "pid", "background", "assert_no_contention", "allow_foreground",
+                                        "allow_global", "lane", "max", "since", "wait_change_ms", "guard_refs", "snapshot", "delta",
+                                        "controls_only", "hints"])),
+              a["app"] == nil || a["pid"] == nil else { return text("Invalid observe target or option.", true) }
+        if let app = a["app"] {
+            guard let value = app as? String, !value.hasPrefix("-"), !value.utf8.contains(0),
+                  !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return text("Invalid observe app.", true) }
+            argv.append(value)
+        }
+        if let raw = a["lane"] {
+            guard let value = raw as? String, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  case .success = LanePolicy.normalize(value) else { return text("Invalid observe lane.", true) }
+        }
+        for key in ["guard_refs", "delta", "controls_only", "hints", "snapshot", "background",
+                    "assert_no_contention", "allow_foreground", "allow_global"] {
+            guard let supplied = a[key] else { continue }
+            guard let flag = supplied as? NSNumber, CFGetTypeID(flag) == CFBooleanGetTypeID() else {
+                return text("observe \(key) must be a boolean.", true)
+            }
+        }
+        if let raw = a["pid"] {
+            guard let pid = MCPInputContract.integer(raw, in: 1...Int(Int32.max)) else { return text("Invalid observe pid.", true) }
+            argv += ["--pid", String(pid)]
+        }
+        if let raw = a["max"] {
+            let bounded = on("guard_refs") || on("delta") || on("controls_only") || on("hints")
+            let upper = bounded ? ObservationDelta.maximumRows : Int(Int32.max)
+            guard let limit = MCPInputContract.integer(raw, in: 1...upper) else { return text("Invalid observe max.", true) }
+            argv += ["--max", String(limit)]
+        }
+        if let supplied = a["wait_change_ms"] {
+            guard let ms = MCPInputContract.integer(supplied, in: 1...ObservationChangeWait.maximumMilliseconds),
+                  on("delta"), a["since"] is String else {
+                return text("observe wait_change_ms requires an integer in 1...2000, delta=true and since.", true)
+            }
+            argv += ["--wait-change-ms", String(ms)]
+        }
+        if on("guard_refs") { argv.append("--guard-refs") }
+        if on("delta") { argv.append("--delta") }
+        if on("controls_only") { argv.append("--controls-only") }
+        if on("hints") { argv.append("--hints") }
         if let since = a["since"] {
-            guard let token = since as? String else { return text("observe since must be a snapshot token.", true) }
+            guard let token = since as? String, ObservationDelta.validSnapshotToken(token) else {
+                return text("observe since must be a snapshot token.", true)
+            }
             argv += ["--since", token]
         }
         if on("snapshot") { argv.append("--snapshot") }
     case "act":
-        guard Set(a.keys).isSubset(of: Set(WebReadRuntime.fields + ["ref", "action", "text", "expected_title"])),
+        guard Set(a.keys).isSubset(of: Set(WebReadRuntime.fields + ["ref", "action", "text", "observe", "expected_title"])),
               let ref = a["ref"] as? String, CompactElementRef.parse(ref) != nil,
-              a["action"] == nil || a["action"] is String,
-              a["text"] == nil || (a["text"] is String && str("action") == "set_text")
-        else { return text("Invalid act fields or compact ref #N.", true) }
-        argv = ["act", "--ref", ref, "--action", str("action") ?? "press"] + webOptions
-        if let value = str("text") { argv += ["--", value] }
+              a["action"] == nil || a["action"] is String else {
+            return text("Invalid act fields. act requires a valid ref and a supported action.", true)
+        }
+        let action = a["action"] as? String ?? "press"
+        argv = ["act", "--ref", ref, "--action", action] + webOptions
+        if let supplied = a["observe"] {
+            guard let flag = supplied as? NSNumber, CFGetTypeID(flag) == CFBooleanGetTypeID() else {
+                return text("act observe must be a boolean.", true)
+            }
+            if flag.boolValue { argv.append("--observe") }
+        }
+        if action == "set_text" {
+            guard let value = a["text"] as? String, !value.isEmpty, !value.utf8.contains(0) else {
+                return text("act set_text requires nonempty text.", true)
+            }
+            argv += ["--", value]
+        } else if action != "press" || a["text"] != nil {
+            return text("act only accepts press without text or set_text with text.", true)
+        }
+    case "verify_text":
+        guard Set(a.keys) == ["ref", "expected"],
+              let ref = a["ref"] as? String, let expected = a["expected"] as? String,
+              let request = GuardedTextRequest(ref: ref, expected: expected) else {
+            return text("verify_text needs one complete guarded ref and expected string.", true)
+        }
+        argv = ["value", "--ref", request.ref.token, "--equals", "--", request.expected]
     case "dry_run":
         guard let ref = str("ref") else { return text("dry_run requires compact ref #N.", true) }
         argv = ["dry-run", "--ref", ref, "--action", str("action") ?? "press"]
@@ -7110,21 +7336,10 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
         }
         argv = ["web-choice", "--web-group", group, "--item", item, "--before-title", before, "--after-title", after]
     case "table_rows":
-        guard Set(a.keys).isSubset(of: ["table_id", "row_offset", "row_limit", "select_index", "expected_cell", "scroll_fraction"]),
-              let id = a["table_id"] as? String, !id.isEmpty else { return text("Exact table_id required.", true) }
-        argv = ["table-rows", "--table-id", id]
-        for key in ["row_offset", "row_limit", "select_index", "scroll_fraction"] {
-            if let raw = a[key] {
-                guard let value = raw as? NSNumber, CFGetTypeID(value) != CFBooleanGetTypeID() else {
-                    return text("Invalid numeric table argument.", true)
-                }
-                argv += ["--" + key.replacingOccurrences(of: "_", with: "-"), value.stringValue]
-            }
+        guard let table = MCPInputContract.tableArguments(a) else {
+            return text("table_rows requires the exact table_id and one valid page, selection or scroll.", true)
         }
-        if let raw = a["expected_cell"] {
-            guard let value = raw as? String, !value.isEmpty else { return text("Invalid expected_cell.", true) }
-            argv += ["--expected-cell", value]
-        }
+        argv = table
     case "file_panel":
         guard Set(a.keys).isSubset(of: ["location", "filename", "select_path", "row_select_path", "open_path", "expand_path", "confirm_path", "cancel", "assert_no_contention"]) else {
             return text("file_panel accepts only one action in the active focus session.", true)
@@ -7199,13 +7414,23 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
         argv += ["--", str("text") ?? ""]
     case "key": argv = ["key"] + ((a["keys"] as? [String]) ?? []) + target(positional: false)
     case "ocr":
-        argv = ["ocr"] + target(positional: false)
-        if let w = str("window_id") { argv += ["--window-id", w] }
+        if let problem = ocrArgumentError(a) { return text(problem, true) }
+        if on("one_shot") {
+            do { return text(try OneShotOCR.call(a)) }
+            catch { return text("ocr one_shot " + OneShotOCR.diagnostic(error), true) }
+        }
+        argv = ["ocr"]
+        if let pid = a["pid"] as? NSNumber { argv += ["--pid", String(pid.int32Value)] }
+        if let app = a["app"] as? String { argv += ["--app", app] }
+        if let window = a["window_id"] as? NSNumber { argv += ["--window-id", String(window.uint32Value)] }
         if let r = str("region") { argv += ["--region", r] }
         if let l = str("lang") { argv += ["--lang", l] }
         if let q = str("query") { argv += ["--query", q] }
         if on("contains") { argv.append("--contains") }
         if on("private") { argv.append("--private") }
+        if on("join_lines") { argv.append("--join-lines") }
+        if on("fast") { argv.append("--fast") }
+        if let threshold = str("min_confidence") { argv += ["--min-confidence", threshold] }
     case "dom":
         argv = ["dom", str("subcommand") ?? "status"]
         if let s = str("selector") { argv += ["--selector", s] }
@@ -7270,12 +7495,16 @@ func mcpCall(_ name: String, _ a: [String: Any]) -> [String: Any] {
 }
 
 func mcpServe() -> Never {
+    // Updated only by the serialized main-thread handshake. Clients that
+    // predate structured results keep the original text-only contract.
+    var structuredReads = false
     func send(_ obj: [String: Any]) {
         guard var d = try? JSONSerialization.data(withJSONObject: obj, options: [.withoutEscapingSlashes]) else { return }
         d.append(0x0A); FileHandle.standardOutput.write(d)
     }
     // MCP 服务器本身就是常驻进程：没有守护进程时它自己当守护进程用（缓存、常驻截图流都生效）
-    if namedAgentSession != nil || ProcessInfo.processInfo.environment["XYZLCU_DAEMON"] == "0" || connectDaemon(socketPath()).map({ close($0); return true }) != true {
+    let setting = ProcessInfo.processInfo.environment["XYZLCU_DAEMON"]
+    if setting != "1" && (namedAgentSession != nil || setting == "0" || connectDaemon(socketPath()).map({ close($0); return true }) != true) {
         daemonMode = true; envOverlay = ProcessInfo.processInfo.environment; watchApps()
     }
     func handleLine(_ data: Data) {
@@ -7293,6 +7522,7 @@ func mcpServe() -> Never {
         case "initialize":
             let want = params["protocolVersion"] as? String ?? ""
             let pv = ["2024-11-05", "2025-03-26", "2025-06-18"].contains(want) ? want : "2025-06-18"
+            structuredReads = MCPReadContract.supported(protocolVersion: pv)
             send(["jsonrpc": "2.0", "id": id, "result": [
                 "protocolVersion": pv, "capabilities": ["tools": ["listChanged": false]],
                 "serverInfo": ["name": "xyzlcu", "version": version],
@@ -7302,11 +7532,22 @@ func mcpServe() -> Never {
             let tools = mcpTools()
             let allowed: Set<String> = ["focus", "focus_status", "check", "screenshot", "observe", "apps", "windows", "cursor",
                 "ax", "find", "click_element", "set_text", "press", "worker_status", "select_popup_item", "file_panel", "table_rows", "web_choice", "range_control", "scroll_to", "wait_text", "xyzlcu",
-                "act", "dry_run", "guide", "locate", "locate_click"]
-            send(["jsonrpc": "2.0", "id": id, "result": ["tools": namedAgentSession == nil ? tools : tools.filter { allowed.contains($0["name"] as? String ?? "") }]])
+                "act", "dry_run", "guide", "verify_text", "locate", "locate_click"]
+            let visible = namedAgentSession == nil ? tools : tools.filter { allowed.contains($0["name"] as? String ?? "") }
+            let catalog = structuredReads ? visible.map(MCPReadContract.describe) : visible
+            send(["jsonrpc": "2.0", "id": id, "result": ["tools": catalog]])
         case "tools/call":
-            let name = params["name"] as? String ?? ""
-            send(["jsonrpc": "2.0", "id": id, "result": mcpCall(name, params["arguments"] as? [String: Any] ?? [:])])
+            // A malformed selector or filter object must not turn into a call
+            // with defaults against the current window.
+            guard let name = params["name"] as? String, !name.isEmpty,
+                  let arguments = (params["arguments"] ?? [String: Any]()) as? [String: Any] else {
+                send(["jsonrpc": "2.0", "id": id, "error": [
+                    "code": -32602, "message": "tools/call requires a name and, if supplied, an arguments object."]])
+                return
+            }
+            let result = mcpCall(name, arguments)
+            let checked = structuredReads ? MCPReadContract(rawValue: name)?.checked(result) : nil
+            send(["jsonrpc": "2.0", "id": id, "result": checked ?? result])
         default:
             send(["jsonrpc": "2.0", "id": id, "error": ["code": -32601, "message": "method not found: \(method)"]])
         }
@@ -7360,6 +7601,9 @@ do {
   catch { errOut("error: \(error)"); exit(6) }
 if top.contains(where: { ["--assurance", "--consumer", "--request-fd", "--proof-protocol", "--hmac-key-fd"].contains($0) }) {
     exit(runMain(top, stdinText: { "" }, err: errOut))
+}
+if top == [OneShotOCR.entry] {
+    exit(OneShotOCR.runWorker())
 }
 if top.first == "__focus-border" {
     guard top.count == 2 else { exit(1) }
