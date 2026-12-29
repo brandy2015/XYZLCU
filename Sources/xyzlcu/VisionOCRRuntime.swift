@@ -17,7 +17,7 @@ import IdentityProof
 /// Reject malformed filters before capture. A dropped query, region or
 /// selector could otherwise return a much wider selection of text.
 func ocrArgumentError(_ input: [String: Any]) -> String? {
-    let flags = ["private", "contains", "join_lines", "fast", "background", "assert_no_contention",
+    let flags = ["private", "contains", "join_lines", "fast", "one_shot", "background", "assert_no_contention",
                  "allow_foreground", "allow_global"]
     let strings = ["app", "region", "lang", "query", "lane"]
     let allowed = Set(flags + strings + ["window_id", "pid", "min_confidence"])
@@ -36,9 +36,10 @@ func ocrArgumentError(_ input: [String: Any]) -> String? {
         }
     }
     for key in ["pid", "window_id"] where input[key] != nil {
-        guard let number = input[key] as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
-              let value = UInt32(number.stringValue), value > 0,
-              key != "pid" || Int32(exactly: value) != nil else { return "Invalid ocr identifier." }
+        let maximum = key == "pid" ? Int(Int32.max) : Int(UInt32.max)
+        guard let raw = input[key], MCPInputContract.integer(raw, in: 1...maximum) != nil else {
+            return "Invalid ocr identifier."
+        }
     }
     if let raw = input["min_confidence"] {
         guard let number = raw as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
@@ -136,6 +137,7 @@ func executeOCRCommand() throws {
     let t = try bgTarget(appHint: ocrAppHint, titleHint: windowTitle, windowIdHint: windowIdHint)
     try guardSessionScope(bundleId: t.app?.bundleIdentifier)
     let birth = joinLines || fast ? try groundingBirth(t) : nil
+    try OneShotOCR.verifyWorkerTarget(t, birth: birth)
     if let birth { try verifyGroundingWindow(t, birth: birth, origin: t.frame) }
     var timings = [String: Int64]()
     let blocks = try withBackgroundWindowRestore(t) {

@@ -16,7 +16,7 @@ import time
 import uuid
 from fixture_process import FixtureProcess
 
-OCR_SUITES = ("--ocr-lines", "--ocr-lines-shared", "--ocr-lines-contention")
+OCR_SUITES = ("--ocr-lines", "--ocr-lines-shared", "--ocr-lines-contention", "--ocr-lines-one-shot")
 is_ocr_suite = len(sys.argv) == 3 and sys.argv[2] in OCR_SUITES
 if (is_ocr_suite or sys.argv[2:3] in (["--mcp-sdk"], ["--quick-actions"], ["--observation"], ["--focus-reads"], ["--bounded-legacy-menu"])) and not __debug__:
     raise SystemExit("This acceptance suite requires Python assertions. Remove -O and PYTHONOPTIMIZE.")
@@ -203,7 +203,8 @@ try:
             daemon_pid = start_fixture_daemon()["executor"]["pid"]
             ENV["XYZLCU_DAEMON"] = "1"
         check_ocr_lines(CORE, ENV, initial, fixture_command, row, parsed, HOST, run,
-                        daemon_pid=daemon_pid, contention=sys.argv[2] == "--ocr-lines-contention")
+                        daemon_pid=daemon_pid, contention=sys.argv[2] == "--ocr-lines-contention",
+                        one_shot=sys.argv[2] == "--ocr-lines-one-shot")
         raise SystemExit(0)
     if sys.argv[2:] == ["--observation"]:
         from observation_fixture_checks import check_observation
