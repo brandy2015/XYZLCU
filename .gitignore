@@ -1,12 +1,17 @@
 .build/
 build/
+DerivedData/
 *.png
 *.zip
 .DS_Store
 .swiftpm/
 xcuserdata/
+*.xcuserstate
+*.dSYM
+*.app
 !docs/*.png
 !docs/assets/*.png
+!docs/validation/**/*.png
 __pycache__/
 *.pyc
 # Approved XYZLCU brand assets (not diagnostic screenshots).
